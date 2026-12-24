@@ -4,6 +4,11 @@ The app shows this list when a new version is ready, after an update, and under 
 
 ## Next
 
+## 0.1.184
+- Airplanes: 30 types of helicopters, from the Robinson R22 to the Chinook, each with its own shape, rotors and tail
+- Airplanes: look through the windows of helicopters and small planes, past the seats
+- Airplanes: helicopters and small planes show their registration
+
 ## 0.1.183
 - Remote: apps and games can tell how long a button is held, for a smooth mouse in DOS and Mac games with the next Retro games
 

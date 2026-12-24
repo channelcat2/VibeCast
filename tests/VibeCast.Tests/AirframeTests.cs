@@ -41,6 +41,39 @@ public class AirframeTests
         });
     }
 
+    /// <summary>What the makers say: how long it is without its rotor, how wide the rotor is, and how many blades that has.</summary>
+    [Theory]
+    [InlineData("R44", 9.0, 10.06, 2)]
+    [InlineData("R22", 7.2, 7.67, 2)]
+    [InlineData("AS50", 10.9, 10.69, 3)]
+    [InlineData("EC30", 10.7, 10.69, 3)]
+    [InlineData("EC35", 10.2, 10.2, 4)]
+    [InlineData("EC45", 10.2, 11.0, 4)]
+    [InlineData("H145", 10.9, 10.8, 5)]
+    [InlineData("B06", 9.5, 10.16, 2)]
+    [InlineData("B407", 10.6, 10.67, 4)]
+    [InlineData("A109", 11.4, 11.0, 4)]
+    [InlineData("A139", 13.8, 13.8, 5)]
+    [InlineData("S76", 13.2, 13.41, 4)]
+    [InlineData("H60", 15.4, 16.36, 4)]
+    [InlineData("H47", 15.5, 18.29, 3)]
+    public void Helicopters_have_the_measures_of_the_real_ones(string type, double long1, double rotor, int blades)
+    {
+        var (a, known) = Airframe.Of(type, PlaneForm.Helicopter);
+        Assert.True(known);
+        Assert.InRange(a.Length, long1 * 0.95, long1 * 1.05);
+        Assert.Equal((rotor, blades), (a.PropWide, a.Blades));
+    }
+
+    [Fact]
+    public void Each_helicopter_has_a_shape_of_its_own()
+    {
+        var all = Airframe.Every.Where(a => a.Form == PlaneForm.Helicopter).ToList();
+        Assert.True(all.Count >= 28, $"{all.Count}");
+        Assert.All(all, a => Assert.True(a.Own is not null && new HullShape(a).Panes.Length is > 1 and <= 6, a.Id));
+        Assert.True(all.Select(a => (a.Length, a.Wide, a.Own!.Flats, a.Own.Rotor)).Distinct().Count() >= all.Count - 5);
+    }
+
     [Fact]
     public void A_type_that_is_not_known_is_said_to_be_so()
     {

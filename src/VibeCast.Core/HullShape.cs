@@ -9,7 +9,7 @@ public readonly record struct Pane(bool Around, double A0, double Y0, double A1,
 public sealed class HullShape
 {
     /// <summary>A curve through points that never swings beyond them. At a blunt nose it begins round.</summary>
-    private sealed class Curve
+    internal sealed class Curve
     {
         private readonly double[] _x, _y, _m;
         public Curve(IReadOnlyList<(double X, double Y)> all)
@@ -56,7 +56,6 @@ public sealed class HullShape
         [NoseShape.Cub] = (".036 .05 -.45 .55,.054 .15 -.62 .75,.11 .25 -.75 .90,.18 .32 -.85 .96,.212 .37 -.88 .98,.284 1 -.95 1,.36 1.02 -.96 1,.48 .96 -.92 .97,.57 .64 -.74 .80,.72 .38 -.42 .50,.89 .15 -.15 .24,.985 .05 -.02 .08", 0.33),
         [NoseShape.Low] = (".038 .1 -.4 .55,.062 .2 -.55 .75,.14 .35 -.75 .9,.24 .42 -.9 .97,.275 .46 -.93 .98,.345 1 -1 1,.45 1.03 -1 1,.60 .64 -.82 .85,.745 .34 -.45 .52,.91 .12 -.12 .22,.99 .04 0 .08", 0.385),
         [NoseShape.Sail] = ("0 -.1 -.1 .01,.015 .1 -.35 .3,.073 .45 -.7 .7,.176 .9 -.95 .97,.265 1 -1 1,.38 .75 -.85 .8,.50 .25 -.35 .35,.735 .15 -.2 .22,.99 .1 -.1 .14", 0.2),
-        [NoseShape.Bubble] = ("0 -.25 -.25 .01,.01 0 -.5 .4,.049 .35 -.8 .75,.108 .75 -.95 .95,.186 1 -1 1,.33 1.04 -1 1,.45 .95 -.6 .8,.55 .75 .05 .35,.735 .7 .3 .2,.91 .7 .4 .14,.99 .68 .46 .1", 0.17),
     };
 
     private static List<(double, double)> Read(string all) => all.Split(',').Select(p => p.Split(' ')).Select(p => (Of(p[0]), Of(p[1]))).ToList();
@@ -77,6 +76,14 @@ public sealed class HullShape
     public HullShape(Airframe a)
     {
         (_a, _h, _w) = (a, a.High / 2, a.Wide / 2);
+        if (a.Own is { } own)
+        {
+            var rows = Copter.Read(own.Hull).Select(r => r.Of).ToList();
+            (_up, _down, _side) = (new(rows.Select(r => (r[0], r[1] - own.Mid)).ToList()), new(rows.Select(r => (r[0], r[2] - own.Mid)).ToList()), new(rows.Select(r => (r[0], r[3])).ToList()));
+            (_scale, _h, _w, Eye) = (1, 1, 1, own.Eye);
+            Panes = [.. Copter.Read(own.Panes).Select(r => { var y = own.Mid; var p = r.Of; return new Pane(r.Kind == "T", p[0], p[1] - y, p[2], p[3] - y, p[4], p[5] - y, p[6], p[7] - y); })];
+            return;
+        }
         if (Hulls.TryGetValue(a.Nose, out var hull))
         {
             var rows = hull.All.Split(',').Select(r => r.Split(' ').Select(Of).ToArray()).ToList();
@@ -131,7 +138,7 @@ public sealed class HullShape
         var c = ((hump ? _h * Math.Min(1, up / _h) : up) + down) / 2;
         var tall = Math.Max(cos > 0 ? (hump ? _h : up) - c : c - down, 0.0005);
         // Small ones are nearly square, and the others round.
-        var n = Whole && _a.Nose is NoseShape.Cub or NoseShape.Low ? 2.0 + 1.1 * Math.Clamp((s * _scale - 0.05) / 0.2, 0, 1) * Math.Clamp((0.8 - s * _scale) / 0.25, 0, 1) : _a.Nose == NoseShape.Bubble ? 2.35 : 2.0;
+        var n = Whole && _a.Nose is NoseShape.Cub or NoseShape.Low ? 2.0 + 1.1 * Math.Clamp((s * _scale - 0.05) / 0.2, 0, 1) * Math.Clamp((0.8 - s * _scale) / 0.25, 0, 1) : _a.Own?.Square ?? 2.0;
         var r = Math.Pow(Math.Pow(Math.Abs(sin) / half, n) + Math.Pow(Math.Abs(cos) / tall, n), -1 / n);
         if (hump)
         {
@@ -169,7 +176,7 @@ public sealed class HullShape
             NoseShape.Cub => [Turn(-20, .42, 72, .40, 60, .93, -20, .97), Side(.255, .36, .385, .36, .378, .88, .300, .88), Side(.395, .36, .475, .40, .465, .86, .389, .88), Side(.487, .44, .560, .60, .535, .74, .478, .84)],
             NoseShape.Low => [Turn(-20, .50, 70, .46, 56, .93, -20, .97), Side(.310, .40, .425, .40, .420, .90, .352, .90), Side(.436, .40, .515, .42, .500, .86, .431, .90), Side(.526, .46, .575, .54, .555, .70, .513, .82)],
             NoseShape.Sail => [Turn(-20, .22, 180, .30, 180, 1.2, -20, 1.2)],
-            _ => [Turn(1.5, -.35, 64, -.35, 58, .74, 1.5, .84), Side(.115, -.40, .190, -.42, .190, .62, .135, .62), Side(.205, -.10, .285, -.10, .285, .60, .205, .62), Side(.298, -.05, .365, .05, .355, .55, .298, .60)],
+            _ => [],
         };
     }
 }

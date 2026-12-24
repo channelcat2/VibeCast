@@ -407,28 +407,130 @@ public sealed class PlaneMesh
 
         private void Rotor()
         {
-            var (l, h, w) = (a.Length, a.High / 2, a.Wide / 2);
-            var top = h * 1.04; var mast = l * 0.26;
-            // The engines in their box on the roof, the mast, and the blades.
-            Pod(V(l * 0.17, h * 0.98, 0), (float)(l * 0.34), (float)(w * 0.74), (float)(h * 0.52), Stuff.Fairing);
-            foreach (var side in new[] { 1, -1 }) if (a.Engines > 1 || side == 1) Rod(V(l * 0.44, h * 1.10, side * w * 0.34), V(l * 0.50, h * 1.16, side * w * 0.42), 0.13f, 0.13f, Stuff.Hot);
-            Turned(V(mast, top, 0), Vector3.UnitY, [(0, 0.16), (h * 0.75, 0.10), (h * 0.80, 0.24), (h * 0.95, 0.24), (h * 1.0, 0.06), (h * 1.02, 0)], Stuff.Dark, 20);
-            var y = top + h * 0.88;
-            for (var i = 0; i < a.Blades; i++) { var (sn, cs) = Math.SinCos(i * Math.Tau / a.Blades + 0.4); Rod(V(mast, y, 0), V(mast + cs * a.PropWide * 0.075, y + 0.03, sn * a.PropWide * 0.075), 0.045f, 0.075f, Stuff.Dark); }
-            _blurs.Add((V(mast, y + 0.05, 0), (float)a.PropWide / 2, a.Blades, true));
-            // The tail with its own small one, and what stands out there.
-            var end = l * 0.955; var yb = (_hull.Top(end) + _hull.Bottom(end)) / 2; var round = a.FinHigh * 0.44;
-            Wing([new(end - 0.42, yb - 0.7, 0, 0.62, Math.PI / 2, 0.12, 0), new(end - 0.55, yb, 0, 1.05, Math.PI / 2, 0.14, 0.4), new(end + 0.05, yb + a.FinHigh, 0, 0.62, Math.PI / 2, 0.10, 1)], 1, Stuff.Fin, 0);
-            Turned(V(end + 0.02, yb + 0.12, 0.13), Vector3.UnitZ, [(0, round * 0.96), (0.02, round), (0.05, round * 0.94), (0.0, round * 0.86)], Stuff.Plain, 36);
-            _blurs.Add((V(end + 0.02, yb + 0.12, 0.14), (float)round * 0.9f, -8, false));
-            foreach (var side in new[] { 1, -1 })
+            var c = a.Own!; double Y(double y) => y - c.Mid; Vector3 At(double s, double y, double z) => V(s, Y(y), z);
+            // What the engines and the gears are under.
+            var highest = -9.0; var tops = new List<Func<double, double>>();
+            foreach (var body in c.Cowl.Split(';', StringSplitOptions.RemoveEmptyEntries))
             {
-                Wing([new(l * 0.80, _hull.Bottom(l * 0.8) + 0.12, 0.05, 0.48, 0, 0.12, 0), new(l * 0.805, _hull.Bottom(l * 0.8) + 0.12, a.StabSpan / 2, 0.40, 0, 0.12, 1)], side, Stuff.Stab, 0);
-                var (yl, zl) = (-h - 0.62, side * w * 1.30); const float tube = 0.045f;
-                Rod(V(l * 0.055, yl, zl), V(l * 0.40, yl, zl), tube, tube, Stuff.Dark); Rod(V(l * 0.055, yl, zl), V(l * 0.022, yl + 0.16, zl), tube, tube, Stuff.Dark);
-                foreach (var s in new[] { 0.115, 0.315 }) Rod(V(l * s, -h * 0.86, side * w * 0.45), V(l * s, yl, zl), tube, tube, Stuff.Dark);
+                var cowl = Copter.Read(body).Select(r => r.Of).ToArray(); var (up1, half1) = (new HullShape.Curve([.. cowl.Select(r => (r[0], r[1]))]), new HullShape.Curve([.. cowl.Select(r => (r[0], r[2]))]));
+                var (rows, around) = (Many(56, 14), Many(48, 14)); var (s0, s1) = (cowl[0][0], cowl[^1][0]); var top1 = cowl.Max(r => r[1]); highest = Math.Max(highest, top1);
+                double Low(double s) => Math.Max(_hull.Top(s) + c.Mid, tops.Count == 0 ? -9 : tops.Max(t => t(s)) - 0.12) - 0.22;
+                Vector3 Skin(double s, double angle, double more)
+                {
+                    var (up, half) = (up1.At(s), half1.At(s)); var low = Low(s); var (sn, cs) = Math.SinCos(angle); var r = Math.Pow(Math.Pow(Math.Abs(sn), 3.4) + Math.Pow(Math.Abs(cs), 3.4), -1 / 3.4);
+                    // Its sides lean inwards.
+                    var y = Math.Max(up - low, 0.02) * r * cs; return At(s, low + y + more * cs, (half * r * (1 - 0.13 * Math.Clamp(r * cs, 0, 1)) + more) * sn);
+                }
+                Sheet(rows, around + 1, (i, j) => Skin(s0 + (s1 - s0) * i / (rows - 1), Math.PI * (j / (double)around - 0.5), 0), (i, j) => (new((float)(s0 + (s1 - s0) * i / (rows - 1)), 0), 0), Stuff.Fairing, (i, _, p) => new(0, p.Y - (float)Y(Low(s0 + (s1 - s0) * i / (rows - 1))) + 0.3f, p.Z));
+                // It takes in air at both sides, through a grille that follows its skin.
+                var (g0, g1) = tops.Count == 0 ? (s0 + (s1 - s0) * 0.36, s0 + (s1 - s0) * 0.50) : (s0 + (s1 - s0) * 0.10, s0 + (s1 - s0) * 0.20); var bars = 6;
+                foreach (var side in new[] { 1, -1 })
+                {
+                    Sheet(8, 8, (i, j) => { var (u, v) = (i / 3.5 - 1, j / 3.5 - 1); var (u1, v1) = (u * Math.Sqrt(1 - v * v * 0.22), v * Math.Sqrt(1 - u * u * 0.22)); return Skin((g0 + g1) / 2 + u1 * (g1 - g0) / 2, side * (1.13 + v1 * 0.17), 0.006); }, (i, j) => (new(i / 7f, j / 7f), 0), Stuff.Dark, (_, _, p) => new(0, 0.2f, side));
+                    if (fine > 0.5f) for (var k = 0; k < bars; k++) { var sk = g0 + (g1 - g0) * (k + 0.7) / (bars + 0.4); Rod(Skin(sk, side * 0.99, 0.008), Skin(sk + 0.02, side * 1.27, 0.008), 0.010f, 0.010f, Stuff.Fairing); }
+                }
+                tops.Add(s => s < s0 || s > s1 ? -9 : up1.At(s));
             }
-            _tips.Add(V(l * 0.80, 0.5 * h, a.StabSpan / 2)); _tips.Add(V(l * 0.80, 0.5 * h, -a.StabSpan / 2));
+            foreach (var (_, p) in Copter.Read(c.Pipes))
+                foreach (var side in p[2] == 0 && p[5] == 0 ? new[] { 1 } : [1, -1])
+                {
+                    var (from, to) = (At(p[0], p[1], side * p[2]), At(p[3], p[4], side * p[5])); var axis = Vector3.Normalize(to - from); var l = Vector3.Distance(from, to); var r = p[6];
+                    Turned(from, axis, [(0, r * 0.94), (l * 0.6, r), (l, r * 1.06)], Stuff.Hot, 24); Turned(from, axis, [(l, r * 1.06), (l - 0.01, r * 0.94), (l - r * 1.6, r * 0.88), (l - r * 1.7, 0)], Stuff.Nozzle, 24, 0, null, true);
+                }
+
+            // The rotors: a mast, what holds the blades, and the blades as a blur.
+            void Main((double S, double Y, double Wide, int Blades) m)
+            {
+                var foot = Math.Max(_hull.Top(m.S) + c.Mid, tops.Count == 0 ? -9 : tops.Max(t => t(m.S)) - 0.05); var k = m.Wide / 10.5; var high = m.Y - foot;
+                Turned(At(m.S, foot, 0), Vector3.UnitY, [(0, 0.17 * k), (high * 0.35, 0.085 * k), (high - 0.10 * k, 0.075 * k), (high - 0.09 * k, 0.21 * k), (high - 0.03 * k, 0.30 * k), (high + 0.05 * k, 0.30 * k), (high + 0.09 * k, 0.16 * k), (high + 0.15 * k, 0.12 * k), (high + 0.17 * k, 0)], Stuff.Dark, 28);
+                Turned(At(m.S, foot + high * 0.52, 0), Vector3.UnitY, [(0, 0.08 * k), (0.01, 0.25 * k), (0.05 * k, 0.25 * k), (0.06 * k, 0.08 * k)], Stuff.Metal, 24); // What tilts them.
+                foreach (var i in new[] { 0, 1, 2 }) { var (sn, cs) = Math.SinCos(i * Math.Tau / 3 + 0.5); Rod(At(m.S + cs * 0.23 * k, foot + high * 0.55, sn * 0.23 * k), At(m.S + cs * 0.25 * k, m.Y - 0.04 * k, sn * 0.25 * k), 0.014f, 0.014f, Stuff.Metal); }
+                _blurs.Add((At(m.S, m.Y + 0.02, 0), (float)m.Wide / 2, m.Blades, true));
+            }
+            Main(c.Rotor); if (c.Second is { } two) Main(two);
+
+            // ---- Fins and what lies flat ----
+            foreach (var (kind, f) in Copter.Read(c.Flats))
+            {
+                var stuff = kind[0] switch { 'H' => Stuff.Stab, 'M' => Stuff.Fairing, _ => Stuff.Fin }; var up = kind[0] != 'H'; var n = Many(10, 3);
+                var many = f.Length / 4; if (many > 2) n = Many(34, 9);
+                var lines = Enumerable.Range(0, 4).Select(k => new HullShape.Curve([.. Enumerable.Range(0, many).Select(i => (i / (many - 1.0), f[i * 4 + k]))])).ToArray();
+                foreach (var side in f[2] == 0 && f[6] == 0 || kind.Length > 1 ? new[] { 1 } : [1, -1])
+                {
+                    var cuts = new List<Cut>(); var ring = c.Tail is { In: true } && many > 2;
+                    for (var i = 0; i <= n; i++)
+                    {
+                        var v = i / (double)n; double L(int k) => many == 2 ? f[k] + (f[k + 4] - f[k]) * v : lines[k].At(v); var deep = L(3); var s = L(0);
+                        if (v > 0.93 && kind[0] != 'M') { var cut = (v - 0.93) * 1.6 * deep; s += cut; deep -= cut * 1.4; } // Its corners are round.
+                        cuts.Add(new(s, Y(L(1)), L(2), deep, up ? Math.PI / 2 * Math.Sign(f[5] - f[1]) : 0, kind[0] == 'M' ? 0.34 : ring ? Math.Clamp(0.29 * a.Length / 10 / deep, 0.10, 0.16) : 0.11, v));
+                    }
+                    Wing(cuts, side, stuff, 0);
+                }
+            }
+            if (c.Tail is { } t)
+            {
+                var r = t.Wide / 2;
+                if (t.In)
+                {
+                    // Within the fin: a ring on both sides, and between them the blades.
+                    foreach (var side in new[] { 1, -1 })
+                    {
+                        var out1 = 0.172 * a.Length / 10;
+                        Turned(At(t.S, t.Y, side * (out1 - 0.05)), Vector3.UnitZ * side, [(0, r * 1.20), (0.045, r * 1.12), (0.06, r * 1.05), (0.05, r), (-0.02, r * 0.97)], Stuff.Plain, 44);
+                        Turned(At(t.S, t.Y, side * (out1 - 0.014)), Vector3.UnitZ * side, [(0, r * 1.0), (0.001, r * 0.24)], Stuff.Fan, 44); Turned(At(t.S, t.Y, side * (out1 - 0.012)), Vector3.UnitZ * side, [(0, r * 0.26), (0.03, r * 0.23), (0.05, 0)], Stuff.Plain, 24);
+                        for (var i = 0; i < 3; i++) { var (sn, cs) = Math.SinCos(i * Math.Tau / 3 + 0.9); Rod(At(t.S + cs * r * 0.2, t.Y + sn * r * 0.2, side * (out1 - 0.004)), At(t.S + cs * r, t.Y + sn * r, side * (out1 - 0.004)), 0.018f, 0.018f, Stuff.Plain); }
+                    }
+                }
+                else
+                {
+                    var z = Math.Sign(t.Z);
+                    Turned(At(t.S, t.Y, 0), Vector3.UnitZ * z, [(-0.12, 0), (-0.11, 0.09), (0.02, 0.13), (Math.Abs(t.Z) * 0.6, 0.075), (Math.Abs(t.Z), 0.07), (Math.Abs(t.Z) + 0.07, 0.06), (Math.Abs(t.Z) + 0.08, 0)], Stuff.Dark, 20);
+                    _blurs.Add((At(t.S, t.Y, t.Z), (float)r, -t.Blades, false));
+                }
+            }
+
+            // ---- What it stands on ----
+            if (c.Skids is { } k1)
+                foreach (var side in new[] { 1, -1 })
+                {
+                    var z = side * k1.Out; const float tube = 0.05f; var low = 0.05;
+                    Rod(At(k1.From + 0.35, low, z), At(k1.To, low, z), tube, tube, Stuff.Dark); var bow = new[] { (0.35, 0.0), (0.18, 0.035), (0.06, 0.12), (0.0, 0.24) };
+                    for (var i = 0; i < 3; i++) Rod(At(k1.From + bow[i].Item1, low + bow[i].Item2, z), At(k1.From + bow[i + 1].Item1, low + bow[i + 1].Item2, z), tube, tube, Stuff.Dark);
+                    foreach (var s in new[] { k1.A, k1.B })
+                    {
+                        // The tubes across are bent.
+                        var top = _hull.Bottom(s) + c.Mid + 0.05; var last = At(s, top, 0);
+                        for (var i = 1; i <= 7; i++) { var u = i / 7.0; var p = At(s, low + (top - low) * Math.Sqrt(Math.Max(0, 1 - Math.Pow(u, 3.2))), z * u); Rod(last, p, tube * 0.85f, tube * 0.85f, Stuff.Dark); last = p; }
+                    }
+                    Rod(At(k1.A + 0.05, low + 0.16, z * 1.02), At(k1.B - 0.1, low + 0.16, z * 1.02), 0.022f, 0.07f, Stuff.Dark); // A step to climb in.
+                }
+            foreach (var (_, w) in Copter.Read(c.Wheels))
+                foreach (var side in w[2] == 0 ? new[] { 1 } : [1, -1])
+                {
+                    var r = w[3];
+                    Turned(At(w[0], w[1], side * w[2] - r * 0.32), Vector3.UnitZ, [(0, 0), (0, r * 0.5), (0.02 * r, r * 0.86), (0.22 * r, r), (0.42 * r, r), (0.62 * r, r * 0.86), (0.64 * r, r * 0.5), (0.64 * r, 0)], Stuff.Tyre, 28);
+                    Rod(At(w[0] - 0.5, _hull.Bottom(w[0] - 0.5) + c.Mid + 0.25, side * w[2] * 0.72), At(w[0], w[1], side * w[2] * 0.86), 0.06f, 0.09f, Stuff.Plain); Rod(At(w[0] - 0.05, _hull.Bottom(w[0]) + c.Mid + 0.7, side * w[2] * 0.76), At(w[0], w[1], side * w[2] * 0.88), 0.05f, 0.05f, Stuff.Metal);
+                }
+            foreach (var (kind, p) in Copter.Read(c.Pods))
+                foreach (var side in new[] { 1, -1 })
+                {
+                    if (kind != "E") { Pod(At(p[0], p[1], side * p[2]), (float)p[3], (float)p[4], (float)p[5], Stuff.Fairing); continue; }
+                    var at = At(p[0], p[1], side * p[2]); var (l, r) = (p[3], p[4]);
+                    Turned(at, -Vector3.UnitX, [(0, r * 0.72), (l * 0.04, r * 0.86), (l * 0.18, r), (l * 0.6, r), (l * 0.86, r * 0.80), (l * 0.98, r * 0.66)], Stuff.Fairing, 40);
+                    Turned(at, -Vector3.UnitX, [(0, r * 0.72), (0.03, r * 0.62), (0.25, r * 0.52), (0.4, 0)], Stuff.Dark, 32, 0, null, true); Turned(at, -Vector3.UnitX, [(l * 0.95, r * 0.60), (l, r * 0.62), (l * 0.99, r * 0.52), (l * 0.9, 0)], Stuff.Hot, 32);
+                }
+            // A Chinook carries its rotors on two towers.
+            if (c.Second is { } far)
+            {
+                Wing([new(0.62, Y(2.55), 0, 4.0, Math.PI / 2, 0.40, 0), new(0.78, Y(3.0), 0, 3.4, Math.PI / 2, 0.40, 0.4), new(1.02, Y(3.6), 0, 2.4, Math.PI / 2, 0.44, 0.8), new(1.25, Y(3.95), 0, 1.3, Math.PI / 2, 0.42, 1)], 1, Stuff.Fairing, 0);
+                Wing([new(10.4, Y(2.9), 0, 5.1, Math.PI / 2, 0.34, 0), new(11.1, Y(3.6), 0, 4.4, Math.PI / 2, 0.30, 0.3), new(11.6, Y(4.8), 0, 3.8, Math.PI / 2, 0.26, 0.8), new(12.3, Y(5.25), 0, 2.4, Math.PI / 2, 0.32, 1)], 1, Stuff.Fairing, 0);
+                foreach (var z in new[] { a.Wide / 2, -a.Wide / 2 }) _tips.Add(At(far.S - 3, 2.2, z));
+            }
+            else { var h = Copter.Read(c.Flats).FirstOrDefault(f => f.Kind.StartsWith('H')).Of; foreach (var side in new[] { 1, -1 }) _tips.Add(h is null ? At(2, 1, side * a.Wide / 2) : At(h[4] + 0.1, h[5], side * h[6])); }
+            // Aerials.
+            if (fine < 0.5f) return;
+            foreach (var s in new[] { 0.52, 0.68 }) { var y = _hull.Bottom(a.Length * s * 0.6); Wing([new(a.Length * s * 0.6, y + 0.02, 0, 0.16, Math.PI / 2, 0.10, 0), new(a.Length * s * 0.6 + 0.08, y - 0.18, 0, 0.08, Math.PI / 2, 0.10, 1)], 1, Stuff.Dark, 0); }
+            Rod(V(0.14, (_hull.Top(0.14) + _hull.Bottom(0.14)) / 2, 0), V(-0.28, (_hull.Top(0.14) + _hull.Bottom(0.14)) / 2, 0), 0.012f, 0.012f, Stuff.Metal);
         }
 
         private void Wheels()
@@ -475,7 +577,7 @@ public sealed class PlaneMesh
             foreach (var (at, wide, blades, flat) in _blurs)
             {
                 var axis = blades < 0 ? Vector3.UnitZ : flat ? Vector3.UnitY : -Vector3.UnitX; var first = _corners.Count;
-                Turned(at, axis, [(0, wide * 0.04), (0.0001, wide)], Stuff.Blur, 48, blades);
+                Turned(at, axis, flat ? [.. Enumerable.Range(0, 11).Select(i => (0.045 * wide * Math.Pow(Math.Max(i / 10.0, 0.02), 1.6), wide * Math.Max(i / 10.0, 0.02)))] : [.. Enumerable.Range(0, 5).Select(i => (0.0001 * i, wide * Math.Max(i / 4.0, 0.04)))], Stuff.Blur, 96, blades); // Lift bends the large ones up.
                 for (var i = first; i < _corners.Count; i++) { var c = _corners[i]; c.T.X = Vector3.Distance(c.P, at) / wide; _corners[i] = c; }
             }
             return new() { Corners = [.. _corners], Triangles = [.. _all], Solid = solid, Numbers = Say() };
@@ -492,6 +594,7 @@ public sealed class PlaneMesh
             n[2] = F(a.PaneFrom, a.PaneTo, a.Upper > 0 ? a.Nose == NoseShape.Jumbo ? 8.2 : 9.6 : 0, a.Upper);
             n[3] = F(a.Nose == NoseShape.Jumbo ? 3.05 : 2.15, a.Id is "A359" or "A35K" or "A339" or "A338" ? 1 : 0, _hull.Eye, panes.Length);
             for (var i = 0; i < 6; i++) { var d = i < a.Doors.Length ? a.Doors[i] : 0; if (i < 4) n[4][i] = (float)d; else n[5][i - 4] = (float)d; }
+            if (_hull.Whole) { var at = a.Length * (a.Own is null ? 0.70 : 0.645); var (up, low) = (_hull.Top(at), _hull.Bottom(at)); n[44] = F(at, (up + low) / 2, Math.Min((up - low) * 0.32, a.Own is null ? 0.15 : 0.24)); } // Its registration.
             n[5].Z = _hull.Whole ? 1 : 0; n[5].W = (int)a.Form;
             n[6] = F(_finFrom, _finY, a.FinHigh, a.FinRoot);
             n[7] = F(Math.Tan(a.FinSweep * Math.PI / 180), a.FinTip, a.Length - a.TailLong, a.StabSpan / 2);
