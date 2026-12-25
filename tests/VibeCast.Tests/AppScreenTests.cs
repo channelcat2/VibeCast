@@ -1511,6 +1511,44 @@ public class CrunchyrollLineTests(HeadlessEdge edge) : CrunchyrollScreenTestsSha
     [Fact]
     public Task TheLinesKeepToTheFilmAfterItResumesAndJumps() => Look(0);
 
+    /// <summary>A jump that no event has told of yet: the lines follow by themselves, and it is not taken for lines that came late.</summary>
+    [Fact]
+    public async Task AJumpIsNotCountedAsLateLines()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await edge.Open("crunchyroll-film", end.Token);
+        await page.AddScript(AppScreenTests.Read("captions.js"));
+        await page.Go("https://www.crunchyroll.com/watch/E23EN");
+        await page.Wait("document.readyState === 'complete'");
+        await page.Evaluate("""
+            (async () => {
+                const two = n => String(n).padStart(2, '0'), time = s => `${two(s / 60 | 0)}:${two(s % 60)}.000`, v = document.createElement('video');
+                let start = performance.now() - 300000;
+                const at = () => (performance.now() - start) / 1000;
+                for (const [k, get] of Object.entries({ currentTime: at, paused: () => false, seeking: () => false, readyState: () => 4 })) Object.defineProperty(v, k, { get });
+                v.style.cssText = 'position: fixed; inset: 0; width: 100vw; height: 100vh';
+                document.body.append(v);
+                window.fetch = async () => new Response('WEBVTT\n\n' + Array.from({ length: 600 }, (_, i) => `${time(i)} --> ${time(i + 1)}\nLine ${i}`).join('\n\n'));
+                const c = vibecastCaptions({ film: () => v }), wait = ms => new Promise(r => setTimeout(r, ms)), off = () => Math.abs(at() - .5 - c.describe().lines[0]?.split(' ')[1]) - .5;
+                await c.show([{ url: 'a', format: 'vtt' }]);
+                await wait(1300);
+                const told = [];
+                for (const by of [84, -84]) { start -= by * 1000; await wait(1300); told.push(off(), c.timing().late); }
+                const until = performance.now() + 2500; // The page itself stands still, so these lines do come late.
+                while (performance.now() < until);
+                await wait(50);
+                told.push(c.timing().late, c.timing().late);
+                window.told = told;
+            })().catch(e => window.told = String(e)), 0
+            """);
+        await page.Wait("!!window.told");
+        var told = JsonSerializer.Deserialize<double[]>(await page.Evaluate("told"))!;
+        Assert.True(told[0] < 0.3 && told[2] < 0.3, $"The lines after a jump: {string.Join(", ", told)}");
+        Assert.True(told[1] < 1.2 && told[3] < 1.2, $"A jump counted as late: {string.Join(", ", told)}");
+        Assert.InRange(told[4], 1.4, 3);
+        Assert.True(told[5] < 0.5, $"Told twice: {string.Join(", ", told)}");
+    }
+
     private async Task Look(int intro)
     {
         using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
