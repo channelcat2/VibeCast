@@ -8,7 +8,7 @@ namespace VibeCast;
 
 /// <summary>
 /// The microphone button: listens, shows that it does, and then does what was asked. While a box to type in is open, what was said goes into it.
-/// Otherwise it searches in the app that is in use, unless another one is named.
+/// Everything else goes to the assistant when there is one. Without it, VibeCast searches in the app that is in use, unless another one is named.
 /// </summary>
 public sealed class VoiceSearch
 {
@@ -86,11 +86,11 @@ public sealed class VoiceSearch
         if (!_message) _resume ??= _window.HoldAll();
         _speech.Warm();
         if (_message) Say("Listening…", _window.Together.Quick.IsOpen ? "Say your message. It's sent when you're done" : "Say your message. You can read it before it's sent");
-        else if (box is not null) Say("Listening…", "Say what to type");
+        else if (box is not null && !(box.Searches && Hint() is not null)) Say("Listening…", "Say what to type");
         else Say("Listening…", Hint() is { Length: > 0 } hint ? $"Say a title, “pause”, or “{hint}”" : "Say a title, or “open Netflix”, “pause”, “cats on YouTube”");
     }
 
-    /// <summary>The plugin that answers what is no search and no command.</summary>
+    /// <summary>The plugin that answers what is no command.</summary>
     private Assistant? Helper => _window.Plugins.Running.LastOrDefault(r => r.Helper is not null)?.Helper;
     private string? Hint()
     {
@@ -104,7 +104,8 @@ public sealed class VoiceSearch
         if (Helper is not { } helper) return false;
         try
         {
-            if (!helper.Takes(heard)) return false;
+            if (!helper.Takes(heard)) { Went("to the search, as the assistant left it"); return false; } // Why is in the log of the plugins.
+            Went("to the assistant");
             var resume = _resume;
             _resume = null;
             Close();
@@ -112,8 +113,11 @@ public sealed class VoiceSearch
             else helper.Ask(heard, resume);
             return true;
         }
-        catch (Exception e) when (_window.Plugins.Blame(e)) { return false; }
+        catch (Exception e) when (_window.Plugins.Blame(e)) { Went("to the search, as the assistant stopped over an error"); _lost = true; return false; }
     }
+    private bool _lost;
+    /// <summary>For the log: which way it went, and never what was said.</summary>
+    private static void Went(string way) => InputLog.Note($"Voice: it went {way}");
 
     /// <summary>Somebody is about to write to the party.</summary>
     private bool Messages => _window.Together is { Talk.IsOpen: true } or { Quick.IsOpen: true };
@@ -161,6 +165,7 @@ public sealed class VoiceSearch
         // While somebody is about to write to the party, it is a message.
         if (Messages)
         {
+            Went("into a message");
             if (_window.Together.Quick.IsOpen) _window.Together.Quick.Dictate(heard.Trim()); else _window.Together.Talk.Dictate(heard.Trim());
             Close();
             return;
@@ -169,13 +174,18 @@ public sealed class VoiceSearch
         if (_window.TypingBox is { } box)
         {
             if (box.Field == SpokenField.Secret) { Refuse(); return; }
+            if (box.Searches && asked.Kind == SpokenKind.Search && Asks(heard.Trim(), sound)) return;
+            Went(box.Searches ? "into the search box" : "into a text box");
             box.Fill(SpokenText.Type(heard, box.Field));
             Close();
             return;
         }
-        if (asked is { Kind: SpokenKind.Search, App: null } && Asks(heard.Trim(), sound)) return;
+        _lost = false;
+        if (asked.Kind != SpokenKind.Search) Went($"to VibeCast, as the command {asked.Kind}");
+        else if (Helper is null) Went("to the search, as there is no assistant");
+        else if (Asks(heard.Trim(), sound)) return;
         if (asked.Kind is SpokenKind.Search or SpokenKind.Open or SpokenKind.Home or SpokenKind.Settings) _window.Over.Close();
-        Say(asked.Kind == SpokenKind.Search ? $"“{asked.Words}”" : heard.Trim(), asked.App is { } app ? AppLook.All.First(l => (l.App?.Id ?? "plex") == app).Name : "", 1800);
+        Say(asked.Kind == SpokenKind.Search ? $"“{asked.Words}”" : heard.Trim(), _lost ? "The assistant stopped, so this is a search" : asked.App is { } app ? AppLook.All.First(l => (l.App?.Id ?? "plex") == app).Name : "", 1800);
         var resume = _resume;
         _resume = null;
         if (asked.Kind == SpokenKind.Search)

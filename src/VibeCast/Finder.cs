@@ -119,6 +119,14 @@ internal sealed class Finder(MainWindow window) : IGuide
         all.AddRange(AllGames().Where(g => g.Game.Played is { } p && Fits(g.Game.Title, g.App.Look.Name, PickKind.Game, p.ToLocalTime())).Select(g => (g.Game.Played!.Value.ToLocalTime(), (Func<Pick>)(() => OfGame(g.App, g.Game)))));
         return [.. all.OrderByDescending(a => a.When).Take(Math.Clamp(wish.Most, 1, 500)).Select(a => a.Pick()).DistinctBy(p => p.Id)];
     }
+    private Posters PostersOf(Finds finds)
+    {
+        if (_posters is null || _postersOf != finds) (_postersOf, _posters) = (finds, new Posters(finds, window.Online));
+        return _posters;
+    }
+    /// <summary>The poster of the catalogue, when that knows the title. Looked for only once the picture is wanted.</summary>
+    private Func<int, CancellationToken, Task<System.Windows.Media.Imaging.BitmapSource?>> PosterOf(WatchedTitle h) => async (w, ct) =>
+        await Task.Run(() => Atlas.Shipped.OfName(h.Title, h.Year, h.Series), ct) is >= 0 and var at ? await PostersOf(await (_finds ??= Task.Run(() => new Finds(Atlas.Shipped)))).LoadAsync(at, w > 200, ct) : null;
     private static string NameOf(WatchedTitle h) => WebApp.All.FirstOrDefault(a => a.Id == h.App)?.Name ?? "";
 
     public async Task<IReadOnlyList<Pick>> Started(int most, CancellationToken ct = default)
@@ -287,6 +295,7 @@ internal sealed class Finder(MainWindow window) : IGuide
     }
     private static Task<string?> Gone => Task.FromResult<string?>("It can't be found any more. Ask again.");
     public Task<string?> Search(string words) => window.Search(words, null);
+    public Task<string?> Search(string words, string? app) => window.Search(words, app is null || app == "plex" || WebApp.All.Any(a => a.Id == app) ? app : null);
 
     public async Task<string?> Queue(Pick pick)
     {
@@ -429,8 +438,7 @@ internal sealed class Finder(MainWindow window) : IGuide
     private Pick OfAtlas(Finds finds, int index, int? days)
     {
         var t = finds.Atlas.Titles[index];
-        if (_posters is null || _postersOf != finds) (_postersOf, _posters) = (finds, new Posters(finds, window.Online));
-        var posters = _posters;
+        var posters = PostersOf(finds);
         return Keep($"atlas:{index}", id => new Pick(id, t.Series ? PickKind.Series : PickKind.Film, t.Name)
         {
             Year = t.Year > 0 ? t.Year : null, Genres = GenresOf(t), Minutes = t.Minutes, SeenDays = days, Picture = (w, ct) => posters.LoadAsync(index, w > 200, ct),
@@ -439,7 +447,7 @@ internal sealed class Finder(MainWindow window) : IGuide
 
     private Pick OfHistory(WatchedTitle h) => Keep($"seen:{h.App}:{h.Id}", id => new Pick(id, h.Series ? PickKind.Series : PickKind.Film, h.Title)
     {
-        Year = h.Year, Where = NameOf(h), SeenDays = h.Estimated ? null : DaysSince(Local(h.When)), Detail = h.Last is { } last ? "Last watched: " + last : "",
+        Year = h.Year, Where = NameOf(h), SeenDays = h.Estimated ? null : DaysSince(Local(h.When)), Detail = h.Last ?? "", Picture = PosterOf(h),
     }, async () =>
     {
         try

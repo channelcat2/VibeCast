@@ -225,6 +225,8 @@ public interface IGuide
     Task<string?> Queue(Pick pick);
     /// <summary>The plain search, with these words.</summary>
     Task<string?> Search(string words);
+    /// <summary>The same in this app, such as "youtube". Null for the one in use. Since version 35.</summary>
+    Task<string?> Search(string words, string? app);
 }
 
 /// <summary>One of the games of a plugin, for <see cref="PluginApp.Games"/>. Since version 29.</summary>
@@ -244,8 +246,8 @@ public sealed record AppGame(string Id, string Title, Func<Screen> Open)
 }
 
 /// <summary>
-/// Answers what somebody says into the remote when it is more than a title or a command. VibeCast understands commands and searches itself, and only
-/// asks this for the rest. Since version 29.
+/// Answers what somebody says into the remote. VibeCast does commands such as "pause" and "open Netflix" itself, and what is said into a box to type in
+/// is written there. Everything else is offered to this first, and is a plain search when it isn't taken. Since version 29.
 /// </summary>
 /// <param name="Takes">Whether these words are for it. Must answer at once.</param>
 /// <param name="Ask">They were said. What played waits, and goes on once the second is called. That is null when nothing did.</param>

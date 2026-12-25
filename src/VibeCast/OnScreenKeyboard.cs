@@ -114,7 +114,7 @@ public sealed class OnScreenKeyboard
         _row = Rows - 1;
         _column = ((ChipRow)_rows.Children[_row]).Children.Count - 2;
         Paint();
-    });
+    }) { Searches = _kind == "" && _label.StartsWith("Search", StringComparison.OrdinalIgnoreCase) };
 
     /// <summary>What was typed last came from a real keyboard.</summary>
     public bool Real => _real;

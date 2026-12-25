@@ -109,7 +109,7 @@ public sealed class SearchScreen : BoardScreen, ITakesSpeech
         _real = _wrote = false;
         _words = text.Length > 60 ? text[..60].TrimEnd() : text;
         Typed();
-    });
+    }) { Searches = true };
 
     private void Erase()
     {
