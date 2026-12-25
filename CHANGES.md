@@ -4,6 +4,8 @@ The app shows this list when a new version is ready, after an update, and under 
 
 ## Next
 - Choosing where to watch a title opens it in VibeCast whenever it has an app for that service. Crunchyroll no longer opens in a web browser
+
+## 0.1.237
 - Crunchyroll: an episode paused for long stays there instead of its website showing, and Play goes on from the same place
 
 ## 0.1.236
