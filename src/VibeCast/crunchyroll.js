@@ -84,6 +84,7 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
   if (/\/watch\//.test(location.pathname)) setInterval(() => {
     const said = !isRefused() && noted !== watched() && document.querySelector('[data-testid="error-overlay"]')?.innerText?.replace(/\s+/g, ' ').trim();
     if (said) { noted = watched(); window.chrome?.webview?.postMessage({ vibecast: 'trouble', what: 'the player says: ' + said.slice(0, 200) }); }
+    if (said) tv.rest(); // After a long pause it can also say that the stream has ended. Play then loads it again.
   }, 2000);
 
   // The page of a film asks for its stream half a second after it starts loading, and only then for the list of the stream's pieces.
@@ -976,6 +977,8 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
       to: s => { if (held) held.at = s; else { const v = film(); if (v) go(v, s); } },
     },
     begins, gaveUp,
+    /** Its player gives up a long pause, and its page then leaves for the one of the series. It does the latter after a last episode too. */
+    rests: true, toPage,
     /** Subtitles need the answer about the stream, and those that only the player can change need the player. The rest needs the episode's facts. */
     waits: id => !watched() || (id === 'subtitles' ? !ownSubtitles(played) : /^(next|audio|page|about)$/.test(id) && known?.id !== watched()),
     holding: () => !!held,

@@ -1625,6 +1625,97 @@ public class CrunchyrollLoadingTests(HeadlessEdge edge) : CrunchyrollScreenTests
     }
 }
 
+/// <summary>Crunchyroll's player gives up a long pause: its film goes, and its page leaves for the one of the series, all in the same document.</summary>
+public class CrunchyrollLongPauseTests(HeadlessEdge edge) : CrunchyrollScreenTestsShared(edge), IClassFixture<HeadlessEdge>
+{
+    private const string GivesUp = "document.querySelectorAll('video').forEach(v => v.remove()), document.getElementById('content').innerHTML = '<h1>The website</h1>', history.pushState({}, '', '/series/S1/sample'), 0";
+
+    private async Task<SamplePage> Playing(CancellationToken end)
+    {
+        var page = await OpenSlow(end);
+        await page.Press("Enter", 13);
+        await page.Wait(AtFilm);
+        await page.Evaluate("deliver()");
+        await page.Wait("!told().covering && !told().busy && document.querySelector('video').currentTime > 300");
+        return page;
+    }
+    private async Task<SamplePage> Resting(CancellationToken end)
+    {
+        var page = await Playing(end);
+        await page.Evaluate("document.querySelector('video').currentTime = 890, document.querySelector('video').pause(), 0");
+        await page.Wait("!document.querySelector('video').seeking && __vibecastTv.now().paused && __vibecastTv.now().at > 889000");
+        await page.Evaluate("new Promise(r => setTimeout(r, 1200))"); // It looks once a second.
+        await page.Wait("told().mode === 'line'"); // The bar of the pause is up, as with a remote.
+        await page.Evaluate(GivesUp);
+        Assert.Equal("\"/watch/E23EN true true\"", await page.Evaluate("[location.pathname, told().covering, !!document.getElementById('vibecast-veil')].join(' ')"));
+        return page;
+    }
+
+    [Fact]
+    public async Task APausedEpisodeRestsAndGoesOnFromItsPlace()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await Resting(end.Token);
+        Assert.Equal("\"14:50 / 23:20\"", await page.Evaluate("told().clock"));
+        await page.Wait("[...Array(60).keys()].some(i => [40, 60, 80, 100, 120].some(y => document.elementFromPoint(20 + i * 10, innerHeight - y)?.localName === 'vibecast-watch'))"); // In front of the picture.
+        Assert.Equal("\"true 890 false\"", await page.Evaluate("(n => [n.paused, Math.round(n.at / 1000), n.busy].join(' '))(__vibecastTv.now())"));
+        Assert.Contains("the website leaves the video by itself, paused for 0 min", await page.Evaluate("localStorage.told"));
+        await page.Press("ArrowRight", 39); // It can still be moved.
+        await page.Wait("told().load.at === 900");
+        await page.Evaluate("window.old = true");
+        await page.Press("Enter", 13);
+        await page.Wait("!window.old && " + AtFilm);
+        await page.Evaluate("deliver()");
+        await page.Wait("!told().covering && !document.querySelector('video').paused && Math.abs(document.querySelector('video').currentTime - 901) < 3");
+        Assert.Equal("false", await page.Evaluate("!!document.getElementById('vibecast-veil')"));
+        Assert.Empty(page.Errors);
+    }
+
+    [Fact]
+    public async Task BackLeavesARestingEpisode()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await Resting(end.Token);
+        await page.Press("Backspace", 8);
+        await page.Wait("location.pathname === '/'");
+        await page.Until(d => Shows(d, "home", "Sample One") && !d.GetProperty("leaving").GetBoolean(), "the screen again");
+        Assert.Empty(page.Errors);
+    }
+
+    /// <summary>The stream can also have ended while VibeCast slept under the screensaver. The player then only shows a message.</summary>
+    [Fact]
+    public async Task AMessageOfThePlayerAfterAPauseIsNotShown()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await Playing(end.Token);
+        await page.Evaluate("document.querySelector('video').pause(), 0");
+        await page.Evaluate("new Promise(r => setTimeout(r, 1200))");
+        await page.Evaluate("document.getElementById('content').innerHTML = '<div data-testid=\"error-overlay\">Something went wrong</div>', 0");
+        await page.Wait("told().covering && told().load.rests && told().mode === 'line' && !!document.getElementById('vibecast-veil')");
+        await page.Evaluate("new Promise(r => setTimeout(r, 1000))"); // The controls stay, although the page says that it can't play.
+        await page.Evaluate("window.old = true");
+        Assert.Equal("\"line\"", await page.Evaluate("told().mode"));
+        await page.Press("Enter", 13);
+        await page.Wait("!window.old && " + AtFilm);
+        Assert.Empty(page.Errors);
+    }
+
+    /// <summary>After the last episode there is nothing to go on with, so VibeCast's own page of the series comes.</summary>
+    [Fact]
+    public async Task TheEndLeadsToTheSeries()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await Playing(end.Token);
+        await page.Evaluate("document.querySelector('video').currentTime = 1399.5, 0");
+        await page.Wait("document.querySelector('video').ended");
+        await page.Evaluate("new Promise(r => setTimeout(r, 1200))");
+        await page.Evaluate(GivesUp);
+        Assert.Equal("true", await page.Evaluate("!!document.getElementById('vibecast-veil')"));
+        await page.Wait("location.pathname === '/' && told().screen === 'series' && !told().leaving");
+        Assert.Empty(page.Errors);
+    }
+}
+
 /// <summary>What Crunchyroll's pages tell the home page of VibeCast for its row Continue watching.</summary>
 public class CrunchyrollGoingOnTests(HeadlessEdge edge) : CrunchyrollScreenTestsShared(edge), IClassFixture<HeadlessEdge>
 {

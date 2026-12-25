@@ -1103,6 +1103,7 @@ function vibecastScreen(service) {
   function swap(url) {
     const l = ahead();
     if (!l || service.isHome(location.pathname)) return false;
+    l.rests = false;
     l.moved = l.at !== undefined; // It has a place of its own in the account.
     saved.opening = { url, image: goal.image, when: Date.now(), direct: !!window.__vibecastDirect };
     carry();
@@ -1112,12 +1113,74 @@ function vibecastScreen(service) {
   /** The film moves: it goes where it is wanted, or stops. Everything pressed from here on is for the player. */
   addEventListener('playing', e => {
     if (!load || load.given || service.isHome(location.pathname)) return;
+    if (load.rests) { e.target.pause(); return; } // Something of the website underneath.
     if (starting() && load.way) { e.target.pause(); return; } // The film before, which nobody waits for any more.
     if (e.target !== service.film()) return;
     const { at, moved, paused } = load;
     load.given = true;
     if (moved || paused) service.begins({ at, paused: !!paused });
   }, true);
+  // Some services give up a film that is paused for long: the stream ends, and the page goes on to one of the website by itself. That page is not let in.
+  // The film rests instead, with its picture and its place, and Play loads it again from there. Nothing of the service's stream is kept meanwhile.
+  const ready = new Image();
+  let seen = null, clicked = -1e9; // The film as it was last: { path, at, length, paused, since, ended }.
+  function look() {
+    const v = !starting() && !isOver() && service.isFilm(location.pathname) && !service.holding?.() && service.film();
+    if (!v || v.readyState < 2) return;
+    const paused = !!isPaused(), path = location.pathname, at = timeline.at(), length = timeline.length();
+    if (paused && !seen?.paused) ready.src = service.about().image || ''; // Here already when it is needed.
+    seen = { path, at, length, paused, ended: v.ended || at > length - 1, since: paused && seen?.paused && seen.path === path ? seen.since : Date.now() };
+  }
+  /** Lies under this screen until another page comes, so the website is not seen on the way out either. */
+  function veil(image) {
+    const e = el('div');
+    e.id = 'vibecast-veil';
+    e.style.cssText = 'position: fixed; inset: 0; z-index: 2147483647; background: #000 center / cover no-repeat';
+    if (image) e.style.backgroundImage = `url(${JSON.stringify(image)})`;
+    document.documentElement.append(e);
+  }
+  /** Lays the picture of the paused film over whatever its page shows now. False when no film was paused here. */
+  function rest() {
+    if (load?.rests) return true;
+    if (!seen?.paused || seen.ended || seen.path !== location.pathname || isOver()) return false;
+    const { title, by, image } = service.about();
+    clearInterval(waiting);
+    clearTimeout(timer);
+    stopPreview();
+    veil(image);
+    goal = { url: location.pathname + location.search, image, tries: 0 };
+    load = { title, by, at: seen.at, length: seen.length, paused: true, moved: true, rests: true };
+    raise();
+    open = false;
+    busy = covering = true;
+    for (const e of [host, all]) e.classList.add('cover');
+    all.classList.remove('away');
+    poster.src = image || '';
+    stageAt(true);
+    stage.classList.add('on');
+    leaveFilm();
+    if (glass.matches(':popover-open')) glass.hidePopover(); // It was open for the pause, and has to come in front of the picture again.
+    showWatch('line');
+    return true;
+  }
+  if (service.rests) {
+    setInterval(look, 1000);
+    for (const what of ['pause', 'seeked']) addEventListener(what, look, true);
+    addEventListener('pointerdown', e => { if (e.isTrusted) clicked = performance.now(); }, true);
+    window.navigation?.addEventListener('navigate', e => {
+      const to = new URL(e.destination.url), from = location.pathname;
+      if (!service.isFilm(from) || to.origin !== location.origin || to.pathname === from || service.isFilm(to.pathname) || leaving || returning || open || tiny || (busy && !load?.rests)) return;
+      const mins = seen?.paused ? Math.round((Date.now() - seen.since) / 60000) : 0;
+      if (!load?.rests) window.chrome?.webview?.postMessage({ vibecast: 'note', what: `the website leaves the video by itself, ${!seen ? 'before it played' : seen.ended ? 'at its end' : seen.paused ? `paused for ${mins} min` : 'while it played'}` });
+      if (service.isHome(to.pathname) && !seen?.paused && !load?.rests || !e.cancelable || performance.now() - clicked < 1000) return;
+      if (rest()) e.preventDefault();
+      else if (seen?.ended && seen.path === from && service.toPage) {
+        e.preventDefault();
+        veil(service.about().image);
+        service.toPage(tools).then(() => { if (!leaving) goHome(true); });
+      }
+    });
+  }
   // The film that ran as the page was led on to another one. A site can change its address and let that one play on.
   let former = null;
   for (const what of ['emptied', 'loadstart']) addEventListener(what, e => { if (e.target === former?.v) former = null; }, true);
@@ -1303,6 +1366,7 @@ function vibecastScreen(service) {
     if (!r?.items?.length) return false;
     clearInterval(waiting);
     leaveFilm();
+    const film = load?.rests ? null : service.film(); // At rest there is only the website's page below, perhaps with a film of its own.
     load = null;
     raise();
     leaving = open = busy = covering = true;
@@ -1317,7 +1381,7 @@ function vibecastScreen(service) {
     poster.src = v.wide || v.image || '';
     stage.getBoundingClientRect();
     all.classList.remove('same');
-    if (land(service.film(), v)) {
+    if (land(film, v)) {
       stage.classList.remove('on', 'film', 'moving');
       for (const e of [host, all]) e.classList.remove('cover');
       document.documentElement.setAttribute('vibecast-over', '');
@@ -1740,7 +1804,7 @@ function vibecastScreen(service) {
   });
   const isPaused = () => ahead() ? !!load.paused : service.paused?.() ?? !!service.film()?.paused;
   /** The page asks for something else first, instead of playing. On this screen's own page there is nothing of that yet. */
-  const barred = () => !(starting() && (open || load.way)) && !!service.blocked?.();
+  const barred = () => !(starting() && (open || load.way || load.rests)) && !!service.blocked?.();
   const filmOn = () => {
     if (starting()) return true;
     const v = !isOver() && !service.isHome(location.pathname) && service.film();
@@ -1770,6 +1834,7 @@ function vibecastScreen(service) {
   function togglePlay(sure) {
     if (sure !== true && window.__vibecast?.refuses()) return;
     const l = ahead();
+    if (l?.rests) { l.paused = false; swap(goal.url); return; }
     if (l) { l.paused = !l.paused; if (mode) tell(); return; }
     if (service.toggle) service.toggle(); else window.__vibecast?.toggle(undefined, true);
     setTimeout(() => { if (mode) tell(); }, 150);
@@ -1999,7 +2064,7 @@ function vibecastScreen(service) {
     const ahead = target !== null ? Math.round(target - now) : 0, words = live ? 'Live' : long > 0 ? `${clock(at)} / ${clock(long)}` : starting() ? 'Loading…' : '';
     const jump = Math.abs(ahead) >= 5 ? `${ahead > 0 ? '+' : '−'}${clock(Math.abs(ahead))}` : '';
     time.classList.toggle('live', live);
-    time.classList.toggle('waits', starting());
+    time.classList.toggle('waits', starting() && !load.rests);
     if (time.dataset.words !== words + jump) { time.dataset.words = words + jump; time.replaceChildren(...(jump ? [el('small', '', jump)] : []), words); }
   }
   /** The place and the film's own small picture of it, above the line. */
@@ -2184,6 +2249,7 @@ function vibecastScreen(service) {
       service.heard?.({ guest, more });
       if (to !== undefined) { corner = to && { ...to, when: Date.now() }; if (corner && tiny && tiny.is !== 'out') toPlace(); }
       if ((!!tiny && tiny.is !== 'out') !== inCorner) return null;
+      if (load?.rests && busy) return { url: location.href, title: load.title || '', by: load.by || '', image: goal.image, at: Math.round(load.at * 1000), length: load.length > 0 ? Math.round(load.length * 1000) : 0, paused: true, busy: false, goes: false, ended: false, seek: true };
       const v = service.film();
       if (inCorner && v && v !== tiny.v) { tiny.v.removeAttribute('vibecast-small'); (tiny.v = v).setAttribute('vibecast-small', ''); } // The next film can come with a player of its own.
       if (!v || open || service.isHome(location.pathname) || service.refused?.() || service.apart?.()) return null;
@@ -2229,5 +2295,5 @@ function vibecastScreen(service) {
   window.navigation?.addEventListener('currententrychange', check);
   setInterval(() => { if (open && !busy && vibecastAsksPerson()) hide(); else if (!isOver()) check(); }, 1000); // Whatever led here, the website is not left in sight.
   for (const what of ['popstate', 'pageshow']) addEventListener(what, e => { if (e.persisted) { leaving = false; hide(); } check(); });
-  return { check, learned, /** One question at a time, also for what the service offers itself. */ ask, forget: () => keep({ trail: [], now: null }), /** The rows are read anew when it shows itself again. */ afresh() { screen = ''; } };
+  return { check, learned, rest, /** One question at a time, also for what the service offers itself. */ ask, forget: () => keep({ trail: [], now: null }), /** The rows are read anew when it shows itself again. */ afresh() { screen = ''; } };
 }
