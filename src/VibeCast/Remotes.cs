@@ -659,7 +659,6 @@ public sealed partial class Remotes
             _greeting = true;
             try
             {
-                if (_keys == default) _keys = await FindKeys();
                 var connection = _connection;
                 for (var attempt = 0; attempt < 3 && !_closed && Remote.Connected && _command is not null; attempt++)
                 {
@@ -669,7 +668,7 @@ public sealed partial class Remotes
                     {
                         if (_keys.First > 0) { _owner._greeted = this; await _owner.Helper.Expect(_keys.First, _keys.Last, Label).WaitAsync(Patience); }
                         Voice.Hello();
-                        if (_noKeys = _keys.First == 0) return;
+                        if (_keys.First == 0) { _noKeys = _looked; return; }
                     }
                     // Usually answers within a tenth of a second.
                     for (var i = 0; i < 10 && connection == _connection; i++)
@@ -685,22 +684,35 @@ public sealed partial class Remotes
         }
 
         private (int First, int Last) _keys;
-        /// <summary>Windows keeps the buttons' service to itself, but says where it begins. It ends where the next one begins.</summary>
-        private async Task<(int, int)> FindKeys()
+        private bool _looked; // Windows answered where the buttons are, even if only that it doesn't know.
+        /// <summary>
+        /// Windows keeps the buttons' service to itself, but says where it begins. It ends where the next one begins.
+        /// Only for the time before anything else of the remote is in use: Windows gives out the same services again, so closing these here closes the microphone's too.
+        /// Not on the thread of the picture, which it held up for a fifth of a second.
+        /// </summary>
+        private async Task FindKeys()
         {
-            var all = (await Soon(_device.GetGattServicesAsync(BluetoothCacheMode.Cached))).Services;
-            var places = all.Select(s => (s.Uuid, At: (int)s.AttributeHandle)).ToList();
-            foreach (var s in all) s.Dispose();
-            var first = places.FirstOrDefault(p => p.Uuid == GattServiceUuids.HumanInterfaceDevice).At;
-            var last = places.Where(p => p.At > first).Select(p => p.At - 1).DefaultIfEmpty(0xFFFF).Min();
-            _owner.Note(first == 0 ? "Windows does not say where the buttons are" : $"buttons are at {first:X4} to {last:X4}");
-            return (first, first == 0 ? 0 : last);
+            if (_looked) return;
+            try
+            {
+                _keys = await Task.Run(async () =>
+                {
+                    var all = (await Soon(_device.GetGattServicesAsync(BluetoothCacheMode.Cached))).Services;
+                    try { return RemoteButtons.Place(all.Select(s => (s.Uuid, (int)s.AttributeHandle))); }
+                    finally { foreach (var s in all) s.Dispose(); }
+                });
+                _looked = true;
+                _owner.Note(_keys.First == 0 ? "Windows does not say where the buttons are" : $"buttons are at {_keys.First:X4} to {_keys.Last:X4}");
+            }
+            catch (Exception e) when (Expected(e) || e is ObjectDisposedException) { Debug.WriteLine(e); _owner.Note($"looking for the buttons failed: {e.GetType().Name}"); } // The microphone works without.
         }
 
         /// <summary>False when the remote did not answer in full, so that this has to be done again.</summary>
         private async Task<bool> Subscribe(BluetoothCacheMode mode)
         {
             Drop();
+            await FindKeys();
+            if (_closed) return false;
             var voice = await Soon(_device.GetGattServicesForUuidAsync(VoiceService, mode));
             _services.AddRange(voice.Services);
             if (voice.Services.Count > 0)
@@ -778,7 +790,7 @@ public sealed partial class Remotes
             {
                 await before;
                 try { await Soon(to.WriteValueAsync(command.AsBuffer(), GattWriteOption.WriteWithoutResponse)); }
-                catch (Exception e) when (Expected(e) || e is ObjectDisposedException) { Debug.WriteLine(e); _owner.Note($"a command to the microphone failed: {e.GetType().Name}"); }
+                catch (Exception e) when (Expected(e) || e is ObjectDisposedException) { Debug.WriteLine(e); _owner.Note($"a command to the microphone failed: {e.GetType().Name}"); if (e is ObjectDisposedException && to == _command) _done = false; } // Closed for good, so the next look after it subscribes anew.
             }
         }
 
