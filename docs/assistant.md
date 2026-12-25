@@ -51,6 +51,7 @@ With the [Reelhound plugin](https://github.com/channelcat2/VibeCast-plugin-reelh
 
 - It looks up every film that fits and shows those that can be had, with the quality and size of the copy you have now.
 - OK on a cover leaves it out. The button, or saying "yes", starts the rest. Nothing starts before that.
+- For upgrades it says that each old copy is deleted once its new one is in place. Radarr does this for upgrades within one Radarr. If 4K has a Radarr of its own, that one needs a script that removes the film from the other, or both copies stay.
 - The covers then show how far each download is. Ask "how are my downloads" to see them again later.
 - How large the new copies are is only known once they are found. A film in 4K often takes 20 to 80 GB.
 
