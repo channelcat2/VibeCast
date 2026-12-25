@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.236
 - YouTube videos that have 5.1 sound now play in 5.1 on a TV or receiver that supports it
 
 ## 0.1.235
