@@ -3,7 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
-- The picture no longer freezes for seconds when a remote with a weak connection comes and goes
+- VibeCast should no longer freeze for seconds while a remote keeps losing its connection. Not yet tried with a real remote
+- This stops only the freeze: a remote that loses its connection can still do so
 
 ## 0.1.241
 - Airplanes and the other moving themes should run more smoothly behind the home page, above all on slower PCs
