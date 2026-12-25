@@ -63,7 +63,7 @@ internal static class SurroundOutput
             if (on)
             {
                 if (SoundFormat.Channels(now) > 2) return true;
-                if ((to = Find(Client(output), now)) is null) return false;
+                if ((to = Find(Client(output), now)) is null) { InputLog.Note($"Sound output stays at {SoundFormat.Tell(now)}, it takes no surround"); return false; }
                 (settings.SurroundBefore, settings.SurroundSet) = (Convert.ToBase64String(now), Convert.ToBase64String(to)); // First, so that it can be put back whatever happens.
                 settings.Save();
             }
@@ -76,7 +76,7 @@ internal static class SurroundOutput
             try
             {
                 var result = ((IPolicyConfig)new PolicyConfig()).SetDeviceFormat(output, format, mix);
-                VlcEngine.Log($"sound output from {SoundFormat.Channels(now)} to {SoundFormat.Channels(to)} channels at {SoundFormat.Rate(to)}: {result:x}");
+                InputLog.Note($"Sound output from {SoundFormat.Tell(now)} to {SoundFormat.Tell(to)}, Windows answers {result:x}");
                 if (result < 0 && on) lock (Refused) Refused[output] = Environment.TickCount64 + RefusedMs;
                 return result >= 0;
             }

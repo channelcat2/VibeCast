@@ -512,7 +512,7 @@ internal sealed class OptionsPage : Screen
                 [(false, "Decode on this PC"), (true, "Send to receiver")], () => s.Passthrough, v => s.Passthrough = v),
             Pick(sound, MenuIcons.Sound, "Sound output", "The device that plays the sound. For Atmos, choose the HDMI output your TV or receiver is connected to.",
                 devices, () => s.AudioDevice ?? "", v => s.AudioDevice = v.Length > 0 ? v : null),
-            Switch(sound, MenuIcons.Surround, "Automatic surround output", "Sets Windows to 7.1 or 5.1 while a sound mode or a film with surround sound plays, and restores the previous setting afterwards. "
+            Switch(sound, MenuIcons.Surround, "Automatic surround output", "Sets Windows to 7.1 or 5.1 while a sound mode, a film or a YouTube video with surround sound plays, and restores the previous setting afterwards. "
                 + "Requires a TV or receiver that supports it. Sound can pause for a moment when it switches.", () => s.AutoSurround, v => s.AutoSurround = v),
             Pick(sound, SoundMenu.Icon, "Sound mode for films", "Plays Plex films through all your surround speakers. You can also change it in the menu during a film. Doesn't apply to YouTube, Netflix and other apps.",
                 [(SoundMode.Off, SoundMode.Standard), .. SoundMode.All.Select(m => (m.Id, m.Name))], () => SoundMode.Of(s.FilmSound.Mode)?.Id ?? SoundMode.Off, v => s.FilmSound = s.FilmSound with { Mode = v }) with { Of = [Plex] },

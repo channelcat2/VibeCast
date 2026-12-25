@@ -917,11 +917,28 @@ public sealed class WebHost : Grid
     /// <summary>What was chosen for the film that a page asked about. It opens as after a press on the page, for only then may it fill the screen.</summary>
     internal void Answer(int turn, bool play) => _ = Call("Runtime.evaluate", new { expression = $"window.__vibecastAnswer?.({turn}, {(play ? "true" : "false")})", userGesture = true });
 
-    private string ThemeScript => $"window.__vibecastVolume = {JsonSerializer.Serialize(_volume)}; window.__vibecastInParty = {(_inParty ? "true" : "false")}; window.__vibecastTitleTheme = {JsonSerializer.Serialize(VibeCast.Core.TitleTheme.Of(_titleTheme).Id)}; window.__vibecastRatings = {JsonSerializer.Serialize(_ratings)}; window.__vibecastTv?.rethemed?.(); window.__vibecastTv?.ratings?.();";
+    private bool _surround;
+    /// <summary>The sound output can play 5.1, so YouTube may choose it. A page that is open already goes by it from its next video page on.</summary>
+    internal bool Surround { get => _surround; set { if (_surround != value) { _surround = value; Retheme(); } } }
+    /// <summary>Sets Windows to surround for the sound of a page, or back. Done when the sound can start.</summary>
+    internal Func<bool, Task>? Speakers { get; init; }
+
+    /// <summary>A page wants to play 5.1, and holds the sound back until it hears that it can. Or it doesn't need it any more.</summary>
+    private async void Speak(WebView2 view, bool on, int turn)
+    {
+        var clock = Stopwatch.StartNew();
+        if ((View == view || _small?.View == view) && Speakers is { } speakers) await speakers(on);
+        if (!on || turn == 0) return;
+        WebLog.Say("YouTube", $"sound in 5.1, speakers after {clock.ElapsedMilliseconds} ms");
+        try { if (view.CoreWebView2 is { } core) await core.ExecuteScriptAsync($"window.__vibecastSpeakers?.({turn})"); }
+        catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException or ObjectDisposedException) { Debug.WriteLine(e); }
+    }
+
+    private string ThemeScript => $"window.__vibecastVolume = {JsonSerializer.Serialize(_volume)}; window.__vibecastInParty = {(_inParty ? "true" : "false")}; window.__vibecastSurround = {(_surround ? "true" : "false")}; window.__vibecastTitleTheme = {JsonSerializer.Serialize(VibeCast.Core.TitleTheme.Of(_titleTheme).Id)}; window.__vibecastRatings = {JsonSerializer.Serialize(_ratings)}; window.__vibecastTv?.rethemed?.(); window.__vibecastTv?.ratings?.();";
 
     private async void Retheme()
     {
-        var (theme, party, ratings) = (_titleTheme, _inParty, _ratings);
+        var (theme, party, ratings, surround) = (_titleTheme, _inParty, _ratings, _surround);
         foreach (var (id, view) in _views.ToList())
             try
             {
@@ -931,7 +948,7 @@ public sealed class WebHost : Grid
                 await core.ExecuteScriptAsync(ThemeScript);
             }
             catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException or ObjectDisposedException) { Debug.WriteLine(e); }
-        if (_titleTheme != theme || _inParty != party || _ratings != ratings) Retheme(); // Changed again meanwhile.
+        if (_titleTheme != theme || _inParty != party || _ratings != ratings || _surround != surround) Retheme(); // Changed again meanwhile.
     }
 
     private void Listen(WebView2 view, CoreWebView2Frame frame)
@@ -1289,6 +1306,12 @@ public sealed class WebHost : Grid
         if (kind.GetString() == "layout")
         {
             if (app is not null && source is not null && _drawn.TryGetValue(app, out var drawn)) drawn.TrySetResult();
+            return;
+        }
+        if (kind.GetString() == "surround")
+        {
+            if (app == "youtube" && source?.StartsWith("https://www.youtube.com/", StringComparison.Ordinal) == true && doc.RootElement.TryGetProperty("on", out var wants))
+                Speak(view, wants.ValueKind == JsonValueKind.True, doc.RootElement.TryGetProperty("turn", out var asks) && asks.TryGetInt32(out var number) ? number : 0);
             return;
         }
         if (View != view) return;

@@ -35,6 +35,7 @@
     <EmbeddedResource Include="remote.js" LogicalName="remote.js" />
     <EmbeddedResource Include="youtube.js" LogicalName="youtube.js" />
     <EmbeddedResource Include="watch.js" LogicalName="watch.js" />
+    <EmbeddedResource Include="surround.js" LogicalName="surround.js" />
     <EmbeddedResource Include="common.js" LogicalName="common.js" />
     <EmbeddedResource Include="subtitles.js" LogicalName="subtitles.js" />
     <EmbeddedResource Include="captions.js" LogicalName="captions.js" />

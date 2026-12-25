@@ -37,7 +37,7 @@ Sound modes spread the sound of a Plex film over your surround speakers. Choose 
 
 **Standard** plays the original sound, and is what you start with.
 
-Windows sends stereo to most TVs and receivers, even when they support 7.1. **Settings > Sound > Automatic surround output** sets Windows to 7.1 or 5.1 while a sound mode or a film with decoded surround sound plays, and puts it back about two seconds after it ends. Your receiver should then show PCM with 7.1 or 5.1 channels. If VibeCast is closed by a crash, it puts Windows back the next time it starts.
+Windows sends stereo to most TVs and receivers, even when they support 7.1. **Settings > Sound > Automatic surround output** sets Windows to 7.1 or 5.1 while a sound mode, a film with decoded surround sound or a YouTube video in 5.1 plays, and puts it back about two seconds after it ends, or when you leave YouTube. Your receiver should then show PCM with 7.1 or 5.1 channels. If VibeCast is closed by a crash, it puts Windows back the next time it starts.
 
 Dolby and DTS that go to a receiver stay untouched, unless you turn on **Apply to Dolby and DTS**. This PC then decodes them while a mode is on, which gives up Atmos. YouTube and the streaming services can't be changed.
 

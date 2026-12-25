@@ -29,7 +29,7 @@ public static class AppScripts
     {
         string[] parts = id switch
         {
-            "youtube" => ["common.js", "youtube.js", "watch.js"],
+            "youtube" => ["surround.js", "common.js", "youtube.js", "watch.js"],
             "crunchyroll" => ["common.js", "looks.js", "tv.js", "shelves.js", "captions.js", "crunchyroll.js"],
             _ => ["common.js", "looks.js", "tv.js", "shelves.js", id + ".js"],
         };

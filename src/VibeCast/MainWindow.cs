@@ -166,12 +166,12 @@ public sealed partial class MainWindow : Window, IShell
         if (Environment.GetEnvironmentVariable("VIBECAST_SERVER") is { } dev) _account = new PlexAccount(_http, Settings.ClientId, dev);
 #endif
         TitleRatings = new TitleRatings(Online, System.IO.Path.Combine(Settings.Folder, "ratings.json"));
-        _web = new WebHost(_shelf) { History = _history, Viewer = () => Settings.Now, Subtitles = Settings.Subtitles, TitleTheme = Settings.TitleTheme, Ratings = RatingsOn, RatingsOf = (t, ct) => TitleRatings.OfAsync(t, ct) };
+        _web = new WebHost(_shelf) { Speakers = WebSurround, History = _history, Viewer = () => Settings.Now, Subtitles = Settings.Subtitles, TitleTheme = Settings.TitleTheme, Ratings = RatingsOn, RatingsOf = (t, ct) => TitleRatings.OfAsync(t, ct) };
         TellRatings();
         Pointer.Watch();
         Hdr = new HdrSwitch(Displays.GetHdr, Displays.SetHdr, () => Settings.HdrToRestore, d => { Settings.HdrToRestore = d; Settings.Save(); }) { Changed = (on, ms) => InputLog.Note($"The screen went {(on ? "into" : "out of")} HDR in {ms} ms") };
         Atmos = new HdrSwitch(SpatialSound.Read, (o, on) => SpatialSound.Write(o, on, Settings), () => Settings.AtmosToRestore, o => { Settings.AtmosToRestore = o; Settings.Save(); }) { SettleMs = 200, Changed = (on, ms) => InputLog.Note($"Atmos went {(on ? "on" : "off")} in {ms} ms") };
-        SurroundOut = new SurroundSwitch(new HdrSwitch(SurroundOutput.Read, (o, on) => SurroundOutput.Write(o, on, Settings), () => SurroundOutput.Owed(Settings), o => { Settings.SurroundToRestore = o; Settings.Save(); }) { SettleMs = 300, GiveUpMs = 3500 },
+        SurroundOut = new SurroundSwitch(new HdrSwitch(SurroundOutput.Read, (o, on) => SurroundOutput.Write(o, on, Settings), () => SurroundOutput.Owed(Settings), o => { Settings.SurroundToRestore = o; Settings.Save(); }) { SettleMs = 300, GiveUpMs = 3500, Changed = (on, ms) => InputLog.Note($"Surround went {(on ? "on" : "off")} in {ms} ms") },
             SurroundOutput.Default, () => Settings.AutoSurround);
 
         // Plex in its own colour, before the pages of the server.
@@ -379,6 +379,7 @@ public sealed partial class MainWindow : Window, IShell
             _ = Hdr.Off(); // Left on only if the last run was cut short.
             _ = Atmos.Off();
             _ = SurroundOut.End();
+            LookForSurround();
             Connect();
             Link.Start();
             if (_devSize is null) // A scripted check must not switch the TV over, or take somebody's remote.
@@ -1328,11 +1329,12 @@ public sealed partial class MainWindow : Window, IShell
             TakeKeys(); // Back must work while it loads.
         }
         if (cover) _ = Unveil(way);
+        if (app.Id == "youtube") LookForSurround();
         // The screen and the sound switch over while the card grows.
         if (!app.HasHdr) ScreenBack();
         else if (Settings.StreamingHdr) TurnHdrOn();
         var sound = Task.CompletedTask;
-        if (!app.HasAtmos || !Settings.StreamingAtmos) SoundBack();
+        if (!app.HasAtmos || !Settings.StreamingAtmos) SoundBack(app);
         else if (SpatialSound.Output() is { } output) sound = Task.WhenAny(Atmos.On(output), Task.Delay(2500));
         // Starting a browser keeps this thread busy, which would make the movement stutter. One that is there, or was started ahead, only has to wake up.
         if (cover && !_web.StartsQuickly(app)) await (film ? Drawn() : moved);
@@ -1421,7 +1423,31 @@ public sealed partial class MainWindow : Window, IShell
     // The screen and the sound switch with a moment of black and silence, which a film that goes on in the corner is spared.
     private bool _screenWaits, _soundWaits;
     private void ScreenBack() { if (Together.Corner.Lent) _screenWaits = true; else _ = Hdr.Off(); }
-    private void SoundBack() { if (Together.Corner.Lent) _soundWaits = true; else _ = Atmos.Off(); }
+    /// <param name="next">The app that opens now, if any.</param>
+    private void SoundBack(WebApp? next = null) { if (Together.Corner.Lent) _soundWaits = true; else SoundGone(next); }
+    private void SoundGone(WebApp? next = null)
+    {
+        _ = Atmos.Off();
+        if (next?.Id != "youtube") _ = WebSurround(false); // From one video to the next it stays, or the sound would stop twice.
+    }
+
+    private const string WebSound = "web";
+    private bool _webSurround;
+    /// <summary>A website plays 5.1, or no longer.</summary>
+    private Task WebSurround(bool on)
+    {
+        if (!on && !_webSurround) return Task.CompletedTask;
+        _webSurround = on;
+        return SurroundOut.Use(WebSound, on);
+    }
+
+    /// <summary>Finds out whether the sound output can play 5.1, which decides what YouTube is allowed to choose. A receiver may have been switched on since.</summary>
+    private async void LookForSurround()
+    {
+        var allowed = Settings.AutoSurround;
+        _web.Surround = await Task.Run(() => SurroundOutput.Default() is { } output && SurroundOutput.Read(output) is var now && (now.On || now.Supported && allowed));
+    }
+
     /// <summary>No film is in the corner any more.</summary>
     internal void CornerClosed()
     {
@@ -1429,7 +1455,7 @@ public sealed partial class MainWindow : Window, IShell
         (_screenWaits, _soundWaits) = (false, false);
         if (_closing || _starting || _playback.Active || _web.App is not null) return; // What is in front, or a film that starts now, has set them for itself.
         if (screen) _ = Hdr.Off();
-        if (sound) _ = Atmos.Off();
+        if (sound) SoundGone();
     }
 
     /// <summary>The film in the corner takes the whole window again, over whatever is here. False when it is gone.</summary>
@@ -2719,7 +2745,7 @@ public sealed partial class MainWindow : Window, IShell
             _home.Hide();
             SettleInPlex();
             if (_screenWaits && !_playback.IsHdr) _ = Hdr.Off();
-            if (_soundWaits) _ = Atmos.Off();
+            if (_soundWaits) SoundGone();
             (_screenWaits, _soundWaits) = (false, false);
             return true;
         }

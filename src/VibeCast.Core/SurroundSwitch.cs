@@ -57,6 +57,10 @@ public static class SoundFormat
     public static int Channels(ReadOnlySpan<byte> format) => BinaryPrimitives.ReadInt16LittleEndian(format[2..]);
     public static int Rate(ReadOnlySpan<byte> format) => BinaryPrimitives.ReadInt32LittleEndian(format[4..]);
 
+    /// <summary>For the log.</summary>
+    public static string Tell(ReadOnlySpan<byte> format) => $"{Channels(format)} channels, {Rate(format)} Hz, {BinaryPrimitives.ReadInt16LittleEndian(format[14..])} bits"
+        + (format.Length >= Size ? $", speakers {BinaryPrimitives.ReadInt32LittleEndian(format[20..]):x}" : "");
+
     /// <summary>Whether two mean the same, however they are written down.</summary>
     public static bool Same(ReadOnlySpan<byte> a, ReadOnlySpan<byte> b) => Channels(a) == Channels(b) && Rate(a) == Rate(b) && a[14] == b[14]
         && (a.Length < Size || b.Length < Size || a[18] == b[18] && a.Slice(20, 4).SequenceEqual(b.Slice(20, 4)));

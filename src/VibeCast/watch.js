@@ -922,6 +922,7 @@
       add('Dropped frames', `${q.droppedVideoFrames.toLocaleString()} of ${q.totalVideoFrames.toLocaleString()}`);
     }
     add('Formats', n.codecs);
+    if (/\b(ec|ac)-3\b/.test(n.codecs)) add('Sound', '5.1 surround');
     add('Colour', n.color);
     add('Connection', n.bandwidth_kbps);
     add('Loaded ahead', n.buffer_health_seconds);
