@@ -8,6 +8,14 @@ public class FilmScriptTests
     private const long Hour = 3_600_000;
     private static PlexStream Sub(string label, string codec = "srt", int index = 1) => new() { Id = label, Codec = codec, Index = index, DisplayTitle = label };
 
+    [Fact]
+    public void TheLogSaysWhyThereAreNoLines()
+    {
+        Assert.Equal("it has no subtitles", FilmScript.Why([]));
+        Assert.Equal("none of 2 subtitles is text (pgs)", FilmScript.Why([Sub("English", "pgs"), Sub("French", "pgs", 2)]));
+        Assert.StartsWith("1 of 2", FilmScript.Why([Sub("English", "pgs"), Sub("French", "srt", 2)]));
+    }
+
     private static async Task<(int Lines, string Asked)> Read(PlexStream? chosen, long duration, params (PlexStream Stream, int Lines)[] all)
     {
         var asked = new List<string>();
