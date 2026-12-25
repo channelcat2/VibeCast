@@ -5,6 +5,15 @@ namespace VibeCast.Tests;
 
 public class RemoteTests
 {
+    [Fact]
+    public void The_buttons_end_where_the_next_service_begins()
+    {
+        Guid hid = new("00001812-0000-1000-8000-00805f9b34fb"), battery = new("0000180f-0000-1000-8000-00805f9b34fb"), voice = new("ab5e0001-5a21-4f05-bc7d-af01f617b664");
+        Assert.Equal((0x3B, 0x48), RemoteButtons.Place([(voice, 0x49), (battery, 0x30), (hid, 0x3B), (Guid.Empty, 0x60)]));
+        Assert.Equal((0x3B, 0xFFFF), RemoteButtons.Place([(battery, 0x30), (hid, 0x3B)]));
+        Assert.Equal((0, 0), RemoteButtons.Place([(battery, 0x30)]));
+    }
+
     [Theory]
     [InlineData("03", RemoteButton.Up)] [InlineData("0300", RemoteButton.Up)] [InlineData("0300000000000000", RemoteButton.Up)] [InlineData("4200", RemoteButton.Up)] [InlineData("420000", RemoteButton.Up)]
     [InlineData("07", RemoteButton.Ok)] [InlineData("4100", RemoteButton.Ok)] [InlineData("0B", RemoteButton.Back)] [InlineData("2402", RemoteButton.Back)]

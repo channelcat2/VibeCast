@@ -9,6 +9,15 @@ public enum RemoteButton
 
 public static class RemoteButtons
 {
+    /// <summary>Where the service of the buttons begins and ends among all services of a remote. Zeros when it is not there.</summary>
+    public static (int First, int Last) Place(IEnumerable<(Guid Service, int At)> services)
+    {
+        var all = services.ToList();
+        var first = all.FirstOrDefault(s => s.Service == Buttons).At;
+        return first == 0 ? (0, 0) : (first, all.Where(s => s.At > first).Select(s => s.At - 1).DefaultIfEmpty(0xFFFF).Min());
+    }
+    private static readonly Guid Buttons = new("00001812-0000-1000-8000-00805f9b34fb"); // Human interface device.
+
     /// <summary>The number each button has in the remote's short reports, which are a list of buttons held down.</summary>
     private static readonly RemoteButton?[] ByIndex =
     [
