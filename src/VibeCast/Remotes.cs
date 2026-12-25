@@ -94,7 +94,9 @@ public sealed partial class Remotes
 
     /// <summary>Windows sometimes never answers when a remote falls asleep at the wrong moment. Whoever waited on would keep the microphone dead until VibeCast restarts.</summary>
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(10);
-    private static Task<T> Soon<T>(Windows.Foundation.IAsyncOperation<T> what) => what.AsTask().WaitAsync(Patience);
+    /// <summary>Not on the thread of the picture, as Windows can hold up even the beginning of a call while a remote comes and goes.</summary>
+    private static Task<T> Soon<T>(Func<Windows.Foundation.IAsyncOperation<T>> what) => Aside.Run(() => what().AsTask(), Patience);
+    private Task _leaving = Task.CompletedTask; // The connections that are being closed. A new one waits for them.
 
     // ---- The remotes that are paired ----
 
@@ -144,15 +146,16 @@ public sealed partial class Remotes
         BluetoothLEDevice? device = null;
         try
         {
-            device = await BluetoothLEDevice.FromIdAsync(id);
+            try { await _leaving.WaitAsync(Patience); } catch (TimeoutException) { Note("an old connection is still being closed"); }
+            device = await Soon(() => BluetoothLEDevice.FromIdAsync(id));
             if (device is null) return;
             var mine = RemoteName().IsMatch(device.Name) || device.Appearance.Category == RemoteKind;
             if (!mine)
             {
                 // Only what Windows remembers of it, so that nobody's watch or mouse is bothered.
-                var services = await device.GetGattServicesForUuidAsync(VoiceService, BluetoothCacheMode.Cached);
+                var services = await Soon(() => device.GetGattServicesForUuidAsync(VoiceService, BluetoothCacheMode.Cached));
                 mine = services.Services.Count > 0;
-                foreach (var s in services.Services) s.Dispose();
+                await Task.Run(() => { foreach (var s in services.Services) s.Dispose(); });
             }
             if (!mine) _others.Add(id);
             if (!mine || _closed || _links.ContainsKey(id)) { device.Dispose(); return; }
@@ -172,7 +175,7 @@ public sealed partial class Remotes
     {
         _others.Remove(id);
         if (!_links.Remove(id, out var link)) return;
-        link.Close();
+        _leaving = Task.WhenAll(_leaving, link.Close());
         _all.Remove(link.Remote);
         Untrace(link);
         foreach (var (number, l) in _tracedBefore.ToList()) if (l == link) _tracedBefore.Remove(number);
@@ -189,7 +192,7 @@ public sealed partial class Remotes
         catch (Exception e) when (Expected(e)) { Debug.WriteLine(e); }
         try { if (_adapters?.Status is DeviceWatcherStatus.Started or DeviceWatcherStatus.EnumerationCompleted) _adapters.Stop(); }
         catch (Exception e) when (Expected(e)) { Debug.WriteLine(e); }
-        foreach (var link in _links.Values) link.Close();
+        Task.WhenAll([_leaving, .. _links.Values.Select(l => l.Close())]).Wait(1000); // Windows closes what is left when VibeCast is gone.
         _links.Clear();
     }
 
@@ -555,10 +558,10 @@ public sealed partial class Remotes
         {
             try
             {
-                var session = await Soon(GattSession.FromDeviceIdAsync(_device.BluetoothDeviceId));
+                var session = await Soon(() => GattSession.FromDeviceIdAsync(_device.BluetoothDeviceId));
                 if (_closed) { session?.Dispose(); return; }
                 _session = session;
-                if (session is not null) session.MaintainConnection = true; // Comes back by itself when a button wakes the remote.
+                if (session is not null) await Task.Run(() => session.MaintainConnection = true); // Comes back by itself when a button wakes the remote.
             }
             catch (Exception e) when (Expected(e)) { Debug.WriteLine(e); }
             if (Remote.Connected) SetUp();
@@ -697,7 +700,7 @@ public sealed partial class Remotes
             {
                 _keys = await Task.Run(async () =>
                 {
-                    var all = (await Soon(_device.GetGattServicesAsync(BluetoothCacheMode.Cached))).Services;
+                    var all = (await Soon(() => _device.GetGattServicesAsync(BluetoothCacheMode.Cached))).Services;
                     try { return RemoteButtons.Place(all.Select(s => (s.Uuid, (int)s.AttributeHandle))); }
                     finally { foreach (var s in all) s.Dispose(); }
                 });
@@ -710,14 +713,15 @@ public sealed partial class Remotes
         /// <summary>False when the remote did not answer in full, so that this has to be done again.</summary>
         private async Task<bool> Subscribe(BluetoothCacheMode mode)
         {
-            Drop();
+            await Drop().WaitAsync(Patience); // To the end: what is closed later would close what is opened now.
+            if (_closed) return false;
             await FindKeys();
             if (_closed) return false;
-            var voice = await Soon(_device.GetGattServicesForUuidAsync(VoiceService, mode));
+            var voice = await Soon(() => _device.GetGattServicesForUuidAsync(VoiceService, mode));
             _services.AddRange(voice.Services);
             if (voice.Services.Count > 0)
             {
-                var parts = (await Soon(voice.Services[0].GetCharacteristicsAsync(mode))).Characteristics;
+                var parts = (await Soon(() => voice.Services[0].GetCharacteristicsAsync(mode))).Characteristics;
                 GattCharacteristic? Part(Guid id) => parts.FirstOrDefault(c => c.Uuid == id);
                 if (Part(VoiceCommand) is { } command && Part(VoiceSound) is { } sound && Part(VoiceControl) is { } control
                     && await Listen(control, b => { _owner.Note("microphone: " + Convert.ToHexString(b)); Voice.OnControl(b, Environment.TickCount64); if (Voice.Waiting) _clock.Start(); }))
@@ -729,20 +733,20 @@ public sealed partial class Remotes
             }
             else if (voice.Status == GattCommunicationStatus.Success && mode == BluetoothCacheMode.Uncached && Remote.HasVoice != true) Remote.HasVoice = false;
 
-            var keys = await Soon(_device.GetGattServicesForUuidAsync(KeyService, mode));
+            var keys = await Soon(() => _device.GetGattServicesForUuidAsync(KeyService, mode));
             foreach (var service in keys.Services)
             {
                 _services.Add(service);
-                foreach (var c in (await Soon(service.GetCharacteristicsAsync(mode))).Characteristics)
+                foreach (var c in (await Soon(() => service.GetCharacteristicsAsync(mode))).Characteristics)
                     if (c.CharacteristicProperties.HasFlag(GattCharacteristicProperties.Notify))
                         await Listen(c, b => { _owner.Note("key service: " + Convert.ToHexString(b)); if (RemoteButtons.TryReadTvKey(b, out var button)) _owner.Report(this, button, false); });
             }
 
-            var power = await Soon(_device.GetGattServicesForUuidAsync(GattServiceUuids.Battery, mode));
+            var power = await Soon(() => _device.GetGattServicesForUuidAsync(GattServiceUuids.Battery, mode));
             foreach (var service in power.Services)
             {
                 _services.Add(service);
-                if ((await Soon(service.GetCharacteristicsForUuidAsync(GattCharacteristicUuids.BatteryLevel, mode))).Characteristics.FirstOrDefault() is not { } level) continue;
+                if ((await Soon(() => service.GetCharacteristicsForUuidAsync(GattCharacteristicUuids.BatteryLevel, mode))).Characteristics.FirstOrDefault() is not { } level) continue;
                 _battery = level;
                 if (level.CharacteristicProperties.HasFlag(GattCharacteristicProperties.Notify)) await Listen(level, SetBattery);
             }
@@ -752,23 +756,25 @@ public sealed partial class Remotes
 
         private async Task<bool> Listen(GattCharacteristic c, Action<byte[]> got)
         {
-            c.ValueChanged += (sender, e) =>
-            {
-                var bytes = e.CharacteristicValue.ToArray();
-                _owner.Do(() => { if (!_closed && _listening.Contains(c)) got(bytes); });
-            };
             _listening.Add(c);
-            var how = c.CharacteristicProperties.HasFlag(GattCharacteristicProperties.Notify)
-                ? GattClientCharacteristicConfigurationDescriptorValue.Notify : GattClientCharacteristicConfigurationDescriptorValue.Indicate;
-            return await Soon(c.WriteClientCharacteristicConfigurationDescriptorAsync(how)) == GattCommunicationStatus.Success;
+            return await Soon(() =>
+            {
+                c.ValueChanged += (sender, e) =>
+                {
+                    var bytes = e.CharacteristicValue.ToArray();
+                    _owner.Do(() => { if (!_closed && _listening.Contains(c)) got(bytes); });
+                };
+                return c.WriteClientCharacteristicConfigurationDescriptorAsync(c.CharacteristicProperties.HasFlag(GattCharacteristicProperties.Notify)
+                    ? GattClientCharacteristicConfigurationDescriptorValue.Notify : GattClientCharacteristicConfigurationDescriptorValue.Indicate);
+            }) == GattCommunicationStatus.Success;
         }
 
         private async void ReadBattery()
         {
-            if (_battery is null) return;
+            if (_battery is not { } battery) return;
             try
             {
-                var r = await Soon(_battery.ReadValueAsync(BluetoothCacheMode.Uncached));
+                var r = await Soon(() => battery.ReadValueAsync(BluetoothCacheMode.Uncached));
                 if (!_closed && r.Status == GattCommunicationStatus.Success) SetBattery(r.Value.ToArray());
             }
             catch (Exception e) when (Expected(e) || e is ObjectDisposedException) { Debug.WriteLine(e); }
@@ -786,33 +792,61 @@ public sealed partial class Remotes
         {
             if (_command is not { } to) return;
             _sending = Next(_sending);
-            async Task Next(Task before)
+            async Task Next(Task before) // None of it needs the thread of the picture, which waits for the last command when VibeCast closes.
             {
-                await before;
-                try { await Soon(to.WriteValueAsync(command.AsBuffer(), GattWriteOption.WriteWithoutResponse)); }
-                catch (Exception e) when (Expected(e) || e is ObjectDisposedException) { Debug.WriteLine(e); _owner.Note($"a command to the microphone failed: {e.GetType().Name}"); if (e is ObjectDisposedException && to == _command) _done = false; } // Closed for good, so the next look after it subscribes anew.
+                await before.ConfigureAwait(false);
+                try { await Soon(() => to.WriteValueAsync(command.AsBuffer(), GattWriteOption.WriteWithoutResponse)).ConfigureAwait(false); }
+                catch (Exception e) when (Expected(e) || e is ObjectDisposedException)
+                {
+                    Debug.WriteLine(e);
+                    _owner.Do(() =>
+                    {
+                        _owner.Note($"a command to the microphone failed: {e.GetType().Name}");
+                        if (e is ObjectDisposedException && to == _command) _done = false; // Closed for good, so the next look after it subscribes anew.
+                    });
+                }
             }
         }
 
-        private void Drop()
+        private Task _dropping = Task.CompletedTask;
+        /// <summary>Lets go of the remote's services. Ends when Windows has closed them, which took it 12 seconds on a remote that kept dropping its connection.</summary>
+        private Task Drop(Task? first = null)
         {
             _listening.Clear();
             (_command, _battery) = (null, null);
-            foreach (var s in _services) s.Dispose();
+            GattDeviceService[] old = [.. _services];
             _services.Clear();
+            var before = _dropping;
+            return old.Length == 0 ? before : _dropping = Task.Run(async () =>
+            {
+                await before;
+                if (first is not null) await Task.WhenAny(first, Task.Delay(500));
+                foreach (var s in old) LetGo(s);
+            });
         }
 
-        public void Close()
+        private static void LetGo(IDisposable? what)
+        {
+            try { what?.Dispose(); }
+            catch (Exception e) when (Expected(e)) { Debug.WriteLine(e); }
+        }
+
+        /// <summary>Ends when Windows has closed everything.</summary>
+        public Task Close()
         {
             Voice.Cancel();
             _owner.Report(this, null, WindowsDelivers);
             _closed = true;
             _clock.Stop();
             _care.Stop();
-            _device.ConnectionStatusChanged -= OnConnection;
-            Drop();
-            _session?.Dispose();
-            _device.Dispose();
+            var (dropped, session) = (Drop(_sending), _session); // The microphone is told to close before its service goes.
+            return Task.Run(async () =>
+            {
+                await dropped;
+                _device.ConnectionStatusChanged -= OnConnection;
+                LetGo(session);
+                LetGo(_device);
+            });
         }
     }
 
