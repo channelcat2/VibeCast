@@ -3,6 +3,7 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Voice search understands you sooner on many PCs, such as those with a Core i7-9700K
 
 ## 0.1.234
 - YouTube comments have larger text and a frame that glides along. Replies unfold below their comment, and Back folds them
