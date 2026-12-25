@@ -96,17 +96,30 @@ internal sealed class Finder(MainWindow window) : IGuide
         return [.. found.Select(i => mine.TryGetValue(i, out var item) ? OfPlex(item, null, atlas.Titles[i]) : OfAtlas(finds, i, taste.Days(i)))];
     }
 
-    public async Task<IReadOnlyList<Pick>> Seen(int most, CancellationToken ct = default)
+    public Task<IReadOnlyList<Pick>> Seen(int most, CancellationToken ct = default) => Seen(new SeenWish { Most = most }, ct);
+
+    public async Task<IReadOnlyList<Pick>> Seen(SeenWish wish, CancellationToken ct = default)
     {
-        var all = new List<(DateTime When, Pick Pick)>();
-        if (window.Server is { } server)
-            try { all.AddRange((await server.GetLatelyWatchedAsync(most, ct)).Select(i => (Local(i.LastViewedAt), OfPlex(i, null)))); }
+        // Only what fits becomes a pick, because the oldest picks are forgotten when there are many.
+        bool Fits(string title, string where, PickKind kind, DateTime? when) => (wish.Words is not { Length: > 0 } w || title.Contains(w, StringComparison.CurrentCultureIgnoreCase))
+            && (wish.Where is not { Length: > 0 } at || where.Contains(at, StringComparison.OrdinalIgnoreCase)) && (wish.Kind is not { } k || k == kind)
+            && (wish.Since is null && wish.Until is null || when is { } t && DaysSince(t) is var days && days <= (wish.Since ?? int.MaxValue) && days >= (wish.Until ?? 0));
+        var all = new List<(DateTime When, Func<Pick> Pick)>();
+        var whole = wish is { Words: null, Where: null, Kind: null, Since: null, Until: null };
+        if (window.Server is { } server && Fits(wish.Words ?? "", "Plex", wish.Kind ?? PickKind.Film, DateTime.Now.AddDays(-(wish.Until ?? 0))))
+            try
+            {
+                all.AddRange((await server.GetLatelyWatchedAsync(whole ? wish.Most : 1000, ct)).Select(i => (Item: i, When: Local(i.LastViewedAt)))
+                    .Where(i => Fits(i.Item.Title, "Plex", i.Item.Type == "show" ? PickKind.Series : PickKind.Film, i.When)).Select(i => (i.When, (Func<Pick>)(() => OfPlex(i.Item, null)))));
+            }
             catch (Exception e) when (Errors.IsNetwork(e)) { }
         // The history of the apps knows names. What it means is found once somebody opens it.
-        all.AddRange(window.Seen.Titles.Where(h => !h.Estimated).OrderByDescending(h => h.When).Take(most).Select(h => (Local(h.When), OfHistory(h))));
-        all.AddRange(AllGames().Where(g => g.Game.Played is not null).Select(g => (g.Game.Played!.Value.ToLocalTime(), OfGame(g.App, g.Game))));
-        return [.. all.OrderByDescending(a => a.When).Select(a => a.Pick).DistinctBy(p => p.Id).Take(most)];
+        all.AddRange(window.Seen.Titles.Where(h => Fits(h.Title, NameOf(h), h.Series ? PickKind.Series : PickKind.Film, h.Estimated ? null : Local(h.When)))
+            .Select(h => (h.Estimated ? DateTime.MinValue : Local(h.When), (Func<Pick>)(() => OfHistory(h)))));
+        all.AddRange(AllGames().Where(g => g.Game.Played is { } p && Fits(g.Game.Title, g.App.Look.Name, PickKind.Game, p.ToLocalTime())).Select(g => (g.Game.Played!.Value.ToLocalTime(), (Func<Pick>)(() => OfGame(g.App, g.Game)))));
+        return [.. all.OrderByDescending(a => a.When).Take(Math.Clamp(wish.Most, 1, 500)).Select(a => a.Pick()).DistinctBy(p => p.Id)];
     }
+    private static string NameOf(WatchedTitle h) => WebApp.All.FirstOrDefault(a => a.Id == h.App)?.Name ?? "";
 
     public async Task<IReadOnlyList<Pick>> Started(int most, CancellationToken ct = default)
     {
@@ -426,7 +439,7 @@ internal sealed class Finder(MainWindow window) : IGuide
 
     private Pick OfHistory(WatchedTitle h) => Keep($"seen:{h.App}:{h.Id}", id => new Pick(id, h.Series ? PickKind.Series : PickKind.Film, h.Title)
     {
-        Year = h.Year, Where = WebApp.All.FirstOrDefault(a => a.Id == h.App)?.Name ?? "", SeenDays = DaysSince(Local(h.When)),
+        Year = h.Year, Where = NameOf(h), SeenDays = h.Estimated ? null : DaysSince(Local(h.When)), Detail = h.Last is { } last ? "Last watched: " + last : "",
     }, async () =>
     {
         try

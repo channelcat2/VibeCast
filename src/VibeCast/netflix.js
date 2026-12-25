@@ -322,6 +322,57 @@ if (window === window.top && location.hostname === 'www.netflix.com' && !window.
     const v = f.video, e = v.seasons?.flatMap(s => s.episodes).find(e => (e.episodeId || e.id) === id), art = (e?.stills || v.storyart || v.artwork || v.boxart)?.[0]?.url;
     send('place', { ...place(v.id || id, v.title, e ? which(v.seasons.find(s => s.episodes.includes(e)).seq, e.seq, e.title) : '', art, at, long), series: !!v.seasons?.length, done: !e && long - at < Math.min(300, long * .05) });
   }
+  // ---- What was watched, for VibeCast's suggestions on this PC ----
+
+  const seenKey = 'vibecast-seen', dayMs = 86400000;
+  let toldSeen = false;
+  /** A part of the list on Netflix's own page "Viewing activity", for the profile that is used. */
+  async function activity(guid, at) {
+    const call = new URLSearchParams({ method: 'call', callPath: JSON.stringify(['aui', 'viewingActivity', at, 50]), falcor_server: '0.1.0' });
+    const r = await realFetch(`/api/aui/pathEvaluator/web/%5E2.0.0?${call}`, {
+      method: 'POST', credentials: 'include', body: new URLSearchParams({ param: JSON.stringify({ guid }) }),
+      headers: { 'x-netflix.uiversion': window.netflix?.reactContext?.models?.serverDefs?.data?.BUILD_IDENTIFIER || '', 'x-netflix.request.routing': JSON.stringify({ path: '/nq/aui/endpoint/^1.0.0-web/pathEvaluator', control_tag: 'auinqweb' }) },
+    });
+    if (!r.ok) throw new Error(`Netflix answered ${r.status}`);
+    const a = (await r.json())?.jsonGraph?.aui?.viewingActivity?.value;
+    if (!Array.isArray(a?.viewedItems)) throw new Error('Netflix gave no list');
+    return a;
+  }
+  /** All that was watched, also on other devices, as one entry for each series. Read one part after the other, now and then, and as a whole once a week. */
+  async function tellSeen() {
+    const whose = used();
+    if (toldSeen || !whose || gate() || watched()) return;
+    toldSeen = true;
+    try {
+      let before = {};
+      try { before = JSON.parse(localStorage.getItem(seenKey)) || {}; } catch { /* Read as a whole. */ }
+      const was = before[whose] || { whole: 0, last: 0 }, start = Date.now(), whole = start - was.whole > 7 * dayMs;
+      if (start - (was.tried || was.last) < dayMs / 4) return;
+      const keep = more => { try { localStorage.setItem(seenKey, JSON.stringify({ ...before, [whose]: { ...was, tried: start, ...more } })); } catch { /* Read again next time. */ } };
+      keep(); // Also when it fails, so that Netflix is not asked again each time.
+      const found = new Map(); // The latest first.
+      let read = 0, total = Infinity;
+      for (let at = 0; at < 100 && read < total; at++) {
+        if (at) await new Promise(r => setTimeout(r, 400));
+        const a = await activity(whose, at), all = a.viewedItems;
+        total = a.vhSize > 0 ? a.vhSize : Infinity;
+        read += all.length;
+        for (const v of all) {
+          const series = v.series != null, id = String((series ? v.series : v.movieID) || ''), full = v.seriesTitle || '', when = Math.floor(v.date > 1e11 ? v.date / 1000 : v.date), title = String((series && full) || v.title || '');
+          if (!id || !title || found.has(id)) continue;
+          found.set(id, { id, title, series, last: series && full && v.title?.startsWith(full) ? v.title.slice(full.length).replace(/^[:\s]+/, '') : series ? v.title : undefined, ...(when > 0 ? { when } : {}) });
+        }
+        const oldest = all.at(-1)?.date;
+        if (!all.length || (!whole && (oldest > 1e11 ? oldest : oldest * 1000) < was.last)) break;
+      }
+      const list = [...found.values()];
+      for (let i = 0; i < list.length; i += 500) send('seen', { list: list.slice(i, i + 500) });
+      send('note', { what: `watched: ${read} read, ${list.length} titles` });
+      keep({ whole: whole ? start : was.whole, last: start });
+    } catch (e) { console.warn('VibeCast', e); send('note', { what: `watched: ${String(e?.message || e).slice(0, 80)}` }); }
+  }
+  if (!watched()) setInterval(() => { if (!toldSeen && !document.hidden) tellSeen(); }, 6000); // After the rows, which matter more, and once it is known who watches.
+
   setInterval(() => { if (document.querySelector('video')?.paused === false) tell(); }, 15000);
   document.addEventListener('pause', tell, true);
   document.addEventListener('playing', () => now().catch(() => {}), true); // So that a pause can be told at once.

@@ -72,6 +72,21 @@ public sealed record DownloadNow(string Key, Pick Pick, double? Part, string Tex
     public string Detail { get; init; } = "";
 }
 
+/// <summary>Which part of what was watched and played is wanted. What is not set does not matter. Since version 35.</summary>
+public sealed record SeenWish
+{
+    /// <summary>A part of the title.</summary>
+    public string? Words { get; init; }
+    /// <summary>The app, as people call it, such as Netflix or Plex.</summary>
+    public string? Where { get; init; }
+    public PickKind? Kind { get; init; }
+    /// <summary>Last watched so many days ago or later.</summary>
+    public int? Since { get; init; }
+    /// <summary>Last watched so many days ago or earlier.</summary>
+    public int? Until { get; init; }
+    public int Most { get; init; } = 20;
+}
+
 /// <summary>What somebody is in the mood for. What is not set does not matter. Since version 29.</summary>
 public sealed record PickWish
 {
@@ -156,6 +171,11 @@ public interface IGuide
     IReadOnlyList<string> Genres { get; }
     /// <summary>What was watched or played last, the latest first.</summary>
     Task<IReadOnlyList<Pick>> Seen(int most, CancellationToken ct = default);
+    /// <summary>
+    /// Looks through all that was watched and played, in Plex, the apps and the games. The latest first, and last what was watched at an unknown time, which
+    /// only comes when no time is asked for. A series is there once, with the time it was watched last. Since version 35.
+    /// </summary>
+    Task<IReadOnlyList<Pick>> Seen(SeenWish wish, CancellationToken ct = default);
     /// <summary>What was begun and can go on.</summary>
     Task<IReadOnlyList<Pick>> Started(int most, CancellationToken ct = default);
     Task<ScreenNow> Now();

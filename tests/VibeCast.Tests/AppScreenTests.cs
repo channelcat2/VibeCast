@@ -2187,6 +2187,59 @@ public class CrunchyrollSeenTests(HeadlessEdge edge) : CrunchyrollScreenTestsSha
     }
 }
 
+/// <summary>What was watched on Netflix, for VibeCast's suggestions and its assistant.</summary>
+public class NetflixSeenTests(HeadlessEdge edge) : IClassFixture<HeadlessEdge>
+{
+    private async Task<SamplePage> Open(string answer, CancellationToken end)
+    {
+        var page = await edge.Open("netflix", end);
+        await page.AddScript("""
+            (window.chrome ??= {}).webview = { postMessage: m => (window.told ??= []).push(m), addEventListener() {} };
+            const before = window.fetch; window.parts = [];
+            window.fetch = (what, o) => {
+              const url = new URL(String(what?.url || what), location.href);
+              if (!/pathEvaluator/.test(url.pathname)) return before(what, o);
+              const [, , at] = JSON.parse(url.searchParams.get('callPath')); parts.push(at + ' ' + new URLSearchParams(o.body).get('param'));
+              ANSWER
+            };
+            """.Replace("ANSWER", answer));
+        await page.AddScript(AppScripts.Of("netflix", AppScreenTests.Read));
+        await page.AddScript(AppScreenTests.Read("remote.js"));
+        await page.Go("https://www.netflix.com/browse");
+        return page;
+    }
+
+    [Fact]
+    public async Task EachSeriesComesOnceWithItsLatestEpisode()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await Open("""
+              const one = (movieID, title, date, series, seriesTitle) => ({ movieID, title, date, series, seriesTitle });
+              const all = [[one(22, 'Sample Show: Season 1: Two', 1797760800000, 20, 'Sample Show'), one(21, 'Sample Show: Season 1: One', 1797760000000, 20, 'Sample Show')], [one(5, 'Sample: The Film', 1793527200000)]];
+              return Promise.resolve(new Response(JSON.stringify({ jsonGraph: { aui: { viewingActivity: { value: { vhSize: 3, viewedItems: all[at] } } } } })));
+            """, end.Token);
+        await page.Wait("window.told?.some(m => m.vibecast === 'seen')");
+        Assert.Equal("\"20|Sample Show|true|1797760800|Season 1: Two, 5|Sample: The Film|false|1793527200|\"", await page.Evaluate("told.find(m => m.vibecast === 'seen').list.map(s => [s.id, s.title, s.series, s.when, s.last].join('|')).join(', ')"));
+        Assert.Equal("""["0 {\"guid\":\"SAMPLE\"}","1 {\"guid\":\"SAMPLE\"}"]""", (await page.Evaluate("parts")).Replace("\\u0022", "\\\""));
+        // Not again with every visit.
+        await page.Go("https://www.netflix.com/browse?again");
+        await page.Wait("location.search === '?again' && document.readyState === 'complete' && !!window.__vibecastTv");
+        await Task.Delay(7500, end.Token);
+        Assert.Equal("0", await page.Evaluate("parts.length"));
+        Assert.Empty(page.Errors);
+    }
+
+    [Fact]
+    public async Task ARefusalIsNotedAndNotTriedAgain()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await Open("return Promise.resolve(new Response('no', { status: 403 }));", end.Token);
+        await page.Wait("window.told?.some(m => m.vibecast === 'note' && m.what === 'watched: Netflix answered 403')");
+        await Task.Delay(6500, end.Token);
+        Assert.Equal("1", await page.Evaluate("parts.length"));
+    }
+}
+
 /// <summary>While only the host of a party may pause, nothing that a guest presses moves the film.</summary>
 public class YouTubeGuestTests(HeadlessEdge edge) : AppProgressTestsShared(edge), IClassFixture<HeadlessEdge>
 {

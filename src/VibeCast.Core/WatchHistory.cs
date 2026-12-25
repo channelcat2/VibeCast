@@ -6,7 +6,8 @@ namespace VibeCast.Core;
 /// <summary>A film or a whole series that was watched in a streaming app. <paramref name="When"/> is in Unix seconds.</summary>
 /// <param name="Id">Its number in that service. Of a series, that of the series or of an episode, whichever the service told.</param>
 /// <param name="Estimated">The service gave only an order and no time, so it only says that it was seen before.</param>
-public sealed record WatchedTitle(string App, string Id, string Title, int? Year, bool Series, long When, bool Estimated);
+/// <param name="Last">Of a series, the episode that was watched last, as the service names it.</param>
+public sealed record WatchedTitle(string App, string Id, string Title, int? Year, bool Series, long When, bool Estimated, string? Last = null);
 
 /// <summary>
 /// What was watched in the streaming apps, for suggestions: one entry for each film or series, and those that were finished stay. It is kept on this PC, for
@@ -61,7 +62,7 @@ public sealed partial class WatchHistory
                 if (i < 0) { all.Add(t); changed = true; continue; }
                 var o = all[i];
                 var newer = o.Estimated == t.Estimated ? t.When > o.When && !t.Estimated : o.Estimated;
-                var now = (newer ? t : o) with { Year = t.Year ?? o.Year, Series = o.Series || t.Series };
+                var now = (newer ? t : o) with { Year = t.Year ?? o.Year, Series = o.Series || t.Series, Last = newer ? t.Last : o.Last ?? (t.When == o.When ? t.Last : null) };
                 if (now == o) continue;
                 all[i] = now;
                 changed = true;
@@ -126,10 +127,12 @@ public sealed partial class WatchHistory
         var when = (long)Number(e, "when");
         var known = when > 0 && when <= now;
         var year = (int)Math.Min(9999, Number(e, "year"));
-        var t = new WatchedTitle(app, Text(e, "id") ?? "", (Text(e, "title") is { } s ? s.Length > 200 ? s[..200] : s : "").ReplaceLineEndings(" ").Trim(),
-            year is > 1880 and < 2200 ? year : null, Flag(e, "series"), known ? when : guess, !known && estimated);
+        var t = new WatchedTitle(app, Text(e, "id") ?? "", Line(e, "title") ?? "",
+            year is > 1880 and < 2200 ? year : null, Flag(e, "series"), known ? when : guess, !known && estimated, Flag(e, "series") ? Line(e, "last") : null);
         return Valid(t) ? t : null;
     }
+
+    private static string? Line(JsonElement e, string name) => (Text(e, name) is { Length: > 200 } s ? s[..200] : Text(e, name))?.ReplaceLineEndings(" ").Trim() is { Length: > 0 } line ? line : null;
 
     private static bool Valid(WatchedTitle t) => t is { App: not null, Title.Length: > 0, Id: not null, When: > 0 } && Has(t.App) && Identity().IsMatch(t.Id);
     private static string? Text(JsonElement e, string name) => e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;

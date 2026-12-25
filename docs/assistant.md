@@ -68,7 +68,7 @@ If it answers too often, set **When it answers** to **When called by name**. The
 
 Your words as text, the time, and the titles that VibeCast finds for them, with their descriptions and whether they are in your library. They go only to the service you chose. The rest is up to you, for each profile:
 
-- **What I watched and played** is off. When it is on, titles from your history go along when a question needs them.
+- **What I watched and played** is off. When it is on, titles from your history go along when a question needs them: what you watched in Plex, Netflix, Crunchyroll and other apps, and the games you played, with when that was. Netflix and Crunchyroll tell VibeCast their history when you open them, and it is kept on your PC
 - **What's on the screen** is off. When it is on, the name of the app goes along with each question, and when you ask about what is on, its title, description, cast and what was said so far. After that, the title and how far you are go along with your next questions. When you ask for a scene or the quality, all of the subtitles, the chapters or the details of the player go along too. Never a picture or its sound.
 - **Send my voice as a recording** is off. When it is on, the service hears what you said to the assistant instead of reading it, which helps with names and accents. Commands and searches stay on your PC. Gemini takes recordings, and so does ChatGPT with a key and the model GPT-6.3 Astra. ChatGPT with your plan, Claude and Grok don't. With a free Gemini key, Google may use the recording to improve its products.
 - **Search the internet** is on. The service then looks up what is new.

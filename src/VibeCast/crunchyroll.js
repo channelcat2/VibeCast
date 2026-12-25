@@ -656,7 +656,7 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
         read += all.length;
         for (const h of all) {
           const o = h.panel, m = o?.episode_metadata, id = m?.series_id, when = Date.parse(h.date_played) / 1000;
-          if (id && m.series_title && !found.has(id)) found.set(id, { id, title: m.series_title, series: !isFilm(o), ...(when > 0 ? { when: Math.floor(when) } : {}) });
+          if (id && m.series_title && !found.has(id)) found.set(id, { id, title: m.series_title, series: !isFilm(o), last: isFilm(o) ? undefined : [m.season_number && m.episode ? `S${m.season_number} · E${m.episode}` : '', o.title].filter(Boolean).join(' · '), ...(when > 0 ? { when: Math.floor(when) } : {}) });
         }
         const oldest = Date.parse(all.at(-1)?.date_played);
         if (all.length < 100 || (!whole && oldest < was.last)) break;
