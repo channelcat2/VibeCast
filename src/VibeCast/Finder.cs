@@ -14,7 +14,7 @@ internal sealed class Finder(MainWindow window) : IGuide
     private const int Most = 3000;
     private static readonly TimeSpan LibraryFresh = TimeSpan.FromMinutes(15);
 
-    private sealed record Known(Pick Pick, Func<Task<string?>> Open, Func<Task<string?>>? Play, Func<Task<PartyItem?>>? Item, Func<Task<(string Type, int Id)?>>? Tmdb);
+    private sealed record Known(Pick Pick, Func<Task<string?>> Open, Func<Task<string?>>? Play, Func<Task<PartyItem?>>? Item, Func<Task<(string Type, int Id)?>>? Tmdb, PlexItem? Plex = null);
     private readonly Dictionary<string, Known> _known = [];
     private readonly Queue<string> _order = [];
     private readonly Dictionary<string, string> _ids = [];
@@ -67,6 +67,10 @@ internal sealed class Finder(MainWindow window) : IGuide
             catch (Exception e) when (!ct.IsCancellationRequested && (Errors.IsNetwork(e) || e is InvalidOperationException or TimeoutException)) { return null; }
         }
     }
+
+    public async Task<Pick?> Episode(Pick series, int season, int episode, CancellationToken ct = default) =>
+        window.Server is { } server && _known.TryGetValue(series.Id, out var k) && k.Plex is { Type: "show" } show
+            ? (await server.GetEpisodesAsync(show.RatingKey, ct)).FirstOrDefault(e => e.ParentIndex == season && e.Index == episode) is { } one ? OfPlex(one, null) : null : null;
 
     public IReadOnlyList<string> Genres => Atlas.Shipped.Genres;
 
@@ -339,7 +343,7 @@ internal sealed class Finder(MainWindow window) : IGuide
 
     // ---- What becomes a pick ----
 
-    private Pick Keep(string key, Func<string, Pick> make, Func<Task<string?>> open, Func<Task<string?>>? play = null, Func<Task<PartyItem?>>? item = null, Func<Task<(string Type, int Id)?>>? tmdb = null)
+    private Pick Keep(string key, Func<string, Pick> make, Func<Task<string?>> open, Func<Task<string?>>? play = null, Func<Task<PartyItem?>>? item = null, Func<Task<(string Type, int Id)?>>? tmdb = null, PlexItem? plex = null)
     {
         if (!_ids.TryGetValue(key, out var id))
         {
@@ -348,7 +352,7 @@ internal sealed class Finder(MainWindow window) : IGuide
             if (_order.Count > Most && _ids.Remove(_order.Dequeue(), out var old)) _known.Remove(old);
         }
         var pick = make(id) with { Plays = play is not null };
-        _known[id] = new(pick, open, play, item, tmdb);
+        _known[id] = new(pick, open, play, item, tmdb, plex);
         return pick;
     }
 
@@ -369,7 +373,7 @@ internal sealed class Finder(MainWindow window) : IGuide
             Picture = picture is null || images is null ? null : (w, ct) => images.LoadAsync(PlexServer.ImagePath(picture, w, episode ? w * 9 / 16 : w * 3 / 2), w, ct),
         },
         () => OnPage(() => { if (episode) Shell.Play(i); else Details.Open(Shell, i); }),
-        i.Type is "movie" or "episode" ? () => OnPage(() => Shell.Play(i)) : null, () => window.Together.Named(i), i.Type is "movie" or "show" ? () => NumberOf(i) : null);
+        i.Type is "movie" or "episode" ? () => OnPage(() => Shell.Play(i)) : null, () => window.Together.Named(i), i.Type is "movie" or "show" ? () => NumberOf(i) : null, i);
     }
 
     private Pick OfCatalog(CatalogTitle t) => Keep($"catalog:{t.Id}", id => new Pick(id, t.Type == "show" ? PickKind.Series : PickKind.Film, t.Title)

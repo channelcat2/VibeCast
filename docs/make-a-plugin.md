@@ -109,6 +109,8 @@ Since `api` 31, `Player` tells what can be chosen about what is on, such as its 
 
 Since `api` 32, `Owned` lists the films or series of the person's own library, by who plays in them, genre, years and quality. With a plugin that downloads, `Downloader` is its name, `Offers` tells what it can do for a title, such as "Upgrade to 4K", `Download` does that, and `Downloading` tells how far everything is. Show the person exactly what will start, and call `Download` only after they said yes.
 
+Since `api` 33, `Episode` finds one episode of a series in the library by its season and number.
+
 What somebody watched is private. Don't send it, or what is on the screen, to a service before the person has turned that on in your settings.
 
 - `host.AddAssistant` hears what is said to the microphone button before it becomes a search. `Takes` says at once whether the words are for you, and `Ask` gets them. Titles and commands such as "pause" should stay with VibeCast.

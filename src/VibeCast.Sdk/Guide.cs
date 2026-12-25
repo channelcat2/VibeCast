@@ -145,6 +145,8 @@ public interface IGuide
     Task<IReadOnlyList<Pick>> Find(string words, PickKind? kind, int most, CancellationToken ct = default);
     /// <summary>Films and series that fit a mood. All of it is worked out on this PC.</summary>
     Task<IReadOnlyList<Pick>> Suggest(PickWish wish, CancellationToken ct = default);
+    /// <summary>One episode of a series in their own library. Null when the series isn't there or has no such episode. Since version 33.</summary>
+    Task<Pick?> Episode(Pick series, int season, int episode, CancellationToken ct = default);
     /// <summary>The words that a <see cref="PickWish.Genre"/> can be.</summary>
     IReadOnlyList<string> Genres { get; }
     /// <summary>What was watched or played last, the latest first.</summary>
