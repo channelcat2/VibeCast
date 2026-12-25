@@ -2455,19 +2455,22 @@
       "id": "assistant",
       "versions": [
         {
-          "version": "0.5.1",
-          "api": 32,
-          "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.5.1/assistant-0.5.1.zip",
-          "sha256": "0cbde312c3d3c27e8d8250885f7117195c6ee950177bd887a9d12469a0e9fa3a",
-          "size": 21682623,
+          "version": "0.6.0",
+          "api": 33,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.6.0/assistant-0.6.0.zip",
+          "sha256": "e9f190b49a05a6dcf121512a1432a2c0cbfc36ec52821f808b4903d312aae2e9",
+          "size": 21691914,
           "requires": {},
           "changes": [
-            "Before an upgrade starts, it says that each old copy is deleted once its new one is in place"
+            "Ask for a part of a video that is not open yet, and the assistant opens it and goes to that part by itself",
+            "New setting Speed: Fast, Balanced or Smart. It picks the model and how long it thinks",
+            "With a ChatGPT plan, Balanced now uses a quicker model than before",
+            "The voice starts speaking sooner"
           ],
           "small": {
-            "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.5.1/assistant-0.5.1-update.zip",
-            "sha256": "27f6d52e6e8b907efd55f2710797eacb5cd07b58b6a129458d5ce576fa8a33d4",
-            "size": 1222909,
+            "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.6.0/assistant-0.6.0-update.zip",
+            "sha256": "2207658f9f6b9cac4094bcd5e821d2da4f346481f3cae0177b5c6151282e18cd",
+            "size": 1232200,
             "parts": [
               {
                 "path": "Anthropic.dll",
@@ -2506,6 +2509,17 @@
               }
             ]
           }
+        },
+        {
+          "version": "0.5.1",
+          "api": 32,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.5.1/assistant-0.5.1.zip",
+          "sha256": "0cbde312c3d3c27e8d8250885f7117195c6ee950177bd887a9d12469a0e9fa3a",
+          "size": 21682623,
+          "requires": {},
+          "changes": [
+            "Before an upgrade starts, it says that each old copy is deleted once its new one is in place"
+          ]
         },
         {
           "version": "0.5.0",
