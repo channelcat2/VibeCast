@@ -25,6 +25,7 @@ To add a key, choose **Get a key**. The page of the service opens on the PC, whe
 - Titles, apps and commands stay as quick as before: "Inception", "open Netflix" and "pause" never go to the assistant. While its page is open, everything but commands does.
 - Keep talking. It knows what you asked before, so "something shorter" is enough. For three hours after you close it, it still does, and it knows which of its suggestions you opened. **Start over** begins a new conversation.
 - OK opens the page of a film or series, and starts a video or game. Play starts it right away, and Menu shows what else you can do.
+- When only one thing fits, such as "play that film with the volleyball", it says what it is and starts it. Back stops that. If you only ask which film something is while another one plays, it shows the card instead.
 - **Stop**, or Back, ends an answer at any time. A film that was paused to listen goes on.
 - **Read answers aloud** uses a natural voice that is made on your PC. It needs one download of 350 MB, which starts by itself, and until then answers are only shown as text. Turn it off, or choose another voice, volume and speed, in its settings.
 
@@ -43,6 +44,10 @@ Ask while something plays: "who is that?", "what did they just say?", "what happ
 - It can also change the subtitles, sound track and speed of what is on, where the player offers that.
 
 It finds scenes by their subtitles and chapters. Without either it can only guess, and says so. In a party, only the host can skip, unless everybody may.
+
+### Quicker answers
+
+With ChatGPT, **Fast mode** in the assistant's settings gets answers sooner, for more of your plan or credit per question. With any service, a smaller **Model** answers sooner than the most capable one.
 
 If it answers too often, set **When it answers** to **When called by name**. Then it only listens to "Claude, ..." or "ask Gemini for ...".
 

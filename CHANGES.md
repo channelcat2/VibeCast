@@ -5,6 +5,7 @@ The app shows this list when a new version is ready, after an update, and under 
 ## Next
 - The Assistant plugin (0.4.0) can skip to a scene you describe and take you back: "skip to the part where they find the boat"
 - Ask the Assistant "is this in 4K?" or "make it better quality", and it checks and raises it on YouTube and Twitch
+- The Assistant answers sooner, and starts a clear match right away: "play that film with the volleyball"
 - The Assistant follows a conversation for hours, and reads the subtitles inside your Plex films
 
 ## 0.1.228
