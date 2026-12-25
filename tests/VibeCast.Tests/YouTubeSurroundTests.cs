@@ -67,6 +67,39 @@ public class YouTubeSurroundTests(HeadlessEdge edge) : IClassFixture<HeadlessEdg
         await page.Wait("window.fed.length === 1");
     }
 
+    /// <summary>A film that fails, or whose sound is never decoded while its picture goes on, starts again in stereo where it was.</summary>
+    [Theory]
+    [InlineData("Object.defineProperty(v, 'error', { value: { code: 3 } }); v.dispatchEvent(new Event('error'));")]
+    [InlineData("Object.defineProperty(v, 'webkitAudioDecodedByteCount', { value: 0 }); for (let i = 0; i < 8; i++) { at += .5; v.dispatchEvent(new Event('timeupdate')); }")]
+    public async Task WhatCannotBeDecodedGoesOnInStereo(string goes)
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await Open(true, true, end.Token);
+        await Watch(page, goes);
+        await page.Wait("location.search.includes('t=') && document.body");
+        Assert.Equal("true", await page.Evaluate("/[?&]t=(40|43|44)s/.test(location.search)"));
+        Assert.Equal("true", await page.Evaluate(Can("audio/webm; codecs=\"opus\"; channels=99"))); // So YouTube takes stereo now.
+    }
+
+    [Fact]
+    public async Task SoundThatIsDecodedStays()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await Open(true, true, end.Token);
+        await Watch(page, "let n = 0; Object.defineProperty(v, 'webkitAudioDecodedByteCount', { get: () => n += 100 }); for (let i = 0; i < 20; i++) { at += .5; v.dispatchEvent(new Event('timeupdate')); } window.through = true;");
+        await page.Wait("window.through");
+        Assert.Equal("false", await page.Evaluate("location.search.includes('t=') || !!sessionStorage.getItem('vibecast-surround-failed')"));
+    }
+
+    /// <summary>A film in 5.1 that is 40 seconds in, and then what happens to it.</summary>
+    private static async Task Watch(SamplePage page, string goes)
+    {
+        await page.Evaluate($"history.replaceState(null, '', '/watch?v=sample00001'); begin({Dolby})");
+        await page.Wait("said.some(m => m.vibecast === 'surround' && m.on)");
+        await page.Evaluate("{ document.querySelector('#movie_player')?.remove(); const p = document.createElement('div'), v = document.createElement('video'); let at = 40; p.id = 'movie_player'; p.getStatsForNerds = () => ({ codecs: 'av01 (398) / ec-3 (328)' }); p.append(v); document.body.append(p);"
+            + $"Object.defineProperty(v, 'currentTime', {{ get: () => at }}); {goes} }}");
+    }
+
     [Fact]
     public async Task StereoWaitsForNothing()
     {
