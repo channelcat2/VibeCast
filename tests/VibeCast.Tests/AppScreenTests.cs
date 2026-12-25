@@ -1520,6 +1520,20 @@ public abstract class CrunchyrollScreenTestsShared(HeadlessEdge edge)
 /// <summary>The same for Crunchyroll, where every film has a page of its own.</summary>
 public class CrunchyrollLoadingTests(HeadlessEdge edge) : CrunchyrollScreenTestsShared(edge), IClassFixture<HeadlessEdge>
 {
+    /// <summary>A link from a title's page: to an episode in some language, to a series, and to something Crunchyroll doesn't have. Back leads to VibeCast again.</summary>
+    [Theory, InlineData("E23EN", "series", "Early"), InlineData("S1", "series", "Early"), InlineData("F1", "series", "Sample Film"), InlineData("S4X", "search", "")]
+    public async Task ALinkOpensThePageOfItsTitle(string id, string screen, string title)
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        var to = OfferLink.Of("https://www.crunchyroll.com/watch/GAAAAAAAA", null, "Sample & more").Url!.Replace("GAAAAAAAA", id);
+        await using var page = await Open(new Uri(to).PathAndQuery + new Uri(to).Fragment, end.Token);
+        await page.Until(d => title == "" ? d.GetProperty("screen").GetString() == screen : Shows(d, screen, title), "the page of the title");
+        Assert.Equal("[\"/\",\"\",\"\"]", await page.Evaluate("[location.pathname, location.search, location.hash]"));
+        await page.Press("Backspace", 8);
+        await page.Wait("localStorage.told.includes('\"start\"')");
+        Assert.Empty(page.Errors);
+    }
+
     /// <summary>The controls are there while the episode loads. Where it is moved to, and a pause, count from its first moment.</summary>
     [Fact]
     public async Task TheControlsWorkWhileAnEpisodeLoads()

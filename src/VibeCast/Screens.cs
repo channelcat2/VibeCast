@@ -92,7 +92,7 @@ public interface IShell
     /// <summary>Opens the page about it in that service. Only for one that has a <see cref="WebPlace.Page"/>.</summary>
     void OpenPage(WebPlace place);
     /// <summary>Opens a title on a service, from an address of the catalogue: in its page in VibeCast, or else in the web browser. Says what happened when that is not obvious.</summary>
-    string? OpenOffer(string url, string title);
+    string? OpenOffer(string url, string title, string? service = null);
     /// <summary>Films and series of every service, and where to watch them.</summary>
     Catalog Catalog { get; }
     /// <summary>What people say about titles online.</summary>

@@ -1,5 +1,9 @@
 // What the living-room screen shows for Crunchyroll: its catalogue as rows, with a description of the highlighted series, and its seasons.
 if (window === window.top && location.hostname === 'www.crunchyroll.com' && !window.__vibecastTv) {
+  // A title that VibeCast was led to, see OfferLink. What comes after the # is never sent, and outlives being sent on by the site.
+  const given = new URLSearchParams(location.hash.slice(1)), led = given.get('vibecast') === 'title' && /^\w{2,16}$/.test(given.get('id') || '');
+  if (led) history.replaceState(null, '', location.pathname);
+  const opensAt = led ? { screen: 'series', arg: { id: 'link', link: given.get('id'), title: given.get('title') || '', words: '' } } : null;
   vibecastWatcher?.detour(path => path.includes('/watch/'), '/');
   // The page signs itself in to its own catalogue. This listens for that answer, and repeats the same request when it has run out.
   let pass = null, again = null, arrived;
@@ -853,6 +857,14 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
     ]);
     return { arg: { id: m.series_id, title: show?.title || m.series_title, words: show ? series(show).words : '' }, place };
   }
+  /** The page of whatever has this id: a series, or the one an episode or a film belongs to. Null when Crunchyroll has nothing like that. */
+  async function titleOf(id) {
+    await ready();
+    const o = (await ask('cms/objects/' + id)).data?.[0], m = o?.episode_metadata;
+    if (o?.id !== id) return null;
+    if (m?.series_id) return (await seriesSoon(id, m)).arg;
+    return o?.type === 'series' ? { id: o.id, title: o.title, words: series(o).words } : null;
+  }
   /** Where an episode is on the page of its series. Another dub of it, or of its season, can be the one that is listed there. */
   async function placeOf(id, m) {
     const { key, id: listed } = await spotOf(id, m) || {};
@@ -899,7 +911,8 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
   }
 
   const tv = vibecastScreen({
-    looks,
+    looks: (_, v) => v.link ? new Promise(() => {}) : looks(_, v),
+    opensAt,
     name: 'Crunchyroll', accent: '#FF5E00', described: true,
     isHome: path => /^\/([a-z]{2}(-[a-z0-9]+)?\/)?(discover\/?)?$/i.test(path),
     menu: [['watchlist', 'Watchlist', 'M6 4h12v16l-6-4.5L6 20z', true], ['simulcast', 'This season', 'M4 5v5h5M4.5 10a8 8 0 1 1-.4 4M12 8v5l3 2'], ['genres', 'Genres', 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z']],
@@ -914,7 +927,7 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
     ] },
     signInUrl: 'https://www.crunchyroll.com/login',
     mustSignIn: () => !!pass && !pass.account, // Nothing plays without an account.
-    rows(screen, arg, { add, addRows, addSeasons, startAt }) {
+    rows(screen, arg, { add, addRows, addSeasons, startAt, learn }) {
       const popular = more => list({ type: 'series', sort_by: 'popularity', ...more });
       warmUp();
       if (subtitles === undefined) ready().then(readSubtitles).catch(() => {});
@@ -936,7 +949,11 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
       if (screen === 'watchlist') addRows(watchlist(), 'My watchlist', 'More', 'And more');
       if (screen === 'simulcast') addRows(popular({ is_simulcast: true }), 'This season', 'More', 'And more');
       if (screen === 'genres') for (const [name, id] of genres) add(name, () => popular({ categories: id }));
-      if (screen === 'series') {
+      if (screen === 'series' && arg.link) {
+        // A link names a series, or one episode in any language. A title that isn't found here is looked for by its name.
+        addSeasons(new Promise(() => {}), i => `Season ${i + 1}`, () => ({ items: [] }));
+        within(10000, titleOf(arg.link)).catch(e => { console.warn('VibeCast', e); return null; }).then(a => a ? learn('series', a) : learn(arg.title ? 'search' : 'home', arg.title ? { query: arg.title } : {}));
+      } else if (screen === 'series') {
         // The seasons are only known after asking, so each row waits for the same answer.
         const seasons = seasonsOf(arg.id);
         seasons.catch(() => {});
