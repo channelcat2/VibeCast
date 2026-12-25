@@ -13,10 +13,11 @@ public sealed class JoinScreen : StepsScreen
     private readonly List<ServerClient> _found = [];
 
     /// <param name="here">To set one up on this PC.</param>
-    public JoinScreen(IShell shell, bool here = false)
+    /// <param name="code">With an invitation, which says where the server is.</param>
+    public JoinScreen(IShell shell, bool here = false, bool code = false)
     {
         (_shell, _link) = (shell, shell.Link);
-        if (_link.Joined) Who(); else if (here) SetUp(null); else Look();
+        if (_link.Joined) Who(); else if (here) SetUp(null); else if (code) Invited(null); else Look();
     }
 
     // ---- Which server ----

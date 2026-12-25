@@ -2282,7 +2282,7 @@ function vibecastScreen(service) {
     chosen() { if (service.offered) return tiny ? null : service.offered(); const o = open && !busy && screen !== 'search' ? item() : null; return o?.url ? { url: new URL(o.url, location.href).href, title: o.title || '', image: o.image } : null; },
     describe: () => JSON.stringify({ open, leaving, covering, busy, site, late: late.classList.contains('in') ? late.innerText : '', screen, theme: themes?.theme, zone, at, top, index: row()?.index, trail: trail.length, rows: rows.map(r => `${r.title.textContent}:${r.items.length}`), title: item()?.title, playing, banner: bannerOn && { seen: host.classList.contains('clear'), at: service.banner.film()?.currentTime, paused: service.banner.film()?.paused },
       account: account.inside && account.shown().map(m => (m.person?.on ? '*' : '') + m.name),
-      load: starting() ? { ...load, waits: buttons.filter(b => waits(b.id)).map(b => b.id) } : null, buttons: buttons.map(b => b.id), clock: time.textContent, name: name.textContent, mode, button: buttons[pick]?.e.textContent, chosen, entries: entries.length, panel: mode === 'panel' ? list.innerText.slice(0, 200) : '' }),
+      load: starting() ? { ...load, waits: buttons.filter(b => waits(b.id)).map(b => b.id) } : null, buttons: buttons.map(b => b.id), labels: buttons.map(b => b.e.textContent), clock: time.textContent, name: name.textContent, mode, button: buttons[pick]?.e.textContent, chosen, entries: entries.length, panel: mode === 'panel' ? list.innerText.slice(0, 200) : '' }),
   }) });
   if (ours) document.adoptedStyleSheets.push(unseen);
   if (service.able) {

@@ -86,7 +86,7 @@ internal sealed class CableBanner
     {
         var (s, view) = (_window.UiScale, _window.Frame);
         _box.ShowAt(_window.PointAt(view.X + Side * s, view.Height - (High + Below) * s), view.Width - 2 * Side * s, High * s, s);
-        _window.Together.Panel.Raise();
+        _window.Escape.Raise();
     }
 
     private void PlaceTyped()
@@ -164,7 +164,7 @@ internal sealed class CableVeil
         if (!_box.IsVisible) Clear();
         var view = _window.ViewSize;
         _box.ShowAt(_window.PointAt(0, 0), view.Width, view.Height, _window.UiScale);
-        _window.Together.Panel.Raise();
+        _window.Escape.Raise();
     }
 
     public async void Say(string number, string name, PlexItem? item, string state, string more, MainWindow window)

@@ -44,7 +44,6 @@ public sealed partial class MainWindow
         if (_closing || Settings.Viewers.Count < 2 || !Together.MayLeave()) return;
         EndHomeward();
         _escape.Close();
-        Together.Panel.Close();
         _keyboard.Close();
         Preview.Stop();
         _whoPage.Open(at);

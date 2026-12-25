@@ -167,17 +167,18 @@ public sealed class Cec
         if (released)
         {
             _held.Release(code);
-            if (Map(code) is Nav.Menu or Nav.Escape) _menu.Up();
+            if (Map(code) is Nav.Select or Nav.Escape) _menu.Up();
             return;
         }
         if (Map(code) is not { } nav) return;
         _repeat.Stop();
         var first = _held.Press(code, Environment.TickCount64);
         _last = nav;
-        if (nav is Nav.Menu or Nav.Escape)
+        // OK held has the options of a title, and Menu held the emojis.
+        if (nav is Nav.Select or Nav.Escape)
         {
             // A TV that sent it only once may just not have said that it was let go.
-            if (first) _menu.Down(() => Press(nav), sure: () => _held.Repeats, ms: MenuMs);
+            if (first) _menu.Down(() => Press(nav), sure: () => _held.Repeats, ms: MenuMs, held: nav == Nav.Select ? () => { Press(Nav.Menu); return true; } : null);
             return;
         }
         var moves = nav is Nav.Up or Nav.Down or Nav.Left or Nav.Right;
@@ -208,8 +209,7 @@ public sealed class Cec
         0x00 or 0x2B => Nav.Select,
         0x01 => Nav.Up, 0x02 => Nav.Down, 0x03 => Nav.Left, 0x04 => Nav.Right,
         0x0D or 0x91 => Nav.Back, // 0x91 is Return on Samsung remotes.
-        0x09 => Nav.Escape,
-        0x0A or 0x0B or 0x10 or 0x11 or 0x51 or 0x71 => Nav.Menu, // Setup, contents, top and disc menus, subtitles, blue.
+        0x09 or 0x0A or 0x0B or 0x10 or 0x11 or 0x51 or 0x71 => Nav.Escape, // Menu, setup, contents, top and disc menus, subtitles, blue.
         0x30 or 0x37 => Nav.PageUp, 0x31 or 0x38 => Nav.PageDown,
         0x44 or 0x60 => Nav.Play, 0x46 => Nav.Pause, 0x61 => Nav.PlayPause, 0x45 or 0x64 => Nav.Stop,
         0x48 => Nav.Rewind, 0x49 => Nav.Forward, 0x4B => Nav.Next, 0x4C => Nav.Previous,

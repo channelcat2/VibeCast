@@ -55,6 +55,9 @@ public sealed class Settings
     [Personal] public List<string>? PartyNeeds { get; set; }
     /// <summary>The emojis sent to a party, the last one first. They come first where one is chosen.</summary>
     [Personal] public List<string> RecentEmojis { get; set; } = [];
+    /// <summary>They have been in a party, and need no hint that there is such a thing. Until then it is given a few times.</summary>
+    [Personal] public bool PartyKnown { get; set; }
+    [Personal] public int PartyHints { get; set; }
     /// <summary>People whose messages and reactions are not shown here, by their ids at the server.</summary>
     [Personal] public List<string> MutedPeople { get; set; } = [];
     /// <summary>Answers that were written for polls, a line for each poll, the last one first.</summary>

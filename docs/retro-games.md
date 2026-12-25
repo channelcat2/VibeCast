@@ -201,7 +201,7 @@ On headphones, each sound comes from in front of you, follows what makes it, and
 | Xbox | Each button in its place. White is the left shoulder, Black the right one | |
 | Xbox 360, PlayStation 3 | Each button in its place | |
 | Wii U | Each button in its place. The first controller is the GamePad, the others are Pro Controllers | |
-| Menu | The logo button (Xbox, PS or Home), hold Back, or Start and Select together | Esc |
+| [Quick menu](getting-started.md#the-quick-menu) | The logo button (Xbox, PS or Home), hold Back, or Start and Select together | Esc |
 | Fast forward | Hold the right stick in, or the right trigger. On PlayStation, Xbox and DOS the games have those buttons themselves, and on Nintendo 64, GameCube, Wii and Macintosh the trigger | |
 
 A Wii Remote is played with an ordinary controller. Each game gets the one that suits it best by itself: the Wii Remote with a Nunchuk, alone, or held sideways, the Classic Controller, or the GameCube controller. **Controller**, under Game settings in the menu, changes that while you play. The right stick moves the pointer, and the mouse does too. For games that are played by swinging or tilting, **Right stick** in the same menu makes it swing or tilt the Wii Remote, and holding the right shoulder changes to the other use for a moment.

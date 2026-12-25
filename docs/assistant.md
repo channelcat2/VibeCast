@@ -24,7 +24,7 @@ To add a key, choose **Get a key**. The page of the service opens on the PC, whe
 
 - The assistant hears everything you ask, also when it is only a title such as "Inception": its matches show right away, while the assistant answers. Commands such as "open Netflix" and "pause" work at once without it, and in a text box your words are typed.
 - Keep talking. It knows what you asked before, so "something shorter" is enough. For three hours after you close it, it still does, and it knows which of its suggestions you opened. **Start over** begins a new conversation.
-- OK opens the page of a film or series, and starts a video or game. Play starts it right away, and Menu shows what else you can do.
+- OK opens the page of a film or series, and starts a video or game. Play starts it right away. Hold OK to see what else you can do.
 - When only one thing fits, such as "play that film with the volleyball", it says what it is and starts it. Back stops that. If you only ask which film something is while another one plays, it shows the card instead.
 - **Stop**, or Back, ends an answer at any time. A film that was paused to listen goes on.
 - **Read answers aloud** uses a natural voice that is made on your PC. It needs one download of 350 MB, which starts by itself, and until then answers are only shown as text. Turn it off, or choose another voice, volume and speed, in its settings.

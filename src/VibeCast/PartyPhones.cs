@@ -84,6 +84,24 @@ internal sealed class PartyPhones
         Changed?.Invoke();
     }
 
+    /// <summary>The code, or why there is none, and what it is for beside it.</summary>
+    internal FrameworkElement Body(string about)
+    {
+        const double size = 300;
+        FrameworkElement code;
+        if (Link is { } link) code = Draw(link, size);
+        else
+        {
+            var words = Connected ? Ui.Stack(MenuIcons.Draw(MenuIcons.Check, 96, Ui.Accent, 2.6), Ui.Label("Your phone is connected", 24, bold: true).Margin(0, 14, 0, 0)) : Ui.Stack(Ui.Label(Wrong ?? "Getting the code…", 21, Ui.Dim, maxWidth: size - 60));
+            foreach (FrameworkElement w in words.Children) w.HorizontalAlignment = HorizontalAlignment.Center;
+            words.VerticalAlignment = VerticalAlignment.Center;
+            code = new System.Windows.Controls.Border { Width = size, Height = size, CornerRadius = new CornerRadius(22), Background = Ui.PanelHigh, Child = words };
+        }
+        var said = Ui.Label(about, 25, Ui.Dim, maxWidth: 520).Margin(36, 0, 0, 0);
+        said.VerticalAlignment = VerticalAlignment.Center;
+        return new System.Windows.Controls.StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Children = { code, said } };
+    }
+
     /// <summary>The code, dark on white with the white edge that cameras need.</summary>
     internal static FrameworkElement Draw(string link, double size)
     {

@@ -15,21 +15,20 @@ namespace VibeCast;
 public sealed record MenuApp(string Name, Brush Fill, Func<double, FrameworkElement> Mark, Action Do, bool Current);
 
 /// <summary>
-/// The menus. Esc and the Menu button bring one in from the left, over a darkened page or film. A right-click opens a small one at the
-/// pointer, and the film plays on. Lists inside them slide in, and Back returns from each. Works with a mouse and with a remote.
+/// The menus. The Menu button brings up the quick menu at the bottom, see <see cref="QuickBar"/>. What a page asks for comes in from the left, over a
+/// darkened page. A right-click opens a small one at the pointer, and the film plays on. Lists inside them slide in, and Back returns from each.
+/// Works with a mouse and with a remote.
 /// </summary>
 public sealed class PopupMenu
 {
     // In units of a screen 1080 high.
-    private const double Edge = 24, Wide = 600, High = 1080 - 2 * Edge, Pad = 24, Small = 430, Slim = 480, SmallPad = 10, HelpHigh = 84, CardHigh = 156, Shade = 0.55, KeysWide = 924, NewsWide = 860;
+    private const double Edge = 24, Wide = 600, High = 1080 - 2 * Edge, Pad = 24, Small = 430, Slim = 480, SmallPad = 10, HelpHigh = 84, CardHigh = 156, Dark = 0.55, KeysWide = 924, NewsWide = 860, BarHigh = 900, ListHigh = 640, ShadeHigh = 800;
 
     private sealed class Level(string title, Func<IEnumerable<MenuItem>> items)
     {
         public string Title => title;
         public Func<IEnumerable<MenuItem>> Items => items;
         public int? Index { get; set; }
-        /// <summary>It was left from the party above the lines, at this place there.</summary>
-        public string? Party { get; set; }
         /// <summary>It changes the film or game under it, which therefore stays bright, with a narrow menu beside it.</summary>
         public bool Clear { get; set; }
         /// <summary>It asks for a line of text and has no lines of its own.</summary>
@@ -46,7 +45,7 @@ public sealed class PopupMenu
     private readonly TranslateTransform _slide = new(), _lightMove = new();
     private readonly ScaleTransform _size = new(1, 1);
     private readonly Grid _top = new() { Height = 60 }, _lists = new() { ClipToBounds = true };
-    private readonly Border _cardBox = new(), _appsBox = new(), _partyBox = new();
+    private readonly Border _cardBox = new();
     private readonly StackPanel _content;
     private readonly TextBlock _help = Ui.Label("", 19, Ui.Dim);
     private readonly TextBlock _clock = Ui.Label("", 28, bold: true);
@@ -54,10 +53,17 @@ public sealed class PopupMenu
     private readonly List<Level> _levels = [];
     private MenuList _list = new(50, 20);
     private FrameworkElement _shown = new();
-    private AppStrip? _apps;
-    private MenuParty? _party;
-    /// <summary>What stands at the top while there is no party.</summary>
-    private (MenuCard? Card, IReadOnlyList<MenuApp>? Apps) _above;
+    /// <summary>The bar at the bottom, which is the first level of the quick menu.</summary>
+    private QuickBar? _bar;
+    private readonly Grid _root;
+    private readonly Border _barBox = new();
+    /// <summary>What darkens the lower part of the picture behind the bar.</summary>
+    private readonly OverlayWindow _shade;
+    /// <summary>What takes the clicks above that.</summary>
+    private readonly Outside _outside;
+    internal nint Around => _outside.Handle;
+    /// <summary>The bar or a list in its place is there, and not a narrow menu beside a picture that changes.</summary>
+    private bool Low => _bar is not null && !_clear;
     private Action? _closed;
     private Point? _at;
     private int _turn;
@@ -88,7 +94,12 @@ public sealed class PopupMenu
     /// Those who see the host's screen may see this menu too: the first lines of VibeCast's own, and those that a page opens about what is on it. Never
     /// what is about people and accounts, or what somebody writes.
     /// </summary>
-    internal bool ForAll => IsOpen && !Private && !Asks && _levels.Count > 0 && (_levels.Count == 1 || _levels[0].Title != "VibeCast");
+    internal bool ForAll => IsOpen && !Private && !Asks && _levels.Count > 0 && (_levels.Count == 1 || _levels[0].Title != "VibeCast") && _bar?.Section != PartySection;
+    internal const string PartySection = "party";
+    /// <summary>The quick menu is up, at this part of it.</summary>
+    internal bool Shows(string section) => IsOpen && _bar?.Section == section;
+    internal bool Quick => IsOpen && _bar is not null;
+    internal Window Shade => _shade;
     /// <summary>It is about people or accounts. Until it opens the next time.</summary>
     internal bool Private { get; set; }
 
@@ -103,7 +114,7 @@ public sealed class PopupMenu
         _lightBox.Children.Add(_lights);
         _help.VerticalAlignment = VerticalAlignment.Bottom;
         _help.MaxHeight = 54;
-        _content = Ui.Stack(_top, _cardBox, _appsBox, _partyBox, _lists);
+        _content = Ui.Stack(_top, _cardBox, _lists);
         _panel.Children.Add(_back);
         _panel.Children.Add(_lightBox);
         _panel.Children.Add(_content);
@@ -116,7 +127,17 @@ public sealed class PopupMenu
         _panel.MouseLeftButtonUp += (_, e) => e.Handled = true;
         _tick.Tick += (_, _) => _clock.Text = DateTime.Now.ToString("t");
         InHand.Changed += () => { if (IsOpen) SayHelp(); };
-        _overlay = new OverlayWindow(window, _panel);
+        _root = new Grid { Children = { _barBox, _panel } };
+        _root.MouseLeftButtonUp += (_, e) => { if (Low) { e.Handled = true; Close(); } };
+        _overlay = new OverlayWindow(window, _root);
+        var dark = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(0, 1) };
+        foreach (var (at, how) in new[] { (0.0, 0), (0.35, 0x48), (0.7, 0xA8), (1.0, 0xE0) }) dark.GradientStops.Add(new(Color.FromArgb((byte)how, 0, 0, 0), at));
+        dark.Freeze();
+        // In a window of its own, so that the one with the bar stays small and quick to draw.
+        var down = new Border { Background = dark };
+        down.MouseLeftButtonUp += (_, e) => { e.Handled = true; Close(); };
+        _shade = new OverlayWindow(window, down);
+        _outside = new Outside(window, () => { if (IsOpen) Close(); });
     }
 
     /// <summary>
@@ -124,9 +145,10 @@ public sealed class PopupMenu
     /// unless the person picked an item that leaves. With <paramref name="over"/> it lies over the window of another program, which
     /// <see cref="OverGame"/> darkens. The items are asked for again whenever their list comes back.
     /// </summary>
-    /// <param name="party">The party and its queue, for the menu at the side.</param>
+    /// <param name="bar">The parts of the quick menu, which then is at the bottom and has no lines of its own.</param>
+    /// <param name="section">The part it opens at.</param>
     /// <param name="news">Release notes that stand beside the lines. See <see cref="MenuItem.About"/>.</param>
-    internal void Open(Point? at, Action closed, Func<IEnumerable<MenuItem>> items, string title = "VibeCast", MenuCard? card = null, IReadOnlyList<MenuApp>? apps = null, Color? light = null, bool over = false, IReadOnlyList<News>? news = null, Func<PartyLines?>? party = null)
+    internal void Open(Point? at, Action closed, Func<IEnumerable<MenuItem>> items, string title = "VibeCast", MenuCard? card = null, bool over = false, IReadOnlyList<News>? news = null, Func<IReadOnlyList<BarSection>>? bar = null, string? section = null)
     {
         var arriving = !IsOpen || _at != at;
         if (!IsOpen) _openedAt = Environment.TickCount64;
@@ -149,18 +171,12 @@ public sealed class PopupMenu
         }
         _notesBox.Child = _notes;
         Clear(false);
+        _bar?.DropAside();
+        _barBox.Child = _bar = bar is null ? null : new QuickBar(bar, section, Choose);
+        if (_bar is null) { _shade.Vanish(120); _outside.Close(); } else _bar.Moved += SayHelp;
         Shape();
-        Light(small ? null : light ?? Color.FromRgb(0xE5, 0xA0, 0x0D));
-        _party?.End();
-        _party = !small && party is not null ? new MenuParty(_window, _width - 2 * Pad, party, Choose) : null;
-        if (_party is { } mine)
-        {
-            mine.Pointed += () => ToParty(true);
-            mine.Moved += SayHelp;
-        }
-        _partyBox.Child = _party;
-        _above = small ? (null, null) : (card, apps);
-        ShowAbove();
+        Light(small || bar is not null ? null : Color.FromRgb(0xE5, 0xA0, 0x0D));
+        ShowCard(small ? null : card);
         _tick.IsEnabled = !small;
         ShowLevel(0);
         Reposition();
@@ -177,7 +193,7 @@ public sealed class PopupMenu
         _content.Margin = slim ? new Thickness(SmallPad) : new Thickness(Pad, Pad - 8, Pad, 0);
         _help.Visibility = small ? Visibility.Collapsed : Visibility.Visible;
         _help.Margin = _clear ? new Thickness(SmallPad + 16, 0, SmallPad + 16, 14) : new Thickness(Pad + 18, 0, Pad + 18, Pad);
-        _cardBox.Visibility = _appsBox.Visibility = _partyBox.Visibility = _lightBox.Visibility = _clear || _pad is not null ? Visibility.Collapsed : Visibility.Visible;
+        _cardBox.Visibility = _lightBox.Visibility = _clear || _pad is not null ? Visibility.Collapsed : Visibility.Visible;
         _width = Math.Min(_pad is not null ? KeysWide : small ? Small : _clear ? Slim : Wide, _window.Frame.Width / _window.UiScale - 2 * Edge);
         // The notes stand to the right of everything else, which keeps its width.
         var beside = 0.0;
@@ -191,6 +207,8 @@ public sealed class PopupMenu
         }
         _notesBox.Visibility = beside > 0 ? Visibility.Visible : Visibility.Collapsed;
         PaintNotes();
+        _back.Background = Low ? QuickBar.Glass : Ui.Background;
+        (_panel.HorizontalAlignment, _panel.VerticalAlignment) = Low ? (HorizontalAlignment.Center, VerticalAlignment.Bottom) : (HorizontalAlignment.Left, VerticalAlignment.Top);
         _panel.Width = _width;
     }
 
@@ -217,7 +235,7 @@ public sealed class PopupMenu
         {
             Clear(level.Clear);
             Shape();
-            if (!_over) _dimmer.Fade(_clear ? 0 : Shade, 260);
+            Darken(260);
         }
         else if (had || _pad is not null) Shape();
         var small = _at is not null || _clear;
@@ -226,19 +244,24 @@ public sealed class PopupMenu
         _list = new MenuList(small ? 50 : 56, small ? 20 : 23) { VerticalAlignment = VerticalAlignment.Top };
         _list.Highlighted += i => { SayHelp(); ShowNotes(i.About); };
         _list.Chosen += Choose;
-        _list.Pointed += () => { ToApps(false); ToParty(false); Read(false); };
+        _list.Pointed += () => Read(false);
         Header(level.Title, small);
         var room = Room(small, help);
         _list.Fill(items, level.Index);
-        _list.Height = small ? Math.Min(room, _list.ContentHeight) : room;
+        _list.Height = small || Low ? Math.Min(room, _list.ContentHeight) : room;
         _list.Focus(_list.Index, moving: false); // Now that it knows how much is in view.
         _reading = false;
         PaintNotes();
-        _list.Active = _apps is not { Active: true } && _party is not { Active: true };
+        _list.Active = true;
         SayHelp();
         _shown = body ?? _list;
         if (body is not null) { body.Measure(new Size(_width, High)); _list.Height = body.DesiredSize.Height; }
-        _height = small ? _list.Height + _top.Height + 2 * SmallPad + help : High;
+        _height = small ? _list.Height + _top.Height + 2 * SmallPad + help : Low ? Pad - 8 + _top.Height + _list.Height + (body is null && items.Any(i => !string.IsNullOrEmpty(i.About) || !string.IsNullOrEmpty(i.Help)) ? LineHigh : Pad - 8) : High;
+        // On the first level of the quick menu there is only its card.
+        var first = _bar is not null && _levels.Count == 1;
+        _panel.Visibility = first ? Visibility.Collapsed : Visibility.Visible;
+        _barBox.Visibility = _bar is not null && _clear ? Visibility.Collapsed : Visibility.Visible;
+        if (_bar is not null) _bar.CardShown = first;
 
         _lists.Children.Clear();
         _panel.BeginAnimation(FrameworkElement.HeightProperty, null);
@@ -254,7 +277,8 @@ public sealed class PopupMenu
             Ui.Animate(old, UIElement.OpacityProperty, 0, 130);
             Ui.Animate(come, TranslateTransform.XProperty, 0, 280, way * 130);
             Ui.Animate(_shown, UIElement.OpacityProperty, 1, 220, 0);
-            if (_at is not null) Ui.Animate(_panel, FrameworkElement.HeightProperty, _height, 220, _panel.ActualHeight);
+            if (_at is not null || Low && !first && _levels.Count > (way > 0 ? 2 : 1)) Ui.Animate(_panel, FrameworkElement.HeightProperty, _height, 220, _panel.ActualHeight);
+            else if (Low && way > 0) Ui.Animate(_panel, UIElement.OpacityProperty, 1, 180, 0);
         }
         _lists.Children.Add(_shown);
         _panel.Height = _height;
@@ -262,7 +286,10 @@ public sealed class PopupMenu
 
     /// <summary>How much of the panel is left for the lines.</summary>
     private double Room(bool small, double help) => small ? High - 2 * SmallPad - _top.Height - help
-        : High - (Pad - 8) - _top.Height - (_cardBox.Child is null ? 0 : CardHigh + 16) - (_apps is null ? 0 : AppStrip.High) - (_party?.High ?? 0) - 92;
+        : Low ? ListHigh - (Pad - 8) - _top.Height - LineHigh
+        : High - (Pad - 8) - _top.Height - (_cardBox.Child is null ? 0 : CardHigh + 16) - LineHigh;
+    /// <summary>The room for what is said about the highlighted line.</summary>
+    private const double LineHigh = 92;
 
     /// <summary>The keys to write on, with what is wrong or what it is for under them.</summary>
     private FrameworkElement Keys(MenuWriting w)
@@ -281,6 +308,8 @@ public sealed class PopupMenu
 
     // While somebody writes, these come here first.
     public void OnText(string text) => _pad?.OnText(text);
+    /// <summary>A digit on a keyboard sends an emoji from the card of the party.</summary>
+    public bool OnDigit(int digit) => IsOpen && _bar is not null && _levels.Count == 1 && _bar.OnDigit(digit);
     public void Paste() => _pad?.Paste();
     /// <summary>Esc never deletes, so the Back that follows leaves the keys.</summary>
     public void OnEscape() => _pad?.OnEscape();
@@ -312,16 +341,38 @@ public sealed class PopupMenu
         _top.Children.Add(_clock.Margin(0, 0, 10, 0));
     }
 
+    /// <summary>A list in place of what is shown. Back returns from it.</summary>
+    internal void Push(string title, Func<IEnumerable<MenuItem>> items)
+    {
+        _levels[^1].Index = _list.Index;
+        _levels.Add(new(title, items));
+        ShowLevel(1);
+        Reposition();
+    }
+
+    /// <summary>A card of its own in the quick menu, see <see cref="QuickBar.Over"/>.</summary>
+    internal void Push(Func<BarCard> card, Action gone)
+    {
+        if (_bar is null) return;
+        if (_levels.Count > 1) Back(_levels.Count - 1);
+        _bar.Over(card, gone);
+        SayHelp();
+    }
+
+    /// <summary>To this part of the quick menu, if that is up.</summary>
+    internal bool To(string section)
+    {
+        if (!Quick) return false;
+        if (_levels.Count > 1) Back(_levels.Count - 1);
+        return _bar!.To(section);
+    }
+
     private void Choose(MenuItem item)
     {
         if (!IsOpen) return; // It is on its way out.
         if (item.Sub is { } sub)
         {
-            (_levels[^1].Index, _levels[^1].Party) = (_list.Index, _party?.Place);
-            ToParty(false);
-            _levels.Add(new(item.Label, sub));
-            ShowLevel(1);
-            Reposition();
+            Push(item.Label, sub);
             return;
         }
         if (item.Write is { } write)
@@ -338,13 +389,13 @@ public sealed class PopupMenu
             item.Do();
             if (item.About is not null) { Read(true); return; }
             if (item.Backs is { } backs) { Back(backs()); return; }
-            if (item.Relists && IsOpen)
+            if (item.Relists && IsOpen && !(_bar is not null && _levels.Count == 1))
             {
                 ShowLevel(0);
                 _list.Focus(Math.Max(0, _list.IndexOf(item.Label)), moving: false);
                 return;
             }
-            if (IsOpen) _list.Refresh();
+            if (IsOpen) { _list.Refresh(); if (_levels.Count == 1) _bar?.Fill(); }
             return;
         }
         if (item.Then == Then.Leave) _closed = null;
@@ -357,28 +408,7 @@ public sealed class PopupMenu
         if (_levels.Count <= lists) { Close(); return; }
         _levels.RemoveRange(_levels.Count - lists, lists);
         ShowLevel(-1);
-        if (_levels[^1].Party is { } place && _party is { High: > 0 }) { _party.Place = place; ToParty(true); }
-        _levels[^1].Party = null;
         Reposition();
-    }
-
-    private void ToApps(bool on)
-    {
-        if (_apps is null || _apps.Active == on || on && _clear) return;
-        if (on) ToParty(false);
-        _apps.Active = on;
-        _list.Active = !on;
-        SayHelp();
-    }
-
-    /// <summary>The highlight goes to the party above the lines, or back to those.</summary>
-    private void ToParty(bool on)
-    {
-        if (_party is null || _party.Active == on || on && (_clear || _party.High == 0)) return;
-        if (on) { ToApps(false); Read(false); }
-        _party.Active = on;
-        _list.Active = !on;
-        SayHelp();
     }
 
     // ---- Release notes ----
@@ -409,20 +439,9 @@ public sealed class PopupMenu
         if (_notes is not null) _notes.Active = _reading;
     }
 
-    private void SayHelp() => _help.Text = _apps is { Active: true } ? "" : _party is { Active: true } ? InHand.Say(_party.Selected?.Help ?? "") : _reading ? "Up and Down scroll. Left returns to the menu." : InHand.Say((_list.Selected?.Help ?? "") + (_list.Selected?.About is not null && _list.Selected.Then == Then.Stay && _notes is { Scrolls: true } ? " Press OK to scroll through them." : ""));
+    private void SayHelp() => _help.Text = _reading ? "Up and Down scroll. Left returns to the menu." : InHand.Say((_list.Selected?.Help ?? "") + (_list.Selected?.About is not null && _list.Selected.Then == Then.Stay && _notes is { Scrolls: true } ? " Press OK to scroll through them." : ""));
 
     // ---- Looks ----
-
-    /// <summary>What is on and the line of apps. In a party that and its queue have their place instead.</summary>
-    private void ShowAbove()
-    {
-        var (card, apps) = _party is { High: > 0 } ? (null, null) : _above;
-        ToApps(false);
-        ShowCard(card);
-        _apps = apps is { Count: > 0 } ? new AppStrip(apps, _width - 2 * Pad, Choose) : null;
-        if (_apps is not null) _apps.Pointed += () => ToApps(true);
-        _appsBox.Child = _apps;
-    }
 
     private void ShowCard(MenuCard? card)
     {
@@ -508,13 +527,35 @@ public sealed class PopupMenu
         Set(_size, ScaleTransform.ScaleYProperty, 1);
         var wait = _over ? 50 : 0; // Its window is drawn for the first time meanwhile, and a game may keep the graphics card busy.
         Launcher.Move(_panel, UIElement.OpacityProperty, 1, 160, wait, from: 0);
+        Darken(260);
+        if (_bar is not null)
+        {
+            Set(_slide, TranslateTransform.XProperty, 0);
+            Launcher.Move(_barBox, UIElement.OpacityProperty, 1, 160, wait, from: 0);
+            _bar.Arrive();
+            return;
+        }
         Launcher.Move(_slide, TranslateTransform.XProperty, 0, _over ? 440 : 380, wait, from: -_width * 0.6);
         Launcher.Move(_lightMove, TranslateTransform.XProperty, 0, 1100, from: -220);
-        if (!_over) _dimmer.Fade(_clear ? 0 : Shade, 260);
         if (_cardBox.Child is not null) Launcher.Move(_cardBox, UIElement.OpacityProperty, 1, 320, 70, from: 0);
-        _apps?.Arrive(110);
-        if (_party is { High: > 0 }) Launcher.Move(_partyBox, UIElement.OpacityProperty, 1, 320, 120, from: 0);
         _list.Arrive(-46, 130);
+    }
+
+    /// <summary>The whole page behind a menu at the side, and only its lower part behind the bar.</summary>
+    private void Darken(int ms)
+    {
+        if (_over) return;
+        _dimmer.Fade(_clear || _bar is not null ? 0 : Dark, ms);
+        if (Low) PlaceShade(); else { _shade.Vanish(ms); _outside.Close(); }
+    }
+
+    private void PlaceShade()
+    {
+        var (s, view) = (_window.UiScale, _window.ViewSize);
+        _shade.ShowAt(_window.PointAt(0, view.Height - ShadeHigh * s), view.Width, ShadeHigh * s, s);
+        _shade.Raise();
+        _overlay.Raise();
+        _outside.Place(new System.Windows.Interop.WindowInteropHelper(_shade).Handle);
     }
 
     private void ArriveSmall()
@@ -552,6 +593,16 @@ public sealed class PopupMenu
             _overlay.Raise();
             return;
         }
+        if (Low)
+        {
+            var frame = _window.Frame;
+            var wide = Math.Min(frame.Width, QuickBar.MostWide * s);
+            _panel.Margin = new Thickness(0, 0, 0, QuickBar.Low);
+            _overlay.ShowAt(_window.PointAt(frame.X + (frame.Width - wide) / 2, frame.Bottom - BarHigh * s), wide, BarHigh * s, s);
+            if (!_over) PlaceShade();
+            _overlay.Raise();
+            return;
+        }
         // On a wide screen it comes out of the dark beside the page, so its window needs some room there.
         var side = Math.Min(_window.Frame.X, _width * 0.6 * s);
         _panel.Margin = new Thickness(Edge + side / s, Edge, 0, 0);
@@ -568,8 +619,10 @@ public sealed class PopupMenu
         if (!IsOpen) return;
         IsOpen = false;
         ThemeView.Menu(false);
+        var side = _clear;
         Clear(false);
-        Leave();
+        _bar?.DropAside();
+        Leave(side);
         var closed = _closed;
         _closed = null;
         closed?.Invoke();
@@ -596,14 +649,18 @@ public sealed class PopupMenu
         CompositionTarget.Rendering -= Drawn;
     }
 
-    private async void Leave()
+    /// <param name="side">It was beside a picture that changes.</param>
+    private async void Leave(bool side)
     {
         var turn = ++_turn;
         var small = _at is not null;
         _tick.Stop();
         _dimmer.Fade(0, 180);
+        _shade.Vanish(180);
+        _outside.Close();
         Ui.Animate(_panel, UIElement.OpacityProperty, 0, small ? 90 : 170);
-        if (!small) Launcher.Move(_slide, TranslateTransform.XProperty, -_width * 0.45, 190, ease: new CubicEase { EasingMode = EasingMode.EaseIn });
+        if (_bar is not null) Ui.Animate(_barBox, UIElement.OpacityProperty, 0, 150);
+        if (!small && (_bar is null || side)) Launcher.Move(_slide, TranslateTransform.XProperty, -_width * 0.45, 190, ease: new CubicEase { EasingMode = EasingMode.EaseIn });
         await Task.Delay(small ? 100 : 200);
         if (turn != _turn) return;
         // Nothing of it is left to see, and the mouse goes through it. To hide a window WPF waits until everything is drawn, and that took half a second
@@ -617,12 +674,14 @@ public sealed class PopupMenu
     /// <summary>Opens the list behind the line with this name.</summary>
     internal void Point(string label)
     {
+        if (_bar is not null && _levels.Count == 1) { _bar.Find(label); return; }
         for (var i = 0; i < _list.Count; i++) if (_list[i].Label == label) { _list.Focus(i, moving: false); return; }
     }
 
     internal void Into(string label)
     {
-        if (!IsOpen || _levels.Count > 1 || _list.IndexOf(label) is not (>= 0 and var i)) return;
+        if (_bar is not null && IsOpen && _levels.Count == 1) { if (_bar.Find(label)) Choose(_bar.Selected!); return; }
+        if (!IsOpen || _list.IndexOf(label) is not (>= 0 and var i)) return;
         _list.Focus(i, moving: false);
         Choose(_list.Selected!);
     }
@@ -640,19 +699,7 @@ public sealed class PopupMenu
     public void Refresh()
     {
         if (!IsOpen) return;
-        var had = _party?.High > 0;
-        if (_party?.Fill() == true)
-        {
-            var (has, on) = (_party.High > 0, _list.Selected?.Label);
-            if (!has) ToParty(false);
-            if (has != had) ShowAbove();
-            if (_pad is null && !_clear)
-            {
-                // Without a party there is a line for it instead.
-                if (has != had && _levels.Count == 1) { ShowLevel(0); _list.Focus(Math.Max(0, _list.IndexOf(on ?? "")), moving: false); }
-                else { _list.Height = Room(false, 0); _list.Focus(_list.Index, moving: false); }
-            }
-        }
+        if (_levels.Count == 1) _bar?.Fill();
         _list.Refresh();
         SayHelp();
     }
@@ -665,8 +712,11 @@ public sealed class PopupMenu
         _tick.Stop();
         _overlay.Hide();
         _dimmer.Hide();
+        _shade.Hide();
+        _outside.Close();
         _lists.Children.Clear();
         _cardBox.Child = null;
+        _barBox.Child = null;
     }
 
     public void OnNav(Nav key)
@@ -677,6 +727,12 @@ public sealed class PopupMenu
             if (!pad.OnNav(key) && key is Nav.Back or Nav.Menu) Back();
             return;
         }
+        if (_bar is not null && _levels.Count == 1)
+        {
+            if (key == Nav.Back && _bar.Back()) return;
+            if (key is Nav.Back or Nav.Menu or Nav.Play or Nav.PlayPause) Close(); else _bar.OnNav(key);
+            return;
+        }
         if (_reading && key is not (Nav.Menu or Nav.Play or Nav.PlayPause))
         {
             if (key is Nav.Up or Nav.Down) _notes!.ScrollBy(key == Nav.Up ? -200 : 200);
@@ -685,142 +741,18 @@ public sealed class PopupMenu
         }
         else if (key == Nav.Back) Back();
         else if (key is Nav.Menu or Nav.Play or Nav.PlayPause) Close();
-        else if (_apps is { Active: true })
-        {
-            if (key != Nav.Down) { _apps.OnNav(key); return; }
-            ToApps(false);
-            if (_party is { High: > 0 }) { ToParty(true); _party.Enter(above: true); SayHelp(); }
-            Sounds.Play(Cue.Move);
-        }
-        else if (_party is { Active: true })
-        {
-            if (_party.OnNav(key)) return;
-            if (key == Nav.Down) ToParty(false); else if (_apps is not null) ToApps(true); else return;
-            Sounds.Play(Cue.Move);
-        }
         else if (!_list.OnNav(key))
         {
-            if (key == Nav.Up && _party is { High: > 0 } && !_clear) { ToParty(true); _party.Enter(above: false); SayHelp(); Sounds.Play(Cue.Move); }
-            else if (key == Nav.Up && _apps is not null && !_clear) { ToApps(true); Sounds.Play(Cue.Move); }
-            else if (key == Nav.Left && _levels.Count > 1) Back();
+            if (key == Nav.Left && _levels.Count > 1) Back();
             else if (key == Nav.Right) Read(true);
         }
     }
 
     /// <summary>For checks: what is highlighted, and where.</summary>
-    internal string Describe() => $"menu open={IsOpen} visible={_overlay.IsVisible} level={_levels.Count} title={(_levels.Count > 0 ? _levels[^1].Title : "")} apps={_apps?.Describe() ?? "no"} party={_party?.Describe() ?? "no"} "
+    internal string Describe() => $"menu open={IsOpen} visible={_overlay.IsVisible} level={_levels.Count} title={(_levels.Count > 0 ? _levels[^1].Title : "")} {_bar?.Describe()} "
         + $"index={_list.Index}/{_list.Count} item={_list.Selected?.Label} value={_list.Selected?.Value?.Invoke()} on={_list.Selected?.On?.Invoke()} dim={Dim:0.00}"
         + (_notes is null ? "" : $" reading={_reading} at {_notes.At:0} notes [{_notes.Said}]")
         + (_pad is { } pad ? $" writing={pad.Text} real={pad.Real}" : "");
-
-    /// <summary>The apps, one press away from any menu.</summary>
-    private sealed class AppStrip : StackPanel
-    {
-        private const double Gap = 10, TileHigh = 74, Least = 62, Room = 8;
-        public const double High = TileHigh + 12 + 34 + 12;
-        private readonly IReadOnlyList<MenuApp> _all;
-        private readonly Action<MenuItem> _choose;
-        private readonly List<Border> _tiles = [];
-        private readonly TextBlock _name = Ui.Label("", 19, Ui.Dim, true);
-        private readonly int _current;
-        private int _index;
-        private bool _active;
-        private readonly TranslateTransform _slide = new();
-        private readonly double _wide, _tile;
-        public event Action? Pointed;
-
-        public AppStrip(IReadOnlyList<MenuApp> apps, double width, Action<MenuItem> choose)
-        {
-            (_all, _choose) = (apps, choose);
-            Height = High;
-            for (var i = 0; i < apps.Count; i++) if (apps[i].Current) _index = _current = i;
-            // With many apps the strip slides, instead of making them ever thinner.
-            (_wide, _tile) = (width, Math.Max(Least, (width - Gap * (apps.Count - 1)) / apps.Count));
-            var line = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(Room, 6, Room, 6), RenderTransform = _slide };
-            for (var i = 0; i < apps.Count; i++)
-            {
-                var (index, app) = (i, apps[i]);
-                var mark = app.Mark(32);
-                (mark.HorizontalAlignment, mark.VerticalAlignment) = (HorizontalAlignment.Center, VerticalAlignment.Center);
-                var tile = new Border
-                {
-                    Width = _tile, Height = TileHigh, CornerRadius = new CornerRadius(16), Background = app.Fill, BorderThickness = new Thickness(3),
-                    Margin = new Thickness(0, 0, i < apps.Count - 1 ? Gap : 0, 0), Cursor = Cursors.Hand, RenderTransformOrigin = new Point(0.5, 0.5),
-                    RenderTransform = new TransformGroup { Children = { new ScaleTransform(), new TranslateTransform() } }, Child = mark,
-                };
-                tile.MouseMove += (_, _) =>
-                {
-                    if (_active && _index == index) return;
-                    Pointed?.Invoke();
-                    _index = index;
-                    Paint();
-                };
-                tile.MouseLeftButtonUp += (_, e) => { e.Handled = true; _index = index; Choose(); };
-                _tiles.Add(tile);
-                line.Children.Add(tile);
-            }
-            var view = new Canvas { Width = width + 2 * Room, Height = TileHigh + 12, Margin = new Thickness(-Room, 0, -Room, 0), ClipToBounds = true, Children = { line } };
-            Children.Add(view);
-            Children.Add(_name.Margin(10, 0, 0, 0));
-            Paint();
-        }
-
-        public bool Active
-        {
-            get => _active;
-            set
-            {
-                _active = value;
-                if (!value) _index = _current;
-                Paint();
-            }
-        }
-
-        private void Choose()
-        {
-            var app = _all[_index];
-            _choose(new MenuItem(app.Name, app.Current ? () => { } : app.Do, app.Current ? Then.Close : Then.Leave));
-        }
-
-        public void OnNav(Nav key)
-        {
-            if (key == Nav.Select) { Choose(); return; }
-            var to = _index + (key == Nav.Left ? -1 : key == Nav.Right ? 1 : 0);
-            if (to == _index || to < 0 || to >= _all.Count) return;
-            _index = to;
-            Sounds.Play(Cue.Move);
-            Paint();
-        }
-
-        private void Paint()
-        {
-            for (var i = 0; i < _tiles.Count; i++)
-            {
-                var (tile, on) = (_tiles[i], _active && i == _index);
-                tile.BorderBrush = on ? Brushes.White : Brushes.Transparent;
-                var scale = ((TransformGroup)tile.RenderTransform).Children[0];
-                Ui.Animate(scale, ScaleTransform.ScaleXProperty, on ? 1.08 : 1, 160);
-                Ui.Animate(scale, ScaleTransform.ScaleYProperty, on ? 1.08 : 1, 160);
-                tile.Child.Opacity = on || _all[i].Current ? 1 : 0.7;
-                Panel.SetZIndex(tile, on ? 1 : 0);
-            }
-            var full = _tiles.Count * (_tile + Gap) - Gap;
-            Ui.Animate(_slide, TranslateTransform.XProperty, -Math.Clamp(_index * (_tile + Gap) - (_wide - _tile) / 2, 0, Math.Max(0, full - _wide)), 220);
-            _name.Text = !_active ? "Switch app" : _all[_index].Current ? $"{_all[_index].Name}, open now" : _all[_index].Name;
-            _name.Foreground = _active ? Ui.Text : Ui.Dim;
-        }
-
-        public void Arrive(int delay)
-        {
-            for (var i = 0; i < _tiles.Count; i++)
-            {
-                Launcher.Move(((TransformGroup)_tiles[i].RenderTransform).Children[1], TranslateTransform.YProperty, 0, 420, delay + i * 35, from: 30, ease: new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.4 });
-                Launcher.Move(_tiles[i], OpacityProperty, 1, 220, delay + i * 35, from: 0);
-            }
-        }
-
-        public string Describe() => $"{(_active ? "on" : "off")}:{_all[_index].Name}";
-    }
 }
 
 /// <summary>

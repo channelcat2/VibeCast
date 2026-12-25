@@ -68,9 +68,9 @@ public class PadInputTests
     }
 
     [Theory]
-    [InlineData(Hand.Keyboard, false, "Press Enter to add it. F1: more   Esc: return")]
-    [InlineData(Hand.Mouse, false, "Click to add it. F1: more   Esc: return")]
-    [InlineData(Hand.Remote, false, "Press OK to add it. Menu: more   Back: return")]
+    [InlineData(Hand.Keyboard, false, "Press Enter to add it. Hold Enter: more   Esc: return")]
+    [InlineData(Hand.Mouse, false, "Click to add it. Right-click: more   Esc: return")]
+    [InlineData(Hand.Remote, false, "Press OK to add it. Hold OK: more   Back: return")]
     [InlineData(Hand.Remote, true, "Press OK to add it. Hold OK: more   Back: return")]
     [InlineData(Hand.Controller, false, "Press A to add it. Y: more   B: return")]
     public void Sentences_fit_what_is_used(Hand hand, bool holds, string said) =>
@@ -87,7 +87,7 @@ public class PadInputTests
     [Fact]
     public void A_keyboard_is_only_told_of_keys_that_all_have()
     {
-        foreach (var b in (PadButton[])[PadButton.South, PadButton.East, PadButton.North, PadButton.Menu]) Assert.Contains(ButtonNames.Of(Hand.Keyboard, PadStyle.Other, false, b)!, (string[])["Enter", "Esc", "F1", "F10"]);
+        foreach (var b in (PadButton[])[PadButton.South, PadButton.East, PadButton.North, PadButton.Menu]) Assert.Contains(ButtonNames.Of(Hand.Keyboard, PadStyle.Other, false, b)!, (string[])["Enter", "Esc", "Hold Enter", "Hold Esc"]);
         Assert.Null(ButtonNames.Of(Hand.Keyboard, PadStyle.Other, false, PadButton.West));
     }
 }

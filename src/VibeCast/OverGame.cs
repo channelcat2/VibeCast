@@ -90,8 +90,7 @@ internal sealed class OverGame(MainWindow window, Func<bool> may)
         _veil!.Show();
         if (may()) _veil.TakeKeys();
         _veil.Fade(Shade, 320);
-        window.Escape.Open(null, Back, () => Items(game), card: new MenuCard(game.Title, game.Detail ?? "", game.Picture), apps: [.. window.Apps().Select(a => a.Current ? a with { Do = Back } : a with { Do = () => Forth(a.Do) })],
-            light: window.LightHere, over: true, party: () => window.Together.InMenu(Wrap));
+        window.OpenBar(Back, () => window.Sections(new("now", "Game", MenuIcons.Pad, () => new(game.Title, game.Detail ?? "", BarCard.Tiles(() => Items(game), "Continue", "Close game"))), Wrap), null, true);
         Sounds.Play(Cue.Back);
     }
 
@@ -122,7 +121,6 @@ internal sealed class OverGame(MainWindow window, Func<bool> may)
     {
         yield return new("Continue", () => { }) { Icon = MenuIcons.Play, Help = $"Return to {game.Title}." };
         foreach (var item in window.ItemsOverGame()) yield return Wrap(item);
-        yield return new("VibeCast home", () => Forth(window.HomeButton), Then.Leave) { Icon = MenuIcons.Home, Help = "The game keeps running. Return to it from the menu." };
         yield return new("Close game", () => { })
         {
             Icon = MenuIcons.Stop, Help = "Unsaved progress will be lost.",

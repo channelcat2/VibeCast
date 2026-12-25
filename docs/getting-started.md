@@ -7,7 +7,7 @@ description: Find your way around the home page, search everything, and switch b
 
 ## The home page
 
-Left and Right choose an app, and OK opens it. Steam, Xbox games and Retro games, once you add them, have a row of their own below the other apps. Down leads there, and then to what you were watching in Plex, where OK continues from where you stopped. Up leads to Search and the menu, which has the settings. With a [VibeCast server](server.md), your own icon beside them opens the party, with a bell on it while an invitation is waiting.
+Left and Right choose an app, and OK opens it. Steam, Xbox games and Retro games, once you add them, have a row of their own below the other apps. Down leads there, and then to what you were watching in Plex, where OK continues from where you stopped. Up leads to Search and to your own icon, which opens the [quick menu](#the-quick-menu) with the settings. It has a bell on it while an invitation to a [party](server.md) is waiting.
 
 Below that is **[Discover](discover.md)**, an app for finding something new to watch. Further down are rows of films and series that are trending, new, coming soon or most watchlisted, and those recommended for you, based on what you watched lately. They need only your Plex sign-in. **From your Plex** suggests titles from your own library.
 
@@ -15,9 +15,9 @@ Below that is **[Discover](discover.md)**, an app for finding something new to w
 
 ![Moving an app on the home page](pictures/arrange.webp)
 
-Hold OK on an app or a title of a row. That is Menu or F1 on a keyboard, Y or △ on a controller, and a right-click with the mouse. **Move** picks up the app or the row: the arrows move it, OK puts it down, and Back returns it to where it was. **Hide** takes it off the page. An app can also be dragged with the mouse.
+Hold OK on an app or a title of a row. On a keyboard, hold Enter. It is Y or △ on a controller, and a right-click with the mouse. **Move** picks up the app or the row: the arrows move it, OK puts it down, and Back returns it to where it was. **Hide** takes it off the page. An app can also be dragged with the mouse.
 
-**Edit home page**, in the menu, lists every app and row. Left and Right move one up and down, and OK shows or hides it. The last line puts everything back as it was at first. The line of apps in the menu follows the same order. Plugins you add later come after the other apps. **Games in their own row** puts the games back into one row with the other apps when you turn it off.
+**Edit home page**, in the menu, lists every app and row. Left and Right move one up and down, and OK shows or hides it. The last line puts everything back as it was at first. **Home** in the quick menu shows the apps in the same order. Plugins you add later come after the other apps. **Games in their own row** puts the games back into one row with the other apps when you turn it off.
 
 ### Themes
 
@@ -73,7 +73,7 @@ The land around the location is made from these, which are also told only that a
 
 Each profile has a theme of its own. Themes rest while a film, an app or a game is open, and after ten minutes without a button. If the graphics card is busy, they are drawn with fewer pixels.
 
-To come home from anywhere, choose the VibeCast mark at the top of the menu, or **VibeCast home** in it during a party, press Home on a Chromecast remote or Ctrl+0 on a keyboard, or keep pressing Back or Esc.
+To come home from anywhere, choose **Home** in the quick menu, press Home on a Chromecast remote or Ctrl+0 on a keyboard, or keep pressing Back or Esc.
 
 ## Search
 
@@ -81,13 +81,19 @@ To come home from anywhere, choose the VibeCast mark at the top of the menu, or 
 
 A film or series opens a page with its scores, reviews, cast, trailer and every service that has it: your own Plex first, then subscriptions, then stores with their prices. The prices come from [JustWatch](https://www.justwatch.com), for the country Windows is set to. VibeCast can't see what you already bought in a store.
 
-## The menu
+## The quick menu
 
-![The menu](pictures/menu.webp)
+![The quick menu during a film](pictures/menu.webp)
 
-Choose **Menu** at the top of the home page, or press F10 on a keyboard, Input on a Chromecast remote or Start on a controller. The line at the top switches to another app: press Up, then Left or Right. The app you leave is paused and keeps its place.
+One menu leads everywhere. Press **Menu** on a remote, which is Input on a Chromecast remote, Start on a controller, or hold Esc on a keyboard. With the mouse, choose your icon at the top of the home page, or the round button at the right edge that shows when you move the mouse.
 
-Below it are the settings, [profiles](profiles.md), full screen and exit. While something plays, subtitles, audio and more are there too.
+A bar comes up at the bottom, with what belongs to it right above. Left and Right go along the bar, Up goes into the card, OK chooses, and Back closes it.
+
+- **Home** goes to the home page. Above it are your apps. The app you leave is paused and keeps its place.
+- **Party** is your own character. Invite friends here, see what is next, and send emojis. See [Watch together](server.md#watch-together).
+- **What is on** has the name of the film, game or app you are in, with its subtitles, audio and settings. On the home page it is what you can continue.
+- **Search** looks for films, series and videos.
+- **Settings** has the theme, volume, [profiles](profiles.md), all settings and exit.
 
 ## Settings worth a look
 

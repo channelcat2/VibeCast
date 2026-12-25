@@ -629,6 +629,10 @@ public sealed partial class Launcher : Grid
         Paint(0);
     }
 
+    /// <summary>What one can go on watching, for the quick menu.</summary>
+    internal List<PlexItem> Goes(int most) => _resume.Take(most).ToList();
+    internal void Resume(PlexItem item) { if (item.Web is { } web) _openWeb(web); else _shell.Play(item); }
+
     private void NewBoard(ImageLoader images)
     {
         PutDown();
@@ -989,7 +993,7 @@ public sealed partial class Launcher : Grid
     }
 
     /// <summary>
-    /// Search, the menu, which has everything else, and the party, which is one's own icon. A sign on that says when somebody invites or wrote something.
+    /// Search, and the quick menu with everything else, which is one's own icon. A sign on that says when somebody invites or wrote something.
     /// </summary>
     internal void BuildChips()
     {
@@ -997,7 +1001,6 @@ public sealed partial class Launcher : Grid
         var at = _topChips.Children.Count > 0 ? Of((Chip)_topChips.Children[_topChips.Index]) : null;
         _topChips.Clear();
         _topChips.Add("Search", () => _shell.Open(new SearchScreen(_shell, true)), 22).Icon(Magnifier);
-        _topChips.Add("Menu", _shell.OpenMenu, 22).Icon("M4 6.5H20M4 12H20M4 17.5H20");
         if (_shell.Settings.Viewers.Count > 1 && _shell.Settings.Now is { } who)
         {
             var chip = _topChips.Add(who.Name, () => (_shell as MainWindow)?.AskWho(), 22);
@@ -1011,9 +1014,8 @@ public sealed partial class Launcher : Grid
             var planes = _topChips.Add(PlanesScreen.Title, () => (_shell as MainWindow)?.ChoosePlanes(), 22);
             (planes.Only(PlaneLook.Shape).Padding, planes.CornerRadius, planes.Rest) = (new Thickness(13), new CornerRadius(27), Glassy);
         }
-        if (_shell.Link.Joined)
         {
-            var party = _topChips.Add("Party", () => _shell.Together.Show(), 22);
+            var party = _topChips.Add("Menu", _shell.OpenMenu, 22);
             if (OwnFace() is { } face) party.Round(face); else (party.Only(MenuIcons.Person).Padding, party.CornerRadius) = (new Thickness(13), new CornerRadius(27));
             party.Rest = Glassy;
             party.Badge(_shell.Together?.NewsIcon);

@@ -30,7 +30,6 @@ public sealed partial class Together
     internal PartyFaces Faces { get; }
     internal QuickSay Quick { get; }
     internal PartyCorner Corner { get; }
-    internal PartyPanel Panel { get; }
     internal PartyCard Card { get; }
     internal PartyTab Tab { get; }
     internal PartyTouch Touch { get; }
@@ -44,7 +43,7 @@ public sealed partial class Together
         Corner = new(window, shelf);
         (Quick, Touch) = (new(window, this), new(window, this));
         Aim = new(window, this);
-        (Panel, Card, Tab) = (new(window, this), new(window, this), new(window, this));
+        (Card, Tab) = (new(window, this), new(window, this));
         Polls = new(window, this);
         _gameTick.Tick += (_, _) => ReportGame();
         window.Web.Shrunk += OnShrunk;
@@ -55,10 +54,10 @@ public sealed partial class Together
         window.Web.Fronts += () => Faces.Fronts();
         link.Changed += OnChanged;
         link.Heard += OnHeard;
-        Panel.Closed += () => { _note.Reposition(); Welcome(); };
         _tick.Tick += async (_, _) => await Look();
         _afterShots.Tick += (_, _) => { Shots.Rest(); if (!Shots.IsOpen) _afterShots.Stop(); }; // A film is quicker without a window over it.
         if (Faces.Stage is { } stage) stage.Happens = (who, cue, thing, mouth) => _window.Dispatcher.BeginInvoke(() => Happens(who, cue, OnPage(thing), OnPage(mouth)));
+        StartCard();
         StartFollow();
         StartNeeds();
         StartBack();
@@ -67,9 +66,6 @@ public sealed partial class Together
     internal NoteView Note => _note;
     /// <summary>What the party has is another now.</summary>
     internal event Action? Changed;
-    /// <summary>The page of the party, once it was opened.</summary>
-    internal PartyScreen? Page { get; set; }
-    private bool PageShown => Page is { } p && _window.PagesVisible && _window.Page == p;
     /// <summary>The server is there and knows parties.</summary>
     public bool There => _link.Online && _link.State is { Clock: > 0, Me: not null };
     public Party? Party => There ? _link.State?.Party : null;
@@ -104,7 +100,7 @@ public sealed partial class Together
     private void OnChanged()
     {
         var (old, now) = (_before, There ? _link.State : null);
-        if (now is null) { _check.Stop(); _tick.Stop(); _gameTick.Stop(); _sent = null; Talk.Refresh(); Quick.Close(); Corner.Close(); Card.Close(); Polls.Close(); Tab.On = false; Panel.Close(); _see.Stop(); Follows(); _window.Web.InParty = false; (_window.Web.Fixed, _window.Web.Kept) = (false, false); Changed?.Invoke(); return; } // What was known stays, so that nothing is told twice when it comes back.
+        if (now is null) { _check.Stop(); _tick.Stop(); _gameTick.Stop(); _sent = null; Talk.Refresh(); Quick.Close(); Corner.Close(); Card.Close(); Polls.Close(); _see.Stop(); Follows(); _window.Web.InParty = false; (_window.Web.Fixed, _window.Web.Kept) = (false, false); Changed?.Invoke(); return; } // What was known stays, so that nothing is told twice when it comes back.
         _before = now;
         if (old is null && now.Party?.Now is not null) _watch.Back();
         // First of all, so that they change their clothes where they are instead of being there anew in others.
@@ -121,14 +117,14 @@ public sealed partial class Together
         else if (old?.Party is not null && now.Party is null) _note.Close(); // What it said was about the party that was left.
         _leaves = false;
         if (now.Party is null) { _new = false; Card.Close(); }
-        else if (old is not null && old.Party?.Id != now.Party.Id) _new = true;
+        else if (old is not null && old.Party?.Id != now.Party.Id) { _new = true; if (!_window.Settings.PartyKnown) { _window.Settings.PartyKnown = true; _window.Settings.Save(); } }
         if (old?.Party is { } a && now.Party is { } b && a.Id == b.Id)
         {
             foreach (var m in b.Members.Except(a.Members)) Tell(m, $"{Name(m)} joined the party", b.Now is { } on ? $"Watching {on.Item.Title} with you." : "Ready to watch together.");
             foreach (var m in a.Members.Except(b.Members)) if (m != Me) Tell(m, $"{Name(m)} left the party", "");
             foreach (var phone in b.Phones?.Where(q => a.Phones?.Any(o => o.Id == q.Id) != true) ?? [])
                 if (phone.Of is null) Tell(phone.Id, $"{phone.Name} joined with a phone", b.Host == Me ? "To disconnect it, choose Phones in the party menu." : "");
-                else if (phone.Of == Me && !Panel.IsOpen) Tell(Me, "Phone connected", "It acts as you in the party.");
+                else if (phone.Of == Me && !Phones.On) Tell(Me, "Phone connected", "It acts as you in the party.");
             if (b.Host != a.Host) Tell(b.Host, b.Host == Me ? "You're now the host" : $"{Name(b.Host)} is now the host", b.Host == Me ? "You control what plays." : "They control what plays.");
             else if (b.Host != Me) SayRules(a, b);
             SayMuted(a, b);
@@ -159,7 +155,6 @@ public sealed partial class Together
         OnPolls(old?.Party, now.Party);
         Welcome();
         _told = false;
-        Tab.On = now.Party is not null;
         // Their pictures are there before somebody opens the menu, and only during a party.
         if (CanReact != _pictures) { _pictures = CanReact; if (_pictures) _ = Task.Run(() => Emoji.Warm([.. Reaction.All, Reaction.Gun, QuickSay.Target, "laser", .. Pokes.All.Select(k => k.Id)])); else Emoji.Forget(); }
         var (came2, went) = old?.Party is { } o && now.Party is { } p && o.Id == p.Id ? (p.Members.Except(o.Members).Concat(Guests(p).Select(g => g.Id).Except(Guests(o).Select(g => g.Id))).ToList(), o.Members.Except(p.Members).Any(m => m != Me)) : ([], false);
@@ -392,8 +387,8 @@ public sealed partial class Together
         _window.PartyLog($"a message arrived{(m.From == Me ? ", one's own" : "")}");
         if (m.To is null) Keep(m);
         var with = m.To is null ? null : m.From == Me ? m.To : m.From;
-        if (m.To is null) { Page?.Take(m); AvatarView.TellAll(m.From, a => a.Talk(700 + Math.Min(4500, m.Text.Length * 55))); }
-        if (Talk.Take(m, with) || m.To is null && PageShown) return;
+        if (m.To is null) { AvatarView.TellAll(m.From, a => a.Talk(700 + Math.Min(4500, m.Text.Length * 55))); }
+        if (Talk.Take(m, with)) return;
         // What the party writes shows beside who wrote it, also what is written here, so that everybody sees the same.
         if (m.To is null && CanReact)
         {
@@ -470,7 +465,7 @@ public sealed partial class Together
     /// order while one of the two is open, also on the way from one to the other.
     /// </summary>
     internal IReadOnlyList<string> LastSent { get; private set; } = [];
-    private void Sort() { if (!Quick.IsOpen && !Panel.IsOpen) LastSent = Reaction.Last(_window.Settings.RecentEmojis, Shows); }
+    private void Sort() { if (!Quick.IsOpen && !Shown) LastSent = Reaction.Last(_window.Settings.RecentEmojis, Shows); }
     /// <summary>
     /// What else than an emoji can be in that list, such as something that is done to one person. It is a word of its own, which is kept in the settings
     /// and also names that person. These three are all that the card and the panel ask about it: whether it can be used now, how it looks, and to do it.
@@ -490,9 +485,9 @@ public sealed partial class Together
         if (!CanReact) return;
         if (Quick.IsOpen) { Quick.Close(); return; }
         Sort();
-        if (!Panel.IsOpen) ShowFaces(); // It comes up at one's own character.
+        ShowFaces(); // It comes up at one's own character.
         Quick.Open(beside, wardrobe, to); // Before the others go, whose end would give the keyboard back to the page of a service.
-        Panel.Close();
+        CloseMenu();
         Talk.Close();
         _note.Close();
         ShowFaces();
@@ -594,15 +589,13 @@ public sealed partial class Together
         Touch.Show([.. spots], Faces.Stage is { IsOpen: true, Behind: true } stage ? stage.Front : []);
     }
 
-    /// <summary>The panel, with what there is to do with somebody beside it. For one's own character the emojis, which lead to the panel too.</summary>
+    /// <summary>What there is to do with somebody, in the quick menu. For one's own character the emojis, which lead there too.</summary>
     /// <param name="beside">It was clicked at the right edge.</param>
     internal void OpenPerson(string id, bool beside = false)
     {
         if (id == Me && CanReact) { if (!Quick.IsOpen) OpenQuick(beside); return; }
         OpenPanel();
-        if (!Panel.IsOpen || Who(id) is not { } who) return;
-        Panel.Go("who/" + id);
-        _window.Dispatcher.BeginInvoke(DispatcherPriority.Background, () => { if (Panel.IsOpen) Person(who); });
+        if (Shown && Who(id) is { } who) Person(who);
     }
 
     // ---- The faces at the edges ----
@@ -616,7 +609,6 @@ public sealed partial class Together
     /// <summary>Everybody comes for a moment, but not over the page that shows them anyway.</summary>
     private void ShowFaces(string? seen = null, List<Person>? crowd = null, bool bye = false)
     {
-        if (PageShown || Panel.IsOpen && !_window.InGame) { Gone(); return; } // They are seen there already.
         var (people, places) = (crowd ?? Crowd(seen), _window.InGame ? _places : null);
         var ms = people.Count < 2 ? 3200 : PartyFaces.StayMs;
         Faces.Come(people, places, ms, bye);
@@ -652,8 +644,6 @@ public sealed partial class Together
         _toLeft.Remove(r.From);
         TellEach(r.From, (a, right) => { a.Leftward = right; a.Feel(r.What); });
         Faces.Stage?.Tell(r.From, a => a.Leftward = false); // It sits at the left.
-        Panel.Fly(r.From, r.What);
-        if (PageShown) { Page!.Fly(r.From, r.What); if (act is not null) Cues(r.From, act); return; }
         ShowFaces(r.From);
         if (act is not null && Faces.Plays(r.From, r.What)) return; // With the real thing, so none flies.
         if (act is not null) Cues(r.From, act);
@@ -923,46 +913,50 @@ public sealed partial class Together
     private long _length;
     internal Task<PlexItem?> Find(PartyItem item) => _window.HasPlex && PartyPlaces.IsPlex(item.Key) ? _window.FindForParty(item.Key) : Task.FromResult<PlexItem?>(null);
 
-    /// <summary>The button of the party, wherever one is: its panel over what is on. Once more it leads back to the party, or closes the panel.</summary>
+    /// <summary>A button that somebody has set to the party: its part of the quick menu. Once more it leads back to the party, or closes that.</summary>
     internal void Press()
     {
-        if (!There) return;
-        if (!Panel.IsOpen && _note.IsOpen && _note.Use()) return;
-        if (PageShown) Go();
-        else if (!Panel.IsOpen) OpenPanel();
+        if (!Shown && _note.IsOpen && _note.Use()) return;
+        if (!Shown) OpenPanel();
         else if (MayGo) Go();
-        else Panel.Close();
+        else CloseMenu();
     }
 
+    /// <summary>The party, in the quick menu.</summary>
     internal void OpenPanel()
     {
-        if (!There || Panel.IsOpen) return;
-        Sort();
+        if (Shown) return;
         Quick.Close();
         Talk.Close();
+        _wanted2 = true;
+        try { _window.OpenQuickMenu(PopupMenu.PartySection); } finally { _wanted2 = _window.Escape.Quick; }
+    }
+    /// <summary>Somebody asked for it, also in a game that is played alone.</summary>
+    private bool _wanted2;
+
+    /// <summary>The quick menu comes up.</summary>
+    internal void MenuOpens()
+    {
+        Sort();
         _new = false; // Whoever opens it knows how.
         Card.Close();
-        _note.Close();
         Tab.Hide();
-        if (!_window.InGame) Gone();
         Prepare();
-        Panel.Open();
     }
 
-    /// <summary>The panel, at what is next in the queue.</summary>
+    /// <summary>The party, at what is next in the queue.</summary>
     internal void OpenQueue()
     {
         OpenPanel();
-        Panel.Go("next/");
+        if (Shown && Party?.Queue is [var first, ..]) _window.Escape.Point(first.Title);
     }
-    /// <summary>For a note about the queue. Not where one sees it already, or where the panel can't open.</summary>
-    private NoteAct? SeeQueue => Panel.IsOpen || PageShown || _window.OverGame.HasScreen ? null : new("Queue", OpenQueue, () => Party?.Queue.Count > 0);
+    /// <summary>For a note about the queue. Not where one sees it already, or over the game of another program.</summary>
+    private NoteAct? SeeQueue => Shown || _window.OverGame.HasScreen ? null : new("Queue", OpenQueue, () => Party?.Queue.Count > 0);
 
-    /// <summary>Straight to what the party has on. When nothing is, or one is there already, its popup comes up.</summary>
     internal void Rejoin()
     {
         if (Later(Rejoin)) return;
-        if (!MayGo) { if (!PageShown) OpenPanel(); return; }
+        if (!MayGo) { OpenPanel(); return; }
         Quick.Close();
         Talk.Close();
         Go();
@@ -972,7 +966,7 @@ public sealed partial class Together
     internal void Go()
     {
         if (!There || Later(Go)) return;
-        if (!MayGo) _window.OpenParty();
+        if (!MayGo) OpenPanel();
         else if (Party!.Now!.Item is { App: PartyItem.Game } game) Join(game);
         else Return();
     }
@@ -982,7 +976,7 @@ public sealed partial class Together
     /// <summary>The party itself opens something now.</summary>
     internal bool Opening => _opens;
 
-    internal void Return() { if (Later(Return)) return; Panel.Close(); _failed = null; (_wanted, _noCorner) = (true, false); _watch.Return(); _ = Look(); }
+    internal void Return() { if (Later(Return)) return; CloseMenu(); _failed = null; (_wanted, _noCorner) = (true, false); _watch.Return(); _ = Look(); }
 
     /// <summary>The page of a party's film in its app, at this place where the app knows how.</summary>
     internal static string? Address(PartyItem item, long at) => PartyPlaces.Address(item.App, item.Key) is not { } url ? null
@@ -1010,12 +1004,12 @@ public sealed partial class Together
     }
 
     /// <summary>To the next of the queue. A game opens here, where it runs, and is on for the others from there.</summary>
-    private void Start(PartyItem next) { Panel.Close(); if (next.App == PartyItem.Game) Join(next); else Come(new(PartyDo.Play, next.Id)); }
+    private void Start(PartyItem next) { CloseMenu(); if (next.App == PartyItem.Game) Join(next); else Come(new(PartyDo.Play, next.Id)); }
 
     private void Join(PartyItem game)
     {
         _wanted = false;
-        Panel.Close();
+        CloseMenu();
         if (_window.Plugins.Apps.FirstOrDefault(a => a.Id == game.App) is not { Join: { } join } app)
         {
             _noGame = game.Id;
@@ -1110,7 +1104,7 @@ public sealed partial class Together
         var chosen = await _window.Web.FilmNow(true);
         _film = await _window.Web.FilmNow();
         _chosen = chosen;
-        Panel.Fill();
+        _window.Escape.Refresh();
     }
 
     /// <summary>Somebody waits for an answer, or wrote something that was not read yet.</summary>
@@ -1140,145 +1134,39 @@ public sealed partial class Together
             yield return new(JoinLabel(call), () => Join(call), Then.Leave) { Icon = MenuIcons.Check, Help = "Watch or play together, each from your own home." };
     }
 
-    /// <summary>The popup for somebody who asks for it anywhere, or why there is none.</summary>
-    internal void Summon()
-    {
-        if (There) { if (!PageShown) OpenPanel(); }
-        else if (PageShown) { }
-        else if (_link.Joined && _window.Shows) _window.OpenParty(); // That page says what is missing.
-        else if (!_link.Joined) Tell(null, "Parties need a VibeCast server", "Connect to one under Settings > VibeCast > Server.");
-        else if (_link.Online) Tell(null, "Choose a profile first", "Open Party on the home page.");
-        else Tell(null, "Parties aren't available right now", "The VibeCast server isn't responding.");
-    }
-
-    /// <summary>The popup, or the page where there is no place for it.</summary>
-    internal void Show()
-    {
-        if (There && !_window.OverGame.HasScreen) OpenPanel(); else if (_window.Shows) _window.OpenParty();
-    }
-
-    /// <summary>The party and its queue for the top of the menu at the side. Null without a party.</summary>
-    /// <param name="wrap">Over the game of another program, what opens something of VibeCast has to get past the game first.</param>
-    internal PartyLines? InMenu(Func<MenuItem, MenuItem>? wrap = null)
-    {
-        if (!There || Party is not { } party) return null;
-        wrap ??= i => i;
-        var over = _window.OverGame.HasScreen;
-        var crowd = Crowd();
-        var side = new List<(MenuItem, int)>();
-        if (!over && CanReact)
-        {
-            side.Add((new("React", () => OpenQuick()) { Icon = MenuIcons.Person, Help = $"Sends an emoji or a short message that appears on everyone's screen. To do that at any time, {Shortcut}." }, 0));
-            side.Add((new("Messages", () => Write(null)) { Icon = MenuIcons.Mail, Help = "Messages from everyone in the party." }, Unread));
-        }
-        if (_window.Shows) side.Add((wrap(Leave(party) with { Label = "Leave" }), 0));
-        return new(crowd, wrap(new("Party", Show, over && _window.Shows ? Then.Leave : Then.Close)
-            {
-                Icon = MenuIcons.People, Value = () => crowd.Count == 1 ? "Only you" : $"{crowd.Count} people", Help = "See how everyone is doing, invite people and change what the others can do.", Sub = over && !_window.Shows ? Menu : null,
-            }), side,
-            MayGo && party.Now is { Item: var on } ? (wrap(new(on.App == PartyItem.Game ? "Join game" : _watch.Browsing ? "Return to party" : "Watch with the party", Go, Then.Leave)
-            {
-                Icon = on.App == PartyItem.Game ? MenuIcons.Pad : MenuIcons.Play, Help = on.App == PartyItem.Game ? "The game is streamed here. The host assigns the controllers." : "Opens it here at the party's position.",
-            }), on) : null,
-            party.Queue.Count == 0 ? null : wrap(new("Queue", OpenQueue) { Icon = MenuIcons.Rows, Value = () => party.Queue.Count == 1 ? "1 title" : $"{party.Queue.Count} titles", Help = "See and change what the party plays next.", Sub = over ? QueueItems : null }),
-            [.. QueueItems().Zip(party.Queue, (i, of) => (wrap(i with { Sub = () => QueueItem(of, stays: true) }), of))]);
-    }
-
-    /// <summary>The lines for VibeCast's own menu. None without a server.</summary>
-    /// <param name="above">The party has its place above the lines, see <see cref="InMenu"/>.</param>
-    internal IEnumerable<MenuItem> Items(bool above = false)
+    /// <summary>The lines for the menu at the pointer. None without a server.</summary>
+    internal IEnumerable<MenuItem> Items()
     {
         if (!There) yield break;
         foreach (var item in Waiting()) yield return item;
-        if (above && Party is not null) yield break;
         if (Corner.IsOpen && Party?.Now is { } small) yield return new("Return to party", Return, Then.Leave) { Icon = MenuIcons.Screen, Value = () => TitleMenus.Short(small.Item.Title), Help = "Returns to full screen at the party's position." };
-        // While nothing is on, it has the whole screen.
-        var page = _window.Shows;
-        var quick = !_window.OverGame.HasScreen; // Its panel can't lie over the game of another program.
-        yield return new("Party", Show, page && !quick ? Then.Leave : Then.Close)
+        yield return new("Party", OpenPanel)
         {
             Icon = MenuIcons.People, Help = "Watch together with others on your server, share a queue and send messages.",
             Value = () => _unread.Values.Sum() is > 0 and var n ? $"{n} new" : Party is { } p ? p.Members.Count == 1 ? "Only you" : $"{p.Members.Count} people" : "",
-            Sub = page || quick ? null : Menu,
         };
-        if (Party?.Queue.Count > 0)
-            yield return new("Queue", OpenQueue)
-            {
-                Icon = MenuIcons.Rows, Value = () => $"{Party?.Queue.Count ?? 0}", Help = "What the party plays next.", Sub = quick ? null : QueueItems,
-            };
-        if (page && Party is { } mine) yield return Leave(mine);
+        if (Party?.Queue.Count > 0) yield return new("Queue", OpenQueue) { Icon = MenuIcons.Rows, Value = () => $"{Party?.Queue.Count ?? 0}", Help = "What the party plays next." };
     }
 
     /// <summary>How to react without the menu, with what is in somebody's hand.</summary>
-    private static string Shortcut => InHand.With switch
+    private string Shortcut => InHand.With switch
     {
-        Core.Hand.Remote => "hold Back", Core.Hand.Controller => "press the left stick in, or both in a game", _ => "press F2",
+        Core.Hand.Controller when _window.InGame => "press both sticks in", Core.Hand.Controller => $"hold {InHand.Name(Nav.Escape)}", Core.Hand.Remote => InHand.Holds ? "hold Input" : "hold Menu", _ => "hold Esc",
     };
 
     private bool _new;
-    /// <summary>Says once, when a party begins, how to get to it from now on. Not while the panel is open, for then somebody knows.</summary>
+    /// <summary>Says once, when a party begins, how to get to it from now on. Not while the quick menu is open, for then somebody knows.</summary>
     internal void Welcome()
     {
-        if (!_new || Panel.IsOpen || Card.IsOpen || PageShown || Party is not { } party) return;
+        if (!_new || _window.Escape.Quick || Card.IsOpen || Party is not { } party) return;
         _new = false;
-        var button = !_window.InGame && InHand.With is Core.Hand.Controller or Core.Hand.Keyboard;
         Tell(party.Host, party.Host == Me ? "Party started" : $"You're in {Name(party.Host)}'s party",
-            button ? $"This button opens Party. To react, {(InHand.With == Core.Hand.Controller ? "press the left stick in" : Shortcut)}." : InHand.With == Core.Hand.Mouse ? "Click a character at any time, or the emoji at the right to react." : $"To react, {Shortcut}.", button ? new("Party", OpenPanel) : null);
+            InHand.With == Core.Hand.Mouse ? "Click your character to react. The round button at the right opens the menu." : InHand.With == Core.Hand.Keyboard ? "Hold Esc for the party and to react." : $"To react, {Shortcut}. {QuickKey} for everything else.");
     }
 
     private void Join(PartyCall call) => Come(new(PartyDo.Join, call.Party));
 
     private async void Come(PartyAsk ask) { _wanted = true; _watch.Return(); await Try(ask); }
-
-    private IEnumerable<MenuItem> Menu()
-    {
-        var party = Party;
-        var here = Item();
-        var on = party?.Now?.Item;
-        if (on is { App: PartyItem.Game })
-        {
-            if (on.By != Me && !Plays) yield return new($"Join {Name(on.By)}'s game", () => Join(on), Then.Leave) { Icon = MenuIcons.Pad, Value = () => TitleMenus.Short(on.Title), Help = "The game is streamed here. The host assigns the controllers." };
-        }
-        else if (on is not null && !With) yield return new("Watch with the party", Return, Then.Leave) { Icon = MenuIcons.Play, Value = () => TitleMenus.Short(on.Title), Help = "Opens it here at the party's position." };
-        if (on is { App: not PartyItem.Game } && !With)
-        {
-            if (MayPause) yield return new(party!.Now!.Paused ? "Resume for everyone" : "Pause for everyone", () => { if (Party?.Now is { } p) Ask(new(PartyDo.Sync, p.Item.Id, At: p.Where(_clock.At(Environment.TickCount64)), On: !p.Paused)); }) { Icon = party.Now.Paused ? MenuIcons.Play : MenuIcons.Pause, Help = "Controls playback for the whole party." };
-            yield return new("Picture-in-picture", () => { if (_noCorner) (_noCorner, _wanted) = (false, false); else _noCorner = true; if (!_noCorner && !_watch.Browsing) _watch.Browse(); _ = Look(); }, Then.Stay)
-            {
-                Icon = MenuIcons.Screen, On = () => !_noCorner && _watch.Browsing, Help = "Shows what the party is watching in a corner while you browse. It turns on again the next time you leave the film.",
-            };
-        }
-        if (here is not null && !(on is not null && on.App == here.App && on.Key == here.Key))
-        {
-            if (party is null ? _link.May.Host : MayPut(here))
-                yield return new(party is null ? "Watch together" : "Play for everyone", () => PlayThis(here, _here.Player.At)) { Icon = MenuIcons.Screen, Help = party is null ? $"Starts a party with {here.Title}. You can then invite others." : $"Opens {here.Title} for everyone in the party." };
-            if (MayAdd) yield return Queue(here);
-        }
-        if (MayAdd && Of(_chosen) is { } chosen && chosen.Key != here?.Key) yield return Queue(chosen);
-        if (party is not null)
-        {
-            if (party.Queue.Count > 0)
-            {
-                yield return new("Queue", () => { }) { Icon = MenuIcons.Rows, Value = () => $"{Party?.Queue.Count ?? 0}", Sub = QueueItems, Help = party.Adds == false ? $"Up next. Only {(Host ? "you" : Name(party.Host))} can add to it." : "Up next. Everyone in the party can add to it." };
-                if (MayPut(party.Queue[0])) yield return new(on is null ? "Start queue" : "Skip to next", () => { if (Party is { Queue: [var first, ..] }) Start(first); }) { Icon = MenuIcons.Next, Value = () => TitleMenus.Short(Party?.Queue.FirstOrDefault()?.Title) };
-            }
-            if (CanReact)
-                yield return new("React", () => OpenQuick(), Then.Leave) { Icon = MenuIcons.Person, Help = $"Sends an emoji or a short message that appears on everyone's screen. To do that at any time, {Shortcut}." };
-            yield return WriteLine("Messages", null, "Messages from everyone in the party.");
-        }
-        yield return MenuItem.Heading(party is null ? "People" : "In the party");
-        if (party is not null) { foreach (var m in party.Members.Where(m => m != Me)) yield return Of(m, party); foreach (var g in Guests(party)) yield return new(g.Name, () => { }) { Icon = PartyPhones.Icon, Value = () => SayOf(g.Id), Sub = () => ForPerson(g.Id) }; }
-        if (party is { Members.Count: 1 } && !Guests(party).Any()) yield return new("No one else has joined", () => { }, Then.Stay) { Icon = MenuIcons.Person, Help = "Invite someone from the list below." };
-        var others = _link.People.Where(p => p.Id != Me && party?.Members.Contains(p.Id) != true).OrderByDescending(p => p.Online).ThenBy(p => p.Name).ToList();
-        if (party is not null && others.Count > 0) yield return MenuItem.Heading("Others");
-        foreach (var p in others) yield return Of(p.Id, party);
-        if (others.Count == 0 && party is null) yield return new("No other people", () => { }, Then.Stay) { Icon = MenuIcons.Person, Help = "Invite people to your server first: Settings > VibeCast > Server > Invite people." };
-        if (party is null) yield break;
-        yield return MenuItem.Heading("Party settings");
-        if (_window.Shows && !PageShown) yield return new("Full view", () => { Panel.Close(); _window.OpenParty(); }, Then.Leave) { Icon = MenuIcons.Full, Help = "Opens the party with everyone's character, messages and the queue on the whole screen." };
-        foreach (var rule in Rules()) yield return rule;
-        yield return Leave(party);
-    }
 
     /// <summary>How the party goes.</summary>
     internal IEnumerable<MenuItem> Rules()
@@ -1326,67 +1214,19 @@ public sealed partial class Together
         new("Cancel", () => { }) { Icon = MenuIcons.Previous },
     ];
 
-    private async void Go(string how) { Panel.Close(); _leaves = true; if (!await Try(new(how))) _leaves = false; }
+    private async void Go(string how) { CloseMenu(); _leaves = true; if (!await Try(new(how))) _leaves = false; }
     /// <summary>It was this one who left, so nobody needs to say so.</summary>
     private bool _leaves;
-
-    /// <summary>What there is to do on the page of the party, as buttons. The last says whether it is what most would want now.</summary>
-    internal IEnumerable<(string Label, string Icon, Action Do, bool First)> Actions()
-    {
-        if (!There)
-        {
-            if (_link.Online && _link.Me is null) yield return ("Choose profile", MenuIcons.Person, () => _window.Open(new JoinScreen(_window)), true);
-            yield return ("Server", SettingsScreen.ServerIcon, () => _window.ShowSettings("Server"), false);
-            yield break;
-        }
-        foreach (var call in Calls)
-        {
-            yield return ($"Join {Name(call.From)}'s party", MenuIcons.Check, () => Join(call), true);
-            yield return ("Decline", MenuIcons.Minus, () => Ask(new(PartyDo.Decline, call.Party)), false);
-        }
-        if (Party is not { } party)
-        {
-            if (MayBegin) yield return ("Start party", MenuIcons.People, () => _window.Open(new PartyStartScreen(_window)), Calls.Count == 0);
-            else if (_link.May.Host || MayBringIn) yield return ("Invite", MenuIcons.Plus, () => _window.ShowMenu(null, Asked, "Invite"), Calls.Count == 0);
-            yield return ("Profiles", MenuIcons.Person, () => _window.ShowMenu(null, Mine, "Profiles"), false);
-            yield return ("Server", SettingsScreen.ServerIcon, () => _window.ShowSettings("Server"), false);
-            yield break;
-        }
-        var on = party.Now;
-        if (MayGo) yield return (on!.Item.App == PartyItem.Game ? "Join game" : "Watch", MenuIcons.Play, Go, true);
-        if (MayPause && on is not null)
-            yield return (on.Paused ? "Resume" : "Pause", on.Paused ? MenuIcons.Play : MenuIcons.Pause, () => Ask(new(PartyDo.Sync, on.Item.Id, At: on.Where(_clock.At(Environment.TickCount64)), On: !on.Paused)), false);
-        if (party.Queue is [var first, ..] && MayPut(first)) yield return (on is null ? "Start queue" : "Next", MenuIcons.Next, () => Start(first), on is null);
-        if (party.Needs is { Count: > 0 } || Host && party.Needs is not null) yield return (ToDo > 0 ? $"Party setup ({ToDo})" : "Party setup", MenuIcons.Check, OpenSetup, ToDo > 0 && !MayGo);
-        if (CanReact) yield return ("React", MenuIcons.Person, () => OpenQuick(), false);
-        yield return ("Write", MenuIcons.Mail, () => Write(null), false);
-        yield return ("Invite", MenuIcons.Plus, () => _window.ShowMenu(null, Asked, "Invite"), party.Members.Count == 1);
-        yield return ("Phones", PartyPhones.Icon, OpenPhones, false);
-        yield return ("More", MenuIcons.Settings, () => _window.ShowMenu(null, () => Rules().Concat(Mine()), "Party"), false);
-        if (Host && party.Members.Count > 1) yield return ("Leave or end", MenuIcons.Leave, () => _window.ShowMenu(null, Ways, "Party"), false);
-        else yield return (Host ? "End party" : "Leave party", MenuIcons.Leave, () => Go(PartyDo.Leave), false);
-    }
 
     /// <param name="First">What most would want now.</param>
     /// <param name="Count">New messages and the like, shown on it.</param>
     /// <param name="On">It is a switch, and on.</param>
-    /// <param name="Said">What stands under it, where that is not its name.</param>
-    internal sealed record QuickOne(string Label, string Icon, Action Do, bool First = false, int Count = 0, string? Detail = null, bool On = false, string? Said = null);
+    /// <param name="Now">It belongs to this moment, so it is on the card itself. The rest is behind More.</param>
+    private sealed record QuickOne(string Label, string Icon, Action Do, bool First = false, int Count = 0, string? Detail = null, bool Now = false, Func<bool>? On = null, Then Then = Then.Close, Func<IEnumerable<MenuItem>>? Sub = null);
 
-    /// <summary>A menu about something: beside the panel while that is open, and otherwise at the side.</summary>
-    internal void Over(Func<IEnumerable<MenuItem>> items, string title) { if (Panel.IsOpen) Panel.Menu(items, title); else { _window.ShowMenu(null, items, title); _window.Escape.Private = true; } }
+    /// <summary>A list about something: in the quick menu while that is open, and otherwise at the side.</summary>
+    internal void Over(Func<IEnumerable<MenuItem>> items, string title) { if (Shown) _window.Escape.Push(title, items); else { _window.ShowMenu(null, items, title); _window.Escape.Private = true; } }
     internal void InviteMenu() => Over(Asked, "Invite");
-
-    /// <summary>Whom one can see around the table: those in the party, those who were asked, and, for somebody alone, a few to ask.</summary>
-    internal (List<Person> Crowd, List<Person> Invited, List<Person> Asked) Seats(int most)
-    {
-        var (party, crowd) = (Party, Crowd());
-        if (party is null && Who(Me) is { } me) crowd.Add(me);
-        var invited = (party?.Invited ?? []).Except(crowd.Select(p => p.Id)).Select(Who).OfType<Person>().ToList();
-        if (crowd.Count > 1 || party is null && !_link.May.Host || Calls.Count > 0) return (crowd, invited, []);
-        return (crowd, invited, [.. _link.People.Where(p => p.Id != Me && !invited.Any(i => i.Id == p.Id)).OrderByDescending(p => p.Online).ThenBy(p => p.Name).Take(Math.Max(0, most - invited.Count))]);
-    }
-    internal bool MayInvite => Party is not null || _link.May.Host || MayBringIn;
 
     /// <summary>How the party goes, in one line.</summary>
     internal string Mood()
@@ -1397,50 +1237,33 @@ public sealed partial class Together
         return Host ? "What you play opens for everyone." : $"{Name(party.Host)} picks what plays.";
     }
 
-    /// <summary>What most would want to do with the party in between, for its panel.</summary>
-    internal IEnumerable<QuickOne> Tiles(bool invite)
+    /// <summary>What most would want to do with the party in between.</summary>
+    private IEnumerable<QuickOne> Tiles()
     {
-        if (Party is not { } party)
-        {
-            foreach (var call in Calls)
-            {
-                yield return new(JoinLabel(call), MenuIcons.Check, () => Join(call), true);
-                yield return new("Decline", MenuIcons.Minus, () => Ask(new(PartyDo.Decline, call.Party)));
-            }
-            if (_link.May.Host && Item() is { } mine) yield return new("Watch together", MenuIcons.Play, () => PlayThis(mine, _here.Player.At), Calls.Count == 0, Detail: mine.Title);
-            if (invite) yield return new("Invite", MenuIcons.Plus, InviteMenu);
-            if (_link.May.Host) yield return new("Phones", PartyPhones.Icon, Panel.OpenPhones);
-            yield break;
-        }
+        if (Party is not { } party) yield break;
         var on = party.Now;
-        if (MayGo) yield return new(on!.Item.App == PartyItem.Game ? "Join game" : _watch.Browsing ? "Return to party" : "Watch with the party", on.Item.App == PartyItem.Game ? MenuIcons.Pad : MenuIcons.Play, Go, true);
-        if (party.Queue is [var first, ..] && MayPut(first)) yield return new(on is null ? "Start queue" : "Next", MenuIcons.Next, () => Start(first), on is null, Detail: first.Title);
-        if (party.Needs is { Count: > 0 } || Host && party.Needs is not null) yield return new("Setup", MenuIcons.Check, OpenSetup, Count: ToDo);
-        if (Shares) yield return new("Game", MenuIcons.Pad, () => Over(OfApps, "Game"));
+        if (MayGo) yield return new(on!.Item.App == PartyItem.Game ? "Join game" : _watch.Browsing ? "Return to party" : "Watch with the party", on.Item.App == PartyItem.Game ? MenuIcons.Pad : MenuIcons.Play, Go, true, Now: true, Then: Then.Leave);
+        if (party.Needs is { Count: > 0 } || Host && party.Needs is not null) yield return new("Party setup", MenuIcons.Check, OpenSetup, Count: ToDo, Now: ToDo > 0);
+        if (Shares) yield return new("Game", MenuIcons.Pad, () => { }, Now: true, Sub: OfApps);
         var others = party.Members.Where(m => m != Me).ToList();
-        if (Host && With && others.Any(m => StateOf(m) == PartyIs.Off)) yield return new("Sync all", MenuIcons.Reload, SyncAll);
-        else if (!Host && StateOf(Me) == PartyIs.Off) yield return new("Sync", MenuIcons.Reload, SyncMe);
+        if (Host && With && others.Any(m => StateOf(m) == PartyIs.Off)) yield return new("Sync all", MenuIcons.Reload, SyncAll, Now: true, Then: Then.Stay);
+        else if (!Host && StateOf(Me) == PartyIs.Off) yield return new("Sync", MenuIcons.Reload, SyncMe, Now: true, Then: Then.Stay);
         if (Item() is { } here && !(on is not null && on.Item.App == here.App && on.Item.Key == here.Key))
         {
-            if (MayPut(here)) yield return on is null && party.Queue.Count == 0 ? new("Play for everyone", MenuIcons.Play, () => PlayThis(here, _here.Player.At), true, Detail: here.Title) : new("Play for all", MenuIcons.Screen, () => PlayThis(here, _here.Player.At));
-            if (MayAdd && party.Queue.All(i => i.Key != here.Key)) yield return new("Add to queue", MenuIcons.Plus, () => Add(here));
+            if (MayPut(here)) yield return new("Play for everyone", MenuIcons.Play, () => PlayThis(here, _here.Player.At), on is null && party.Queue.Count == 0, Detail: here.Title, Now: true);
+            if (MayAdd && party.Queue.All(i => i.Key != here.Key)) yield return new("Add to queue", MenuIcons.Plus, () => Add(here), Detail: here.Title, Now: true, Then: Then.Stay);
         }
         else if (_window.Shows && _window.Page is BoardScreen { Choice: { IsPlayable: true, Found: null, Catalog: null } title } && Of(title) is { } own && party.Queue.All(i => i.Key != own.Key))
         {
-            if (MayPut(own)) yield return new("Play for all", MenuIcons.Screen, async () => { if (Of(await Whole(title)) is { } it) PlayThis(it, 0); });
-            if (MayAdd) yield return new("Add to queue", MenuIcons.Plus, async () => { if (Of(await Whole(title)) is { } it) Add(it); });
+            if (MayPut(own)) yield return new("Play for everyone", MenuIcons.Play, async () => { if (Of(await Whole(title)) is { } it) PlayThis(it, 0); }, Detail: own.Title, Now: true);
+            if (MayAdd) yield return new("Add to queue", MenuIcons.Plus, async () => { if (Of(await Whole(title)) is { } it) Add(it); }, Detail: own.Title, Now: true, Then: Then.Stay);
         }
-        else if (MayAdd && Of(_chosen) is { } chosen && party.Queue.All(i => i.Key != chosen.Key)) yield return new("Add to queue", MenuIcons.Plus, () => Add(chosen));
-        if (Party!.Screens && others.Count > 0) yield return new("Party mode", ModeIcon, () => Over(ModeItems, "Party mode")) { On = ModeOn != PartyMode.Shared, Said = ModeName(ModeOn) };
-        else if (CanLock && others.Count > 0) yield return new("Lock to host", LockOn ? LockIcon : OpenLockIcon, () => Lock(!LockOn)) { On = LockOn, Said = LockOn ? "Locked" : null };
-        if (CanFollow) yield return new("Follow host", FollowIcon, () => Follow(!Following)) { On = Following };
-        if (MayPoll) yield return new("Polls", PartyLook.Poll, OpenPolls, Count: party.Polls!.Count(p => !p.Ended && p.VoteOf(Me) is null));
-        if (CanReact) yield return new("Outfits", MenuIcons.Hat, OpenWardrobe);
-        if (CanReact) yield return new("Messages", MenuIcons.Mail, () => { Panel.Close(); Write(null); }, Count: _unread.GetValueOrDefault(""));
-        if (invite) yield return new("Invite", MenuIcons.Plus, InviteMenu);
-        yield return new("Phones", PartyPhones.Icon, Panel.OpenPhones);
-        yield return new("More", MenuIcons.Settings, () => Over(Menu, "Party"));
-        yield return new(Host && others.Count == 0 ? "End party" : "Leave", MenuIcons.Leave, () => { if (Host && others.Count > 0) Over(Ways, "Leave party"); else Go(PartyDo.Leave); });
+        else if (MayAdd && Of(_chosen) is { } chosen && party.Queue.All(i => i.Key != chosen.Key)) yield return new("Add to queue", MenuIcons.Plus, () => Add(chosen), Detail: chosen.Title, Now: true, Then: Then.Stay);
+        if (party.Queue is [var first, ..] && MayPut(first)) yield return new(on is null ? "Start queue" : "Skip to next", MenuIcons.Next, () => Start(first), on is null, Detail: first.Title, Now: on is null);
+        if (MayPause && on is not null && !With) yield return new(on.Paused ? "Resume for everyone" : "Pause for everyone", on.Paused ? MenuIcons.Play : MenuIcons.Pause, TogglePause, Then: Then.Stay);
+        if (MayPoll) yield return new("Polls", PartyLook.Poll, () => { }, Count: party.Polls!.Count(p => !p.Ended && p.VoteOf(Me) is null), Sub: PollItems);
+        if (CanReact) yield return new("Hats and outfits", MenuIcons.Hat, OpenWardrobe);
+        yield return new("Phones", PartyPhones.Icon, OpenPhones, Then: Then.Stay);
     }
 
     /// <summary>With the name that every Plex server knows it by, which lists can leave out.</summary>
@@ -1505,7 +1328,7 @@ public sealed partial class Together
     }
 
     /// <summary>Brings up what was written, with keys to write on.</summary>
-    internal void Write(string? with) { Panel.Close(); if (with is null) _latest.ReadAll(); _unread.Remove(with ?? ""); Changed?.Invoke(); _note.Close(); Talk.Open(with); }
+    internal void Write(string? with) { CloseMenu(); if (with is null) _latest.ReadAll(); _unread.Remove(with ?? ""); Changed?.Invoke(); _note.Close(); Talk.Open(with); }
 
     /// <summary>The line for a title in the menu of a streaming app, in a party and unless it is in the queue.</summary>
     internal IEnumerable<MenuItem> ToQueue(WebHost.Film? film) => ToQueue(Of(film));
@@ -1550,14 +1373,13 @@ public sealed partial class Together
         yield return new("Remove from party", () => Ask(new(PartyDo.Remove, id))) { Icon = MenuIcons.Minus };
     }
 
-    internal void OpenPhones() { OpenPanel(); Panel.OpenPhones(); }
     internal void HangUp(string phone) => Ask(new(PartyDo.HangUp, phone));
     /// <summary>All guests' phones are out, and there is another code for new ones.</summary>
-    internal async void NewGuestCode() { if (await Try(new(PartyDo.NoGuests)) && Panel.IsOpen) Panel.Phones.Show(true); }
+    internal async void NewGuestCode() { if (await Try(new(PartyDo.NoGuests)) && Phones.On) Phones.Show(true); }
 
     internal async void Invite(string id)
     {
-        if (await Try(new(PartyDo.Invite, id)) && !Panel.IsOpen) Tell(id, $"Invitation sent to {Name(id)}", Who(id) is { Online: true } ? "You'll be notified when they join." : "They'll see it when they open VibeCast.");
+        if (await Try(new(PartyDo.Invite, id)) && !Shown) Tell(id, $"Invitation sent to {Name(id)}", Who(id) is { Online: true } ? "You'll be notified when they join." : "They'll see it when they open VibeCast.");
     }
 
     private IEnumerable<MenuItem> QueueItems() => Party?.Queue.Select(i => new MenuItem(i.Title, () => { })
@@ -1585,7 +1407,7 @@ public sealed partial class Together
     private async void PlayThis(PartyItem item, long at)
     {
         (_wanted, _told) = (true, true);
-        Panel.Close();
+        CloseMenu();
         _watch.Return();
         await Try(new(PartyDo.Play, Item: item, At: at));
     }
@@ -1607,12 +1429,12 @@ public sealed partial class Together
         if (MayAdd) yield return Queue(item);
     }
 
-    internal void Reposition() { _note.Reposition(); Talk.Reposition(); Faces.Reposition(); _across.Reposition(); Quick.Reposition(); Touch.Hide(); if (Aim.IsOn) { Aim.Place(); Show(Shots, 0, true); } else Shots.Close(); Corner.Reposition(); Tab.Reposition(); Card.Reposition(); Panel.Reposition(); Polls.Reposition(); Bar.Reposition(); }
-    internal void Close() { _tick.Stop(); Aim.Stop(); Shots.Close(); Toys.Stop(); _note.Close(); Talk.Close(); Gone(); Quick.Close(); Touch.Close(); Corner.Close(); _gameTick.Stop(); Tab.On = false; Card.Close(); Polls.Close(); Panel.Close(); _see.Stop(); Bar.Close(); }
+    internal void Reposition() { _note.Reposition(); Talk.Reposition(); Faces.Reposition(); _across.Reposition(); Quick.Reposition(); Touch.Hide(); if (Aim.IsOn) { Aim.Place(); Show(Shots, 0, true); } else Shots.Close(); Corner.Reposition(); Tab.Reposition(); Card.Reposition(); Polls.Reposition(); Bar.Reposition(); }
+    internal void Close() { _tick.Stop(); Aim.Stop(); Shots.Close(); Toys.Stop(); _note.Close(); Talk.Close(); Gone(); Quick.Close(); Touch.Close(); Corner.Close(); _gameTick.Stop(); Tab.Close(); Card.Close(); Polls.Close(); _see.Stop(); Bar.Close(); }
 
 #if DEBUG
     internal void StartNext() { if (Party is { Queue: [var first, ..] }) Start(first); }
     internal string Describe() => $"together there={There} party={(Party is { } p ? $"{p.Members.Count} host={Name(p.Host)} queue={p.Queue.Count} now={p.Now?.Item.Title} paused={p.Now?.Paused}" : "none")} calls={Calls.Count} with={With} aside={_watch.Aside} "
-        + $"here={_here.App}:{_here.Key} at={_here.Player.At} goal={(_clock.Known ? Party?.Now?.Where(_clock.At(Environment.TickCount64)) : null)} {Aim.Describe()} {Shots.Describe()} {Toys.Describe()} talk={Talk.IsOpen} note={_note.Said} {Quick.Describe()} touch={Touch.IsOpen} over={Touch.Over} {Faces.Describe()} {_across.Describe()} {Page?.Describe()} {Corner.Describe()} browsing={_watch.Browsing} states={string.Join(",", Party?.Members.Select(m => $"{Name(m)}={StateOf(m)}/{SayOf(m)}") ?? [])} {Panel.Describe()} {Card.Describe()} {Polls.Describe()} {Tab.Describe()} {FollowState}";
+        + $"here={_here.App}:{_here.Key} at={_here.Player.At} goal={(_clock.Known ? Party?.Now?.Where(_clock.At(Environment.TickCount64)) : null)} {Aim.Describe()} {Shots.Describe()} {Toys.Describe()} talk={Talk.IsOpen} note={_note.Said} {Quick.Describe()} touch={Touch.IsOpen} over={Touch.Over} {Faces.Describe()} {_across.Describe()} {Corner.Describe()} browsing={_watch.Browsing} states={string.Join(",", Party?.Members.Select(m => $"{Name(m)}={StateOf(m)}/{SayOf(m)}") ?? [])} party={Shown} {Card.Describe()} {Polls.Describe()} {Tab.Describe()} {FollowState}";
 #endif
 }

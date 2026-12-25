@@ -5,7 +5,7 @@ using System.Windows.Media;
 namespace VibeCast;
 
 /// <summary>
-/// Lies under the party's popup and over all the rest, without any picture. A click there closes the popup, and what is below hears nothing of it,
+/// Lies under the quick menu and over all the rest, without any picture. A click there closes it, and what is below hears nothing of it,
 /// whether that is a page, a film, the browser of an app or a game.
 /// </summary>
 internal sealed class Outside(MainWindow window, Action clicked)

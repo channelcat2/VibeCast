@@ -15,7 +15,7 @@ public sealed partial class Together
     {
         if (Me is not { } me) return;
         if (lit && (!CanReact || Hushed())) lit = false;
-        if (!PageShown && _window.Settings.PartyFaces && !Faces.IsOpen && !_across.IsOpen) ShowFaces(me);
+        if (_window.Settings.PartyFaces && !Faces.IsOpen && !_across.IsOpen) ShowFaces(me);
         var hand = Lights(me, at, lit);
         if (lit)
         {
@@ -41,7 +41,7 @@ public sealed partial class Together
         if (live.Data is not { } data || Laser.Read(data) is not { } laser || laser.From == Me && Aim.IsOn) return; // From one's own phone it comes here too.
         if (!laser.On) { Shots.Dark(laser.From); return; }
         if (Silenced(laser.From) || !CanReact || !Party!.Members.Contains(laser.From) && !IsGuest(laser.From) || !_window.Settings.PartyFaces || _window.WindowState == WindowState.Minimized) { Shots.Dark(laser.From); return; }
-        if (!PageShown) ShowFaces(laser.From);
+        ShowFaces(laser.From);
         var (at, colour) = (At(new Shot(laser.From, laser.X, laser.Y)), Who(laser.From)?.Colour ?? 0);
         var hand = Lights(laser.From, at, true);
         if (Shots.Hidden) Show(Shots, colour, Aim.IsOn || Quick.IsOpen);

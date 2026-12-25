@@ -99,9 +99,9 @@ internal sealed class PollCard
         return InHand.With switch
         {
             Hand.Mouse => "Click an answer to vote.",
-            Hand.Controller => _window.InGame ? "Press both sticks in to vote." : "Press the left stick in to vote.",
-            Hand.Remote => "Hold Back or open the menu to vote.",
-            _ => "Press F2 to vote.",
+            Hand.Controller => _window.InGame ? "Press both sticks in to vote." : $"Hold {InHand.Name(Nav.Escape)} to vote.",
+            Hand.Remote => InHand.Holds ? "Hold Input to vote." : "Hold Menu to vote.",
+            _ => "Hold Esc to vote.",
         };
     }
 
@@ -152,7 +152,7 @@ internal sealed class PollCard
     {
         if (!IsOpen) return;
         var (s, view) = (_window.UiScale, _window.Frame);
-        var right = _together.Panel.IsOpen ? _together.Panel.Width + 24 : Right; // Beside the characters at the edge, or the panel.
+        var right = Right; // Beside the characters at the edge.
         _overlay.ShowAt(_window.PointAt(view.Right - (Wide + right) * s, (Top + _together.Card.Height) * s), Wide * s, _high * s, s);
         _overlay.Raise();
         _window.Escape.Raise();

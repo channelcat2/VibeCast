@@ -167,7 +167,7 @@ public sealed partial class Together
     /// <summary>Somebody who has just joined sees what is missing: on its page when nothing is in the way, and otherwise in a note.</summary>
     private void Offered(List<PartyNeed> lacking)
     {
-        if (!Host && Party?.Now is null && _window.Shows && !SetupShown && !Panel.IsOpen) { OpenSetup(); return; }
+        if (!Host && Party?.Now is null && _window.Shows && !SetupShown && !_window.Escape.Quick) { OpenSetup(); return; }
         if (SetupShown) return;
         Tell(Party!.Host, lacking.Count == 1 ? $"This party uses {HasIs.Short(lacking[0])}" : $"{lacking.Count} things to set up", lacking.Count == 1 ? HasIs.Say(MineIs(lacking[0].App)) : HasIs.List([.. lacking.Select(HasIs.Short)]), SetUp);
     }
@@ -181,7 +181,7 @@ public sealed partial class Together
     {
         if (Party is not { Needs: not null }) return;
         if (!_window.Shows) { Over(SetupItems, "Party setup"); CheckNow(); return; }
-        Panel.Close();
+        CloseMenu();
         if (_window.Page is not PartySetupScreen) _window.Open(new PartySetupScreen(_window));
     }
 
@@ -233,7 +233,7 @@ public sealed partial class Together
         return (need.App, MineIs(need.App)) switch
         {
             (_, HasIs.Ready) => null,
-            (PartyPlaces.Plex, HasIs.SignIn) => ("Sign in", "Sign in with your own Plex account. A free one is enough.", () => { Panel.Close(); _window.SignInForParty(() => { CheckNow(); OpenSetup(); }); }),
+            (PartyPlaces.Plex, HasIs.SignIn) => ("Sign in", "Sign in with your own Plex account. A free one is enough.", () => { CloseMenu(); _window.SignInForParty(() => { CheckNow(); OpenSetup(); }); }),
             (PartyPlaces.Plex, HasIs.Access) when Host => null,
             (PartyPlaces.Plex, HasIs.Access) => ("Check again", _has?.Find(h => h.App == need.App)?.Account is { } name ? $"{host} has to share it with you. {host} sees your Plex username, {name}, for that." : $"{host} has to share it with you at app.plex.tv, because your Plex profile has no username.", CheckNow),
             (PartyPlaces.Plex, HasIs.Accept) => ("Accept invitation", $"{_call?.From} shares {need.Name} with you on Plex. VibeCast uses it during this party.", Accept),
@@ -250,7 +250,7 @@ public sealed partial class Together
 
     private void OpenApp(string app)
     {
-        Panel.Close();
+        CloseMenu();
         if (WebApp.All.FirstOrDefault(a => a.Id == app) is { } web) _window.SwitchTo(web);
     }
 

@@ -146,7 +146,7 @@ public sealed partial class Together
     private IEnumerable<MenuItem> About(Poll p)
     {
         if (!p.Ended) foreach (var a in Answers(p)) yield return a;
-        yield return new("Show results", () => { if (PollOf(p.Id) is not null) { Panel.Close(); Polls.Show(p.Id, ResultMs); } }) { Icon = MenuIcons.Screen, Help = "Shows them over the video, only on this screen." };
+        yield return new("Show results", () => { if (PollOf(p.Id) is not null) { CloseMenu(); Polls.Show(p.Id, ResultMs); } }) { Icon = MenuIcons.Screen, Help = "Shows them over the video, only on this screen." };
         if (p.By != Me && !Host) yield break;
         yield return new("Mark the right answer", () => { })
         {
@@ -192,7 +192,7 @@ public sealed partial class Together
 
     private async void NewPoll(string question, IReadOnlyList<string> options, bool written = false)
     {
-        Panel.Close(); // To see it over the video.
+        CloseMenu(); // To see it over the video.
         if (!await Try(new(PartyDo.Poll) { Text = question, Options = [.. options] }) || !written || options.SequenceEqual(Poll.YesNo)) return;
         var line = string.Join(", ", options);
         _window.Settings.RecentAnswers = [line, .. _window.Settings.RecentAnswers.Where(l => l != line).Take(MostRecent - 1)];

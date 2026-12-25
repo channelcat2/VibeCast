@@ -9,7 +9,7 @@ public static class InHand
     public static Hand With { get; private set; }
     /// <summary>The controller, while it is one.</summary>
     public static PadStyle Pad { get; private set; }
-    /// <summary>A remote without a Menu button, where OK is held for that.</summary>
+    /// <summary>A remote without a Menu button, where Input opens the menu.</summary>
     internal static bool Holds { get; private set; }
     public static event Action? Changed;
 

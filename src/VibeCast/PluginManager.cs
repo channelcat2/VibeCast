@@ -665,19 +665,13 @@ internal sealed class RunningPlugin(PluginManifest manifest, PluginContext conte
     public void ShowMenu(Func<IEnumerable<MenuItem>> items, string title, MenuCard? card = null, Action? closed = null)
     {
         window.Trying.Close();
-        var game = window.InGame;
-        window.Escape.Open(null, closed ?? (() => { }), () => game ? WithNews([.. items()]) : items(), title, card);
+        if (window.InGame && items().FirstOrDefault()?.Label == "Resume") window.OpenGameMenu(items, title, card, closed ?? (() => { })); // The menu of a running game begins with the way back to it.
+        else window.Escape.Open(null, closed ?? (() => { }), items, title, card);
     }
 
-    /// <summary>The menu of a running game, which begins with the way back to it, has only what waits for an answer from the party. The rest is in its panel.</summary>
-    private List<MenuItem> WithNews(List<MenuItem> lines)
-    {
-        if (lines is [{ Label: "Resume" }, ..]) lines.InsertRange(1, window.Together.Waiting());
-        return lines;
-    }
     public void TryFilters(FilterSteps steps, Action? closed = null) => window.TryFilters(steps, closed);
     public void PlacePeople(IReadOnlyDictionary<string, Point>? places) => window.Together.Places = places;
-    public bool ButtonsTaken => window.Together.Quick.Takes || window.Together.Aim.Takes || window.Together.Panel.Takes || window.Together.Talk.Takes || window.Together.Answering || window.Together.Steers;
+    public bool ButtonsTaken => window.Together.Quick.Takes || window.Together.Aim.Takes || window.Together.Talk.Takes || window.Together.Answering || window.Together.Steers;
     public void OpenPerson(string id) => window.Together.OpenPerson(id);
     public bool MenuOpen => window.Escape.IsOpen;
     /// <summary>It reads controllers itself.</summary>

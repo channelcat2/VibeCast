@@ -202,7 +202,7 @@ internal sealed class StoreScreen : Screen
         if (_scene is null || _view is null) return;
         var together = _window.Together;
         if (_led != together.Steers) { _led = together.Steers; Hints(); }
-        _over = !(_window.PagesVisible && _window.KeyPage == this) || together.Quick.IsOpen || together.Talk.IsOpen || together.Panel.IsOpen || together.Aim.IsOn || _window.Saver is { On: true };
+        _over = !(_window.PagesVisible && _window.KeyPage == this) || together.Quick.IsOpen || together.Talk.IsOpen || together.Aim.IsOn || _window.Saver is { On: true };
         if (_over || _taken) Free();
         _window.Pads.StickFree = !_over && !_taken && !_closed && IsVisible;
         if (_walks)

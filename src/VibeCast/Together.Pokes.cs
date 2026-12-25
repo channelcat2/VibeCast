@@ -93,7 +93,7 @@ public sealed partial class Together
     }
 
     /// <summary>The middle of somebody's head wherever they are seen now, on the page of the shots.</summary>
-    private Point? Where(string who) => (Panel.IsOpen ? Panel.HeadOf(who) : null) ?? (PageShown ? Page!.FaceOf(who) is { } face ? Middle(face) : null : Faces.Stage?.FaceOf(who) is { } head ? OnPage(head) : Head(who));
+    private Point? Where(string who) => Faces.Stage?.FaceOf(who) is { } head ? OnPage(head) : Head(who);
 
     private readonly Dictionary<string, long> _toldOf = [];
 
@@ -101,7 +101,7 @@ public sealed partial class Together
     {
         if (_window.WindowState == WindowState.Minimized) return;
         var shown = p.From == Me || _window.Settings.PartyFaces;
-        if (shown && !PageShown)
+        if (shown)
         {
             var up = Faces.IsOpen;
             ShowFaces(p.To);
@@ -128,7 +128,7 @@ public sealed partial class Together
         Dev.Mark($"poke {p.What}");
 #endif
         AvatarView.TellAll(p.From, v => v.Does(kind, side));
-        var visits = Faces.Does(p.From, p.To, kind, side) && kind.How == PokeWay.Near && !Panel.IsOpen;
+        var visits = Faces.Does(p.From, p.To, kind, side) && kind.How == PokeWay.Near;
         var starts = kind.How switch { PokeWay.Thrown => 0.30, PokeWay.Sent => 0.60, _ => kind.Hits - 0.35 };
         if (!visits)
         {
@@ -149,7 +149,7 @@ public sealed partial class Together
     {
         var dots = System.Windows.Media.VisualTreeHelper.GetDpi(_window).DpiScaleX;
         if (_window.WindowState == WindowState.Minimized || !Shots.ReadyFor(what, _window.UiScale * dots)) return false;
-        var above = Panel.IsOpen || Quick.IsOpen || Aim.IsOn;
+        var above = Quick.IsOpen || Aim.IsOn;
         if (Shots.Hidden || above != _shotsAbove || Environment.TickCount64 - _shotsAt > 400) Show(Shots, 0, above);
         return true;
     }
@@ -164,7 +164,7 @@ public sealed partial class Together
     {
         if (_window.WindowState == WindowState.Minimized) return;
         var shown = r.From == Me || _window.Settings.PartyFaces;
-        if (shown && !PageShown)
+        if (shown)
         {
             var up = Faces.IsOpen;
             ShowFaces(to);
@@ -175,7 +175,7 @@ public sealed partial class Together
         var side = a.X > b.X ? -1 : 1;
         _toLeft[r.From] = side < 0;
         Feels(r.From, r.What, side < 0);
-        if (act is not null && (PageShown || !Faces.Plays(r.From, r.What))) Cues(r.From, act);
+        if (act is not null && !Faces.Plays(r.From, r.What)) Cues(r.From, act);
         // Money comes in bills, and everything else once.
         double[] when = r.What == EmojiAct.Cash ? [0.5, 0.85, 1.2, 1.55, 1.9] : act is null ? [0.12] : [0.9];
         const double takes = 0.6;

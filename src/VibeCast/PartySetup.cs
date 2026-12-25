@@ -68,7 +68,7 @@ public sealed class PartyStartScreen : Screen
     private const double Side = 110, Width1 = 1724;
     private readonly MainWindow _window;
     private readonly Together _together;
-    private readonly PartyScreen.Strip _people = new(Width1), _apps = new(Width1);
+    private readonly PartyStrip _people = new(Width1), _apps = new(Width1);
     private readonly ChipRow _do = new() { HorizontalAlignment = HorizontalAlignment.Left };
     private readonly TextBlock _nobody = Ui.Label("", 22, Ui.Dim, maxWidth: 1300), _help = Ui.Label("Looking for your apps…", 22, Ui.Dim, maxWidth: 1500);
     private readonly HashSet<string> _who = [], _what = [];
@@ -189,7 +189,7 @@ public sealed class PartySetupScreen : Screen
     private readonly MainWindow _window;
     private readonly Together _together;
     private readonly TextBlock _about = Ui.Label("", 25, Ui.Dim, maxWidth: 1500), _help = Ui.Label("", 22, Ui.Dim, maxWidth: 1500), _everyone = Ui.Label("Everyone", 28, bold: true);
-    private readonly PartyScreen.Strip _steps = new(Across);
+    private readonly PartyStrip _steps = new(Across);
     private readonly StackPanel _heads = new() { Orientation = Orientation.Horizontal }, _lines = new();
     private readonly TranslateTransform _slide = new();
     private readonly ChipRow _do = new() { HorizontalAlignment = HorizontalAlignment.Left };

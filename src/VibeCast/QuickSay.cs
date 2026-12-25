@@ -358,14 +358,14 @@ public sealed class QuickSay
         Row(_foot,
         [
             Make("say", "Send a message", Button(Bubble, null), wide, Line, () => Go(View.Say), 18), Make("clothes", "Hats and outfits", Button(MenuIcons.Hat, null), wide, Line, () => Wardrobe(), 18),
-            Make("party", "Party menu", Button(MenuIcons.People, Shortcut()), wide, Line, _together.OpenPanel, 18),
+            Make("party", "Party", Button(MenuIcons.People, Shortcut()), wide, Line, _together.OpenPanel, 18),
         ], 6);
     }
 
     /// <summary>The button that leads to the party menu from anywhere in here.</summary>
     private static FrameworkElement? Shortcut() => InHand.With switch
     {
-        Hand.Controller => PadGlyph.Draw(InHand.Pad, 26, PadButton.View), Hand.Keyboard => Ui.Label("F3", 16, Ui.Dim, true), Hand.Mouse => null, _ => InHand.Name(Nav.Menu) is { Length: <= 5 } name ? Ui.Label(name, 16, Ui.Dim, true) : null, // "Hold OK" has no room.
+        Hand.Controller => PadGlyph.Draw(InHand.Pad, 26, PadButton.View), Hand.Remote => Ui.Label(InHand.Holds ? "Input" : "Menu", 16, Ui.Dim, true), _ => null,
     };
 
     /// <summary>The ready messages, and a line of one's own.</summary>

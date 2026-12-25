@@ -318,7 +318,7 @@ public sealed class PartyFaces
         var on = (app, seen.Key, seen.App is not null && (_on.Runs && _on.App == app && _on.Film == seen.Key || !seen.Player.Busy && Math.Max(seen.Length, seen.Player.At) > 0));
         if (on != _on) (_on, _since) = (on, Environment.TickCount64);
         var (all, quick) = (_window.Together, _window.Together.Quick);
-        if (all.Panel.IsOpen || all.Aim.IsOn) _menu = Environment.TickCount64;
+        if (_window.Escape.Quick || all.Aim.IsOn) _menu = Environment.TickCount64;
         var input = Math.Max(all.Tab.Moved, _window.LastInput);
         if (input - Math.Max(_menu, Math.Max(quick.Used, all.Talk.Used)) > 50) _input = input;
         else if (quick is { IsOpen: true, Beside: false }) _input = 0; // It stands at one's own character, so that has to be there.

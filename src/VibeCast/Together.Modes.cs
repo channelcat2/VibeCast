@@ -53,7 +53,7 @@ public sealed partial class Together
             else if (_mode == PartyMode.Apart) Tell(p.Host, "Party mode: Separate", "Everyone does what they want. Only the queue is shared.");
             else Tell(p.Host, "Party mode: Shared", host ? "The apps, films and games you open are for everyone." : Following ? $"You still follow {name}. Press Back to stop." : $"You're brought into the apps, films and games that {name} opens.");
         }
-        else if (was && !_was) Tell(null, "Stopped following", "Follow the host again at any time from the party panel.");
+        else if (was && !_was) Tell(null, "Stopped following", "Follow the host again at any time under Party in the menu.");
     }
 
     // ---- Apps for everybody ----

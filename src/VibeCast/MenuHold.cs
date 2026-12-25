@@ -26,7 +26,7 @@ public sealed class MenuHold
     /// <param name="press">What a short press does.</param>
     /// <param name="key">The key of Windows, when it is one. It is then asked for, because a page of a browser keeps to itself that it was let go.</param>
     /// <param name="isDown">Asked instead, when the button is something else.</param>
-    /// <param name="held">What holding it does, instead of opening the party's popup. False where it can't.</param>
+    /// <param name="held">What holding it does, instead of opening the emojis. False where it can't.</param>
     /// <param name="sure">For a remote that may not say when the button is let go: whether it really is held.</param>
     public void Down(Action press, int key = 0, Func<bool>? sure = null, int ms = Ms, Func<bool>? isDown = null, Func<bool>? held = null)
     {

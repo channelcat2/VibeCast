@@ -3,7 +3,7 @@ title: YouTube, Netflix and more
 description: Nine streaming services as rows of large pictures, and Instagram's reels, all worked with the same few buttons.
 ---
 
-Open a service from the home page, from the line of apps in the menu (F10, not during a party), or with Ctrl+2 to Ctrl+9.
+Open a service from the home page, from **Home** in the [quick menu](getting-started.md#the-quick-menu), or with Ctrl+2 to Ctrl+9.
 
 Going from a video in one service or Plex to a video in another doesn't lead through the home page. The last picture stays until the artwork of the next video fades in, and the video follows as soon as it plays. If it can't play, you see why, and Back leads to the home page.
 
@@ -54,7 +54,7 @@ Shorts are left out.
 
 ## Series, film and game pages
 
-On Crunchyroll and Netflix, the page of a series or film takes its colors, artwork and logo from that title. The page of a game on Twitch does the same with its box and what is live in it. Choose how these pages look in **Settings > Apps > Series, film and game pages**, or in the menu (F10) of each app.
+On Crunchyroll and Netflix, the page of a series or film takes its colors, artwork and logo from that title. The page of a game on Twitch does the same with its box and what is live in it. Choose how these pages look in **Settings > Apps > Series, film and game pages**, or in the quick menu while the app is open.
 
 | Theme | How it looks |
 |---|---|
@@ -132,4 +132,4 @@ They get the look you choose under **Settings > Playback > Subtitles**, where th
 
 Most of these services send at most 1080p to a browser, and keep Dolby Atmos and 4K HDR for their own apps. VibeCast can't change that.
 
-The service's own page comes into sight only when it is needed, such as for a sign-in, a profile or a PIN, and goes away again by itself. **Subtitle appearance** and other settings of a service are in the menu (F10), under its name, such as **Netflix settings**.
+The service's own page comes into sight only when it is needed, such as for a sign-in, a profile or a PIN, and goes away again by itself. **Subtitle appearance** and other settings of a service are in the quick menu, under the name of the service.

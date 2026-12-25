@@ -29,8 +29,8 @@ public sealed class RemoteActions
         (ButtonAction.VolumeUp, "Volume up"), (ButtonAction.VolumeDown, "Volume down"), (ButtonAction.Mute, "Mute"), Choices[^1],
     ];
     /// <summary>The button of a remote that does the same, if there is one.</summary>
-    public static RemoteButton? Button(ButtonAction a) => a == ButtonAction.PlayPause ? RemoteButton.PlayPause : a >= ButtonAction.Up && Enum.TryParse<RemoteButton>(a.ToString(), out var b) ? b : null;
-    public static ButtonAction? For(RemoteButton b) => Enum.TryParse<ButtonAction>(b.ToString(), out var a) ? a : null;
+    public static RemoteButton? Button(ButtonAction a) => a == ButtonAction.Menu ? null : a == ButtonAction.PlayPause ? RemoteButton.PlayPause : a >= ButtonAction.Up && Enum.TryParse<RemoteButton>(a.ToString(), out var b) ? b : null;
+    public static ButtonAction? For(RemoteButton b) => b == RemoteButton.Menu ? ButtonAction.Apps : Enum.TryParse<ButtonAction>(b.ToString(), out var a) ? a : null;
     /// <summary>It goes on while the button is held.</summary>
     public static bool Repeats(ButtonAction a) => a is ButtonAction.Up or ButtonAction.Down or ButtonAction.Left or ButtonAction.Right or ButtonAction.ChannelUp or ButtonAction.ChannelDown
         or ButtonAction.Forward or ButtonAction.Rewind or ButtonAction.VolumeUp or ButtonAction.VolumeDown;
@@ -74,7 +74,7 @@ public sealed class RemoteActions
         if (Wake()) return;
         Pointer.Hide();
         InHand.Take(Hand.Remote);
-        if (action is ButtonAction.Menu or ButtonAction.Apps && (told || code != 0)) { _window.MenuHold.Down(() => _window.Dispatch(action == ButtonAction.Menu ? Nav.Menu : Nav.Escape), code); return; }
+        if (action == ButtonAction.Apps && (told || code != 0)) { _window.MenuHold.Down(() => _window.Dispatch(Nav.Escape), code); return; }
         if (action == ButtonAction.Home) { _window.PressHome(code, told: told); return; }
         if (Button(action) is not { } b) Do(action);
         else if (Volume(b) is { } key) Turn(b, key);
@@ -92,9 +92,9 @@ public sealed class RemoteActions
             if (_given.ContainsKey(b)) { if (!_window.Remotes.IsDown(b)) TakeBack(b); return; }
             if (_menu == b) { _menu = null; _window.MenuHold.Up(); return; }
             if (_held != b) return;
-            var tapped = b is (RemoteButton.Ok or RemoteButton.Back) && !_heldLong;
+            var tapped = b == RemoteButton.Ok && !_heldLong;
             Release();
-            if (tapped && !trying) _window.Dispatch(b == RemoteButton.Ok ? Nav.Select : Nav.Back); // On the way up, because holding it means something else.
+            if (tapped && !trying) _window.Dispatch(Nav.Select); // On the way up, because holding it means something else.
             return;
         }
         if (_given.ContainsKey(b)) return; // Held already, together with another one.
@@ -126,9 +126,9 @@ public sealed class RemoteActions
         if (!_window.ComeForward(b == RemoteButton.Home)) return; // A game or another program has the screen. Only Home and the app buttons bring it back.
         if (b == RemoteButton.Home) { _menu = b; _window.PressHome(told: true, there: there); return; }
         if (Give(b)) return;
-        if (b == RemoteButton.Ok || b == RemoteButton.Back && (_window.MayReact || _window.MayGather)) { Hold(b, HoldMs); return; }
+        if (b == RemoteButton.Ok) { Hold(b, HoldMs); return; }
         if (Map(b) is not { } nav) return;
-        if (nav == Nav.Menu) { _menu = b; _window.MenuHold.Down(() => _window.Dispatch(nav)); return; }
+        if (nav == Nav.Escape) { _menu = b; _window.MenuHold.Down(() => _window.Dispatch(nav)); return; }
         _window.Dispatch(nav);
         if (nav is Nav.Up or Nav.Down or Nav.Left or Nav.Right or Nav.PageUp or Nav.PageDown or Nav.Forward or Nav.Rewind) Hold(b, RepeatAfterMs);
     }
@@ -136,7 +136,7 @@ public sealed class RemoteActions
     /// <summary>To the page in front, if it follows how long buttons are held. Never one that leads to a menu or home.</summary>
     private bool Give(RemoteButton b)
     {
-        if ((b == RemoteButton.Ok ? Nav.Select : Map(b)) is not { } nav || nav == Nav.Menu) return false;
+        if ((b == RemoteButton.Ok ? Nav.Select : Map(b)) is not { } nav || nav == Nav.Escape) return false;
         if (_window.GiveHeld(nav) is not { } letGo) return false;
         _given[b] = letGo;
         _lost.Stop();
@@ -172,14 +172,13 @@ public sealed class RemoteActions
         if (!_heldLong) _timer.Interval = TimeSpan.FromMilliseconds(ForReceiver(b) ? 130 : 90);
         _heldLong = true;
         if (b == RemoteButton.Ok) { _timer.Stop(); _window.Dispatch(Nav.Menu); }
-        else if (b == RemoteButton.Back) { _timer.Stop(); _window.React(); }
         else if (Volume(b) is { } key) { if (b != RemoteButton.Mute || !ForReceiver(b)) Turn(b, key); }
         else if (Map(b) is { } nav) _window.Dispatch(nav);
     }
 
     private static Nav? Map(RemoteButton b) => b switch
     {
-        RemoteButton.Up => Nav.Up, RemoteButton.Down => Nav.Down, RemoteButton.Left => Nav.Left, RemoteButton.Right => Nav.Right, RemoteButton.Back => Nav.Back, RemoteButton.Menu => Nav.Menu,
+        RemoteButton.Up => Nav.Up, RemoteButton.Down => Nav.Down, RemoteButton.Left => Nav.Left, RemoteButton.Right => Nav.Right, RemoteButton.Back => Nav.Back, RemoteButton.Menu => Nav.Escape,
         RemoteButton.PlayPause => Nav.PlayPause, RemoteButton.Play => Nav.Play, RemoteButton.Pause => Nav.Pause, RemoteButton.Stop => Nav.Stop, RemoteButton.Next => Nav.Next,
         RemoteButton.Previous => Nav.Previous, RemoteButton.Forward => Nav.Forward, RemoteButton.Rewind => Nav.Rewind, RemoteButton.ChannelUp => Nav.PageUp, RemoteButton.ChannelDown => Nav.PageDown,
         _ => null,
@@ -202,6 +201,7 @@ public sealed class RemoteActions
             case ButtonAction.YouTube or ButtonAction.Netflix or ButtonAction.Crunchyroll or ButtonAction.Twitch or ButtonAction.Disney or ButtonAction.Hulu or ButtonAction.Max or ButtonAction.Prime or ButtonAction.AppleTv or ButtonAction.Instagram:
                 _window.OpenApp(WebApp.All.First(a => a.Id == action.ToString().ToLowerInvariant()), null); break;
             case ButtonAction.Apps: _window.Dispatch(Nav.Escape); break;
+            case ButtonAction.Menu: _window.Dispatch(Nav.Menu); break;
             case ButtonAction.Party: _window.Together.Press(); break;
             case ButtonAction.PlayPause: _window.Dispatch(Nav.PlayPause); break;
             case ButtonAction.ScreenOff: Darken(); break;

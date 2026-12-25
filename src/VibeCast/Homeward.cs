@@ -16,7 +16,6 @@ public sealed partial class MainWindow
     {
         Together.Aim.Stop();
         _escape.Close();
-        Together.Panel.Close();
         _keyboard.Close();
         if (_atHome && !_playback.Active || !Together.MayLeave()) return;
         var turn = ++_turn;

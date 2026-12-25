@@ -65,7 +65,7 @@ The button is then in the list, where you can change or remove it. If nothing ha
 
 ## FLIRC
 
-A FLIRC receiver learns the buttons of an infrared remote and sends keys to the PC. In the FLIRC app, teach it the keys on [Buttons and keys](buttons.md): arrows, Enter, Backspace for Back and F1 for the menu. Its Windows Media Center and media key buttons work too. For an app button, teach it a key you don't use, such as F7, and then assign that in VibeCast.
+A FLIRC receiver learns the buttons of an infrared remote and sends keys to the PC. In the FLIRC app, teach it the keys on [Buttons and keys](buttons.md): arrows, Enter, Backspace for Back and F10 for the quick menu. Its Windows Media Center and media key buttons work too. For an app button, teach it a key you don't use, such as F7, and then assign that in VibeCast.
 
 ## Other Bluetooth remotes
 

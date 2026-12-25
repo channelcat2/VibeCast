@@ -26,7 +26,7 @@ FILM = "wait:3500;Down;Select;playing;"
 # Settings, plugins to add, more of the environment, and the script. shot:x.png becomes docs/pictures/x.webp.
 JOBS = {
     "home": ({}, [], {}, "wait:4500;shot:home.png;Down;wait:1500;Down;wait:2500;shot:home-rows.png"),
-    "menu": ({"Previews": False}, [], {}, "wait:3500;Down;wait:900;Down;wait:1800;Escape;wait:1000;shot:menu.png"),
+    "menu": ({}, [], {}, FILM + "wait:1500;Escape;wait:1500;shot:menu.png"),
     "themes": ({"Previews": False, "Theme": "sea"}, [], {"VIBECAST_NOW": "2026-06-20T20:50"}, "wait:6000;theme:choose;wait:2500;shot:themes.png"),
     "flights": ({"Previews": False, "Theme": "planes", "Place": {"Name": "Harbour City", "Latitude": 45, "Longitude": -120}}, [], {"VIBECAST_NOW": "2026-06-20T16:30", "VIBECAST_OUTSIDE": str(Path(__file__).parent / "outside")}, "wait:10200;shot:flights.png"),  # Nobody flies there.
     "airplanes": ({"Previews": False, "Theme": "planes", "Place": {"Name": "Harbour City", "Latitude": 45, "Longitude": -120}}, [], {"VIBECAST_NOW": "2026-06-20T16:30", "VIBECAST_OUTSIDE": str(Path(__file__).parent / "outside")}, "wait:8000;plugin:open,planes;wait:3000;Right;wait:6000;shot:airplanes.png"),

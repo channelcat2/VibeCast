@@ -231,7 +231,7 @@ internal static class Dev
                         var over = w.PointAt(spot[0] * w.ViewSize.Width, spot[1] * w.ViewSize.Height);
                         var dpiHere = VisualTreeHelper.GetDpi(w).DpiScaleX;
                         var small = w.Together.Corner.Frame;
-                        var mine = new Window[] { w.Together.Quick.Window, w.Together.Tab.Window, w.Together.Bar.Window, w.Together.Card.Window, w.Together.Polls.Window, w.Together.Note.Window, w.Together.Panel.Window };
+                        var mine = new Window[] { w.Together.Quick.Window, w.Together.Tab.Window, w.Together.Bar.Window, w.Together.Card.Window, w.Together.Polls.Window, w.Together.Note.Window };
                         var root = (UIElement)(mine.FirstOrDefault(o => o.IsVisible && !w.Escape.Window.IsVisible && new Rect(o.Left, o.Top, o.Width, o.Height).Contains(over))?.Content ?? (w.Escape.Window.IsVisible ? w.Escape.Window.Content : small.IsVisible && new Rect(small.Left, small.Top, small.Width, small.Height).Contains(over) ? small.Content : w.Playback.Overlays.FirstOrDefault(o => new Rect(o.Left, o.Top, o.Width, o.Height).Contains(over))?.Content ?? w.Content));
                         var on = root.InputHitTest(root.PointFromScreen(new Point(over.X * dpiHere, over.Y * dpiHere)));
                         Out($"capture {arg} -> {on?.GetType().Name} {on?.CaptureMouse()}");
@@ -507,7 +507,7 @@ internal static class Dev
                         _ = w.Dispatcher.BeginInvoke((Action)(() => throw new System.Runtime.InteropServices.COMException("UCEERR_RENDERTHREADFAILURE", unchecked((int)0x88980406))));
                         await Task.Delay(8000); Out("still there"); break;
                     case "needs": Out(w.Page switch { PartyStartScreen p => p.Describe(), PartySetupScreen p => p.Describe(), var p => $"no page about it, but {p?.GetType().Name}" } + $" note={w.Together.Note.Said}"); break; // What the pages about the needs of a party show.
-                    case "setup": if (arg == "start") w.Open(new PartyStartScreen(w)); else if (arg == "party") w.OpenParty(); else w.Together.OpenSetup(); await Task.Delay(300); break;
+                    case "setup": if (arg == "start") w.Open(new PartyStartScreen(w)); else if (arg == "party") w.Together.OpenPanel(); else w.Together.OpenSetup(); await Task.Delay(300); break;
                     case "signed": w.Pretends = [.. (arg ?? "").Split(',')]; break; // signed:netflix is as if somebody were signed in to Netflix and to nothing else.
                     case "go": w.Together.Go(); await Task.Delay(300); break; // To what the party has on.
                     case "rejoin": w.Together.Rejoin(); await Task.Delay(50); break; // Home held.
@@ -521,11 +521,11 @@ internal static class Dev
                     case "partyon": // partyon:retro,key,Title puts that on for the party as its host, also a game that isn't running.
                         Out($"partyon: {(arg.Split(',', 3) is [var ofApp, var ofKey, var called] ? await w.Link.Ask(c => c.Party(new(VibeCast.Core.PartyDo.Play, Item: new("", ofApp, ofKey, called, null, "")))) : "?") ?? "done"}"); break;
                     case "phones": // phones:mine or phones:guests shows that code in the party's panel, and phones:guests,file.txt keeps its link too.
-                        if (!w.Together.Panel.Phones.On) w.Together.OpenPhones();
-                        w.Together.Panel.Phones.Show(arg.StartsWith("guests"));
-                        for (var i = 0; i < 50 && w.Together.Panel.Phones.Link is null; i++) await Task.Delay(100);
-                        if (arg.Contains(',')) File.WriteAllText(Path.Combine(Settings.Folder, arg.Split(',')[1]), w.Together.Panel.Phones.Link ?? "");
-                        Out($"phones: {(w.Together.Panel.Phones.Link is null ? w.Together.Panel.Phones.Wrong ?? "no code" : "a code")}"); break;
+                        if (!w.Together.Phones.On) w.Together.OpenPhones();
+                        w.Together.Phones.Show(arg.StartsWith("guests"));
+                        for (var i = 0; i < 50 && w.Together.Phones.Link is null; i++) await Task.Delay(100);
+                        if (arg.Contains(',')) File.WriteAllText(Path.Combine(Settings.Folder, arg.Split(',')[1]), w.Together.Phones.Link ?? "");
+                        Out($"phones: {(w.Together.Phones.Link is null ? w.Together.Phones.Wrong ?? "no code" : "a code")}"); break;
                     case "partyplay": Out($"partyplay: {await w.Link.Ask(c => c.Party(new(VibeCast.Core.PartyDo.Play, w.Together.Party!.Queue[0].Id))) ?? "done"}"); break; // The first of the queue, as if somebody else had put it on.
                     case "smalljs": w.Web.InSmall(arg); break; // In the page whose film went into the corner.
                     case "partynext": w.Together.StartNext(); break;
@@ -905,12 +905,12 @@ internal static class Dev
         var dip = w.PointAt(double.Parse(a[1]) * w.ViewSize.Width, double.Parse(a[2]) * w.ViewSize.Height);
         var dpi = VisualTreeHelper.GetDpi(w).DpiScaleX;
         var p = new Pixel { X = (int)(dip.X * dpi), Y = (int)(dip.Y * dpi) };
-        var h = w.Playback.Overlays.Concat(w.Escape.Window.IsVisible ? [w.Escape.Window] : []).Concat(new Window[] { w.Together.Quick.Window, w.Together.Talk.Window, w.Together.Corner.Frame, w.Together.Tab.Window, w.Together.Card.Window, w.Together.Polls.Window, w.Together.Note.Window, w.Together.Panel.Window }.Where(o => o.IsVisible)).Select(o => new WindowInteropHelper(o).Handle).Append(new WindowInteropHelper(w).Handle)
+        var h = w.Playback.Overlays.Concat(w.Escape.Shade.IsVisible ? [w.Escape.Shade] : []).Concat(w.Escape.Window.IsVisible ? [w.Escape.Window] : []).Concat(new Window[] { w.Together.Quick.Window, w.Together.Talk.Window, w.Together.Corner.Frame, w.Together.Tab.Window, w.Together.Card.Window, w.Together.Polls.Window, w.Together.Note.Window }.Where(o => o.IsVisible)).Select(o => new WindowInteropHelper(o).Handle).Append(new WindowInteropHelper(w).Handle)
             .First(o => GetWindowRect(o, out var r) && p.X >= r.L && p.X < r.R && p.Y >= r.T && p.Y < r.B);
         if (w.Together.Aim.Touch is not 0 and var aims) h = aims; // It has the mouse, whatever is on.
         else if (w.Together.Touch.Has(p.X, p.Y) && w.Playback.Overlays.Append(w).Any(o => new WindowInteropHelper(o).Handle == h)) h = w.Together.Touch.Handle; // The film has nothing over them.
         // What lies over the page and the film, unless another window of these lies over it.
-        else if (w.Together.Panel.Around is not 0 and var around) h = FirstDesktop.Unseen && WindowFromPoint(p) is var real && Ours(real) ? real : Above(h, around) ? h : around; // Windows itself says it, unless another copy lies over this one.
+        else if (w.Escape.Around is not 0 and var around) h = FirstDesktop.Unseen && WindowFromPoint(p) is var real && Ours(real) ? real : Above(h, around) ? h : around; // Windows itself says it, unless another copy lies over this one.
         // Skips disabled and transparent children, as Windows does when it routes real clicks.
         for (var c = p; ; c = p)
         {
@@ -1022,7 +1022,7 @@ internal static class Dev
 
     private static RenderTargetBitmap Whole(MainWindow w)
     {
-        var all = new Window[] { w }.Concat(w.Playback.Overlays).Concat(w.Escape.Window.IsVisible ? [w.Escape.Window] : []).Concat(w.WebKeyboard.IsOpen ? [w.WebKeyboard.Window] : []).Concat(w.Voice.IsOpen ? [w.Voice.Window] : []).Concat(w.VolumeView.IsOpen ? [w.VolumeView.Window] : []).Concat(new[] { w.Together.Corner.Window, w.Together.Corner.Frame, w.Together.Faces.Window, w.Together.Across.Window, w.Together.Quick.Window, w.Together.Aim.Hint, w.Together.Tab.Window, w.Together.Bar.Window, w.Together.Card.Window, w.Together.Polls.Window, w.Together.Panel.Window }.Where(o => o.IsVisible)).Concat(w.Together.Talk.IsOpen ? [w.Together.Talk.Window] : []).Concat(w.Together.Note.IsOpen ? [w.Together.Note.Window] : []).Concat(w.Trying.IsOpen ? [w.Trying.Window] : []).Concat(w.Over is { IsOpen: true, Apart: true } ? [w.Over.Window] : []).Concat(w.PadHints.Window.IsVisible ? [w.PadHints.Window] : []).Concat(w.Saver.Window is { } saver ? [saver] : []).ToList();
+        var all = new Window[] { w }.Concat(w.Playback.Overlays).Concat(w.Escape.Shade.IsVisible ? [w.Escape.Shade] : []).Concat(w.Escape.Window.IsVisible ? [w.Escape.Window] : []).Concat(w.WebKeyboard.IsOpen ? [w.WebKeyboard.Window] : []).Concat(w.Voice.IsOpen ? [w.Voice.Window] : []).Concat(w.VolumeView.IsOpen ? [w.VolumeView.Window] : []).Concat(new[] { w.Together.Corner.Window, w.Together.Corner.Frame, w.Together.Faces.Window, w.Together.Across.Window, w.Together.Quick.Window, w.Together.Aim.Hint, w.Together.Tab.Window, w.Together.Bar.Window, w.Together.Card.Window, w.Together.Polls.Window }.Where(o => o.IsVisible)).Concat(w.Together.Talk.IsOpen ? [w.Together.Talk.Window] : []).Concat(w.Together.Note.IsOpen ? [w.Together.Note.Window] : []).Concat(w.Trying.IsOpen ? [w.Trying.Window] : []).Concat(w.Over is { IsOpen: true, Apart: true } ? [w.Over.Window] : []).Concat(w.PadHints.Window.IsVisible ? [w.PadHints.Window] : []).Concat(w.Saver.Window is { } saver ? [saver] : []).ToList();
         var dv = new DrawingVisual();
         var dpi = VisualTreeHelper.GetDpi(w).DpiScaleX;
         using (var dc = dv.RenderOpen())

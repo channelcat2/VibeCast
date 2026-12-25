@@ -9,12 +9,12 @@ description: Browse your library and play the original files.
 
 The tabs at the top are Home and your libraries. Move along them and their pages open by themselves. The mouse wheel over the tabs does the same, and LT and RT on a controller do it from anywhere on the page. Each tab stays where you left it.
 
-The ☰ button beside them opens the menu, with the party, your Plex profile and the settings. The Menu button of a remote opens it from the tabs.
+The ☰ button beside them opens the [quick menu](getting-started.md#the-quick-menu), with the party, your Plex profile and the settings, and so does the Menu button of a remote.
 
 The title in focus shows its artwork behind the page, with a rating, its quality and description. Rows and grids have no ratings: only the title in focus and the one under the mouse show theirs, in the grids of **Films** and **TV Shows** in the column beside them, and a title's own page shows all of them. The ratings have the same icons as in [Discover](discover.md#ratings), and **Ratings** and **Rating source** in **Settings > Apps** apply here too. Rest on it and a little of it plays without sound. Plex is not told about that, so nothing counts as watched. **Settings > Playback > Previews** turns it off.
 
 - **Continue Watching** shows how much is left of each title. OK plays on from there.
-- The Menu button, or a right-click, offers more: start over, subtitles, audio, marking it watched, and removing it from Continue Watching.
+- Hold OK or Enter, press Y or △ on a controller, or right-click for more: start over, subtitles, audio, marking it watched, and removing it from Continue Watching.
 
 ### In a library
 

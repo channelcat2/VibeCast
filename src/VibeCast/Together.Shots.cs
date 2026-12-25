@@ -20,7 +20,7 @@ public sealed partial class Together
     private void Take(bool laser)
     {
         if (!CanReact || Hushed()) return;
-        Panel.Close(); // While it is open every press is its own.
+        CloseMenu(); // While it is open every press is its own.
         ShowFaces(Me);
         Aim.Start(laser); // Before the reactions go, whose end would give the keyboard back to the page of a service.
         Quick.Close();
@@ -81,10 +81,8 @@ public sealed partial class Together
         var way = Avatar.IntoTheAir(Random.Shared); // The same wherever this character is seen.
         var left = way with { X = -way.X };
         TellEach(who, (a, right) => { a.Feel(Reaction.Gun); a.Toward(right ? left : way); });
-        Panel.Fly(who, "\U0001F4A5");
         var side = Head(who) is { } from ? Side(from) : 0.5;
         Toys.Shot(side, who == Me);
-        if (PageShown) { Page!.Fly(who, "\U0001F4A5"); return; }
         ShowFaces(who);
         Faces.Fly(who, Reaction.Gun);
         Faces.Stage?.Tell(who, a => a.Toward(way));
@@ -102,7 +100,7 @@ public sealed partial class Together
     internal void Points(Point at)
     {
         if (Me is not { } me) return;
-        if (!PageShown && _window.Settings.PartyFaces && !Faces.IsOpen && !_across.IsOpen) ShowFaces(me); // It stays for as long as one aims.
+        if (_window.Settings.PartyFaces && !Faces.IsOpen && !_across.IsOpen) ShowFaces(me); // It stays for as long as one aims.
         Points(me, at, fire: false);
         var (now, field) = (Environment.TickCount64, Field);
         var aim = new Shot(me, Math.Round((at.X - field.X) / field.Width, 3), Math.Round((at.Y - field.Y) / field.Height, 3));
@@ -117,7 +115,7 @@ public sealed partial class Together
     private void Watches(Live live)
     {
         if (live.Data is not { } data || Shot.Read(data) is not { } aim || aim.From == Me || Silenced(aim.From) || !CanReact || !Party!.Members.Contains(aim.From) || !_window.Settings.PartyFaces || _window.WindowState == WindowState.Minimized) return;
-        if (!PageShown) ShowFaces(aim.From);
+        ShowFaces(aim.From);
         Points(aim.From, At(aim), fire: false);
     }
 
@@ -173,7 +171,7 @@ public sealed partial class Together
     private void Hole(Shot shot)
     {
         var (at, colour) = (At(shot), Who(shot.From)?.Colour ?? 0);
-        if (!PageShown) ShowFaces(shot.From);
+        ShowFaces(shot.From);
         var gun = Points(shot.From, at, fire: true);
         Show(Shots, colour, Aim.IsOn || Quick.IsOpen);
         Shots.Hit(gun is { } g ? Muzzle(shot.From, g.Head, g.Way) : () => null, at, colour);

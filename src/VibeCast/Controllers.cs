@@ -332,12 +332,11 @@ internal sealed class PadHints
         if (PadInHand.Style is not { } style || place == Place.None || (place == _place && style == _style)) return;
         (_place, _style) = (place, style);
         PadButton[] ok = [PadButton.South], back = [PadButton.East], play = [PadButton.West], options = [PadButton.North], menu = [PadButton.Menu], shoulders = [PadButton.LeftShoulder, PadButton.RightShoulder];
-        (PadButton[], string)[] party = _window.Together.Party is not null ? [([PadButton.View], "Party")] : [];
         _panel.Child = place switch
         {
-            Place.Film => PadGlyph.Row(style, Size, [(ok, "Pause"), (back, "Stop"), ([PadButton.Left, PadButton.Right], "Skip"), (shoulders, "1 minute"), ([PadButton.Down], "Buttons"), (options, "Audio and subtitles"), .. party, (menu, "Menu")]),
-            Place.Web => PadGlyph.Row(style, Size, [(ok, "Select"), (back, "Back"), (play, "Play or pause"), .. party, (menu, "Menu and apps")]),
-            _ => PadGlyph.Row(style, Size, [(ok, "Select"), (back, "Back"), (options, "Options"), (shoulders, "Page"), .. party, (menu, "Menu and apps")]),
+            Place.Film => PadGlyph.Row(style, Size, [(ok, "Pause"), (back, "Stop"), ([PadButton.Left, PadButton.Right], "Skip"), (shoulders, "1 minute"), ([PadButton.Down], "Buttons"), (options, "Audio and subtitles"), (menu, "Menu")]),
+            Place.Web => PadGlyph.Row(style, Size, [(ok, "Select"), (back, "Back"), (play, "Play or pause"), (menu, "Menu")]),
+            _ => PadGlyph.Row(style, Size, [(ok, "Select"), (back, "Back"), (options, "Options"), (shoulders, "Page"), (menu, "Menu")]),
         };
         _until = Environment.TickCount64 + ForMs;
         Reposition(true);

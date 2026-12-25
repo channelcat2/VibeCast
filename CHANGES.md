@@ -3,6 +3,10 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- One quick menu for everything: Menu on the remote, or hold Esc, opens a bar at the bottom with Home, Party, what is on, Search and Settings
+- Party is in it from the first day, with invitations, the queue, emojis and messages in one place, instead of a panel, a side menu and a page
+- Hold Menu for emojis in a party. Function keys are no longer needed
+- The menu of a title is on hold OK, hold Enter or a right-click
 
 ## 0.1.239
 - Everything you ask with the voice button goes to the Assistant when it is set up, also a title

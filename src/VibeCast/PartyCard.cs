@@ -121,7 +121,7 @@ internal sealed class PartyCard
     {
         if (!IsOpen) return;
         var (s, view) = (_window.UiScale, _window.Frame);
-        _overlay.ShowAt(_window.PointAt(view.Left + (view.Width - (Wide + _together.Panel.Width) * s) / 2, 36 * s), Wide * s, High * s, s);
+        _overlay.ShowAt(_window.PointAt(view.Left + (view.Width - Wide * s) / 2, 36 * s), Wide * s, High * s, s);
         _overlay.Raise();
         _window.Escape.Raise();
         _together.Note.Reposition(); // Under this.
@@ -148,20 +148,18 @@ internal sealed class PartyCard
     internal string Describe() => $"card open={IsOpen} {(IsOpen ? $"{_what.Text} / {_title.Text} / {_sum.Text}" : "")}";
 }
 
-/// <summary>The people of the party at the right edge while somebody uses the mouse or a button, where no page has a button for it. A click opens the panel.</summary>
+/// <summary>The one button for the mouse, at the right edge of a film, an app or a game while the mouse moves. It opens the quick menu.</summary>
 internal sealed class PartyTab
 {
-    private const double Face = 42, Wide = Face + 6 + 22;
-    private const int StayMs = 4000, Most = 4;
+    private const double Round = 76, Wide = Round + 36;
+    private const int StayMs = 4000;
 
     private readonly MainWindow _window;
     private readonly Together _together;
     private readonly OverlayWindow _overlay;
-    private readonly StackPanel _all = new();
+    private readonly Border _box, _news;
     private readonly DispatcherTimer _tick = new() { Interval = TimeSpan.FromMilliseconds(250) };
-    private readonly Border _react;
-    private string _shown = "";
-    private double _high;
+    private string? _sign;
     private (int X, int Y) _mouse;
     private long _moved = -StayMs;
 
@@ -173,72 +171,43 @@ internal sealed class PartyTab
     public PartyTab(MainWindow window, Together together)
     {
         (_window, _together) = (window, together);
-        var box = new Border
-        {
-            Background = Ui.Background, BorderBrush = Ui.PanelHigh, BorderThickness = new Thickness(2, 2, 0, 2), CornerRadius = new CornerRadius(20, 0, 0, 20), Padding = new Thickness(9, 12, 9, 12), Cursor = Cursors.Hand, Child = _all,
-        };
-        var smile = Emoji.Draw(Reaction.All[1], 34);
-        var react = new Border { Child = smile, Background = System.Windows.Media.Brushes.Transparent, Padding = new Thickness(7), CornerRadius = new CornerRadius(24), Margin = new Thickness(-3, 0, -3, 6), HorizontalAlignment = HorizontalAlignment.Center };
-        react.MouseEnter += (_, _) => react.Background = Ui.PanelHigh;
-        react.MouseLeave += (_, _) => react.Background = System.Windows.Media.Brushes.Transparent;
-        react.MouseLeftButtonUp += (_, e) => { e.Handled = true; Hide(); _together.OpenQuick(true); };
-        _react = react;
-        box.MouseEnter += (_, _) => box.BorderBrush = Ui.Accent;
-        box.MouseLeave += (_, _) => box.BorderBrush = Ui.PanelHigh;
-        box.MouseLeftButtonUp += (_, e) => { e.Handled = true; _together.OpenPanel(); };
-        _overlay = new OverlayWindow(window, box);
+        var lines = MenuIcons.Draw("M4 6.5H20M4 12H20M4 17.5H20", 34, Ui.Text, 2.2);
+        (lines.HorizontalAlignment, lines.VerticalAlignment) = (HorizontalAlignment.Center, VerticalAlignment.Center);
+        _news = new Border { Width = 30, Height = 30, CornerRadius = new CornerRadius(15), Background = Ui.Accent, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, -6, -6, 0), Visibility = Visibility.Collapsed };
+        _box = new Border { Width = Round, Height = Round, CornerRadius = new CornerRadius(Round / 2), Background = QuickBar.Glass, BorderBrush = QuickBar.Edge, BorderThickness = new Thickness(2), Cursor = Cursors.Hand, Child = new Grid { Children = { lines, _news } } };
+        (_box.HorizontalAlignment, _box.VerticalAlignment) = (HorizontalAlignment.Center, VerticalAlignment.Center);
+        System.Windows.Automation.AutomationProperties.SetName(_box, "Menu");
+        _box.MouseEnter += (_, _) => _box.BorderBrush = Ui.Accent;
+        _box.MouseLeave += (_, _) => _box.BorderBrush = QuickBar.Edge;
+        _box.MouseLeftButtonUp += (_, e) => { e.Handled = true; Hide(); _window.OpenQuickMenu(); };
+        _overlay = new OverlayWindow(window, new Grid { Children = { _box } });
         _tick.Tick += (_, _) => Look();
-        InHand.Changed += () => _shown = "";
+        _tick.Start();
     }
-
-    /// <summary>There is a party, or none any more.</summary>
-    public bool On { set { if (_tick.IsEnabled == value) return; _tick.IsEnabled = value; if (!value) Hide(); } }
 
     private void Look()
     {
         var now = Environment.TickCount64;
         // A browser and a game get the mouse themselves, so where it is has to be asked.
         if (Pointer.Place is var at && at != _mouse) { if (_window.HasPointer(at)) { _moved = now; Pointer.Moved(); } _mouse = at; } // A page that still loads doesn't say it either.
-        _together.Touchable(now - _moved < StayMs && InHand.With == Hand.Mouse);
-        if (now - Math.Max(_moved, _window.LastInput) > StayMs || !_window.WantsPartyTab) { Hide(); return; }
-        Fill();
+        if (_together.CanReact) _together.Touchable(now - _moved < StayMs && InHand.With == Hand.Mouse);
+        if (now - _moved > StayMs || InHand.With != Hand.Mouse || !_window.WantsTab) { Hide(); return; }
+        if (_sign != _together.NewsIcon)
+        {
+            _sign = _together.NewsIcon;
+            _news.Visibility = _sign is null ? Visibility.Collapsed : Visibility.Visible;
+            if (_sign is not null) { var icon = MenuIcons.Draw(_sign, 17, Ui.OnAccent, 2.8); (icon.HorizontalAlignment, icon.VerticalAlignment) = (HorizontalAlignment.Center, VerticalAlignment.Center); _news.Child = icon; }
+        }
         if (IsOpen) return;
         IsOpen = true;
         Reposition();
-    }
-
-    private void Fill()
-    {
-        var (crowd, unread) = (_together.Crowd(), _together.Unread);
-        var now = $"{unread} {InHand.With} {_window.InGame} {string.Join('|', crowd.Select(p => $"{p} {_together.StateOf(p.Id)}"))}";
-        if (now == _shown) return;
-        _shown = now;
-        _all.Children.Clear();
-        if (InHand.With == Hand.Mouse) _all.Children.Add(_react);
-        foreach (var p in crowd.Take(crowd.Count > Most ? Most - 1 : Most)) _all.Children.Add(One(p));
-        void Word(string text, System.Windows.Media.Brush ink) { var t = Ui.Label(text, 17, ink, true); (t.HorizontalAlignment, t.TextWrapping) = (HorizontalAlignment.Center, TextWrapping.NoWrap); _all.Children.Add(t); }
-        if (crowd.Count > Most) Word($"+{crowd.Count - Most + 1}", Ui.Dim);
-        if (unread > 0) Word($"{unread} new", Ui.Accent);
-        var key = InHand.With == Hand.Controller && !_window.InGame ? PadGlyph.Draw(InHand.Pad, 34, PadButton.View) : InHand.With == Hand.Keyboard ? Ui.Label("F3", 17, Ui.Dim, true) : null;
-        if (key is not null) { (key.HorizontalAlignment, key.Margin) = (HorizontalAlignment.Center, new Thickness(0, 4, 0, 0)); _all.Children.Add(key); }
-        _all.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-        _high = _all.DesiredSize.Height + 28;
-        if (IsOpen) Reposition();
-    }
-
-    /// <summary>A click on somebody opens the panel at that person, and on oneself the emojis.</summary>
-    private FrameworkElement One(Person p)
-    {
-        var one = new Border { Child = PartyLook.Member(p, Face, _together.StateOf(p.Id), muted: _together.Muted(p.Id)), Background = System.Windows.Media.Brushes.Transparent, Margin = new Thickness(0, 0, 0, 6) };
-        one.MouseLeftButtonUp += (_, e) => { e.Handled = true; if (p.Id == _together.Me) Hide(); _together.OpenPerson(p.Id, true); };
-        return one;
     }
 
     public void Reposition()
     {
         if (!IsOpen) return;
         var (s, view) = (_window.UiScale, _window.Frame);
-        _overlay.ShowAt(_window.PointAt(view.Right - Wide * s, view.Top + (view.Height - _high * s) / 2 - 90 * s), Wide * s, _high * s, s);
+        _overlay.ShowAt(_window.PointAt(view.Right - Wide * s, view.Top + (view.Height / 2 - 90 * s) - Wide * s / 2), Wide * s, Wide * s, s);
         _overlay.Raise();
     }
 
@@ -248,6 +217,8 @@ internal sealed class PartyTab
         IsOpen = false;
         _overlay.Vanish(200);
     }
+
+    public void Close() { _tick.Stop(); Hide(); }
 
     internal string Describe() => $"tab open={IsOpen}";
 }

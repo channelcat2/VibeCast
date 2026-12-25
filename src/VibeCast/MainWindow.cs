@@ -252,7 +252,6 @@ public sealed partial class MainWindow : Window, IShell
         Together = new Together(this, Link, _shelf);
         Shop = new StoreParty(this);
         Together.Changed += () => { TellParty(); _home.BuildChips(); _escape.Refresh(); };
-        Together.Panel.Closed += () => { if (_web.Active && !_home.Covering && !_escape.IsOpen && !Typing) _web.FocusPage(); };
         Together.Aim.Closed += () => { if (_web.Active && !_home.Covering && !_escape.IsOpen && !Typing) _web.FocusPage(); };
         Together.Quick.Closed += () => { if (!Together.Aim.IsOn && _web.Active && !_home.Covering && !_escape.IsOpen) _web.FocusPage(); };
         Together.Talk.Closed += () => { if (_web.Active && !_home.Covering) _web.FocusPage(); };
@@ -609,9 +608,7 @@ public sealed partial class MainWindow : Window, IShell
     internal OverGame OverGame { get; }
     internal void UnderGame(GameUnder? game) { OverGame.Set(game); HoldVolumeKeys(); }
     /// <summary>What the menu over such a game has besides what is about the game.</summary>
-    internal IEnumerable<MenuItem> ItemsOverGame() => Together.Items(above: true).Concat(PluginLines).Concat(Receivers.TakesVolume ? VolumeItem : []);
-    internal List<MenuApp> Apps() => MenuApps();
-    internal Color? LightHere => (_plugin?.Look ?? Look(null)).Bright;
+    internal IEnumerable<MenuItem> ItemsOverGame() => PluginLines;
     internal void OnVeilKey(KeyEventArgs e) { TakeKey(e); e.Handled = true; }
 
     private static bool InFront => GetWindowThreadProcessId(GetForegroundWindow(), out var id) != 0 && id == Environment.ProcessId;
@@ -650,7 +647,8 @@ public sealed partial class MainWindow : Window, IShell
 
     // ---- Escape menu ----
 
-    private void OpenEscape()
+    private void OpenEscape() => OpenEscape(null);
+    private void OpenEscape(string? section)
     {
         Trying.Close();
         Over.Close();
@@ -660,7 +658,8 @@ public sealed partial class MainWindow : Window, IShell
             // Nor do the others wait for somebody who looks at a menu.
             if (resume) _playback.SetPaused(true);
             _video.PointerVisible = true;
-            _escape.Open(null, () => { if (resume) _playback.SetPaused(false); }, () => FilmItems(false), card: FilmCard(), apps: MenuApps(), light: Look(null).Bright, party: () => Together.InMenu());
+            OpenBar(() => { if (resume) _playback.SetPaused(false); }, () => _playback.Active ? FilmSection() : null, section);
+            if (resume) Together.Suggest();
             return;
         }
         if (_web.App is { } app)
@@ -668,35 +667,26 @@ public sealed partial class MainWindow : Window, IShell
             _keyboard.Close();
             var alone = !Together.With;
             if (alone) _web.SetPaused(true);
-            Together.Prepare();
             Keyboard.Focus(this);
-            var look = Look(app);
-            var title = _web.PageTitle is { Length: > 0 } page && !page.StartsWith(app.Name) ? page : app.Name; // The first page names the service and then praises it.
-            _escape.Open(null, () => { if (alone) _web.SetPaused(false); if (!Typing) _web.FocusPage(); }, () => WebItems(app), card: new(title, title == app.Name ? look.Tagline : app.Name, Fill: look.Fill(), Mark: look.Mark), apps: MenuApps(), light: look.Bright, party: () => Together.InMenu());
+            OpenBar(() => { if (alone) _web.SetPaused(false); if (!Typing) _web.FocusPage(); }, () => _web.App is { } a ? WebSection(a) : null, section);
             return;
         }
         (_updating, _updateAsked) = (false, false);
         if (_atHome && Settings.AutoUpdate && Updates.Possible) Updates.LookUp(); // So that the line about updates knows the newest version.
-        _escape.Open(null, () => { }, PageItems, apps: MenuApps(), light: _atHome ? null : (_plugin?.Look ?? Look(null)).Bright, party: () => Together.InMenu());
+        OpenBar(() => { }, PageSection, section);
     }
 
     private static AppLook Look(WebApp? app) => AppLook.All.First(l => l.App == app);
 
     private IEnumerable<MenuItem> WebItems(WebApp app)
     {
-        yield return new("Resume", () => { }) { Icon = MenuIcons.Play, Help = $"Return to {app.Name}." };
-        foreach (var item in Together.Items(above: true).Concat(PluginLines)) yield return item;
-        foreach (var item in VolumeItem) yield return item;
-        yield return new($"{app.Name} settings", () => { }) { Icon = MenuIcons.Settings, Help = $"Settings for {app.Name}. The page stays open.", Sub = () => WebSettings(app) };
+        foreach (var item in WebSettings(app)) yield return item;
         if (Settings.HdrToRestore is not null || Displays.GetHdr(Display.Device) is { Supported: true, On: false })
             yield return new("HDR", SwitchHdr, Then.Stay)
             {
                 Icon = MenuIcons.Sun, On = () => HdrWanted, Help = "Websites only offer HDR while the whole screen is in HDR.",
             };
-        foreach (var item in HomeItem) yield return item;
-        yield return ModeItem;
-        yield return new("VibeCast settings", () => OwnSettings(), Then.Leave) { Icon = MenuIcons.Logo, Help = "Picture, sound, playback and the remote. Opens on the home page." };
-        foreach (var item in EndItems) yield return item;
+        foreach (var item in PluginLines) yield return item;
     }
 
     /// <summary>What there is to set for a streaming app. In the menu, because its page lies over all pages of VibeCast.</summary>
@@ -714,16 +704,14 @@ public sealed partial class MainWindow : Window, IShell
     /// <summary>On the home page and the Plex pages.</summary>
     private IEnumerable<MenuItem> PageItems()
     {
-        yield return new("Continue", () => { }) { Icon = MenuIcons.Play, Help = "Closes this menu." };
         if (Flight is { } planes) foreach (var item in planes.Items()) yield return item;
         if (Page is DiscoverScreen discover) foreach (var item in discover.Items()) yield return item;
         if (Page is AnimeScreen anime) foreach (var item in anime.Items()) yield return item;
         if (Page is StoreScreen store) foreach (var item in store.Items()) yield return item;
         if (Page is CableScreen cable) foreach (var item in cable.Items()) yield return item;
         foreach (var item in OverGame.Lines) yield return item;
-        foreach (var item in Together.Items(above: true).Concat(PluginLines)) yield return item;
+        foreach (var item in PluginLines) yield return item;
         var plex = !_atHome && Page is not FollowScreen && _plugin is null && _tabs.Count > 0 && _connected;
-        if ((plex || _atHome) && Link.Joined && !Together.There) yield return new(Link.Online && Link.Me is null ? "Choose profile" : "Party (offline)", OpenParty, Then.Leave) { Icon = MenuIcons.People, Help = "Watch together with others on your server." };
         if (plex && _people.Count > 1) yield return new(Settings.Viewers.Count > 1 ? "Switch Plex user" : "Switch profile", () => { }) { Icon = MenuIcons.Person, Value = () => _who?.Name ?? "", Help = "Choose who is watching on Plex.", Sub = () => PlexPeople(null) };
         if (plex) yield return new("Plex home", _tabs[0].Chip.Activate) { Icon = MenuIcons.Home, Help = "Continue watching and new titles." };
         if (Page is not AppSettingsScreen)
@@ -732,22 +720,7 @@ public sealed partial class MainWindow : Window, IShell
             if (PluginHere() is { } running && SettingsScreen.HasSection(running))
                 yield return new($"{running.Manifest.Name} settings", () => OpenOver(running.Manifest.Name)) { Icon = MenuIcons.Settings, Help = $"Settings for {running.Manifest.Name}." };
         }
-        if (_plugin is not null) yield return new("VibeCast settings", ShowSettings, Then.Leave) { Icon = MenuIcons.Logo, Help = "Picture, sound, playback and the remote. Opens on the home page." };
-        if (plex) yield return new("VibeCast settings", () => Open(new SettingsScreen(this))) { Icon = MenuIcons.Logo, Help = "Picture, sound, playback and the remote." };
-        if (Page is FollowScreen) yield return new("VibeCast settings", () => OwnSettings()) { Icon = MenuIcons.Logo, Help = "Picture, sound, playback and the remote. Then you're back with the host." };
-        if (_atHome) yield return new("Settings", _home.OpenSettings) { Icon = MenuIcons.Settings, Help = "Picture, sound, playback and the remote." };
-        foreach (var item in VolumeItem) yield return item;
-        if (_atHome && Flight is null) yield return new("Edit home page", ArrangeHome, Then.Open) { Icon = MenuIcons.Rows, Help = "Move, show or hide apps and rows." };
-        if (_atHome) yield return new("Theme", ChooseTheme, Then.Leave) { Icon = HomeTheme.Icon, Value = () => HomeTheme.Of(Settings.Theme).Name, Help = "Choose the background of the home page." };
-        foreach (var item in ViewerItems()) yield return item;
-        if (!_atHome) foreach (var item in HomeItem) yield return item;
-        yield return ModeItem;
-        foreach (var item in EndItems) yield return item;
     }
-
-    /// <summary>The way home, for a party has the place of the line of apps in the menu.</summary>
-    private IEnumerable<MenuItem> HomeItem => Together is { There: true, Party: not null, Kept: false }
-        ? [new("VibeCast home", GoHome, Then.Leave) { Icon = MenuIcons.Home, Help = "The home page, with all apps." }] : [];
 
     /// <summary>What plugins do in the background.</summary>
     private IEnumerable<MenuItem> PluginLines => Plugins.Running.SelectMany(p => p.Lines?.Invoke() ?? []);
@@ -796,8 +769,7 @@ public sealed partial class MainWindow : Window, IShell
     /// <summary>What there is to do with the film that plays, for both its menus.</summary>
     private IEnumerable<MenuItem> FilmItems(bool playing)
     {
-        yield return !playing ? new("Resume", _playback.Resume) { Icon = MenuIcons.Play }
-            : new(_playback.Paused ? "Play" : "Pause", _playback.TogglePause) { Icon = _playback.Paused ? MenuIcons.Play : MenuIcons.Pause };
+        if (playing) yield return new(_playback.Paused ? "Play" : "Pause", _playback.TogglePause) { Icon = _playback.Paused ? MenuIcons.Play : MenuIcons.Pause };
         var channel = _playback.Air is not null;
         if (channel)
         {
@@ -806,8 +778,9 @@ public sealed partial class MainWindow : Window, IShell
             if (Tv.HasLast) yield return new("Previous channel", Tv.Last) { Icon = MenuIcons.Previous };
             yield return new("Guide", _playback.GoOut, Then.Leave) { Icon = MenuIcons.Rows, Help = "Every channel, and what is on now and later." };
         }
-        foreach (var item in Together.Items(above: !playing).Concat(PluginLines)) yield return item;
-        foreach (var item in VolumeItem) yield return item;
+        if (playing) foreach (var item in Together.Items()) yield return item;
+        foreach (var item in PluginLines) yield return item;
+        if (playing) foreach (var item in VolumeItem) yield return item;
         if (_playback.Started)
         {
             if (_playback.SubtitleChoices().Count > 0) yield return Tracks("Subtitles", MenuIcons.Subtitles, _playback.SubtitleChoices, "Keyboard shortcut: S.");
@@ -837,10 +810,8 @@ public sealed partial class MainWindow : Window, IShell
             yield return new("Previous episode", () => _playback.Jump(-1)) { Icon = MenuIcons.Previous };
         }
         yield return new("Plex settings", () => { }) { Icon = MenuIcons.Settings, Help = "Autoplay, skip length and more. Playback stays open.", Sub = () => OptionsPage.Build(this).Where(o => o.Group == OptionsPage.PlayingBack).Select(OptionsPage.InMenu) };
-        if (!playing) foreach (var item in HomeItem) yield return item;
-        yield return ModeItem;
+        if (playing) yield return ModeItem;
         if (!Together.Kept && !channel) yield return new("Stop", _playback.GoOut, Then.Leave) { Icon = MenuIcons.Stop, Help = _playback.OnAir ? "" : "Plex saves your position." };
-        if (!playing) yield return new("Exit VibeCast", Close, Then.Leave) { Icon = MenuIcons.Exit };
 
         static MenuItem Tracks(string name, string icon, Func<List<Playback.TrackChoice>> all, string help) => new(name, () => { })
         {
@@ -976,7 +947,7 @@ public sealed partial class MainWindow : Window, IShell
 
     /// <summary>What a key goes to now, for the log. In the order of <see cref="Dispatch"/>.</summary>
     private string Taker => _opening.Arriving ? "the opening" : Voice.IsOpen ? "the voice search" : _escape.IsOpen ? "the menu" : Trying.IsOpen ? "the filters" : Over.IsOpen ? "the page over it" : _changes.IsOpen ? "the list of changes" : _whoPage.IsOpen ? "the profiles"
-        : _notice.IsOpen ? "the card about updates" : _welcome is { IsOpen: true } ? "the welcome" : _keyboard.IsOpen ? "the on-screen keyboard" : Together.Aim.IsOn ? "the crosshair" : Together.Quick.IsOpen ? "the reactions" : Together.Talk.IsOpen ? "the messages" : Together.Panel.IsOpen ? "the party" : _home.Covering ? "an app that is opening" : _web.App is { } web ? web.Name
+        : _notice.IsOpen ? "the card about updates" : _welcome is { IsOpen: true } ? "the welcome" : _keyboard.IsOpen ? "the on-screen keyboard" : Together.Aim.IsOn ? "the crosshair" : Together.Quick.IsOpen ? "the reactions" : Together.Talk.IsOpen ? "the messages"  : _home.Covering ? "an app that is opening" : _web.App is { } web ? web.Name
         : _playback.Active ? "the film" : _atHome ? _home.Sheet?.GetType().Name ?? "home" : _barFocused ? "the bar" : Page?.GetType().Name ?? "no page";
 
     private string? _noticedPlugins;
@@ -1279,7 +1250,6 @@ public sealed partial class MainWindow : Window, IShell
         if (!Together.MayLeave()) return;
         _backToPage = false;
         _escape.Close();
-        Together.Panel.Close();
         _notice.Close();
         _changes.Close();
         _welcome?.Close(true);
@@ -1464,7 +1434,6 @@ public sealed partial class MainWindow : Window, IShell
         if (!_web.HasSmall && _smallFilm is null) return false;
         _backToPage = false;
         _escape.Close();
-        Together.Panel.Close();
         _notice.Close();
         _changes.Close();
         _welcome?.Close(true);
@@ -1717,7 +1686,6 @@ public sealed partial class MainWindow : Window, IShell
         _welcome?.Close();
         _whoPage.Close();
         Together.Talk.Close();
-        Together.Panel.Close();
         if (_atHome && !_playback.Active) _home.ToApps();
         GoHome();
     }
@@ -1953,7 +1921,7 @@ public sealed partial class MainWindow : Window, IShell
     }
 
     /// <summary>The menu, with the answer to that invitation in focus.</summary>
-    internal void OpenInvitation(PartyCall call) { OpenEscape(); _escape.Point(Together.JoinLabel(call)); }
+    internal void OpenInvitation(PartyCall call) => OpenQuickMenu(PopupMenu.PartySection);
 
     // ---- Tabs ----
 
@@ -2230,21 +2198,6 @@ public sealed partial class MainWindow : Window, IShell
         Ui.Animate(s, OpacityProperty, 1, 220, 0);
         Ui.Animate(scale, ScaleTransform.ScaleXProperty, 1, 260, from);
         Ui.Animate(scale, ScaleTransform.ScaleYProperty, 1, 260, from);
-    }
-
-    /// <summary>The party: its page, or its part of the menu while something is on, which goes on under that. Once more closes it.</summary>
-    internal void OpenParty()
-    {
-        if (Shows)
-        {
-            if (Page is PartyScreen) { Back(); return; }
-            if (_escape.IsOpen) _escape.Close();
-            Open(new PartyScreen(this));
-            return;
-        }
-        if (Together.There) { Together.OpenPanel(); return; }
-        if (!_escape.IsOpen) OpenEscape();
-        _escape.Into("Party");
     }
 
     void IShell.ShowMenu(Func<IEnumerable<MenuItem>> items, string title, IReadOnlyList<News> news) => _escape.Open(null, () => { }, items, title, news: news);
@@ -3008,10 +2961,10 @@ public sealed partial class MainWindow : Window, IShell
     }
 
     /// <summary>A page that is about whoever is here, and not about what there is to watch or play.</summary>
-    private static bool IsOwn(Screen? s) => s is SettingsScreen or AppSettingsScreen or StepsScreen or WriteScreen or ChoicesScreen or ProfileScreen or ProfilesScreen or PartyScreen or PartyStartScreen or PartySetupScreen
+    private static bool IsOwn(Screen? s) => s is SettingsScreen or AppSettingsScreen or StepsScreen or WriteScreen or ChoicesScreen or ProfileScreen or ProfilesScreen or PartyStartScreen or PartySetupScreen
         or SignInScreen or PinScreen or MessageScreen or PluginsScreen or ControllersScreen or ReceiversScreen or RemotesScreen or ServerScreen or ThemePicker;
 
-    /// <summary>The person here has something of their own open, such as the settings, a menu or the panel of the party. What comes from the party waits until it is closed.</summary>
+    /// <summary>The person here has something of their own open, such as the settings, or a menu. What comes from the party waits until it is closed.</summary>
     internal bool Occupied => _escape.IsOpen || Typing || Voice.IsOpen || !_playback.Active && !_web.Active && (_atHome ? _home.Sheet is not (null or PlanesScreen) : IsOwn(Page));
 
     /// <summary>The microphone button was pressed for the first time.</summary>
@@ -3083,7 +3036,7 @@ public sealed partial class MainWindow : Window, IShell
         _lastPad = pad;
         InHand.Take(Hand.Controller, pad.Style);
         if (Reacts(b)) return;
-        if (b == PadButton.View && PadPlugin is not null && !InGame && Together.There && !_escape.IsOpen) { _lastInput = Environment.TickCount64; Together.Press(); return; } // The pages of a plugin have no use for it.
+        if (b == PadButton.View && PadPlugin is not null && !InGame && !_escape.IsOpen) { View(); return; } // The pages of a plugin have no use for it.
         if (PadPlugin is null && Page is { Busy: true } && KeyPage is not null) return; // It is in the middle of something and has not said what controllers are to it.
         Pad(this, () =>
         {
@@ -3156,8 +3109,8 @@ public sealed partial class MainWindow : Window, IShell
 
     /// <summary>Somebody else is in the party, and nothing lies over what is on.</summary>
     internal bool MayReact => Together.CanReact && !Typing && Free;
-    /// <summary>The same buttons lead to the party's panel in a game while nobody else is there, for its menu has no line for that.</summary>
-    internal bool MayGather => InGame && Together.There && !Together.CanReact && (!Typing || Together.Panel.IsOpen) && Free;
+    /// <summary>The same buttons lead to the party in a game while nobody else is there.</summary>
+    internal bool MayGather => InGame && Together.There && !Together.CanReact && !Typing && Free;
     private bool Free => !_closing && !_escape.IsOpen && !Trying.IsOpen && !Over.IsOpen && !Carded && !_home.Covering && !_opening.Arriving && !_playback.Ending && !Voice.IsOpen;
     /// <summary>The characters can be clicked: nothing lies over them.</summary>
     /// <summary>What is on. When that changes, nobody aims at it any more.</summary>
@@ -3186,7 +3139,6 @@ public sealed partial class MainWindow : Window, IShell
             if (MayGather) Together.Press(); else Together.Alone();
             return;
         }
-        if (Together.Panel.IsOpen && !_escape.IsOpen) { Together.Panel.Go("emoji/"); return; }
         if (_escape is { IsOpen: true, Asks: false }) _escape.Close();
         if (Together.Talk.IsOpen) Together.Talk.Close();
         if (MayReact) { if (!Together.Answer()) Together.OpenQuick(); return; }
@@ -3204,12 +3156,13 @@ public sealed partial class MainWindow : Window, IShell
     internal MenuHold MenuHold { get; }
 
     /// <summary>
-    /// The Menu button is held: the party's popup comes up over whatever is on, and a menu makes way for it. False where it has no place.
+    /// The Menu button is held: the emojis come up over whatever is on, and a menu makes way for them. False without anybody to see them, and then it is
+    /// the same as a press.
     /// </summary>
     private bool HoldMenu()
     {
-        if (!MakeWay()) return false;
-        Together.Summon();
+        if (!Together.CanReact || !MakeWay()) return false;
+        React();
         return true;
     }
 
@@ -3236,7 +3189,7 @@ public sealed partial class MainWindow : Window, IShell
     private bool Reacts(PadButton b)
     {
         if (Together.Aim.IsOn) { _lastInput = Environment.TickCount64; Together.Aim.OnPad(b); return true; }
-        if (b is (PadButton.LeftStick or PadButton.RightStick) && (Together.Quick.IsOpen || MayReact || MayGather || Together.Party is not null && Free && (!Typing || Together.Panel.IsOpen)))
+        if (b is (PadButton.LeftStick or PadButton.RightStick) && (Together.Quick.IsOpen || MayReact || MayGather || Together.Party is not null && Free && !Typing))
         {
             var (now, both) = (Environment.TickCount64, _stick != b && Environment.TickCount64 - _stickAt < 250);
             (_stick, _stickAt) = (b, both ? 0 : now);
@@ -3244,11 +3197,10 @@ public sealed partial class MainWindow : Window, IShell
             return !InGame && b == PadButton.LeftStick;
         }
         if (Together.Quick.IsOpen && b == PadButton.View) { Together.OpenPanel(); return true; }
-        // The plugin that reads controllers leaves them alone while the panel lies over its game, so they are taken here, also for a menu over the panel.
+        // The plugin that reads controllers leaves them alone while the messages lie over its game, so they are taken here, also for a menu over them.
         if (InGame && Together.Talk.IsOpen && !_escape.IsOpen && !Voice.IsOpen && Together.Talk.OnPad(b)) { _lastInput = Environment.TickCount64; return true; }
-        if (InGame && (Together.Panel.IsOpen || Together.Talk.IsOpen))
+        if (InGame && Together.Talk.IsOpen)
         {
-            if (b == PadButton.View && !_escape.IsOpen) { Together.Press(); return true; }
             if (b switch
                 {
                     PadButton.Up => Nav.Up, PadButton.Down => Nav.Down, PadButton.Left => Nav.Left, PadButton.Right => Nav.Right, PadButton.South => Nav.Select, PadButton.East => Nav.Back, PadButton.West => Nav.PlayPause, PadButton.Menu => Nav.Escape,
@@ -3266,6 +3218,17 @@ public sealed partial class MainWindow : Window, IShell
         return true;
     }
 
+    /// <summary>What a note offers, and else the same as the Menu button beside it.</summary>
+    private void View()
+    {
+        _lastInput = Environment.TickCount64;
+        if (!_escape.IsOpen && Together.Note is { IsOpen: true } note && note.Use()) return;
+        Dispatch(Nav.Escape);
+    }
+
+    /// <summary>Held, the Menu button of a controller brings up the emojis, as on a remote.</summary>
+    private void HoldStart() => MenuHold.Down(() => { _fromPad = true; try { Dispatch(Nav.Escape); } finally { _fromPad = false; } }, isDown: () => Pads.Holding);
+
     private void Do(PadButton b)
     {
         // A menu, a notice or the like lies over everything and only knows the plain moves.
@@ -3281,7 +3244,8 @@ public sealed partial class MainWindow : Window, IShell
             _web.OnShoulder(b == PadButton.RightShoulder);
             return;
         }
-        if (!over && (!Typing || Together.Panel.IsOpen) && !InGame && b == PadButton.View && Together.There) { _lastInput = Environment.TickCount64; Together.Press(); return; }
+        if (!InGame && b == PadButton.View && (_escape.IsOpen || !over && !Typing)) { View(); return; }
+        if (!InGame && b == PadButton.Menu && !over && !Typing && Together.CanReact) { HoldStart(); return; }
         if (!over && b is PadButton.LeftTrigger or PadButton.RightTrigger && TabsShown) { _lastInput = Environment.TickCount64; StepTab(b == PadButton.LeftTrigger ? -1 : 1); return; }
         Nav? nav = b switch
         {
@@ -3340,7 +3304,6 @@ public sealed partial class MainWindow : Window, IShell
             else if (_welcome is { IsOpen: true }) _welcome.OnNav(key);
             else if (_whoPage.IsOpen) _whoPage.OnNav(key);
             else if (Together.Talk.IsOpen) Together.Talk.Close();
-            else if (Together.Panel.IsOpen) Together.Panel.Close();
             else if (_keyboard.IsOpen) _keyboard.Close();
             else if (_playback.TracksOpen) _playback.OnNav(Nav.Back);
             else if (_web.Active || _playback.Active || Page?.OnEscape() != true) OpenEscape();
@@ -3353,7 +3316,6 @@ public sealed partial class MainWindow : Window, IShell
         if (_welcome is { IsOpen: true }) { _welcome.OnNav(key); return; }
         if (_whoPage.IsOpen) { _whoPage.OnNav(key); return; }
         if (Together.Talk.IsOpen) { Together.Talk.OnNav(key); return; }
-        if (Together.Panel.IsOpen) { Together.Panel.OnNav(key); return; }
         if (_keyboard.IsOpen) { _keyboard.OnNav(key); return; }
         if (_home.Covering)
         {
@@ -3511,7 +3473,7 @@ public sealed partial class MainWindow : Window, IShell
     }
 
     /// <summary>Keys to write on lie over the page.</summary>
-    private bool Typing => _keyboard.IsOpen || Together.Talk.IsOpen || Together.Panel.IsOpen;
+    private bool Typing => _keyboard.IsOpen || Together.Talk.IsOpen;
     internal long LastInput => _lastInput;
     /// <summary>Somebody does something with a page that comes as no press, such as walking with a stick.</summary>
     internal void Used() => _lastInput = Environment.TickCount64;
@@ -3525,9 +3487,9 @@ public sealed partial class MainWindow : Window, IShell
 #endif
         return GetWindowRect(new WindowInteropHelper(this).Handle, out var r) && at.X >= r.L && at.X < r.R && at.Y >= r.T && at.Y < r.B;
     }
-    /// <summary>Others are in the party, and nothing here shows them or has a button for them.</summary>
-    internal bool WantsPartyTab => Together.CanReact && !_closing && WindowState != WindowState.Minimized && !Typing && !Together.Aim.IsOn && !Together.Quick.IsOpen && !_escape.IsOpen && !Trying.IsOpen && !Over.IsOpen && !Carded && !Together.Card.IsOpen && !_home.Covering && !_opening.Arriving && !_playback.Ending && !Voice.IsOpen
-        && (_playback.Active || _web.Active || !_atHome && _barBox.Visibility != Visibility.Visible && Page is not PartyScreen);
+    /// <summary>Something is on that has no button for the menu.</summary>
+    internal bool WantsTab => !_closing && WindowState != WindowState.Minimized && !Typing && !Together.Aim.IsOn && !Together.Quick.IsOpen && !_escape.IsOpen && !Trying.IsOpen && !Over.IsOpen && !Carded && !Together.Card.IsOpen && !_home.Covering && !_opening.Arriving && !_playback.Ending && !Voice.IsOpen
+        && (_playback.Active || _web.Active || !_atHome && _barBox.Visibility != Visibility.Visible);
 
     /// <summary>A page that reads the keyboard itself, such as a game, while nothing lies over it.</summary>
     internal Screen? KeyPage => Over is { IsOpen: true, Page: var over } && !_closing && !_escape.IsOpen && !Carded && !Typing ? over : Together.Steers || _playback.Active || _web.Active || _closing || _home.Covering || _escape.IsOpen || Trying.IsOpen || Over.IsOpen || Carded || Typing ? null : Page;
@@ -3559,7 +3521,7 @@ public sealed partial class MainWindow : Window, IShell
             if (!e.IsRepeat) React();
             return;
         }
-        if (e.Key == Key.F3 && Keyboard.Modifiers == ModifierKeys.None && (!InGame || Together.CanReact) && Together.There && (!Typing || Together.Panel.IsOpen) && !_escape.IsOpen && !_home.Covering && !_opening.Arriving && !_playback.Ending && !Carded)
+        if (e.Key == Key.F3 && Keyboard.Modifiers == ModifierKeys.None && Together.There && !Typing && (!_escape.IsOpen || Together.Shown) && !_home.Covering && !_opening.Arriving && !_playback.Ending && !Carded)
         {
             e.Handled = true;
             if (!e.IsRepeat) Together.Press();
@@ -3592,7 +3554,10 @@ public sealed partial class MainWindow : Window, IShell
         if (e.Key == Key.Escape && Keyboard.Modifiers == ModifierKeys.None)
         {
             e.Handled = true;
-            if (!e.IsRepeat) OnEscapeKey();
+            if (e.IsRepeat) return;
+            if (_escape.IsOpen || Typing || Carded || Trying.IsOpen || Over.IsOpen || Voice.IsOpen || _opening.Arriving) { OnEscapeKey(); return; }
+            if (_web.Active) Keyboard.Focus(this); // Until the key is up. The browser would take its release as leaving full screen.
+            MenuHold.Down(OnEscapeKey, KeyInterop.VirtualKeyFromKey(Key.Escape), held: () => { OpenQuickMenu(); return true; });
             return;
         }
         if (e.Key == Key.Space && Writing) return; // It arrives as text.
@@ -3622,7 +3587,8 @@ public sealed partial class MainWindow : Window, IShell
         if (nav is { } n)
         {
             e.Handled = true;
-            if (n == Nav.Menu) { if (!e.IsRepeat) HoldKey(e.Key, n); }
+            if (n == Nav.Menu) { if (!e.IsRepeat) Dispatch(n); }
+            else if (e.Key == Key.Enter && !_escape.IsOpen && !Typing && !Writing) { if (!e.IsRepeat) MenuHold.Down(() => Dispatch(n), KeyInterop.VirtualKeyFromKey(e.Key), held: () => { Dispatch(Nav.Menu); return true; }); } // Held, it has the options, as OK on a remote.
             else if (!e.IsRepeat || n is not (Nav.Select or Nav.Back)) Dispatch(n);
         }
         else if (e.Key == Key.F11 || (e.Key == Key.System && e.SystemKey == Key.Enter) || (e.Key == Key.F && _playback.Active))
@@ -3658,6 +3624,7 @@ public sealed partial class MainWindow : Window, IShell
     {
         if (e.Text.Length == 0 || char.IsControl(e.Text[0])) return;
         if (_escape.Asks) { e.Handled = true; _escape.OnText(e.Text); return; }
+        if (_escape.Quick) { e.Handled = true; if (char.IsAsciiDigit(e.Text[0])) _escape.OnDigit(e.Text[0] - '0'); return; }
         if (Together.Quick.IsOpen && !_escape.IsOpen) { e.Handled = true; Together.Quick.OnText(e.Text); return; }
         if (_playback.Active && !_escape.IsOpen && !Together.Talk.IsOpen && !Typing && Tv.OnText(e.Text)) { e.Handled = true; return; }
         if (!_escape.IsOpen && !Together.Talk.IsOpen && !_playback.Active && (_atHome ? _home.Sheet : PagesVisible && _stack.Count > 0 ? _stack.Peek() : null)?.OnText(e.Text) == true) { e.Handled = true; return; }

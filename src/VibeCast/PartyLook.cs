@@ -198,7 +198,7 @@ internal sealed class PartyFrame
             Hand.Controller => PadGlyph.Draw(InHand.Pad, 38, PadButton.View),
             Hand.Remote => home ? Ui.Badge("Back", 19).Margin(0, 0, 0, 0) : null,
             Hand.Mouse => MenuIcons.Draw(MenuIcons.Full, 26, Ui.Accent),
-            _ => Ui.Badge("F3", 19).Margin(0, 0, 0, 0),
+            _ => home ? Ui.Badge("Esc", 19) : null,
         };
     }
 

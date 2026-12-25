@@ -110,7 +110,7 @@ public sealed class NoteView
         {
             Hand.Mouse => null,
             Hand.Controller when !_window.InGame => PadGlyph.Draw(InHand.Pad, 34, PadButton.View),
-            Hand.Keyboard when !_window.InGame || _window.Together.CanReact => Ui.Badge("F3", 18),
+            Hand.Keyboard => Ui.Badge("Hold Esc", 18),
             _ => Ui.Label("In the menu", 17, Ui.Dim),
         };
         _key.Visibility = _key.Child is null ? Visibility.Collapsed : Visibility.Visible;
@@ -120,7 +120,7 @@ public sealed class NoteView
     {
         if (!IsOpen) return;
         var (s, view) = (_window.UiScale, _window.Frame);
-        _overlay.ShowAt(_window.PointAt(view.Right - (Wide + 44 + _window.Together.Panel.Width) * s, (44 + _window.Together.Card.Height) * s), Wide * s, High * s, s);
+        _overlay.ShowAt(_window.PointAt(view.Right - (Wide + 44) * s, (44 + _window.Together.Card.Height) * s), Wide * s, High * s, s);
         _overlay.Raise();
     }
 

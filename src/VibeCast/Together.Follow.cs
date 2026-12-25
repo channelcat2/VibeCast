@@ -59,7 +59,7 @@ public sealed partial class Together
     internal void Follow(bool on)
     {
         if (!CanFollow || on == Following) return;
-        Panel.Close();
+        CloseMenu();
         Ask(new(PartyDo.Follow, On: on));
     }
 
@@ -230,7 +230,7 @@ public sealed partial class Together
             _waits = null;
             if (game.Id == _game?.Id && !Plays) { Join(game); return; }
         }
-        if (!along || _window.Page is PartyScreen) { if (!along) Rest(); return; }
+        if (!along) { Rest(); return; }
         if (_moving || _window.Home.Covering || _window.Home.Moving || _window.Playback.Ending) return;
         var sees = Party!.Now is null ? HostSees : null;
         if (!Mirrors && sees is not null && _window.Plugins.Apps.Concat(_window.DoorApps).FirstOrDefault(a => a.Id == sees.App) is { Follow: { } follow } app)
