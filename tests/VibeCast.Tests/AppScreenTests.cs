@@ -1061,8 +1061,15 @@ public abstract class NetflixScreenTestsShared(HeadlessEdge edge)
     {
         await page.Until(d => !d.GetProperty("open").GetBoolean() && !d.GetProperty("covering").GetBoolean(), "the film");
         await page.Wait("document.querySelector('video')?.currentTime > 0");
-        await page.Press("ArrowDown", 40);
-        var now = await page.Until(d => d.GetProperty("mode").GetString() == "bar", "the buttons");
+        // A button can have another name until the facts of the film are there. The buttons go by themselves when that takes long.
+        JsonElement now;
+        do
+        {
+            await page.Press("ArrowDown", 40);
+            now = await page.Until(d => d.GetProperty("mode").GetString() == "bar", "the buttons");
+            now = await page.Until(d => d.GetProperty("mode").GetString() != "bar" || d.GetProperty("labels").EnumerateArray().Any(l => l.GetString() == button), $"a button {button}");
+        }
+        while (now.GetProperty("mode").GetString() != "bar");
         for (var i = 0; i < 9 && now.GetProperty("button").GetString() != button; i++)
         {
             var before = now.GetProperty("button").GetString();

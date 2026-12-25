@@ -26,7 +26,25 @@ public class KeptProfilesTests
             if (days > 0) c.Expires = DateTime.Now.AddDays(days);
             page.CoreWebView2.CookieManager.AddOrUpdateCookie(c);
         }
-        static async Task<string> Names(CoreWebView2Controller page) => string.Join(' ', (await page.CoreWebView2.CookieManager.GetCookiesAsync(null)).Select(c => c.Name).Order());
+        static async Task<string> Cookies(CoreWebView2Controller page) => string.Join(' ', (await page.CoreWebView2.CookieManager.GetCookiesAsync(null)).Select(c => c.Name).Order());
+
+        var profiles = Path.Combine(folder, "EBWebView");
+        // What the browser keeps of sites, and which of it names the one here. A file that the browser has open counts too, until it ends.
+        string[] kept = ["Cookies", "Local Storage", "Session Storage", "IndexedDB", "Service Worker", "Login Data", "Web Data", "History"];
+        string[] OfTheSite() => [.. Directory.GetDirectories(profiles, "*viewer-two*").SelectMany(d => Directory.GetFiles(d, "*", SearchOption.AllDirectories)
+            .Where(f => Path.GetRelativePath(d, f).Split(Path.DirectorySeparatorChar).Any(kept.Contains) && Names(f)))];
+        static bool Names(string file)
+        {
+            try
+            {
+                using var from = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                using var all = new MemoryStream();
+                from.CopyTo(all);
+                return System.Text.Encoding.Latin1.GetString(all.ToArray()).Contains("sample.test");
+            }
+            catch (FileNotFoundException) { return false; }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return true; }
+        }
 
         uint process = 0;
         try
@@ -38,38 +56,47 @@ public class KeptProfilesTests
                 await KeptProfiles.Hold(browser, login);
                 Put(page, "lasting", 30);
                 Put(page, "session", 0); // Goes as soon as the browser closes the sign-ins, so it tells whether that happened.
-                Assert.Equal("lasting session", await Names(page));
+                Assert.Equal("lasting session", await Cookies(page));
                 foreach (var pause in new[] { 0, 75, 1500 })
                 {
                     page.Close();
                     await Task.Delay(pause);
                     page = await Page(login);
                     Assert.Equal(process, page.CoreWebView2.BrowserProcessId);
-                    Assert.Equal("lasting session", await Names(page));
+                    Assert.Equal("lasting session", await Cookies(page));
                 }
                 // Signing out clears them with the empty page there.
                 page.CoreWebView2.CookieManager.DeleteAllCookies();
-                Assert.Equal("", await Names(page));
+                Assert.Equal("", await Cookies(page));
                 Put(page, "again", 30);
-                Assert.Equal("again", await Names(page));
+                Assert.Equal("again", await Cookies(page));
                 if (login is null) { page.Close(); continue; }
+
+                // A site keeps something of its own too, and it is on the disk.
+                var web = Directory.CreateDirectory(Path.Combine(folder, "web")).FullName;
+                File.WriteAllText(Path.Combine(web, "page.html"), "<p>A page</p>");
+                page.CoreWebView2.SetVirtualHostNameToFolderMapping("www.sample.test", web, CoreWebView2HostResourceAccessKind.Allow);
+                var there = new TaskCompletionSource<bool>();
+                page.CoreWebView2.NavigationCompleted += (_, e) => there.TrySetResult(e.IsSuccess);
+                page.CoreWebView2.Navigate("https://www.sample.test/page.html");
+                Assert.True(await there.Task);
+                await page.CoreWebView2.ExecuteScriptAsync("localStorage.setItem('signed', 'in')");
+                for (var since = Stopwatch.StartNew(); !OfTheSite().Any(f => f.Contains("Local Storage") && f.EndsWith(".log")); await Task.Delay(100))
+                    Assert.True(since.Elapsed < TimeSpan.FromMinutes(1), "What the site keeps never came to the disk");
 
                 // Deleting the profile takes everything, although the empty page had it open. What is left of it goes when the browser ends.
                 await page.CoreWebView2.Profile.ClearBrowsingDataAsync();
-                Assert.Equal("", await Names(page));
+                Assert.Equal("", await Cookies(page));
                 page.CoreWebView2.Profile.Delete();
                 KeptProfiles.Release(login);
             }
-            var profiles = Path.Combine(folder, "EBWebView");
             Assert.Single(Directory.GetDirectories(profiles, "*viewer-two*"));
             KeptProfiles.ReleaseAll();
-            // The browser removes the folder as it ends. Now and then it leaves a few files of its own there, but never anything of a site.
-            string[] kept = ["Cookies", "Local Storage", "Session Storage", "IndexedDB", "Service Worker", "Login Data", "Web Data", "History"];
-            string[] Left() => [.. Directory.GetDirectories(profiles, "*viewer-two*").SelectMany(d => Directory.GetFileSystemEntries(d, "*", SearchOption.AllDirectories)).Where(f => kept.Contains(Path.GetFileName(f)))];
+            // The browser removes the folder as it ends. Now and then it leaves some of it, even an empty store of the sites, but never anything that they kept.
             for (var since = Stopwatch.StartNew(); ; await Task.Delay(100))
             {
                 string[] left;
-                try { left = Left(); } catch (IOException) { continue; } // Being removed.
+                try { left = OfTheSite(); } catch (IOException) { continue; } // Being removed.
                 if (left.Length == 0) break;
                 Assert.True(since.Elapsed < TimeSpan.FromMinutes(1), "Of a deleted profile there is still " + string.Join(", ", left));
             }
