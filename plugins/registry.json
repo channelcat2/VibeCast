@@ -2455,21 +2455,20 @@
       "id": "assistant",
       "versions": [
         {
-          "version": "0.8.0",
+          "version": "0.8.1",
           "api": 35,
-          "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.8.0/assistant-0.8.0.zip",
-          "sha256": "3ca4a9a8f73660c5d3b816dfc3b5cec8bd44291ff8fd6998baa9b0fbc63f3bc7",
-          "size": 21699575,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.8.1/assistant-0.8.1.zip",
+          "sha256": "823303eb40346f8ef70db305f61aa72e6249703f3aa183d4e4f00c5d50a88c4a",
+          "size": 21700162,
           "requires": {},
           "changes": [
-            "Everything you ask with the voice button goes to the assistant, and the matches for a title show right away",
-            "It can look through what you watched on Netflix and Crunchyroll, once you allow it under What I watched and played",
-            "If it cannot answer, it says so and offers the search"
+            "When you ask for a part of a film that has no subtitles to search, it goes to its best guess and says so",
+            "It asks for all suggestions at once, which can save you a wait"
           ],
           "small": {
-            "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.8.0/assistant-0.8.0-update.zip",
-            "sha256": "66f7b725c23c315d7c8cce0a53338afb47fcf7f97d30fe7ad18d8a891cf2b88c",
-            "size": 1239861,
+            "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.8.1/assistant-0.8.1-update.zip",
+            "sha256": "00bb7ca19ef075920f9c7c3134a8aa873aefb12640e30e12fbc11324e1a479d3",
+            "size": 1240448,
             "parts": [
               {
                 "path": "Anthropic.dll",
@@ -2508,6 +2507,19 @@
               }
             ]
           }
+        },
+        {
+          "version": "0.8.0",
+          "api": 35,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.8.0/assistant-0.8.0.zip",
+          "sha256": "3ca4a9a8f73660c5d3b816dfc3b5cec8bd44291ff8fd6998baa9b0fbc63f3bc7",
+          "size": 21699575,
+          "requires": {},
+          "changes": [
+            "Everything you ask with the voice button goes to the assistant, and the matches for a title show right away",
+            "It can look through what you watched on Netflix and Crunchyroll, once you allow it under What I watched and played",
+            "If it cannot answer, it says so and offers the search"
+          ]
         },
         {
           "version": "0.7.0",
