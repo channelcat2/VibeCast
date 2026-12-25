@@ -40,6 +40,7 @@ void Run()
     if (DwmSetWindowAttribute(source.Handle, 13, ref on, 4) != 0 || !Cloaked(source.Handle)) { Console.WriteLine("Windows doesn't hide the window, so nothing is measured."); return; }
     source.CompositionTarget!.BackgroundColor = Colors.Black;
     var scale = size[1] / 1080.0 / source.CompositionTarget.TransformToDevice.M11;
+    WayHome.WatchStalls(Dispatcher.CurrentDispatcher);
     var air = new Airspace(Settings.Load());
     var outside = new OutsideView(air);
     var view = new ThemeView(outside);

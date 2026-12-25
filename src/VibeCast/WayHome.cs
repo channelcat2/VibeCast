@@ -81,6 +81,8 @@ internal sealed class WayHome
     private static int _said;
     /// <summary>How long the page has been busy since the start, in milliseconds.</summary>
     internal static double Spent { get; private set; }
+    /// <summary>With what it is busy with just now.</summary>
+    internal static double SpentByNow => Spent + (_began == 0 ? 0 : Stopwatch.GetElapsedTime(_began).TotalMilliseconds);
     /// <summary>What kept it busy for longest since somebody set this back.</summary>
     internal static (double Ms, string? What) Longest { get; set; }
     private static readonly BindingFlags Hidden = BindingFlags.Instance | BindingFlags.NonPublic;

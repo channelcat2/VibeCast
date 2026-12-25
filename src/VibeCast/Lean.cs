@@ -52,7 +52,8 @@ internal static class Lean
             if (turn != Volatile.Read(ref _turn)) return; // What was left after that takes care of both.
             GC.Collect(2, GCCollectionMode.Forced, blocking: false, compacting: false);
         }
-        for (var i = 0; i < 300; i++)
+        // A theme behind the home page moves for ten minutes after the last press, so it may take a while.
+        for (var i = 0; i < 900; i++)
         {
             await Task.Delay(2000).ConfigureAwait(false);
             if (turn != Volatile.Read(ref _turn) || Kept() < Now.Worth) return;

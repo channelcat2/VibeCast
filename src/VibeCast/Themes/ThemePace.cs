@@ -34,7 +34,7 @@ internal sealed class ThemePace
     private double _all, _longest, _worst, _high;
 
     /// <summary>How evenly the page itself came to the screen.</summary>
-    private struct Tally { public int Pages, Late; public double All, Worst; }
+    private struct Tally { public int Pages, Late, Busy; public double All, Worst; }
     private readonly Tally[] _pages = new Tally[3];
     private double _moved, _stuck, _cost, _most;
     private int _costs;
@@ -56,14 +56,15 @@ internal sealed class ThemePace
     }
 
     /// <summary>The page comes to the screen, so long after the time before.</summary>
-    public void Beat(double gone, ThemeUse use = ThemeUse.Rest)
+    /// <param name="busy">So much of that its thread was busy, in seconds.</param>
+    public void Beat(double gone, ThemeUse use = ThemeUse.Rest, double busy = 0)
     {
         if (gone is > 0 and < 1)
         {
             ref var t = ref _pages[(int)use];
             var late = gone > _beat * 1.6 && gone > 0.012;
             t.Pages++; t.All += gone; t.Worst = Math.Max(t.Worst, gone);
-            if (late) (t.Late, _pageLate) = (t.Late + 1, true);
+            if (late) (t.Late, t.Busy, _pageLate) = (t.Late + 1, t.Busy + (busy > gone * 0.6 ? 1 : 0), true);
             // Longer than that is the page making something new, and no theme.
             if (use == ThemeUse.Moving && !Strained && gone < 0.1)
             {
@@ -228,7 +229,7 @@ internal sealed class ThemePace
         var all = "";
         for (var i = 0; i < 3; i++)
             if (_pages[i] is { Pages: > 0 } p)
-                all += FormattableString.Invariant($"; {(ThemeUse)i switch { ThemeUse.Rest => "page at rest", ThemeUse.Moving => "page moving", _ => "menu open" }}: {p.Pages} pictures, {p.Late} late, the worst {p.Worst * 1000:0} ms");
+                all += FormattableString.Invariant($"; {(ThemeUse)i switch { ThemeUse.Rest => "page at rest", ThemeUse.Moving => "page moving", _ => "menu open" }}: {p.Pages} pictures, {p.Late} late, the worst {p.Worst * 1000:0} ms{(p.Late == 0 ? "" : FormattableString.Invariant($", its thread busy for {p.Busy} of those"))}");
         return all + (Strained ? "; the theme holds still while the page moves" : "");
     }
 
