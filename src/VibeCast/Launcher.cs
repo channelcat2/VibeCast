@@ -198,7 +198,8 @@ public sealed partial class Launcher : Grid
         Children.Add(_sheetBox);
         Children.Add(_splash);
 
-        SizeChanged += (_, _) => { PlaceColumn(); PlaceBlobs(); PlaceRow(); LoadTiles(); Paint(0); };
+        _going.Tick += (_, _) => { _going.Stop(); KeepStage(); };
+        SizeChanged += (_, _) => { KeepStage(); PlaceColumn(); PlaceBlobs(); PlaceRow(); LoadTiles(); Paint(0); };
         _tick.Tick += (_, _) => Tick();
         Paint(0);
     }
@@ -423,7 +424,7 @@ public sealed partial class Launcher : Grid
     {
         if (_sheet is not null) return; // Settings that were opened with it have a movement of their own.
         var turn = _sheetTurn;
-        _theme.PageMoves(ms + 100);
+        Goes(ms + 100);
         Step(_depth, 1, ms, from: Far);
         Move(_sheetShade, OpacityProperty, 0, ms, from: Dusk);
         await Task.Delay(ms + 60);
@@ -801,7 +802,7 @@ public sealed partial class Launcher : Grid
         if (_board is not null) _board.Active = _area == Area.Rows;
         // Scrolls far enough to show all of the highlighted row. The words at the top make room for it.
         var down = _area == Area.Rows && _board is { } rows && ActualHeight > 0 ? Math.Max(Lower, RowsAt + rows.BottomOfRow + 8 + _floor - ActualHeight) : 0;
-        _theme.PageMoves(500);
+        Goes(500);
         Move(_pageMove, TranslateTransform.YProperty, -down, 420);
         // Only the rows on the screen, and those it passes on the way, are drawn.
         if (_board is { } board && ActualHeight > 0) board.See(Math.Min(_seen, down) - RowsAt, Math.Max(_seen, down) + ActualHeight - RowsAt);
@@ -1044,9 +1045,41 @@ public sealed partial class Launcher : Grid
     }
 
     /// <summary>
-    /// The page moves as one picture, so that its letters and tiles are not drawn anew for each frame. Only while it moves: standing still it is drawn as always.
+    /// The page moves as one picture, so that its letters and tiles are not drawn anew for each frame. Standing still it is drawn as always, except over a theme:
+    /// WPF would then put together every letter and tile again for each picture of the theme, which took a slower PC longer than there is time.
     /// </summary>
-    private void AsOne(bool on) => _stage.CacheMode = on ? new BitmapCache(((LayoutTransform as ScaleTransform)?.ScaleY ?? 1) * VisualTreeHelper.GetDpi(this).DpiScaleY) { SnapsToDevicePixels = false } : null;
+    private void AsOne(bool on) { _asOne = on; KeepStage(); }
+    private bool _asOne;
+
+    /// <summary>What changes on the page is still drawn at once, and only that.</summary>
+    private void KeepStage()
+    {
+#if DEBUG
+        if (Anew && !_asOne) { _stage.CacheMode = null; return; }
+#endif
+        if (!_asOne && !(_themed && IsVisible && _sheet is null && !_going.IsEnabled)) { _stage.CacheMode = null; return; }
+        var scale = ((LayoutTransform as ScaleTransform)?.ScaleY ?? 1) * VisualTreeHelper.GetDpi(this).DpiScaleY;
+        // At rest its dots lie on those of the screen, or letters would get soft: it begins in the corner of the page, and not where some card or light does that
+        // reaches past the edge. While it moves they must not, or it would go in steps.
+        _content.ClipToBounds = !_asOne;
+        if (_stage.CacheMode is BitmapCache { RenderAtScale: var had } kept && had == scale) kept.SnapsToDevicePixels = !_asOne;
+        else _stage.CacheMode = new BitmapCache(scale) { SnapsToDevicePixels = !_asOne };
+    }
+
+    /// <summary>Things on the page move for so many milliseconds. Drawing them into a picture first would only take longer, so it waits until the last of them, a gleam, is over.</summary>
+    private void Goes(int ms)
+    {
+        _theme.PageMoves(ms);
+        _going.Stop();
+        _going.Start();
+        KeepStage();
+    }
+    private readonly DispatcherTimer _going = new() { Interval = TimeSpan.FromMilliseconds(1200) };
+
+#if DEBUG
+    /// <summary>For tools/Smooth: all of the page is drawn for each picture, to see what that costs.</summary>
+    internal static bool Anew;
+#endif
 
     /// <summary>Puts the page and the sheet where they belong when nothing moves.</summary>
     private void Settled()

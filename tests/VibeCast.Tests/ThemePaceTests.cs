@@ -232,7 +232,7 @@ public class ThemePaceTests
         var said = pace.Said();
         Assert.Contains("page at rest: 240 pictures, 0 late", said);
         Assert.Contains("page moving: 30 pictures, 0 late", said);
-        Assert.Contains("menu open: 1 pictures, 1 late, the worst 100 ms, its thread busy for 0 of those", said);
+        Assert.Contains("menu open: 1 pictures, 1 late, the worst 100 ms, its thread busy for 0 of those, 0 right after a new one", said);
         Assert.Null(pace.Said()); // Each is counted once.
     }
 }

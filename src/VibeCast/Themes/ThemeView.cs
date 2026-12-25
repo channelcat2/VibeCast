@@ -246,7 +246,7 @@ internal sealed class ThemeView : FrameworkElement
         if (_last != TimeSpan.Zero)
         {
             var busy = WayHome.SpentByNow;
-            _pace.Beat((now - _last).TotalSeconds, use, (busy - _busy) / 1000);
+            _pace.Beat((now - _last).TotalSeconds, use, (busy - _busy) / 1000, _gave);
             _busy = busy;
             // Only while it moves at its full speed.
             if (_pace.Second(use != ThemeUse.Rest || _speed < 1 || !_moves || _fresh ? 0 : (now - _last).TotalSeconds, _gave) is { } slow) PluginManager.Log("theme", $"{_theme.Id}: {slow}{(_worker?.LastCard is { Ms: > 0 } c ? FormattableString.Invariant($"; the card needed {c.Ms:0.0} ms at {c.Clock} MHz") : "")}");

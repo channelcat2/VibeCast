@@ -1,5 +1,6 @@
-// Smooth <seconds> [full|home] [theme=planes] [away=10] [menu=4] [cores=8] [busy=2] [heavy=8] [size=3840x2160]: how evenly the pictures of Airplanes or another theme come
+// Smooth <seconds> [full|home] [theme=planes] [away=10] [menu=4] [cores=8] [busy=2] [heavy=8] [layers=20] [size=3840x2160] [page=<address of tools/DemoServer> [anew] [moves=1] [shot=a.png]]: how evenly the pictures of Airplanes or another theme come
 // and how evenly it moves in them, and how many of them Windows really has to show. With away the page leaves for so many seconds again and again.
+// With page it is the whole home page that is measured, and anew draws all of it for each picture of the theme.
 // Its window is hidden by Windows (cloaked) from before it is shown until it is gone, takes no keys and no mouse and is in no list. Keep runs short: it
 // draws as fast as the screen. VIBECAST_DATA is its folder, VIBECAST_OUTSIDE where the invented flights are.
 using System.Diagnostics;
@@ -45,6 +46,9 @@ void Run()
     var outside = new OutsideView(air);
     var view = new ThemeView(outside);
     var root = new Grid { LayoutTransform = new ScaleTransform(scale, scale), Children = { view, outside.Names, outside.Card } };
+    // So many layers over all of it, as the shades and cards of a home page that a slower card has to put together each time.
+    for (var i = 0; i < int.Parse(Of("layers", "0")); i++)
+        root.Children.Add(new System.Windows.Shapes.Rectangle { IsHitTestVisible = false, Fill = new LinearGradientBrush(Color.FromArgb(4, 10, 12, 15), Color.FromArgb(8, 30, 12, (byte)i), 90) });
     view.Take(HomeTheme.Of(Of("theme", "planes")));
     view.IsVisibleChanged += (_, _) => { if (view.IsVisible) { view.Wake(); view.Moves = true; outside.Look(view.Theme, true, true); } else view.Leave(); };
     // A menu opens over it and closes again, for so many seconds each. It stands still under one, and has to move again afterwards.
@@ -98,6 +102,28 @@ void Run()
             try { if (one.PriorityLevel is ThreadPriorityLevel.Normal or ThreadPriorityLevel.AboveNormal && !lazy.Contains(one.Id)) one.PriorityLevel = ThreadPriorityLevel.Highest; } catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) { }
     };
     lift.Start();
+    // The whole home page as it is, with a theme of its own in place of the one above.
+    if (Of("page", "") is { Length: > 0 } address)
+    {
+        SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
+        Launcher.Anew = args.Contains("anew");
+        var home = PlexTabs.Home(address);
+        root.Children.Clear();
+        (home.LayoutTransform, root.LayoutTransform) = (root.LayoutTransform, Transform.Identity); // As in the window of VibeCast.
+        root.Children.Add(home);
+        view.Leave();
+        view = home.ThemeOn;
+        home.PlexConnected();
+        home.Enter();
+        // Somebody goes through it all the time.
+        if (Of("moves", "") != "")
+        {
+            var (step, steps) = (0, new[] { Nav.Right, Nav.Right, Nav.Down, Nav.Right, Nav.Down, Nav.Up, Nav.Left, Nav.Up, Nav.Left, Nav.Left });
+            var goes = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(450) };
+            goes.Tick += (_, _) => home.OnNav(steps[step++ % steps.Length]);
+            goes.Start();
+        }
+    }
     var began = Stopwatch.StartNew();
     var all = new List<(double At, double Content)>();
     var beats = new List<double>();
@@ -122,6 +148,12 @@ void Run()
         if (t - before > 12 && before > 0 && began.Elapsed.TotalSeconds > 4) lates.Add($"{began.Elapsed.TotalSeconds:0.00}: {t - before:0} ms (memory {(pause - cleared).TotalMilliseconds:0.0})");
         (before, cleared) = (t, pause);
     };
+    // What each thread takes from the processor once everything is there. The one of WPF that draws has no name.
+    static Dictionary<int, double> Threads() { var all = new Dictionary<int, double>(); foreach (ProcessThread t in Process.GetCurrentProcess().Threads) if (OpenThread(0x800, 0, t.Id) is var h and not 0) { if (QueryThreadCycleTime(h, out var cycles) != 0) all[t.Id] = cycles / 1e6; CloseHandle(h); } return all; }
+    var (used, since, own) = (new Dictionary<int, double>(), 0.0, GetCurrentThreadId());
+    var settled = new DispatcherTimer { Interval = TimeSpan.FromSeconds(6) };
+    settled.Tick += (_, _) => { settled.Stop(); (used, since) = (Threads(), began.Elapsed.TotalSeconds); };
+    settled.Start();
     var end = new DispatcherTimer { Interval = TimeSpan.FromSeconds(seconds) };
     end.Tick += (_, _) => { end.Stop(); Say(); ShowWindow(source.Handle, 0); app.Shutdown(); };
     end.Start();
@@ -134,7 +166,7 @@ void Run()
             looks.Add((began.Elapsed.TotalSeconds, WindowLooks.At(hwnd), Stopwatch.GetTimestamp()));
             Thread.Sleep(1);
         }
-    }) { IsBackground = true }.Start();
+    }) { IsBackground = true, Name = "Looks" }.Start();
     app.Run();
 
     void Say()
@@ -165,7 +197,16 @@ void Run()
             var part = looks.ToArray().Where(l => l.At >= t && l.At < t + 1).ToList();
             Console.WriteLine($"{t,5:0} s: looked {part.Count} times, {part.Zip(part.Skip(1), (a, b) => a.Sum != b.Sum).Count(o => o)} other pictures{(part.Count > 0 && part.Any(p => p.Sum == 0) ? $", black {part.Count(p => p.Sum == 0)} times" : "")}");
         }
+        if (since > 0) Console.WriteLine("processor, millions of steps for each 60th of a second: " + string.Join(", ", Threads().Select(t => (t.Key, Ms: (t.Value - used.GetValueOrDefault(t.Key)) / (began.Elapsed.TotalSeconds - since) / 60)).OrderByDescending(t => t.Ms).Take(5).Select(t => FormattableString.Invariant($"{t.Ms:0.00}{(t.Key == own ? " the page" : " " + Named(t.Key))}"))));
         Console.WriteLine(view.Says);
+        if (Of("shot", "") is { Length: > 0 } shot)
+        {
+            var picture = new System.Windows.Media.Imaging.RenderTargetBitmap(size[0], size[1], 96 * source.CompositionTarget!.TransformToDevice.M11, 96 * source.CompositionTarget.TransformToDevice.M22, PixelFormats.Pbgra32);
+            picture.Render(root);
+            var png = new System.Windows.Media.Imaging.PngBitmapEncoder { Frames = { System.Windows.Media.Imaging.BitmapFrame.Create(picture) } };
+            using var file = System.IO.File.Create(shot);
+            png.Save(file);
+        }
         Console.WriteLine("late: " + string.Join("; ", lates.Take(20)));
         Console.WriteLine("long: " + string.Join("; ", long1.Take(20)));
     }
@@ -177,3 +218,15 @@ static bool Cloaked(nint window) => DwmGetWindowAttribute(window, 14, out var ho
 [DllImport("user32")] static extern bool SetWindowPos(nint window, nint after, int x, int y, int w, int h, uint how);
 [DllImport("user32")] static extern bool ShowWindow(nint window, int how);
 [DllImport("kernel32")] static extern int GetCurrentThreadId();
+static string Named(int id)
+{
+    var thread = OpenThread(0x800, 0, id);
+    if (thread == 0) return "?";
+    var name = GetThreadDescription(thread, out var text) >= 0 && Marshal.PtrToStringUni(text) is { Length: > 0 } said ? said : "no name";
+    CloseHandle(thread);
+    return name;
+}
+[DllImport("kernel32")] static extern nint OpenThread(int access, int inherit, int id);
+[DllImport("kernel32")] static extern int GetThreadDescription(nint thread, out nint text);
+[DllImport("kernel32")] static extern int CloseHandle(nint handle);
+[DllImport("kernel32")] static extern int QueryThreadCycleTime(nint thread, out ulong cycles);

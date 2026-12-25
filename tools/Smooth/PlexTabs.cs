@@ -80,6 +80,9 @@ internal static class PlexTabs
         }
     }
 
+    /// <summary>The home page itself, with what a server tells of.</summary>
+    public static Launcher Home(string address) => new(new Shell(new PlexServer(new System.Net.Http.HttpClient(), "smooth", address, "dev")), _ => { }, new WebShelf(Path.Combine(Settings.Folder, "continue.json")), _ => { }, _ => { });
+
     private sealed class Shell(PlexServer server) : IShell
     {
         public Settings Settings { get; } = Settings.Load();
@@ -123,10 +126,10 @@ internal static class PlexTabs
         public void OpenMenu() { }
         public List<(string Id, string Name)> AudioDevices() => throw new NotSupportedException();
         public PluginManager Plugins => throw new NotSupportedException();
-        public ServerLink Link => throw new NotSupportedException();
-        public Together Together => throw new NotSupportedException();
-        public IDownloadSource? Downloads => throw new NotSupportedException();
-        public PlexOnline Online => throw new NotSupportedException();
+        public ServerLink Link { get; } = new(Settings.Load(), () => Task.FromResult(new List<string>()));
+        public Together Together => null!;
+        public IDownloadSource? Downloads => null;
+        public PlexOnline Online { get; } = new(new System.Net.Http.HttpClient(), "smooth", () => null, "http://127.0.0.1:9"); // Nothing is asked for outside this PC.
         public WebShelf Shelf => throw new NotSupportedException();
         public void CloseScreen() { }
         public void PlayNow(PlexItem item, bool fromStart = false) { }

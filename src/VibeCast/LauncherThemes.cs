@@ -28,8 +28,8 @@ public sealed partial class Launcher
         Air = new Airspace(_shell.Settings);
         _outside = new OutsideView(Air);
         _theme = new ThemeView(_outside);
-        _theme.Showing += on => { _themed = on; if (!on && ThemeView.Broken) { if (_sheet is PlanesScreen) LeaveSheet(); BuildChips(); } Uncover(); if (!on) { _artShown = null; Paint(0); } };
-        _theme.IsVisibleChanged += (_, _) => { if (_theme.IsVisible) { _theme.Wake(); RunTheme(); } else { _theme.Leave(); _outside.Look(_theme.Theme, false, false); } };
+        _theme.Showing += on => { _themed = on; KeepStage(); if (!on && ThemeView.Broken) { if (_sheet is PlanesScreen) LeaveSheet(); BuildChips(); } Uncover(); if (!on) { _artShown = null; Paint(0); } };
+        _theme.IsVisibleChanged += (_, _) => { KeepStage(); if (_theme.IsVisible) { _theme.Wake(); RunTheme(); } else { _theme.Leave(); _outside.Look(_theme.Theme, false, false); } };
         _theme.SizeChanged += (_, _) => KeepCard();
         // Lighter than over artwork: a theme is there to be seen. The rows still lie on calm ground.
         var light = new LinearGradientBrush
@@ -224,6 +224,8 @@ public sealed partial class Launcher
     }
 
 #if DEBUG
+    /// <summary>For tools/Smooth.</summary>
+    internal ThemeView ThemeOn => _theme;
     internal System.Windows.Media.Imaging.BitmapSource ThemeDrawn() => _theme.Drawn();
     internal string ThemeSays => _theme.Describe() + "\n" + _outside.Describe();
 #endif
