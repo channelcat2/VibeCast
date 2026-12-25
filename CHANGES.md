@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.230
 - Ask the Assistant (0.5.0) to "upgrade all the Clint Eastwood movies to 4K", and one OK starts them through Reelhound
 - The Assistant shows your downloads with covers and progress: "how are my downloads"
 
