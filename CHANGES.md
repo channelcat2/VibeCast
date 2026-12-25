@@ -7,6 +7,10 @@ The app shows this list when a new version is ready, after an update, and under 
 - Ask the Assistant "is this in 4K?" or "make it better quality", and it checks and raises it on YouTube and Twitch
 - The Assistant follows a conversation for hours, and reads the subtitles inside your Plex films
 
+## 0.1.228
+- VibeCast no longer crashes when you press OK on a line in a plugin's settings that only gives information
+- When the microphone of a remote stops answering, VibeCast connects to it again by itself, and tells you if it notices
+
 ## 0.1.227
 - The moving picture behind the home page no longer flickers or stands still after you leave a video or an app
 - Airplanes: pictures of the full-screen view no longer get lost on the way to the screen, which looked like lag

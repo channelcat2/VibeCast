@@ -149,7 +149,7 @@ function vibecastCaptions({ film, clock = v => v.currentTime }) {
     return heights.get(font);
   }
 
-  let box = null, low = null, files = [], shownAt = NaN, size = '', unit = 1, timer = 0, frame = 0, lifted = 0, asked = 0, due = NaN, late = 0; // The moment of the film that the next line is waited for, and by how many seconds the worst one so far was missed.
+  let box = null, low = null, files = [], shownAt = NaN, size = '', unit = 1, timer = 0, frame = 0, lifted = 0, asked = 0, due = NaN, looked = 0, late = 0; // The moment of the film that the next line is waited for, when it was looked at last, and by how many seconds the worst line was missed.
   const on = new Map(); // The lines on screen, each with what was drawn for it.
 
   function drawPlain(cue) {
@@ -319,7 +319,10 @@ function vibecastCaptions({ film, clock = v => v.currentTime }) {
     const v = film();
     if (!v || !files.length) { due = NaN; if (on.size) clear(); return; }
     const at = clock(v);
-    if (at >= due && !v.seeking) late = Math.max(late, at - due);
+    // A film that is further on than the time since the last look jumped. Its lines did not come late.
+    const now = performance.now(), ran = (now - looked) / 1000 * (v.playbackRate || 1);
+    looked = now;
+    if (at >= due && !v.seeking) late = Math.max(late, Math.min(at - due, ran));
     due = NaN;
     // A line that cannot be drawn never stops the ones after it.
     try { draw(at); } catch (e) { console.warn('VibeCast', e); }
@@ -360,8 +363,8 @@ function vibecastCaptions({ film, clock = v => v.currentTime }) {
     raise(by) { lifted = by; if (low) low.style.transform = by ? `translateY(${-by}px)` : ''; },
     /** The film changed in a way that it does not tell by itself. */
     refresh: follow,
-    /** For the log: how many lines there are, from when to when in seconds, and how late the latest came. */
-    timing: () => ({ files: files.map(f => `${f.cues.length} lines ${Math.round(f.cues.reduce((m, c) => Math.min(m, c.from), Infinity))}-${Math.round(f.cues.reduce((m, c) => Math.max(m, c.to), 0))}`), late }),
+    /** For the log: how many lines there are, from when to when in seconds, and how late the latest came since this was last asked. */
+    timing() { const worst = late; late = 0; return { files: files.map(f => `${f.cues.length} lines ${Math.round(f.cues.reduce((m, c) => Math.min(m, c.from), Infinity))}-${Math.round(f.cues.reduce((m, c) => Math.max(m, c.to), 0))}`), late: worst }; },
     /** What was said until this moment, as [seconds, words], without what is drawn or only fades in. */
     until: at => files.flatMap(f => f.cues).filter(c => c.from <= at && !/\\p[1-9]/.test(c.text)).sort((a, b) => a.from - b.from)
       .map(c => [c.from, c.text.replace(/\{[^}]*\}/g, '').replace(/\\[Nnh]/g, ' ')]),

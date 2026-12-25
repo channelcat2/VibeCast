@@ -612,6 +612,7 @@ internal static class Dev
                         while (w.Voice.Describe().Contains("One moment") && thinking.ElapsedMilliseconds < 20000) await Task.Delay(10);
                         Out($"understood after {thinking.ElapsedMilliseconds} ms");
                         break;
+                    case "silent": w.Remotes.PretendSilence(); break; // The microphone button came, and no sound.
                     case "ask": await w.Voice.Follow(arg); break;
                     case "voice": Out(w.Voice.Describe() + $", speech {w.Speech.Status}, trying={w.RemoteActions.Trying}"); break;
                     case "where": Out($"app={w.Web.App?.Id ?? "none"} pages={w.PagesVisible} home={w.Home.IsVisible} playing={w.Playback.Active} paused={w.Playback.Paused} menu={w.Escape.IsOpen} typing={w.TypingInto ?? "no"} page={w.Page?.GetType().Name ?? "none"} sheet={w.Home.Sheet?.GetType().Name ?? "none"} {w.Keys}"); break;

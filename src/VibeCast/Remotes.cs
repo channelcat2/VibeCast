@@ -78,6 +78,8 @@ public sealed partial class Remotes
     public event Action? VoiceStarted;
     public event Action<short[]>? Heard;
     public event Action<VoiceEnd>? VoiceEnded;
+    /// <summary>The microphone button was pressed and no sound came. The connection to the microphone is made anew.</summary>
+    public event Action? VoiceSilent;
 
     /// <summary>What Windows turns into media and browser keys. These reach the window in use by themselves.</summary>
     private static bool WindowsKnows(RemoteButton b) => b is RemoteButton.Back or RemoteButton.Home or RemoteButton.Mute or RemoteButton.VolumeUp or RemoteButton.VolumeDown
@@ -89,6 +91,10 @@ public sealed partial class Remotes
     private void Do(Action what) => _ui.BeginInvoke(DispatcherPriority.Input, () => { if (!_closed) what(); });
     private static bool Expected(Exception e) => e is COMException or InvalidOperationException or UnauthorizedAccessException or ArgumentException or NotSupportedException
         or OperationCanceledException or TimeoutException or System.IO.IOException;
+
+    /// <summary>Windows sometimes never answers when a remote falls asleep at the wrong moment. Whoever waited on would keep the microphone dead until VibeCast restarts.</summary>
+    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(10);
+    private static Task<T> Soon<T>(Windows.Foundation.IAsyncOperation<T> what) => what.AsTask().WaitAsync(Patience);
 
     // ---- The remotes that are paired ----
 
@@ -284,6 +290,7 @@ public sealed partial class Remotes
     private void Report(Link link, RemoteButton? button, bool fromWindows, RemoteButton? second = null)
     {
         if (fromWindows) link.WindowsDelivers = true;
+        if (button is not null) link.Heard(button.Value);
         if (button is not null && !link.Remote.Pressed) { link.Remote.Pressed = true; Changed?.Invoke(); }
         var (held, also) = (link.Held, link.Also);
         (link.Held, link.Also) = (button, second);
@@ -322,9 +329,12 @@ public sealed partial class Remotes
                 byte[] bytes;
                 try { bytes = Convert.FromHexString(words[2]); } catch (FormatException) { return; }
                 if (RemoteButtons.TryRead(bytes, out var button)) Report(link, button, false, RemoteButtons.Second(bytes));
+                else if (_unknown.Add(words[2])) Note($"an unknown button: {words[2]}");
                 break;
         }
     }
+
+    private readonly HashSet<string> _unknown = []; // Each is noted once.
 
     /// <summary>The helper follows this remote, as it said in these words.</summary>
     private void Trace(Link link, string[] words)
@@ -480,6 +490,7 @@ public sealed partial class Remotes
         VoiceStarted?.Invoke();
         foreach (var part in sound.Chunk(320)) Heard?.Invoke(part);
     }
+    internal void PretendSilence() => VoiceSilent?.Invoke();
     internal void PretendVoiceEnd(VoiceEnd end) => VoiceEnded?.Invoke(end);
 #endif
 
@@ -510,7 +521,7 @@ public sealed partial class Remotes
         {
             (_owner, Remote, _device) = (owner, remote, device);
             Voice = new RemoteVoice(Send);
-            Voice.Started += () => { _clock.Start(); _silent = true; _owner.VoiceStarted?.Invoke(); };
+            Voice.Started += () => { _begun++; _clock.Start(); _silent = true; _owner.VoiceStarted?.Invoke(); };
             Voice.Sound += s => { _silent = false; _owner.Heard?.Invoke(s); };
             Voice.Ended += how =>
             {
@@ -544,7 +555,7 @@ public sealed partial class Remotes
         {
             try
             {
-                var session = await GattSession.FromDeviceIdAsync(_device.BluetoothDeviceId);
+                var session = await Soon(GattSession.FromDeviceIdAsync(_device.BluetoothDeviceId));
                 if (_closed) { session?.Dispose(); return; }
                 _session = session;
                 if (session is not null) session.MaintainConnection = true; // Comes back by itself when a button wakes the remote.
@@ -576,7 +587,7 @@ public sealed partial class Remotes
                         ReadBattery();
                         return;
                     }
-                    catch (Exception e) when (Expected(e) || e is ObjectDisposedException) { Debug.WriteLine(e); }
+                    catch (Exception e) when (Expected(e) || e is ObjectDisposedException) { Debug.WriteLine(e); _owner.Note($"setting up failed: {e.GetType().Name}"); }
                 }
             }
             finally
@@ -610,6 +621,32 @@ public sealed partial class Remotes
             SetUp();
         }
 
+        /// <summary>A button of it arrived. Its microphone is as awake as that, so this is the time to look after it.</summary>
+        public void Heard(RemoteButton b)
+        {
+            if (_failures >= MostGreetings) (_failures, _nextCare) = (MostGreetings - 1, 0); // It has rested, and gets another try.
+            if (b == RemoteButton.Voice && Held != b) Await();
+        }
+
+        private const int SoundWithinMs = 1500;
+        /// <summary>The microphone button is down: sound has to begin soon, or the way to the microphone is broken.</summary>
+        private async void Await()
+        {
+            var (before, connection) = (_begun, _connection);
+            await Task.Delay(SoundWithinMs);
+            if (_closed || before != _begun || Voice.Waiting || Remote.HasVoice == false) return;
+            _owner.Note($"the microphone button came, but no sound: version {Voice.Version}, {(_done ? "set up" : "not set up")}{(_setting ? ", setting up" : "")}{(_greeting ? ", greeting" : "")}");
+            // While it is still being set up, as after waking, that is let finish.
+            if (!_setting && !_greeting && connection == _connection)
+            {
+                (_done, _sending) = (false, Task.CompletedTask);
+                Voice.Lost();
+                SetUp();
+            }
+            _owner.VoiceSilent?.Invoke();
+        }
+        private int _begun; // How often sound began.
+
         private bool _greeting, _noKeys;
         private int _connection; // Counts how often it came back.
         private int _answered = -1; // The connection on which it answered the last greeting.
@@ -630,7 +667,7 @@ public sealed partial class Remotes
                     if (_owner._greeted is { } other && other != this && other._greeting) { await Task.Delay(1500); continue; } // One at a time.
                     if (!Voice.Waiting)
                     {
-                        if (_keys.First > 0) { _owner._greeted = this; await _owner.Helper.Expect(_keys.First, _keys.Last, Label); }
+                        if (_keys.First > 0) { _owner._greeted = this; await _owner.Helper.Expect(_keys.First, _keys.Last, Label).WaitAsync(Patience); }
                         Voice.Hello();
                         if (_noKeys = _keys.First == 0) return;
                     }
@@ -651,7 +688,7 @@ public sealed partial class Remotes
         /// <summary>Windows keeps the buttons' service to itself, but says where it begins. It ends where the next one begins.</summary>
         private async Task<(int, int)> FindKeys()
         {
-            var all = (await _device.GetGattServicesAsync(BluetoothCacheMode.Cached)).Services;
+            var all = (await Soon(_device.GetGattServicesAsync(BluetoothCacheMode.Cached))).Services;
             var places = all.Select(s => (s.Uuid, At: (int)s.AttributeHandle)).ToList();
             foreach (var s in all) s.Dispose();
             var first = places.FirstOrDefault(p => p.Uuid == GattServiceUuids.HumanInterfaceDevice).At;
@@ -664,11 +701,11 @@ public sealed partial class Remotes
         private async Task<bool> Subscribe(BluetoothCacheMode mode)
         {
             Drop();
-            var voice = await _device.GetGattServicesForUuidAsync(VoiceService, mode);
+            var voice = await Soon(_device.GetGattServicesForUuidAsync(VoiceService, mode));
             _services.AddRange(voice.Services);
             if (voice.Services.Count > 0)
             {
-                var parts = (await voice.Services[0].GetCharacteristicsAsync(mode)).Characteristics;
+                var parts = (await Soon(voice.Services[0].GetCharacteristicsAsync(mode))).Characteristics;
                 GattCharacteristic? Part(Guid id) => parts.FirstOrDefault(c => c.Uuid == id);
                 if (Part(VoiceCommand) is { } command && Part(VoiceSound) is { } sound && Part(VoiceControl) is { } control
                     && await Listen(control, b => { _owner.Note("microphone: " + Convert.ToHexString(b)); Voice.OnControl(b, Environment.TickCount64); if (Voice.Waiting) _clock.Start(); }))
@@ -680,20 +717,20 @@ public sealed partial class Remotes
             }
             else if (voice.Status == GattCommunicationStatus.Success && mode == BluetoothCacheMode.Uncached && Remote.HasVoice != true) Remote.HasVoice = false;
 
-            var keys = await _device.GetGattServicesForUuidAsync(KeyService, mode);
+            var keys = await Soon(_device.GetGattServicesForUuidAsync(KeyService, mode));
             foreach (var service in keys.Services)
             {
                 _services.Add(service);
-                foreach (var c in (await service.GetCharacteristicsAsync(mode)).Characteristics)
+                foreach (var c in (await Soon(service.GetCharacteristicsAsync(mode))).Characteristics)
                     if (c.CharacteristicProperties.HasFlag(GattCharacteristicProperties.Notify))
                         await Listen(c, b => { _owner.Note("key service: " + Convert.ToHexString(b)); if (RemoteButtons.TryReadTvKey(b, out var button)) _owner.Report(this, button, false); });
             }
 
-            var power = await _device.GetGattServicesForUuidAsync(GattServiceUuids.Battery, mode);
+            var power = await Soon(_device.GetGattServicesForUuidAsync(GattServiceUuids.Battery, mode));
             foreach (var service in power.Services)
             {
                 _services.Add(service);
-                if ((await service.GetCharacteristicsForUuidAsync(GattCharacteristicUuids.BatteryLevel, mode)).Characteristics.FirstOrDefault() is not { } level) continue;
+                if ((await Soon(service.GetCharacteristicsForUuidAsync(GattCharacteristicUuids.BatteryLevel, mode))).Characteristics.FirstOrDefault() is not { } level) continue;
                 _battery = level;
                 if (level.CharacteristicProperties.HasFlag(GattCharacteristicProperties.Notify)) await Listen(level, SetBattery);
             }
@@ -711,7 +748,7 @@ public sealed partial class Remotes
             _listening.Add(c);
             var how = c.CharacteristicProperties.HasFlag(GattCharacteristicProperties.Notify)
                 ? GattClientCharacteristicConfigurationDescriptorValue.Notify : GattClientCharacteristicConfigurationDescriptorValue.Indicate;
-            return await c.WriteClientCharacteristicConfigurationDescriptorAsync(how) == GattCommunicationStatus.Success;
+            return await Soon(c.WriteClientCharacteristicConfigurationDescriptorAsync(how)) == GattCommunicationStatus.Success;
         }
 
         private async void ReadBattery()
@@ -719,7 +756,7 @@ public sealed partial class Remotes
             if (_battery is null) return;
             try
             {
-                var r = await _battery.ReadValueAsync(BluetoothCacheMode.Uncached);
+                var r = await Soon(_battery.ReadValueAsync(BluetoothCacheMode.Uncached));
                 if (!_closed && r.Status == GattCommunicationStatus.Success) SetBattery(r.Value.ToArray());
             }
             catch (Exception e) when (Expected(e) || e is ObjectDisposedException) { Debug.WriteLine(e); }
@@ -740,8 +777,8 @@ public sealed partial class Remotes
             async Task Next(Task before)
             {
                 await before;
-                try { await to.WriteValueAsync(command.AsBuffer(), GattWriteOption.WriteWithoutResponse); }
-                catch (Exception e) when (Expected(e) || e is ObjectDisposedException) { Debug.WriteLine(e); }
+                try { await Soon(to.WriteValueAsync(command.AsBuffer(), GattWriteOption.WriteWithoutResponse)); }
+                catch (Exception e) when (Expected(e) || e is ObjectDisposedException) { Debug.WriteLine(e); _owner.Note($"a command to the microphone failed: {e.GetType().Name}"); }
             }
         }
 

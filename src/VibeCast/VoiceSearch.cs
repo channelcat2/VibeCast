@@ -53,6 +53,7 @@ public sealed class VoiceSearch
         remotes.VoiceStarted += Start;
         remotes.Heard += Hear;
         remotes.VoiceEnded += end => _ = End(end);
+        remotes.VoiceSilent += () => { if (!_actions.Trying && !IsOpen && _window.Settings.VoiceSearch) Say("Can't hear the remote", "Reconnecting to its microphone. Try again in a few seconds", 3500); };
     }
 
     // ---- Listening ----
@@ -135,13 +136,16 @@ public sealed class VoiceSearch
         if (how == VoiceEnd.Refused && !_actions.Trying && !IsOpen) { Say("Hold the button while you speak", "Release it when you're done", 3000); return; }
         if (!_listening) return;
         _listening = false;
+        InputLog.Note($"Voice: {how}, {_sound.Count / (double)RemoteVoice.Rate:0.0} s of sound"); // Never what was said.
         var turn = ++_turn;
         if (how == VoiceEnd.Cancelled) { Close(); return; }
         if (how == VoiceEnd.Refused || _sound.Count < RemoteVoice.Rate * 3 / 10) { Fail("Hold the button while you speak", "Release it when you're done"); return; }
         Say("Processing…", "");
         short[] sound = [.. _sound];
         _sound.Clear();
+        var since = Environment.TickCount64;
         var heard = await _speech.Read(sound);
+        InputLog.Note($"Voice: {(heard is null ? "not understood" : heard.Trim().Length == 0 ? "nothing in it" : "understood")} after {Environment.TickCount64 - since} ms");
         if (turn != _turn || !IsOpen) return;
         if (heard is null) { Fail("Voice search failed", "Try again. If the problem continues, restart VibeCast"); return; }
         await Follow(heard, sound);

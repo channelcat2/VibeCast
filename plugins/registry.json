@@ -161,21 +161,22 @@
       "id": "retro",
       "versions": [
         {
-          "version": "1.88.0",
+          "version": "1.89.0",
           "api": 29,
-          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.88.0/retro-1.88.0.zip",
-          "sha256": "1d209017ee522f07e94a66fdf8a0197f4d6ede35a07710912c5aa40c08dddeea",
-          "size": 163805751,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.89.0/retro-1.89.0.zip",
+          "sha256": "a00aa95ecc81e2b2b5088fbe97ed427611f6660e645ed64c202632d6b963d6ad",
+          "size": 163811617,
           "requires": {
             "filters": "1.2.2"
           },
           "changes": [
-            "Other plugins can find and start your games. Needs VibeCast 0.1.224"
+            "The notes along the shelves of the game room are now tunes for the best known games of each console, most of them newly written in the mood of the game",
+            "DOS games that came on a CD have a disc in the game room, and the PC a tray for it"
           ],
           "small": {
-            "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.88.0/retro-1.88.0-update.zip",
-            "sha256": "aa34c4a35eef5db182790742ecee0a047867132ddff3c298ab0c1797a7cd4d35",
-            "size": 19633601,
+            "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.89.0/retro-1.89.0-update.zip",
+            "sha256": "ed2b5b6f5cc77bfde1d6c2b92c4bbfa8d67064e5f00a4039f167208eb8a96873",
+            "size": 19639467,
             "parts": [
               {
                 "path": "blastem_libretro.dll",
@@ -312,6 +313,19 @@
               }
             ]
           }
+        },
+        {
+          "version": "1.88.0",
+          "api": 29,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.88.0/retro-1.88.0.zip",
+          "sha256": "1d209017ee522f07e94a66fdf8a0197f4d6ede35a07710912c5aa40c08dddeea",
+          "size": 163805751,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "Other plugins can find and start your games. Needs VibeCast 0.1.224"
+          ]
         },
         {
           "version": "1.87.0",
