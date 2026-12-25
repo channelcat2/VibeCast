@@ -40,7 +40,7 @@ Ask while something plays: "who is that?", "what did they just say?", "what happ
 ### Scenes and quality
 
 - **Skip to a scene:** "skip to the part where they find the boat", or "show me when he says that". The answer appears for a moment, and then it plays from there. "Take me back to where I was" returns.
-- **Go to a part of something that isn't open yet:** "show me the part of that talk about Shakespeare". It opens the video or film, waits for ads, and goes to that part by itself. For an episode in your Plex, you can name the season and number. A film on a streaming service opens its page first: choose the service, and once the film plays, it goes there, if VibeCast can read all of its subtitles or the time is known.
+- **Go to a part of something that isn't open yet:** "show me the part of that talk about Shakespeare". A film in your Plex starts right there. A web video stays hidden until it is at that part, except while an ad plays. For an episode in your Plex, you can name the season and number. A film on a streaming service opens its page first: choose the service, and once the film plays, it goes there, if VibeCast can read all of its subtitles or the time is known.
 - **Check the quality:** "is this in 4K?" or "make it better quality". On YouTube and Twitch it can choose a higher quality for this video. A film from Plex always plays as the original file, and services such as Netflix choose by themselves, so there it tells you what you are getting and why.
 - It can also change the subtitles, sound track and speed of what is on, where the player offers that.
 

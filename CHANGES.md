@@ -3,6 +3,7 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- The Assistant starts a film right at the part you ask for. Web videos stay hidden until they are there
 
 ## 0.1.231
 - The voice button of the remote works right after VibeCast starts, instead of only after a while
