@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.228
 - VibeCast no longer crashes when you press OK on a line in a plugin's settings that only gives information
 - When the microphone of a remote stops answering, VibeCast connects to it again by itself, and tells you if it notices
 
