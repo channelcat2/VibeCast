@@ -802,6 +802,7 @@ public sealed class WebHost : Grid
 #if DEBUG
         core.IsMuted = Dev.Size is not null && !OwnVolume.WithWeb; // Scripted checks stay silent.
 #endif
+        if (_hushed is not null) Mute(view, true);
         Zoom(view);
         // Text from the on-screen keyboard must arrive while that keyboard, not the page, has the focus.
         await core.CallDevToolsProtocolMethodAsync("Emulation.setFocusEmulationEnabled", """{"enabled":true}""");
@@ -1168,6 +1169,14 @@ public sealed class WebHost : Grid
     {
         foreach (var v in _views.Values) Mute(v, true);
         if (_small is { } s) Mute(s.View, true);
+    }
+    private object? _hushed;
+    /// <summary>What is in front is not heard until the same one ends that, with null for <paramref name="by"/>.</summary>
+    internal void Hush(object? by, object? was = null)
+    {
+        if (by is null && _hushed != was) return; // Somebody else needs it quiet by now.
+        _hushed = by;
+        foreach (var v in by is null ? _views.Values : View is { } here ? [here] : Enumerable.Empty<WebView2>()) Mute(v, by is not null);
     }
     private static void Mute(WebView2 view, bool on)
     {

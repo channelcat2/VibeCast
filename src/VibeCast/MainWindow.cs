@@ -1260,6 +1260,9 @@ public sealed partial class MainWindow : Window, IShell
     /// <param name="known">What the party calls it, when it is its film.</param>
     internal async void SwitchTo(WebApp? app, WebPlace? title = null, string? url = null, PartyItem? known = null)
     {
+        // It plays unseen until it is where it should be, but nobody waits for that forever.
+        var ready = _ready is { } r ? Task.WhenAny(r, Task.Delay(20_000)) : null;
+        _ready = null;
         if (!Together.Opening)
         {
             (_web.Through, _intoPlex) = (null, false);
@@ -1342,10 +1345,11 @@ public sealed partial class MainWindow : Window, IShell
         steps.Next("Atmos");
         if (_closing || turn != _turn) return;
         _web.Open(app, fromHome || cover, title?.Url ?? url);
+        if (ready is not null) _ = Unheard(ready, turn);
         if (!cover && crosses) _ = Unveil(way, 80);
         if (film)
         {
-            await _web.Playing(app, title is not null);
+            if (await _web.Playing(app, title is not null) && ready is not null) await Arrives(app, ready);
             if (_closing || turn != _turn) return;
             // The picture of the next one stays over its page while that comes in front, and then melts into it. That also works for protected films.
             var last = Hold();
@@ -1358,6 +1362,7 @@ public sealed partial class MainWindow : Window, IShell
         {
             // The picture stays until the film moves. A picture of a protected film would be black, so only YouTube's fades in.
             var plays = await _web.Playing(app);
+            if (plays && ready is not null) plays = await Arrives(app, ready);
             if (_closing || turn != _turn) return;
             if (plays && app.Id == "youtube" && await _web.Picture() is { } shows && !_closing && turn == _turn) await _home.FadeIn(new ImageBrush(shows) { Stretch = Stretch.Fill });
             if (_closing || turn != _turn) return;
@@ -1387,6 +1392,22 @@ public sealed partial class MainWindow : Window, IShell
         }
         _home.Hide();
         if (!_escape.IsOpen) _web.FocusPage();
+    }
+
+    /// <summary>It is brought to another place behind its picture, and then has to play again.</summary>
+    private async Task<bool> Arrives(WebApp app, Task ready)
+    {
+        if (await Task.WhenAny(ready, Task.Delay(300)) != ready) _home.Tells("Finding that part…");
+        await ready;
+        return await _web.Playing(app);
+    }
+
+    /// <summary>Not heard while it is brought there. What is opened after it is heard at once.</summary>
+    private async Task Unheard(Task ready, int turn)
+    {
+        _web.Hush(ready);
+        while (!ready.IsCompleted && turn == _turn && !_closing) await Task.WhenAny(ready, Task.Delay(100));
+        _web.Hush(null, ready);
     }
 
     private bool _intoPlex; // The film was reached by opening Plex, so its pages come after it and not the home page.
@@ -2269,7 +2290,10 @@ public sealed partial class MainWindow : Window, IShell
     internal bool Has(Screen page) => !_atHome && _stack.Contains(page);
     internal Screen? Page => _atHome || _stack.Count == 0 ? null : _stack.Peek();
 
-    public void Watch(WebPlace place) => Choose(Together.Of(place), () => OpenFilm(place), (long)(place.At * 1000));
+    public void Watch(WebPlace place) => Watch(place, null);
+    /// <param name="ready">Nothing of it is seen or heard before this, for somebody brings it to another place first.</param>
+    internal void Watch(WebPlace place, Task? ready) => Choose(Together.Of(place), () => { _ready = ready; OpenFilm(place); _ready = null; }, (long)(place.At * 1000));
+    private Task? _ready;
 
     /// <summary>Opens something of a streaming app that was chosen here, or first asks a party about it.</summary>
     public void PlayNow(WebPlace place) => OpenFilm(place);
@@ -2355,31 +2379,34 @@ public sealed partial class MainWindow : Window, IShell
 
     // ---- Playback ----
 
-    public async void Play(PlexItem item, bool fromStart = false)
+    public void Play(PlexItem item, bool fromStart = false) => Play(item, fromStart, null);
+
+    /// <param name="start">Where it begins, in milliseconds, instead of where Plex has it.</param>
+    internal async void Play(PlexItem item, bool fromStart, long? start)
     {
         if (_playback.Active || _starting || _naming) return;
-        if (!Together.Asks) { PlayNow(item, fromStart); return; }
+        if (!Together.Asks) { PlayNow(item, null, fromStart, start); return; }
         var at = Chosen;
         _naming = true;
         PartyItem? named;
         try { named = await Together.Named(item); }
         finally { _naming = false; }
         if (_closing || _playback.Active || _starting) return;
-        if (!Together.Offer(named, at, () => PlayNow(item, fromStart), from: fromStart ? 0 : item.ViewOffset)) PlayNow(item, fromStart);
+        if (!Together.Offer(named, at, () => PlayNow(item, null, fromStart, start), from: start ?? (fromStart ? 0 : item.ViewOffset))) PlayNow(item, null, fromStart, start);
     }
     private bool _naming;
 
     public void PlayNow(PlexItem item, bool fromStart = false) => PlayNow(item, null, fromStart);
 
     /// <param name="air">It is on a channel, and begins where that is.</param>
-    internal async void PlayNow(PlexItem item, Airing? air, bool fromStart = false)
+    internal async void PlayNow(PlexItem item, Airing? air, bool fromStart = false, long? start = null)
     {
         if (!Together.MayLeave()) return;
         if (_playback.Active || _starting) return;
-        if (_smallFilm is not null && !fromStart && Together.Returns(item)) return;
+        if (_smallFilm is not null && !fromStart && start is null && Together.Returns(item)) return;
         _starting = true;
         if (_smallFilm is not null) Together.Corner.Close(); // There is one player for whole films.
-        if (air is null) Together.Picked(Together.Of(item), fromStart ? 0 : item.ViewOffset); // A channel says so itself, for it may have a break.
+        if (air is null) Together.Picked(Together.Of(item), start ?? (fromStart ? 0 : item.ViewOffset)); // A channel says so itself, for it may have a break.
         _cut?.TrySetResult();
         EndHomeward();
         while (_playback.Ending) await Task.Delay(15);
@@ -2406,7 +2433,7 @@ public sealed partial class MainWindow : Window, IShell
         _grown = Drift(grown, _cover);
         if (!lifted) SharpenZoom(item);
         _leftAt = null;
-        var playing = _playback.Play(Server, item, fromStart, air);
+        var playing = _playback.Play(Server, item, fromStart, air, start);
         await grown;
         if (_playback.Active)
         {

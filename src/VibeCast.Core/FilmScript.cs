@@ -1,0 +1,63 @@
+namespace VibeCast.Core;
+
+/// <summary>What is said in all of a film, from the subtitles beside it or inside of it. It needs only the server, so it also works for one that isn't open.</summary>
+public static class FilmScript
+{
+    /// <summary>Those that are text, which can be read.</summary>
+    public static bool Readable(PlexStream s) => s.IsExternal ? s.Codec is "srt" or "subrip" or "ass" or "ssa" or "vtt" or "webvtt" : s is { Index: not null, Codec: "srt" or "subrip" or "ass" or "ssa" };
+
+    /// <summary>In a whole film there are more lines than this in each minute. Fewer are only the foreign parts, or what is written on signs.</summary>
+    private const double Few = 2;
+
+    /// <summary>The language of this PC, as the names of subtitles have it.</summary>
+    public static string Language
+    {
+        get
+        {
+            var c = System.Globalization.CultureInfo.CurrentUICulture;
+            return (c.IsNeutralCulture ? c : c.Parent).EnglishName;
+        }
+    }
+
+    /// <summary>
+    /// Reads the ones that are on, or those in <paramref name="language"/>. Ones that can't be read or have only a few lines make way for the next.
+    /// </summary>
+    /// <param name="duration">Of the film, in milliseconds. 0 when it is not known.</param>
+    /// <returns>The lines, and whether these are all of them. Empty when there are none that are text.</returns>
+    public static async Task<(bool Whole, List<SubtitleLine> Lines)> Best(IReadOnlyList<PlexStream> subtitles, PlexStream? chosen, long duration, string language, Func<PlexStream, Task<(bool Whole, List<SubtitleLine> Lines)>> read)
+    {
+        var left = subtitles.Where(Readable).ToList();
+        var next = chosen is not null && left.Contains(chosen) ? chosen : null;
+        (bool Whole, List<SubtitleLine> Lines) best = (false, []);
+        while (left.Count > 0)
+        {
+            var one = next ?? left[MediaChoice.PreferredSubtitle([.. left.Select(s => s.Label)], language)];
+            // Better a few lines in a language they know than all of them in another.
+            if (best.Lines.Count > 0 && !one.Label.Contains(language, StringComparison.OrdinalIgnoreCase)) break;
+            next = null;
+            left.Remove(one);
+            var got = await read(one).ConfigureAwait(true);
+            if (got.Lines.Count > best.Lines.Count) best = got;
+            if (best.Lines.Count > 0 && best.Lines.Count >= duration / 60_000.0 * Few) break;
+        }
+        return best;
+    }
+
+    /// <summary>The lines of one of them. Throws when the server does not answer.</summary>
+    /// <param name="file">The film they are in, as the server calls it.</param>
+    public static async Task<(bool Whole, List<SubtitleLine> Lines)> Read(PlexServer server, string file, PlexStream stream, Action<string>? log, CancellationToken ct)
+    {
+        if (stream is { IsExternal: true, Key: { } key })
+        {
+            var bytes = await server.GetImageAsync(key, ct).ConfigureAwait(false);
+            string text;
+            try { text = new System.Text.UTF8Encoding(false, true).GetString(bytes); }
+            catch (System.Text.DecoderFallbackException) { text = System.Text.Encoding.Latin1.GetString(bytes); }
+            return (true, await Task.Run(() => SubtitleLines.Read(text), ct).ConfigureAwait(false));
+        }
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var read = await Task.Run(() => MkvSubtitles.Read((from, count, stop) => server.GetPieceAsync(file, from, count, stop), stream.Index!.Value, TimeSpan.FromSeconds(8), ct), ct).ConfigureAwait(false);
+        log?.Invoke(read is { } r ? $"read {r.Lines.Count} lines of the subtitles inside the film in {clock.ElapsedMilliseconds} ms{(r.Whole ? "" : ", not all")}" : "the subtitles inside the film can't be read by its index");
+        return read is { } all ? (all.Whole, all.Lines) : (false, []);
+    }
+}

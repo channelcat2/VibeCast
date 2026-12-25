@@ -585,6 +585,7 @@ public sealed partial class Launcher : Grid
     /// <summary>Fades a picture of the app in over the card, wherever its movement is. Done when the picture fills the screen.</summary>
     public async Task FadeIn(Brush picture)
     {
+        if (_told is not null) _splash.Children.Remove(_told);
         if (_app is not { } app) return;
         ((Rectangle)app.Child).Fill = picture;
 #if DEBUG
@@ -593,6 +594,18 @@ public sealed partial class Launcher : Grid
         Move(app, OpacityProperty, 1, 280, from: 0);
         await Task.WhenAll(_growing, Task.Delay(300));
     }
+
+    /// <summary>Says below the picture what takes so long.</summary>
+    internal void Tells(string words)
+    {
+        if (_splash.Visibility != Visibility.Visible) return;
+        if (_told is not null) _splash.Children.Remove(_told);
+        _told = Ui.Label(words, 26, maxWidth: 1300);
+        (_told.HorizontalAlignment, _told.VerticalAlignment, _told.Margin) = (HorizontalAlignment.Center, VerticalAlignment.Bottom, new Thickness(0, 0, 0, 150));
+        _splash.Children.Add(_told);
+        Move(_told, OpacityProperty, 0.85, 300, from: 0);
+    }
+    private TextBlock? _told;
 
     private void EndSplash()
     {

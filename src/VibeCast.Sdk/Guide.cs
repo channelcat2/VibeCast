@@ -25,7 +25,7 @@ public sealed record Pick(string Id, PickKind Kind, string Title)
     public string Where { get; init; } = "";
     /// <summary>It is in the person's own library, or a game they have.</summary>
     public bool Mine { get; init; }
-    /// <summary>It starts by itself with <see cref="IGuide.Play"/>. Otherwise that opens its page.</summary>
+    /// <summary>It starts by itself with <see cref="IGuide.Play(Pick)"/>. Otherwise that opens its page.</summary>
     public bool Plays { get; init; }
     /// <summary>How long ago they watched or played it. Null when that is not known. It says something about the person, so it is sent nowhere without their word.</summary>
     public int? SeenDays { get; init; }
@@ -117,6 +117,11 @@ public sealed record ScreenStory
     public bool Whole { get; init; }
 }
 
+/// <summary>What is known of something before it is open. Since version 34.</summary>
+/// <param name="Whole">Nothing is missing in the lines.</param>
+/// <param name="Lines">What is said, from the subtitles. Empty without any that can be read.</param>
+public sealed record AheadScript(bool Whole, IReadOnlyList<(TimeSpan At, string Text)> Lines, IReadOnlyList<(TimeSpan At, string Title)> Chapters, TimeSpan Length);
+
 /// <summary>Something that can be chosen about what plays, by the names its menu has too. Since version 31.</summary>
 /// <param name="Name">"Quality", "Subtitles", "Audio" or "Speed".</param>
 /// <param name="Now">What it is. Empty when that is not known.</param>
@@ -163,6 +168,11 @@ public interface IGuide
     /// missing. Since version 31.
     /// </summary>
     Task<(bool Whole, IReadOnlyList<(TimeSpan At, string Text)> Lines)> Script(CancellationToken ct = default);
+    /// <summary>
+    /// What is said in something that isn't open, and its chapters, to find a part of it before it starts. Null when that can't be read ahead, as in a
+    /// streaming app. The person may not want to know what is in it. Since version 34.
+    /// </summary>
+    Task<AheadScript?> Ahead(Pick pick, CancellationToken ct = default);
     /// <summary>Goes to this place, as with the timeline. Says what is wrong, or null. Since version 31.</summary>
     /// <param name="plays">It goes on from there. Otherwise it stays paused if it was.</param>
     Task<string?> Seek(TimeSpan at, bool plays);
@@ -187,6 +197,10 @@ public interface IGuide
     Task<string?> Open(Pick pick);
     /// <summary>Starts it, or opens its page when it does not start by itself.</summary>
     Task<string?> Play(Pick pick);
+    /// <summary>Starts it at a part of it. Says what is wrong, or null. Since version 34.</summary>
+    /// <param name="at">Null to begin where it would by itself. Some streaming apps can't begin elsewhere: <see cref="Seek"/> has to do that then.</param>
+    /// <param name="ready">In a streaming app the picture and the sound wait for this, so that nobody sees another part first, but not for longer than some seconds.</param>
+    Task<string?> Play(Pick pick, TimeSpan? at, Task? ready = null);
     /// <summary>Adds it to the queue of the party. Says what is wrong, or null.</summary>
     Task<string?> Queue(Pick pick);
     /// <summary>The plain search, with these words.</summary>

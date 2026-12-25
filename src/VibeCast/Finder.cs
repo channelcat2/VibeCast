@@ -14,7 +14,7 @@ internal sealed class Finder(MainWindow window) : IGuide
     private const int Most = 3000;
     private static readonly TimeSpan LibraryFresh = TimeSpan.FromMinutes(15);
 
-    private sealed record Known(Pick Pick, Func<Task<string?>> Open, Func<Task<string?>>? Play, Func<Task<PartyItem?>>? Item, Func<Task<(string Type, int Id)?>>? Tmdb, PlexItem? Plex = null);
+    private sealed record Known(Pick Pick, Func<Task<string?>> Open, Func<Task<string?>>? Play, Func<Task<PartyItem?>>? Item, Func<Task<(string Type, int Id)?>>? Tmdb, PlexItem? Plex = null, WebPlace? Web = null);
     private readonly Dictionary<string, Known> _known = [];
     private readonly Queue<string> _order = [];
     private readonly Dictionary<string, string> _ids = [];
@@ -246,6 +246,32 @@ internal sealed class Finder(MainWindow window) : IGuide
     public bool HasQueue => window.Together.MayAdd;
     public Task<string?> Open(Pick pick) => _known.TryGetValue(pick.Id, out var k) ? k.Open() : Gone;
     public Task<string?> Play(Pick pick) => _known.TryGetValue(pick.Id, out var k) ? (k.Play ?? k.Open)() : Gone;
+
+    public Task<string?> Play(Pick pick, TimeSpan? at, Task? ready = null)
+    {
+        if (!_known.TryGetValue(pick.Id, out var k)) return Gone;
+        if (at < TimeSpan.Zero) at = TimeSpan.Zero;
+        if (k.Plex is { Type: "movie" or "episode" } i && at is { } from) return OnPage(() => window.Play(i, false, (long)from.TotalMilliseconds));
+        if (k.Web is { } w) return Do(() => window.Watch(at is { } t ? w with { At = t.TotalSeconds } : w, ready));
+        return Play(pick);
+    }
+
+    /// <summary>The last film that was read ahead. Somebody who looks for a part of it asks more than once.</summary>
+    private (string Id, Task<AheadScript?> Script)? _ahead;
+
+    public async Task<AheadScript?> Ahead(Pick pick, CancellationToken ct = default)
+    {
+        if (window.Server is not { } server || !_known.TryGetValue(pick.Id, out var k) || k.Plex is not { Type: "movie" or "episode" } item) return null;
+        if (_ahead is not { } a || a.Id != item.RatingKey || a.Script.IsFaulted || a.Script.IsCanceled) _ahead = a = (item.RatingKey, Read());
+        return await a.Script.WaitAsync(ct);
+
+        async Task<AheadScript?> Read()
+        {
+            if (await server.GetItemAsync(item.RatingKey) is not { } full || MediaChoice.Best(full) is not { } choice) return null;
+            var (whole, lines) = await FilmScript.Best(choice.SubtitlesInVlc(), choice.CurrentSubtitle, full.Duration, FilmScript.Language, s => FilmScript.Read(server, choice.Part.Key, s, VlcEngine.Log, CancellationToken.None));
+            return new(whole, [.. lines.Select(l => (l.At, l.Text))], full.Chapter is { Count: > 1 } all ? [.. all.Select(c => (TimeSpan.FromMilliseconds(c.StartTimeOffset), c.Name))] : [], TimeSpan.FromMilliseconds(full.Duration));
+        }
+    }
     private static Task<string?> Gone => Task.FromResult<string?>("It can't be found any more. Ask again.");
     public Task<string?> Search(string words) => window.Search(words, null);
 
@@ -343,7 +369,7 @@ internal sealed class Finder(MainWindow window) : IGuide
 
     // ---- What becomes a pick ----
 
-    private Pick Keep(string key, Func<string, Pick> make, Func<Task<string?>> open, Func<Task<string?>>? play = null, Func<Task<PartyItem?>>? item = null, Func<Task<(string Type, int Id)?>>? tmdb = null, PlexItem? plex = null)
+    private Pick Keep(string key, Func<string, Pick> make, Func<Task<string?>> open, Func<Task<string?>>? play = null, Func<Task<PartyItem?>>? item = null, Func<Task<(string Type, int Id)?>>? tmdb = null, PlexItem? plex = null, WebPlace? web = null)
     {
         if (!_ids.TryGetValue(key, out var id))
         {
@@ -352,7 +378,7 @@ internal sealed class Finder(MainWindow window) : IGuide
             if (_order.Count > Most && _ids.Remove(_order.Dequeue(), out var old)) _known.Remove(old);
         }
         var pick = make(id) with { Plays = play is not null };
-        _known[id] = new(pick, open, play, item, tmdb, plex);
+        _known[id] = new(pick, open, play, item, tmdb, plex, web);
         return pick;
     }
 
@@ -385,7 +411,7 @@ internal sealed class Finder(MainWindow window) : IGuide
     {
         Detail = p.Detail, Minutes = (int)Math.Round(p.Length / 60), Where = WebApp.All.FirstOrDefault(a => a.Id == p.App)?.Name ?? "", Wide = true, Picture = Web(p.Image),
         Progress = p is { At: > 0, Length: > 0 } ? Math.Clamp(p.At / p.Length, 0, 1) : null,
-    }, () => Do(() => Shell.Watch(p)), () => Do(() => Shell.Watch(p)), () => Task.FromResult(Together.Of(p)));
+    }, () => Do(() => Shell.Watch(p)), () => Do(() => Shell.Watch(p)), () => Task.FromResult(Together.Of(p)), web: p);
 
     private Pick OfAtlas(Finds finds, int index, int? days)
     {

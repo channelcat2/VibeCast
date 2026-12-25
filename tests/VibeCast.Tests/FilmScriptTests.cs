@@ -1,0 +1,38 @@
+using VibeCast.Core;
+using Xunit;
+
+namespace VibeCast.Tests;
+
+public class FilmScriptTests
+{
+    private const long Hour = 3_600_000;
+    private static PlexStream Sub(string label, string codec = "srt", int index = 1) => new() { Id = label, Codec = codec, Index = index, DisplayTitle = label };
+
+    private static async Task<(int Lines, string Asked)> Read(PlexStream? chosen, long duration, params (PlexStream Stream, int Lines)[] all)
+    {
+        var asked = new List<string>();
+        var (_, lines) = await FilmScript.Best([.. all.Select(a => a.Stream)], chosen, duration, "English", s =>
+        {
+            asked.Add(s.Label);
+            return Task.FromResult((true, Enumerable.Range(0, all.First(a => a.Stream == s).Lines).Select(i => new SubtitleLine(TimeSpan.FromSeconds(i), "x")).ToList()));
+        });
+        return (lines.Count, string.Join(", ", asked));
+    }
+
+    [Fact]
+    public async Task OnlyTheForeignPartsMakeWayForAllLines()
+    {
+        var some = Sub("English");
+        Assert.Equal((900, "English, English SDH"), await Read(some, Hour, (some, 40), (Sub("English SDH"), 900), (Sub("French"), 1000)));
+    }
+
+    [Fact]
+    public async Task AFewLinesAreBetterThanAnotherLanguage()
+    {
+        Assert.Equal((40, "English"), await Read(null, Hour, (Sub("French"), 1000), (Sub("English"), 40)));
+        Assert.Equal((1000, "English, French"), await Read(null, Hour, (Sub("French"), 1000), (Sub("English"), 0)));
+    }
+
+    [Fact]
+    public async Task PicturesAreNotRead() => Assert.Equal((0, ""), await Read(null, Hour, (Sub("English", "pgs"), 900)));
+}

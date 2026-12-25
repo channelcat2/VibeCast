@@ -226,13 +226,14 @@ public sealed class Playback
     // ---- Starting and stopping ----
 
     /// <param name="air">It is on a channel of cable TV, and begins where the channel is by now. When that has not begun, it waits.</param>
-    public async Task Play(PlexServer server, PlexItem item, bool fromStart, Airing? air = null)
+    /// <param name="at">Where it begins, in milliseconds, instead of where Plex has it.</param>
+    public async Task Play(PlexServer server, PlexItem item, bool fromStart, Airing? air = null, long? at = null)
     {
         var run = ++_run;
         air ??= Tv?.Resumes(item);
         (_air, Waits, _began) = (air, false, Environment.TickCount64);
         Tv?.Opens(air);
-        if (air is not null) fromStart = true; // Places kept in Plex mean nothing here.
+        if (air is not null) (fromStart, at) = (true, null); // Places kept in Plex mean nothing here.
         _server = server;
         Active = true;
         _started = _pictured = _paused = _dragging = _onButtons = _over = false; // An episode may come right after another one.
@@ -243,7 +244,7 @@ public sealed class Playback
         _ticks.Children.Clear();
         _buffering = true;
         _seekTarget = null;
-        Hold(fromStart ? 0 : item.ViewOffset);
+        Hold(at ?? (fromStart ? 0 : item.ViewOffset));
         _item = item;
         _choice = null;
         _shown.Clear();
@@ -265,7 +266,8 @@ public sealed class Playback
             if (run != _run) return;
             if (full is null || MediaChoice.Best(full) is not { } choice) { await Fail("This title has no playable file."); return; }
             (_item, _choice) = (full, choice);
-            Hold(air?.At(DateTime.UtcNow) ?? (fromStart ? 0 : full.ViewOffset));
+            var begins = at < full.Duration ? at.Value : fromStart ? 0 : full.ViewOffset;
+            Hold(air?.At(DateTime.UtcNow) ?? begins);
             BuildButtons();
             PlaceTicks();
             ShowBar();
@@ -296,8 +298,8 @@ public sealed class Playback
                 Hold(into);
                 media.AddOption(string.Create(System.Globalization.CultureInfo.InvariantCulture, $":start-time={into / 1000.0:0.###}"));
             }
-            if (!fromStart && full.ViewOffset > 0)
-                media.AddOption(string.Create(System.Globalization.CultureInfo.InvariantCulture, $":start-time={full.ViewOffset / 1000.0:0.###}"));
+            if (begins > 0)
+                media.AddOption(string.Create(System.Globalization.CultureInfo.InvariantCulture, $":start-time={begins / 1000.0:0.###}"));
             // Follow the tracks chosen in Plex. 999 matches no track, which stops VLC turning subtitles on by itself. This number goes before
             // everything else VLC is told, also for the files beside the film, which count on from the film's own subtitles.
             var audio = choice.Audio.ToList().FindIndex(s => s.Selected);
@@ -1739,20 +1741,9 @@ public sealed class Playback
     {
         var on = SubtitleChoices().Skip(1).ToList().FindIndex(c => c.Current);
         var chosen = on >= 0 && on < _subtitles.Count ? _subtitles[on] : null;
-        static bool Text(PlexStream s) => s.IsExternal ? s.Codec is "srt" or "subrip" or "ass" or "ssa" or "vtt" or "webvtt" : s is { Index: not null, Codec: "srt" or "subrip" or "ass" or "ssa" };
-        // The ones that are on, or those in the language of this PC. One that can't be read makes way for the next.
-        var language = System.Globalization.CultureInfo.CurrentUICulture;
-        var name = (language.IsNeutralCulture ? language : language.Parent).EnglishName;
-        var left = chosen is not null && Text(chosen) ? [chosen] : _subtitles.Where(Text).ToList();
-        for (var run = _run; left.Count > 0;)
-        {
-            var one = left[MediaChoice.PreferredSubtitle(left.Select(s => s.Label).ToList(), name)];
-            var (whole, lines) = await LinesOf(one, ct);
-            if (run != _run) return (false, []);
-            if (lines.Count > 0) return (whole, lines);
-            left.Remove(one);
-        }
-        return (false, []);
+        var run = _run;
+        var got = await FilmScript.Best(_subtitles, chosen, Length, FilmScript.Language, s => run == _run ? LinesOf(s, ct) : Task.FromResult((false, new List<SubtitleLine>())));
+        return run == _run ? got : (false, []);
     }
 
     private async Task<(bool Whole, List<SubtitleLine> Lines)> LinesOf(PlexStream stream, CancellationToken ct)
@@ -1760,25 +1751,8 @@ public sealed class Playback
         if (_read.TryGetValue(stream.Id, out var known) && (known.Whole || known.Lines.Count == 0)) return known;
         var (run, server, choice) = (_run, _server, _choice);
         if (choice is null) return (false, []);
-        var got = (Whole: false, Lines: new List<SubtitleLine>());
-        try
-        {
-            if (stream is { IsExternal: true, Key: { } key })
-            {
-                var bytes = await server.GetImageAsync(key, ct);
-                string text;
-                try { text = new System.Text.UTF8Encoding(false, true).GetString(bytes); }
-                catch (System.Text.DecoderFallbackException) { text = System.Text.Encoding.Latin1.GetString(bytes); }
-                got = (true, await Task.Run(() => SubtitleLines.Read(text), ct));
-            }
-            else
-            {
-                var clock = System.Diagnostics.Stopwatch.StartNew();
-                var read = await Task.Run(() => MkvSubtitles.Read((from, count, stop) => server.GetPieceAsync(choice.Part.Key, from, count, stop), stream.Index!.Value, TimeSpan.FromSeconds(8), ct), ct);
-                VlcEngine.Log(read is { } r ? $"read {r.Lines.Count} lines of the subtitles inside the film in {clock.ElapsedMilliseconds} ms{(r.Whole ? "" : ", not all")}" : "the subtitles inside the film can't be read by its index");
-                if (read is { } all) got = (all.Whole, all.Lines);
-            }
-        }
+        (bool Whole, List<SubtitleLine> Lines) got;
+        try { got = await FilmScript.Read(server, choice.Part.Key, stream, VlcEngine.Log, ct); }
         catch (Exception e) when (Errors.IsNetwork(e) && !ct.IsCancellationRequested) { return (false, []); } // What was on the screen is there still.
         if (run == _run) _read[stream.Id] = got;
         return got;
