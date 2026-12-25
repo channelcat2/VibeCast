@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.235
 - Voice search understands you sooner on many PCs, such as those with a Core i7-9700K
 
 ## 0.1.234
