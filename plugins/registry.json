@@ -2455,20 +2455,19 @@
       "id": "assistant",
       "versions": [
         {
-          "version": "0.5.0",
+          "version": "0.5.1",
           "api": 32,
-          "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.5.0/assistant-0.5.0.zip",
-          "sha256": "da54d1db4d5a8f2dec7a278ae5834c248d7f0753ed25cf452bdfa69b95227873",
-          "size": 21682466,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.5.1/assistant-0.5.1.zip",
+          "sha256": "0cbde312c3d3c27e8d8250885f7117195c6ee950177bd887a9d12469a0e9fa3a",
+          "size": 21682623,
           "requires": {},
           "changes": [
-            "Ask for upgrades of many films at once, such as all Clint Eastwood movies in 4K: it shows them, and one OK starts them through Reelhound",
-            "Ask how your downloads are to see them with covers and progress"
+            "Before an upgrade starts, it says that each old copy is deleted once its new one is in place"
           ],
           "small": {
-            "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.5.0/assistant-0.5.0-update.zip",
-            "sha256": "41f94bf165e79ebcd1084872dfd141a0313b31a5266d121320a566de76793df0",
-            "size": 1222752,
+            "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.5.1/assistant-0.5.1-update.zip",
+            "sha256": "27f6d52e6e8b907efd55f2710797eacb5cd07b58b6a129458d5ce576fa8a33d4",
+            "size": 1222909,
             "parts": [
               {
                 "path": "Anthropic.dll",
@@ -2507,6 +2506,18 @@
               }
             ]
           }
+        },
+        {
+          "version": "0.5.0",
+          "api": 32,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.5.0/assistant-0.5.0.zip",
+          "sha256": "da54d1db4d5a8f2dec7a278ae5834c248d7f0753ed25cf452bdfa69b95227873",
+          "size": 21682466,
+          "requires": {},
+          "changes": [
+            "Ask for upgrades of many films at once, such as all Clint Eastwood movies in 4K: it shows them, and one OK starts them through Reelhound",
+            "Ask how your downloads are to see them with covers and progress"
+          ]
         },
         {
           "version": "0.4.0",
