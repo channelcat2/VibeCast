@@ -34,10 +34,11 @@ internal static class WindowLooks
     }
 
     /// <summary>Looks for so many milliseconds, about thirty times a second. Says how often it saw something, and how often that had changed since the time before.</summary>
-    public static async Task<(int Looks, int Changes)> Watch(nint window, int ms)
+    /// <param name="ends">Stops looking, as nothing is meant to change any more. Asked on another thread.</param>
+    public static async Task<(int Looks, int Changes)> Watch(nint window, int ms, Func<bool>? ends = null)
     {
         var (looks, changes, before, end) = (0, 0, 0u, Environment.TickCount64 + ms);
-        while (Environment.TickCount64 < end)
+        while (Environment.TickCount64 < end && ends?.Invoke() != true)
         {
             var now = await Task.Run(() => At(window)).ConfigureAwait(false);
             if (now != Black)

@@ -1,4 +1,4 @@
-// Smooth <seconds> [full|home] [theme=planes] [away=10] [cores=8] [busy=2] [heavy=8] [size=3840x2160]: how evenly the pictures of Airplanes or another theme come
+// Smooth <seconds> [full|home] [theme=planes] [away=10] [menu=4] [cores=8] [busy=2] [heavy=8] [size=3840x2160]: how evenly the pictures of Airplanes or another theme come
 // and how evenly it moves in them, and how many of them Windows really has to show. With away the page leaves for so many seconds again and again.
 // Its window is hidden by Windows (cloaked) from before it is shown until it is gone, takes no keys and no mouse and is in no list. Keep runs short: it
 // draws as fast as the screen. VIBECAST_DATA is its folder, VIBECAST_OUTSIDE where the invented flights are.
@@ -46,6 +46,13 @@ void Run()
     var root = new Grid { LayoutTransform = new ScaleTransform(scale, scale), Children = { view, outside.Names, outside.Card } };
     view.Take(HomeTheme.Of(Of("theme", "planes")));
     view.IsVisibleChanged += (_, _) => { if (view.IsVisible) { view.Wake(); view.Moves = true; outside.Look(view.Theme, true, true); } else view.Leave(); };
+    // A menu opens over it and closes again, for so many seconds each. It stands still under one, and has to move again afterwards.
+    if (int.Parse(Of("menu", "0")) is > 0 and var menu)
+    {
+        var (open, turns) = (false, new DispatcherTimer { Interval = TimeSpan.FromSeconds(menu) });
+        turns.Tick += (_, _) => ThemeView.Menu(open = !open);
+        turns.Start();
+    }
     var backs = new List<long>();
     // The page goes out of sight and comes back again and again, as with an app opened from it. After more than 8 seconds the theme has let go of its pictures.
     if (int.Parse(Of("away", "0")) is > 0 and var away)
