@@ -596,6 +596,95 @@ public class SaidTests(HeadlessEdge edge) : AppProgressTestsShared(edge), IClass
     }
 }
 
+/// <summary>The comments beside a YouTube film.</summary>
+public class YouTubeCommentTests(HeadlessEdge edge) : AppProgressTestsShared(edge), IClassFixture<HeadlessEdge>
+{
+    /// <summary>Twenty comments to a page, in two orders. The first is pinned, by the creator and long, the second has a heart and a picture of the channel in its words.</summary>
+    private const string Comments = """
+        (() => {
+            window.asked = [];
+            const token = t => ({ continuationItemRenderer: { continuationEndpoint: { continuationCommand: { token: t } } } });
+            const page = (from, count, more, header) => {
+                const mutations = [], continuationItems = header ? [header] : [];
+                for (let i = 0; i < count; i++) {
+                    const id = from + i, first = id === 'top0', loved = id === 'top1';
+                    const content = first ? { content: 'A long story. '.repeat(60) } : loved ? { content: '\u00a0Hi :wave: you', attachmentRuns: [{ startIndex: 4, length: 6, element: { type: { imageType: { image: { sources: [{ url: '/wave=w24-h24' }] } } } } }] } : { content: 'Words of ' + id };
+                    mutations.push({ payload: { commentEntityPayload: { key: id, properties: { content, publishedTime: '1 day ago', toolbarStateKey: 'state-' + id }, author: { displayName: '@' + id, isCreator: first }, toolbar: { likeCountNotliked: '5', replyCount: first ? '2' : '0' } } } },
+                        { payload: { engagementToolbarStateEntityPayload: { key: 'state-' + id, heartState: loved ? 'TOOLBAR_HEART_STATE_HEARTED' : 'TOOLBAR_HEART_STATE_UNHEARTED' } } });
+                    continuationItems.push({ commentThreadRenderer: { commentViewModel: { commentViewModel: { commentKey: id, ...(first && { pinnedText: 'Pinned by @top0' }) } }, ...(first && { replies: { commentRepliesRenderer: { subThreads: [token('replies')] } } }) } });
+                }
+                if (more) continuationItems.push(token(more));
+                return { frameworkUpdates: { entityBatchUpdate: { mutations } }, onResponseReceivedEndpoints: [{ reloadContinuationItemsCommand: { continuationItems } }] };
+            };
+            const order = (title, selected, token) => ({ title, selected, serviceEndpoint: { continuationCommand: { token } } });
+            const header = { commentsHeaderRenderer: { commentsCount: { simpleText: '41' }, sortMenu: { sortFilterSubMenuRenderer: { subMenuItems: [order('Top', true, 'top'), order('Newest', false, 'new')] } } } };
+            const pages = { top: () => page('top', 20, 'top-more', header), 'top-more': () => page('more', 20, '', null), new: () => page('new', 20, '', header), replies: () => page('reply', 2, '', null) };
+            window.fetch = async (what, o) => {
+                const { continuation } = JSON.parse(o.body);
+                asked.push(continuation || 'film');
+                return new Response(JSON.stringify(continuation ? pages[continuation]() : { contents: { list: [{ itemSectionRenderer: { sectionIdentifier: 'comment-item-section', contents: [token('top')] } }] } }));
+            };
+            window.inside = () => [...document.querySelectorAll('*')].find(e => e.shadowRoot?.querySelector('.panel')).shadowRoot;
+            window.say = () => JSON.parse(window.__vibecastWatch.describe());
+            // The frame lies around the chosen one once it has come to rest.
+            window.framed = () => { const [a, b, c] = ['.frame.head', '.frame.foot', '.item.on'].map(q => inside().querySelector(q)?.getBoundingClientRect()); return !!c && Math.abs(a.top - c.top) < 2 && Math.abs(b.bottom - c.bottom) < 2 && Math.abs(a.left - c.left) < 2; };
+        })(), 0
+        """;
+
+    private async Task<SamplePage> Opened(CancellationToken end)
+    {
+        var page = await Open("youtube-film", "youtube", "https://www.youtube.com/watch?v=sample00001", "", end);
+        await page.Wait("window.__vibecastWatch && JSON.parse(window.__vibecastWatch.describe()).active");
+        await page.Evaluate(Comments);
+        await page.Press("ArrowDown", 40);
+        await page.Wait("asked.join() === 'film,top'"); // With the buttons, before anybody opens them.
+        await page.Press("ArrowRight", 39);
+        await page.Press("Enter", 13);
+        await page.Wait("say().tab === 'comments' && say().items === 21 && say().chosen === 1 && framed()");
+        return page;
+    }
+
+    [Fact]
+    public async Task RepliesOpenBelowTheirCommentAndBackFoldsThem()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(90));
+        await using var page = await Opened(end.Token);
+        Assert.Equal("true", await page.Evaluate("asked.join() === 'film,top'")); // Asked for once.
+        await page.Wait("inside().querySelector('.item.on .pin')?.textContent === 'Pinned' && inside().querySelector('.item.on .maker').textContent === '@top0' && inside().querySelector('.item.on .act').textContent === 'Read more · 2 replies'");
+        await page.Wait("inside().querySelectorAll('.heart').length === 1 && inside().querySelectorAll('.pin').length === 1");
+        await page.Wait("(() => { const w = inside().querySelectorAll('.comment .words')[1]; return w.textContent === 'Hi  you' && w.querySelector('img').src.endsWith('/wave=w72-h72'); })()");
+        await page.Press("Enter", 13);
+        await page.Wait("say().items === 23 && say().chosen === 1 && inside().querySelector('.item.on .act').textContent === 'Hide replies' && !inside().querySelector('.ghost.reply') && framed()");
+        for (var i = 0; i < 12 && await page.Evaluate("say().text.startsWith('@reply1')") != "true"; i++) await page.Press("ArrowDown", 40); // The long words first.
+        await page.Wait("say().text.startsWith('@reply1') && framed()");
+        await page.Evaluate("dispatchEvent(new CustomEvent('vibecast', { detail: 'back', cancelable: true }))");
+        await page.Wait("say().mode === 'panel' && say().items === 21 && say().chosen === 1 && inside().querySelector('.item.on .act').textContent.includes('Read more') && !inside().querySelector('.gone') && framed()");
+        await page.Evaluate("dispatchEvent(new CustomEvent('vibecast', { detail: 'back', cancelable: true }))");
+        await page.Wait("say().mode === ''");
+        Assert.Empty(page.Errors);
+    }
+
+    /// <summary>Newest and back to Top, which is still there with all that was loaded, and the next page comes before the end.</summary>
+    [Fact]
+    public async Task TheOrderChangesAndMoreCommentsCome()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(90));
+        await using var page = await Opened(end.Token);
+        for (var i = 0; i < 25 && await page.Evaluate("say().chosen >= 15") != "true"; i++) await page.Press("ArrowDown", 40);
+        await page.Wait("say().items === 41 && say().chosen === 15 && !inside().querySelector('.ghost')");
+        await page.Evaluate("inside().querySelector('.order').click(), 0");
+        await page.Wait("say().items === 21 && say().chosen === 0 && inside().querySelector('.orders .now').textContent === 'Newest' && inside().querySelectorAll('.comment')[0].textContent.includes('@new0') && framed()");
+        await page.Press("Enter", 13);
+        await page.Wait("say().items === 41 && inside().querySelector('.orders .now').textContent === 'Top' && inside().querySelectorAll('.comment')[0].textContent.includes('@top0')");
+        Assert.Equal("\"film,top,top-more,new\"", await page.Evaluate("asked.join()"));
+        // The mouse chooses what it is over, without moving the list.
+        await page.Move(1300, 300);
+        await page.Move(1310, 310);
+        await page.Wait("say().chosen > 0 && say().scroll === 0 && framed()");
+        Assert.Empty(page.Errors);
+    }
+}
+
 /// <summary>The round buttons over a YouTube film.</summary>
 public class YouTubeButtonTests(HeadlessEdge edge) : AppProgressTestsShared(edge), IClassFixture<HeadlessEdge>
 {

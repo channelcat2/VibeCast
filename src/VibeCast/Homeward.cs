@@ -323,9 +323,10 @@ public sealed partial class MainWindow
     /// <summary>What <see cref="Lean"/> needs to know, and what it may take.</summary>
     private void KeepLean()
     {
-        // Not while anything moves over the window or can be heard. A theme that stands still for a moment is all there is to see of it then.
+        // Not while anything moves in the window or can be heard, and a theme behind the page is seen to stop for that tenth of a second.
+        // Only when Windows has hardly any memory left to promise, that matters more.
         Lean.Calm = () => _atHome && !_closing && !_starting && !_playback.Active && !_playback.Ending && !_web.Active && _homeward is null && _smallFilm is null && !_web.HasSmall
-            && !_opening.Arriving && Environment.TickCount64 - _lastInput > 4000;
+            && !_opening.Arriving && Environment.TickCount64 - _lastInput > 4000 && (!ThemeView.Moving || Lean.Now.Promised > 0.9);
         Lean.Rests += () => { _web.Rest(); Images?.Rest(); ImageLoader.Web.Rest(); };
         Lean.Wakes += () => { if (_atHome) PrepareWeb(); };
         _leanTimer.Tick += (_, _) => { if (!_closing && Environment.TickCount64 - _lastInput > 3000) _web.Tidy(); };

@@ -204,6 +204,8 @@ internal sealed class ThemeView : FrameworkElement
 
     /// <summary>Those that show just now.</summary>
     private static readonly HashSet<ThemeView> Here = [];
+    /// <summary>One of them moves just now. While a menu holds its picture it doesn't.</summary>
+    public static bool Moving => Here.Any(t => t._speed > 0 && t._listens);
     private static bool _menu;
     private static long _menuUntil;
     private long _busyUntil;
@@ -227,6 +229,7 @@ internal sealed class ThemeView : FrameworkElement
     public void PageMoves(int ms) => _busyUntil = Math.Max(_busyUntil, Environment.TickCount64 + ms);
 
     private TimeSpan _last;
+    private double _busy; // How long the thread of the page had been busy at the last beat.
     private void Beat(object? sender, EventArgs e)
     {
         var began = Stopwatch.GetTimestamp();
@@ -242,7 +245,9 @@ internal sealed class ThemeView : FrameworkElement
         var use = _menu || clock < _menuUntil ? ThemeUse.Menu : clock < _busyUntil ? ThemeUse.Moving : ThemeUse.Rest;
         if (_last != TimeSpan.Zero)
         {
-            _pace.Beat((now - _last).TotalSeconds, use);
+            var busy = WayHome.SpentByNow;
+            _pace.Beat((now - _last).TotalSeconds, use, (busy - _busy) / 1000);
+            _busy = busy;
             // Only while it moves at its full speed.
             if (_pace.Second(use != ThemeUse.Rest || _speed < 1 || !_moves || _fresh ? 0 : (now - _last).TotalSeconds, _gave) is { } slow) PluginManager.Log("theme", $"{_theme.Id}: {slow}{(_worker?.LastCard is { Ms: > 0 } c ? FormattableString.Invariant($"; the card needed {c.Ms:0.0} ms at {c.Clock} MHz") : "")}");
         }

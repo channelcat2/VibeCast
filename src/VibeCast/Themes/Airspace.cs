@@ -306,14 +306,14 @@ internal sealed class Airspace
     /// <summary>Flies them on to where they are now.</summary>
     public void Move(double gone)
     {
-        // Time goes on by as much as from picture to picture, or they would tremble: when somebody gets to ask for the time is a matter of chance.
-        _clock += TimeSpan.FromSeconds(gone);
-        var off = DateTime.UtcNow - _clock;
-        // A picture that came late leaves it behind. It catches up so slowly that nobody sees it.
-        _clock = Math.Abs(off.TotalSeconds) > 3 ? DateTime.UtcNow : _clock + TimeSpan.FromSeconds(Math.Clamp(off.TotalSeconds * (1 - Math.Exp(-gone * 0.7)), -gone * 0.06, gone * 0.06));
-        Settle((float)gone, Math.Abs(off.TotalSeconds) > 3);
+        var first = _all.Count == 0;
+        var leaps = _clock.Go(gone, DateTime.UtcNow);
+        if (leaps) Leaps++;
+        Settle((float)gone, leaps || first);
     }
-    private DateTime _clock;
+    private readonly FlightClock _clock = new();
+    /// <summary>How often everything had to be somewhere else at once, as nobody had looked for long.</summary>
+    public int Leaps { get; private set; }
 
     /// <param name="anew">Nobody looked for a while, so everything is where it should be at once.</param>
     private void Settle(float ease, bool anew = false)
@@ -324,7 +324,7 @@ internal sealed class Airspace
         var floor = Land?.Floor / 1000 * HighUp ?? 0;
         _floor = anew || _planes.Count == 0 ? floor : _floor + (floor - _floor) * (1 - MathF.Exp(-ease * 0.8f));
         var at = Place ?? Nowhere;
-        var now = Math.Abs((DateTime.UtcNow - _clock).TotalSeconds) > 3.5 ? DateTime.UtcNow : _clock;
+        var now = _clock.At(DateTime.UtcNow);
         _all.Clear();
         foreach (var (hex, s) in _planes.ToList())
         {
@@ -382,10 +382,13 @@ internal sealed class Airspace
         return s.Route = route is not null && Flights.Fits(route, s.Plane) ? route : null;
     }
 
+    /// <summary>How long ago its last report was at the time that the picture shows, in seconds.</summary>
+    public double Later(Aircraft s) => (_clock.At(DateTime.UtcNow) - s.At).TotalSeconds;
+
     /// <summary>Kilometres from the place, along the ground, and to where.</summary>
     public (double Km, double Direction) Away(Aircraft s)
     {
-        var (e, n) = s.Plane.From(Place ?? Nowhere, (DateTime.UtcNow - s.At).TotalSeconds);
+        var (e, n) = s.Plane.From(Place ?? Nowhere, Later(s));
         return (Math.Sqrt(e * e + n * n), (Math.Atan2(e, n) * 180 / Math.PI + 360) % 360);
     }
 
