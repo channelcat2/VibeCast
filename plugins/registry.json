@@ -2441,19 +2441,19 @@
       "id": "assistant",
       "versions": [
         {
-          "version": "0.2.1",
+          "version": "0.3.0",
           "api": 30,
-          "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.2.1/assistant-0.2.1.zip",
-          "sha256": "f4d604f5eab0c5b1793cec281f6ab4f85c54f45afdcc39b0913b1f5b1e6e46b3",
-          "size": 11466458,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.3.0/assistant-0.3.0.zip",
+          "sha256": "632567f192f3886d587616e841dc997bf4a1c508cf2d5c2c14072dae76ac2cce",
+          "size": 21647145,
           "requires": {},
           "changes": [
-            "Claude's words now appear together with its suggestions instead of after them"
+            "Answers are read aloud with a natural voice, at a calmer volume that you can choose"
           ],
           "small": {
-            "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.2.1/assistant-0.2.1-update.zip",
-            "sha256": "577361da25d8b7e895b893393ae825f5a37aa87733390dcc0b52d07bea0745db",
-            "size": 718442,
+            "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.3.0/assistant-0.3.0-update.zip",
+            "sha256": "5cc33df3a9ac97734716dc3620e5c2919c8148647cc11cae7bf398be60d331d1",
+            "size": 1187431,
             "parts": [
               {
                 "path": "Anthropic.dll",
@@ -2468,9 +2468,41 @@
                 "sha256": "0ec371d93798852e36461c8adddbeadce0f963a04752f0b64e54fe19c1c834a7",
                 "size": 24877600,
                 "packed": 6136784
+              },
+              {
+                "path": "runtimes/win-x64/native/onnxruntime.dll",
+                "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.3.0/onnxruntime.dll.7f66f939a881.gz",
+                "sha256": "7f66f939a881baf4f46a2216496798edf4a1429878b646d12674aa62f27d8a25",
+                "size": 17799168,
+                "packed": 6388780
+              },
+              {
+                "path": "runtimes/win-x64/native/sherpa-onnx-c-api.dll",
+                "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.3.0/sherpa-onnx-c-api.dll.2729a0da3fbd.gz",
+                "sha256": "2729a0da3fbd20fb4e14e157f7cc0e00af848b55f04121319d445c138aeba214",
+                "size": 4605952,
+                "packed": 1897663
+              },
+              {
+                "path": "voice/lexicon-us-en.txt",
+                "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.3.0/lexicon-us-en.txt.7daaab53a181.gz",
+                "sha256": "7daaab53a181be9885b853a8582bf1838186317e5dadacbcef9c426d6fa0da14",
+                "size": 5956885,
+                "packed": 1424867
               }
             ]
           }
+        },
+        {
+          "version": "0.2.1",
+          "api": 30,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.2.1/assistant-0.2.1.zip",
+          "sha256": "f4d604f5eab0c5b1793cec281f6ab4f85c54f45afdcc39b0913b1f5b1e6e46b3",
+          "size": 11466458,
+          "requires": {},
+          "changes": [
+            "Claude's words now appear together with its suggestions instead of after them"
+          ]
         },
         {
           "version": "0.2.0",
