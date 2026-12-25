@@ -2455,21 +2455,21 @@
       "id": "assistant",
       "versions": [
         {
-          "version": "0.7.0",
-          "api": 34,
-          "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.7.0/assistant-0.7.0.zip",
-          "sha256": "8f2bfbcf3e7ef24cfd5c97532d25ec1d2ef16c3d022170e8098271ea2d1cd277",
-          "size": 21696114,
+          "version": "0.8.0",
+          "api": 35,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.8.0/assistant-0.8.0.zip",
+          "sha256": "3ca4a9a8f73660c5d3b816dfc3b5cec8bd44291ff8fd6998baa9b0fbc63f3bc7",
+          "size": 21699575,
           "requires": {},
           "changes": [
-            "Starts a film or video right at the part you ask for, instead of opening it first and then skipping",
-            "Finds parts more often, also when a line is not remembered exactly",
-            "When its voice fails while a film is open, it tries again"
+            "Everything you ask with the voice button goes to the assistant, and the matches for a title show right away",
+            "It can look through what you watched on Netflix and Crunchyroll, once you allow it under What I watched and played",
+            "If it cannot answer, it says so and offers the search"
           ],
           "small": {
-            "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.7.0/assistant-0.7.0-update.zip",
-            "sha256": "f2d521215fb49b6a5744c533d5062cb18453e1aed8029a16fc81a854ceb34139",
-            "size": 1236400,
+            "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.8.0/assistant-0.8.0-update.zip",
+            "sha256": "66f7b725c23c315d7c8cce0a53338afb47fcf7f97d30fe7ad18d8a891cf2b88c",
+            "size": 1239861,
             "parts": [
               {
                 "path": "Anthropic.dll",
@@ -2508,6 +2508,19 @@
               }
             ]
           }
+        },
+        {
+          "version": "0.7.0",
+          "api": 34,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.7.0/assistant-0.7.0.zip",
+          "sha256": "8f2bfbcf3e7ef24cfd5c97532d25ec1d2ef16c3d022170e8098271ea2d1cd277",
+          "size": 21696114,
+          "requires": {},
+          "changes": [
+            "Starts a film or video right at the part you ask for, instead of opening it first and then skipping",
+            "Finds parts more often, also when a line is not remembered exactly",
+            "When its voice fails while a film is open, it tries again"
+          ]
         },
         {
           "version": "0.6.0",
