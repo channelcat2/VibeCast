@@ -2455,19 +2455,23 @@
       "id": "assistant",
       "versions": [
         {
-          "version": "0.3.0",
-          "api": 30,
-          "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.3.0/assistant-0.3.0.zip",
-          "sha256": "632567f192f3886d587616e841dc997bf4a1c508cf2d5c2c14072dae76ac2cce",
-          "size": 21647145,
+          "version": "0.4.0",
+          "api": 31,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.4.0/assistant-0.4.0.zip",
+          "sha256": "ae71b85b9971b8fbef6363d59a039bd2ab852f1b6fe3b08b0e6ee377f7db2a47",
+          "size": 21665890,
           "requires": {},
           "changes": [
-            "Answers are read aloud with a natural voice, at a calmer volume that you can choose"
+            "Starts a clear match right away, such as the film with the volleyball",
+            "Answers much sooner, and ChatGPT has a Fast mode in the settings",
+            "Skips to a scene you ask for, and back again",
+            "Checks the quality of what is playing, and raises it",
+            "Follows a conversation for hours"
           ],
           "small": {
-            "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.3.0/assistant-0.3.0-update.zip",
-            "sha256": "5cc33df3a9ac97734716dc3620e5c2919c8148647cc11cae7bf398be60d331d1",
-            "size": 1187431,
+            "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.4.0/assistant-0.4.0-update.zip",
+            "sha256": "9bcc77936adb61053cb4f3434372c7db596d786cb15e1864b2da69bd7de6f300",
+            "size": 1206176,
             "parts": [
               {
                 "path": "Anthropic.dll",
@@ -2506,6 +2510,17 @@
               }
             ]
           }
+        },
+        {
+          "version": "0.3.0",
+          "api": 30,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.3.0/assistant-0.3.0.zip",
+          "sha256": "632567f192f3886d587616e841dc997bf4a1c508cf2d5c2c14072dae76ac2cce",
+          "size": 21647145,
+          "requires": {},
+          "changes": [
+            "Answers are read aloud with a natural voice, at a calmer volume that you can choose"
+          ]
         },
         {
           "version": "0.2.1",
