@@ -40,6 +40,7 @@ Ask while something plays: "who is that?", "what did they just say?", "what happ
 ### Scenes and quality
 
 - **Skip to a scene:** "skip to the part where they find the boat", or "show me when he says that". The answer appears for a moment, and then it plays from there. "Take me back to where I was" returns.
+- **Go to a part of something that isn't open yet:** "show me the part of that talk about Shakespeare". It opens the video or film, waits for ads, and goes to that part by itself. For an episode in your Plex, you can name the season and number. A film on a streaming service opens its page first: choose the service, and once the film plays, it goes there, if VibeCast can read all of its subtitles or the time is known.
 - **Check the quality:** "is this in 4K?" or "make it better quality". On YouTube and Twitch it can choose a higher quality for this video. A film from Plex always plays as the original file, and services such as Netflix choose by themselves, so there it tells you what you are getting and why.
 - It can also change the subtitles, sound track and speed of what is on, where the player offers that.
 
@@ -57,7 +58,9 @@ With the [Reelhound plugin](https://github.com/channelcat2/VibeCast-plugin-reelh
 
 ### Quicker answers
 
-With ChatGPT, **Fast mode** in the assistant's settings gets answers sooner, for more of your plan or credit per question. With any service, a smaller **Model** answers sooner than the most capable one.
+**Speed** in the assistant's settings has three steps. **Fast** answers soonest, **Smart** thinks longer and finds better things, and **Balanced** is in between. It picks the model and how long it thinks. Under **Model** you see which one that is, and can choose another one yourself.
+
+With ChatGPT, **Fast mode** also gets answers sooner, for more of your plan or credit per question. It is off until you turn it on.
 
 If it answers too often, set **When it answers** to **When called by name**. Then it only listens to "Claude, ..." or "ask Gemini for ...".
 
