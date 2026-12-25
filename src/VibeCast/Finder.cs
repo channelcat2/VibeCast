@@ -14,7 +14,7 @@ internal sealed class Finder(MainWindow window) : IGuide
     private const int Most = 3000;
     private static readonly TimeSpan LibraryFresh = TimeSpan.FromMinutes(15);
 
-    private sealed record Known(Pick Pick, Func<Task<string?>> Open, Func<Task<string?>>? Play, Func<Task<PartyItem?>>? Item);
+    private sealed record Known(Pick Pick, Func<Task<string?>> Open, Func<Task<string?>>? Play, Func<Task<PartyItem?>>? Item, Func<Task<(string Type, int Id)?>>? Tmdb);
     private readonly Dictionary<string, Known> _known = [];
     private readonly Queue<string> _order = [];
     private readonly Dictionary<string, string> _ids = [];
@@ -263,9 +263,83 @@ internal sealed class Finder(MainWindow window) : IGuide
 
     private static Task<string?> Do(Action open) { open(); return Task.FromResult<string?>(null); }
 
+    // ---- The library, and what comes into it ----
+
+    public async Task<IReadOnlyList<Pick>> Owned(OwnedWish wish, CancellationToken ct = default)
+    {
+        if (window.Server is not { } server) return [];
+        var all = await server.GetOwnedAsync(wish.Series ? "show" : "movie", wish.Person, ct).WaitAsync(TimeSpan.FromSeconds(15), ct);
+        static int Lines(PlexItem i) => i.Media?.Max(m => Height(m)) ?? 0;
+        return [.. from i in all
+            where (wish.Genre is null || i.Genres.Contains(wish.Genre, StringComparer.OrdinalIgnoreCase)) && (wish.FromYear is not { } first || i.Year >= first) && (wish.ToYear is not { } last || i.Year <= last)
+            group i by i.GuidUri is { Length: > 0 } same ? same : i.RatingKey into copies // A 4K copy is often in a library of its own.
+            let best = copies.MaxBy(Lines)
+            where !wish.Below4K || Lines(best) < 2160
+            orderby best.Year ?? 0 descending, best.Title
+            select Remember(best, best.Media?.MaxBy(Height))];
+
+        Pick Remember(PlexItem i, PlexMedia? m) => OfPlex(i, null) with { Quality = m is null ? "" : Height(m) switch { >= 2160 => "4K", >= 1080 => "1080p", >= 720 => "720p", > 0 => "SD", _ => "" }, Bytes = m?.Part?.Sum(p => p.Size) ?? 0 };
+    }
+
+    /// <summary>As the quality is called, for a wide film has fewer lines than that.</summary>
+    private static int Height(PlexMedia m) => m.VideoResolution?.ToLowerInvariant() switch { "4k" => 2160, { } r when int.TryParse(r, out var n) => n, "sd" => 480, _ => m.Width >= 3000 ? 2160 : m.Height };
+
+    private static Task<(string, int)?> Number(bool series, int? id) => Task.FromResult<(string, int)?>(id is > 0 and var n ? (series ? "tv" : "movie", n) : null);
+
+    private async Task<(string Type, int Id)?> NumberOf(PlexItem i)
+    {
+        var id = i.TmdbId ?? (Atlas.Shipped.OfPlex(PlexOnline.IdOf(i.GuidUri)) is >= 0 and var a ? Atlas.Shipped.Titles[a].Tmdb : 0);
+        if (id <= 0 && window.Server is { } server) id = (await server.GetItemAsync(i.RatingKey))?.TmdbId ?? 0;
+        return await Number(i.Type == "show", id);
+    }
+
+    public string? Downloader => window.Downloads?.Name;
+    private static string KeyOf(string type, int id) => $"{type}:{id}";
+
+    /// <summary>The errors of the plugin say in its own words what is wrong, which is told as those of the network are.</summary>
+    private static async Task<T> Ask<T>(IDownloadSource from, Func<Task<T>> ask)
+    {
+        try { return await ask(); }
+        catch (Exception e) when (Errors.IsNetwork(e) && e is not OperationCanceledException) { throw new System.Net.Http.HttpRequestException(from.Why(e), e); }
+    }
+
+    public async Task<DownloadOffer?> Offers(Pick pick, CancellationToken ct = default)
+    {
+        if (window.Downloads is not { } from || !_known.TryGetValue(pick.Id, out var k) || k.Tmdb is null || await k.Tmdb() is not { } t) return null;
+        var title = await Ask(from, () => from.TitleAsync(t.Type, t.Id, ct));
+        return new(KeyOf(t.Type, t.Id), [.. (title.Options ?? []).Select(o => (o.Id, o.Label))], title.Progress is { } p ? OfDownload(p) with { Key = KeyOf(t.Type, t.Id) } : null);
+    }
+
+    public async Task<string?> Download(Pick pick, string option, CancellationToken ct = default)
+    {
+        if (window.Downloads is not { } from) return "Nothing that downloads is connected.";
+        if (!_known.TryGetValue(pick.Id, out var k)) return await Gone;
+        if (k.Tmdb is null || await k.Tmdb() is not { } t) return "This can't be downloaded.";
+        try { return await from.ActAsync(t.Type, t.Id, option, ct); }
+        catch (Exception e) when (Errors.IsNetwork(e) && !ct.IsCancellationRequested) { return from.Why(e); }
+    }
+
+    public async Task<IReadOnlyList<DownloadNow>> Downloading(CancellationToken ct = default)
+    {
+        if (window.Downloads is not { } from) return [];
+        var list = await Ask(from, () => from.ProgressAsync(ct));
+        return [.. list.Items.Concat(list.Recent ?? []).Select(OfDownload).DistinctBy(d => d.Key)];
+    }
+
+    private DownloadNow OfDownload(DownloadProgress p)
+    {
+        var (item, done) = (p.ToItem(), p.Stage == "available");
+        var pick = Keep($"tmdb:{p.Type}:{p.Id}", id => new Pick(id, p.Type == "tv" ? PickKind.Series : PickKind.Film, p.Title)
+        {
+            Year = int.TryParse(p.Year, out var y) ? y : null, Picture = Web(FoundTitle.Picture(p.Poster, "w342")),
+        }, () => OnPage(() => Shell.Open(new FoundScreen(Shell, p.Type, p.Id, null, item, false))), tmdb: () => Number(p.Type == "tv", p.Id));
+        var line = p.Describe(DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+        return new(KeyOf(p.Type, p.Id), pick, done ? 1 : p.Stage == "downloading" ? Math.Clamp(p.Percent ?? 0, 0, 1) : null, done ? "In your Plex" : p.Short, done) { Detail = done ? p.Quality ?? "" : line.StartsWith(p.Short, StringComparison.Ordinal) ? line[p.Short.Length..].Trim(' ', '·') : line };
+    }
+
     // ---- What becomes a pick ----
 
-    private Pick Keep(string key, Func<string, Pick> make, Func<Task<string?>> open, Func<Task<string?>>? play = null, Func<Task<PartyItem?>>? item = null)
+    private Pick Keep(string key, Func<string, Pick> make, Func<Task<string?>> open, Func<Task<string?>>? play = null, Func<Task<PartyItem?>>? item = null, Func<Task<(string Type, int Id)?>>? tmdb = null)
     {
         if (!_ids.TryGetValue(key, out var id))
         {
@@ -274,7 +348,7 @@ internal sealed class Finder(MainWindow window) : IGuide
             if (_order.Count > Most && _ids.Remove(_order.Dequeue(), out var old)) _known.Remove(old);
         }
         var pick = make(id) with { Plays = play is not null };
-        _known[id] = new(pick, open, play, item);
+        _known[id] = new(pick, open, play, item, tmdb);
         return pick;
     }
 
@@ -295,13 +369,13 @@ internal sealed class Finder(MainWindow window) : IGuide
             Picture = picture is null || images is null ? null : (w, ct) => images.LoadAsync(PlexServer.ImagePath(picture, w, episode ? w * 9 / 16 : w * 3 / 2), w, ct),
         },
         () => OnPage(() => { if (episode) Shell.Play(i); else Details.Open(Shell, i); }),
-        i.Type is "movie" or "episode" ? () => OnPage(() => Shell.Play(i)) : null, () => window.Together.Named(i));
+        i.Type is "movie" or "episode" ? () => OnPage(() => Shell.Play(i)) : null, () => window.Together.Named(i), i.Type is "movie" or "show" ? () => NumberOf(i) : null);
     }
 
     private Pick OfCatalog(CatalogTitle t) => Keep($"catalog:{t.Id}", id => new Pick(id, t.Type == "show" ? PickKind.Series : PickKind.Film, t.Title)
     {
         Year = t.Year, About = t.Description, Genres = t.Genres, Minutes = t.Minutes, Rating = t.Imdb, Where = string.Join(", ", t.Platforms.Take(3).Select(p => p.Service)), Picture = Web(t.Poster),
-    }, () => OnPage(() => Shell.Open(new FoundScreen(Shell, t.Type == "show" ? "tv" : "movie", t.TmdbId ?? 0, null, t.ToItem(), false, t))));
+    }, () => OnPage(() => Shell.Open(new FoundScreen(Shell, t.Type == "show" ? "tv" : "movie", t.TmdbId ?? 0, null, t.ToItem(), false, t))), tmdb: () => Number(t.Type == "show", t.TmdbId));
 
     private Pick OfWeb(WebPlace p) => Keep(p.Key, id => new Pick(id, p.App == "youtube" ? PickKind.Video : p.IsSeries ? PickKind.Series : PickKind.Film, p.Title)
     {
@@ -317,7 +391,7 @@ internal sealed class Finder(MainWindow window) : IGuide
         return Keep($"atlas:{index}", id => new Pick(id, t.Series ? PickKind.Series : PickKind.Film, t.Name)
         {
             Year = t.Year > 0 ? t.Year : null, Genres = GenresOf(t), Minutes = t.Minutes, SeenDays = days, Picture = (w, ct) => posters.LoadAsync(index, w > 200, ct),
-        }, () => OnPage(() => Shell.Open(new FoundScreen(Shell, t.Series ? "tv" : "movie", t.Tmdb, t.PlexId.Length > 0 ? t.PlexId : null, new FoundTitle { Type = t.Series ? "tv" : "movie", Id = t.Tmdb, PlexId = t.PlexId.Length > 0 ? t.PlexId : null, Title = t.Name, Year = t.Year > 0 ? t.Year.ToString() : "" }.ToItem(), false))));
+        }, () => OnPage(() => Shell.Open(new FoundScreen(Shell, t.Series ? "tv" : "movie", t.Tmdb, t.PlexId.Length > 0 ? t.PlexId : null, new FoundTitle { Type = t.Series ? "tv" : "movie", Id = t.Tmdb, PlexId = t.PlexId.Length > 0 ? t.PlexId : null, Title = t.Name, Year = t.Year > 0 ? t.Year.ToString() : "" }.ToItem(), false))), tmdb: () => Number(t.Series, t.Tmdb));
     }
 
     private Pick OfHistory(WatchedTitle h) => Keep($"seen:{h.App}:{h.Id}", id => new Pick(id, h.Series ? PickKind.Series : PickKind.Film, h.Title)

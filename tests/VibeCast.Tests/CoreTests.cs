@@ -127,6 +127,9 @@ public class CoreTests
         Assert.Equal("501", film.Role![0].Id);
         Assert.NotEmpty(await s.GetByPersonAsync("501", "actor"));
         Assert.Contains(f.Requests, r => r.Contains("actor=501"));
+        Assert.Equal(5, (await s.GetOwnedAsync("movie", "somebody")).Count);
+        Assert.Contains(f.Requests, r => r.Contains("/library/sections/1/all") && r.Contains("actor=501") && r.Contains("includeGuids=1"));
+        Assert.Empty(await s.GetOwnedAsync("movie", "Somebody Else")); // Nearly the same name is another person.
         await s.ForgetProgressAsync(film);
         Assert.Contains(f.Requests, r => r.Contains("/actions/removeFromContinueWatching") && r.Contains("ratingKey=3"));
     }

@@ -152,6 +152,41 @@ public sealed class PlexServer(HttpClient http, string clientId, string baseUri,
         return found.SelectMany(x => x).DistinctBy(i => i.RatingKey).OrderByDescending(i => i.Year ?? 0).ToList();
     }
 
+    /// <summary>
+    /// The films or series of this server with what is known of their files and their TMDB numbers. With a name, only those that somebody of exactly this
+    /// name plays in or directed. The same title of two libraries comes twice.
+    /// </summary>
+    public async Task<List<PlexItem>> GetOwnedAsync(string type, string? person, CancellationToken ct = default)
+    {
+        var libraries = (await GetLibrariesAsync(ct).ConfigureAwait(false)).Where(l => l.Type == type && KnownTitles.Has(l)).ToList();
+        List<(PlexDirectory Library, string Filter)> places;
+        if (person is null) places = [.. libraries.Select(l => (l, ""))];
+        else
+        {
+            var hubs = (await Get($"/hubs/search?query={E(person)}&limit=20", ct).ConfigureAwait(false)).Hub ?? [];
+            places = [.. (from d in hubs.SelectMany(h => h.Directory ?? [])
+                where string.Equals(d.Tag?.Trim(), person.Trim(), StringComparison.OrdinalIgnoreCase) && d.Filter?.Split('=') is ["actor" or "director", { Length: > 0 } id] && id.All(char.IsAsciiDigit)
+                from l in libraries where l.Key == d.LibrarySectionID select (l, "&" + d.Filter)).Distinct()];
+        }
+        var found = await Task.WhenAll(places.Select(async p =>
+        {
+            const int page = 500;
+            var items = new List<PlexItem>();
+            try
+            {
+                while (true)
+                {
+                    var c = await Get($"/library/sections/{E(p.Library.Key)}/all?type={(type == "show" ? 2 : 1)}{p.Filter}&sort=titleSort&includeGuids=1&excludeFields=summary&excludeElements=Role,Director,Writer,Country,Collection,Producer"
+                        + $"&X-Plex-Container-Start={items.Count}&X-Plex-Container-Size={page}", ct).ConfigureAwait(false);
+                    items.AddRange(c.Metadata ?? []);
+                    if (c.Metadata is not { Count: > 0 } || items.Count >= (c.TotalSize ?? 0)) return items;
+                }
+            }
+            catch (HttpRequestException e) when (e.StatusCode is not null) { return items; } // One library that says no does not spoil the others.
+        })).ConfigureAwait(false);
+        return [.. found.SelectMany(x => x).Where(KnownTitles.Is).DistinctBy(i => i.RatingKey)];
+    }
+
     /// <summary>Takes a title out of Continue Watching. Its place is kept, and it comes back when it is played again.</summary>
     public Task ForgetProgressAsync(PlexItem item, CancellationToken ct = default) =>
         Send(HttpMethod.Put, $"/actions/removeFromContinueWatching?ratingKey={E(item.RatingKey)}", ct);

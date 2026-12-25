@@ -35,6 +35,41 @@ public sealed record Pick(string Id, PickKind Kind, string Title)
     public bool Wide { get; init; }
     /// <summary>Loads its picture about this many pixels wide, on any thread. Null when there is none.</summary>
     public Func<int, CancellationToken, Task<BitmapSource?>>? Picture { get; init; }
+    /// <summary>The best copy of a film in their own library, such as "4K", "1080p" or "SD". Only from <see cref="IGuide.Owned"/>, and empty when it is not known. Since version 32.</summary>
+    public string Quality { get; init; } = "";
+    /// <summary>How large that copy is. 0 when it is not known. Since version 32.</summary>
+    public long Bytes { get; init; }
+}
+
+/// <summary>Which of the films or series in their own library. What is not set does not matter. Since version 32.</summary>
+public sealed record OwnedWish
+{
+    public bool Series { get; init; }
+    /// <summary>The full name of somebody who plays in it or directed it.</summary>
+    public string? Person { get; init; }
+    /// <summary>As the library calls it.</summary>
+    public string? Genre { get; init; }
+    public int? FromYear { get; init; }
+    public int? ToYear { get; init; }
+    /// <summary>Only films whose best copy is less than 4K.</summary>
+    public bool Below4K { get; init; }
+}
+
+/// <summary>What the plugin that downloads can do about a title now. Since version 32.</summary>
+/// <param name="Key">The same as <see cref="DownloadNow.Key"/> of its download.</param>
+/// <param name="Options">Such as "Upgrade to 4K". Empty when there is nothing to do.</param>
+/// <param name="Now">It is on its way already.</param>
+public sealed record DownloadOffer(string Key, IReadOnlyList<(string Id, string Label)> Options, DownloadNow? Now);
+
+/// <summary>A download that runs, or was finished lately. Since version 32.</summary>
+/// <param name="Pick">Its page.</param>
+/// <param name="Part">From 0 to 1. Null while there is nothing to measure, such as while it looks for a copy.</param>
+/// <param name="Text">In words for the screen, such as "Downloading 42%".</param>
+/// <param name="Done">It is in the library.</param>
+public sealed record DownloadNow(string Key, Pick Pick, double? Part, string Text, bool Done)
+{
+    /// <summary>More of it, such as how long it takes and the quality. Empty when nothing is known.</summary>
+    public string Detail { get; init; } = "";
 }
 
 /// <summary>What somebody is in the mood for. What is not set does not matter. Since version 29.</summary>
@@ -131,6 +166,19 @@ public interface IGuide
     Task<string?> Seek(TimeSpan at, bool plays);
     /// <summary>Picks one of the <see cref="PlayerInfo.Choices"/>, for what is on now. Says what is wrong, or null. Since version 31.</summary>
     Task<string?> Choose(string name, string option);
+    /// <summary>All films or series of their own library that fit, the newest first. Throws when the library does not answer. Since version 32.</summary>
+    Task<IReadOnlyList<Pick>> Owned(OwnedWish wish, CancellationToken ct = default);
+    /// <summary>The name of the plugin that downloads, such as "Reelhound", when it is connected. Since version 32.</summary>
+    string? Downloader { get; }
+    /// <summary>What can be downloaded for a film or series, asked now. Null when it isn't one that the plugin knows. Since version 32.</summary>
+    Task<DownloadOffer?> Offers(Pick pick, CancellationToken ct = default);
+    /// <summary>
+    /// Does one of the <see cref="DownloadOffer.Options"/>. It takes time and space, and an upgrade can take the place of the copy that is there, so only do it once the
+    /// person has said yes to exactly this. Says what is wrong, or null. Since version 32.
+    /// </summary>
+    Task<string?> Download(Pick pick, string option, CancellationToken ct = default);
+    /// <summary>Everything on its way, and what came lately. Since version 32.</summary>
+    Task<IReadOnlyList<DownloadNow>> Downloading(CancellationToken ct = default);
     /// <summary>There is a party with a queue that the person may add to.</summary>
     bool HasQueue { get; }
     /// <summary>Its page. Says what is wrong, or null.</summary>

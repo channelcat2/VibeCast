@@ -76,6 +76,10 @@ public sealed class PlexDirectory
     /// <summary>Where a library gets its descriptions from, such as "tv.plex.agents.movie". See <see cref="KnownTitles"/>.</summary>
     public string? Agent { get; set; }
     public int Size { get; set; }
+    /// <summary>For a person that a search found: the name, and what lists their titles in that library, such as "actor=501".</summary>
+    public string? Tag { get; set; }
+    public string? Filter { get; set; }
+    public string? LibrarySectionID { get; set; }
 }
 
 public sealed class PlexHub
@@ -83,6 +87,8 @@ public sealed class PlexHub
     public string Title { get; set; } = "";
     public string HubIdentifier { get; set; } = "";
     [JsonPropertyName("Metadata")] public List<PlexItem>? Metadata { get; set; }
+    /// <summary>People and genres, in the answer to a search.</summary>
+    [JsonPropertyName("Directory")] public List<PlexDirectory>? Directory { get; set; }
     /// <summary>Holds films and episodes that were started but not finished.</summary>
     [JsonIgnore] public bool IsResume => HubIdentifier.Contains("continue") || HubIdentifier.Contains("inprogress");
 }
@@ -262,6 +268,8 @@ public sealed class PlexPart
     public string Id { get; set; } = "";
     public string Key { get; set; } = "";
     public long Duration { get; set; }
+    /// <summary>Of the file, in bytes.</summary>
+    public long Size { get; set; }
     /// <summary>Such as "sd" when the server has made small pictures of every few seconds of it.</summary>
     public string? Indexes { get; set; }
     [JsonIgnore] public bool HasPictures => Indexes?.Split(',').Contains("sd") ?? false;

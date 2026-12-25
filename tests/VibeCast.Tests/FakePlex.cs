@@ -117,7 +117,7 @@ public sealed class FakePlex : IDisposable
             case "/hubs/search":
                 Container(c, new { size = 3, Hub = q["query"] == "nothing" ? [] : new object[] {
                     new { title = "Movies", hubIdentifier = "movie", Metadata = q["query"]!.Contains("dune") ? [Dune()] : Enumerable.Range(20, 5).Select(i => Movie(i)).ToArray() },
-                    new { title = "Actors", hubIdentifier = "actor", Directory = new[] { new { key = "/x", title = "Somebody" } } },
+                    new { title = "Actors", hubIdentifier = "actor", Directory = new[] { new { key = "/x", title = "Somebody", tag = "Somebody", id = 501, filter = "actor=501", librarySectionID = 1 } } },
                     new { title = "Shows", hubIdentifier = "show", Metadata = new[] { Show() } } } });
                 return;
             case "/library/sections/1/all":

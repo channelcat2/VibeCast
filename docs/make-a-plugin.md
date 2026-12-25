@@ -107,6 +107,8 @@ Since `api` 30, `Story` tells more about what is on: the episode, the cast, and 
 
 Since `api` 31, `Player` tells what can be chosen about what is on, such as its quality and subtitles, and `Choose` chooses it. `Script` gives all that is said in it, also what comes later, where the subtitles can be read, and `Seek` goes to a place. In a party, only those who may use the player can. Each of them says what is wrong, or null.
 
+Since `api` 32, `Owned` lists the films or series of the person's own library, by who plays in them, genre, years and quality. With a plugin that downloads, `Downloader` is its name, `Offers` tells what it can do for a title, such as "Upgrade to 4K", `Download` does that, and `Downloading` tells how far everything is. Show the person exactly what will start, and call `Download` only after they said yes.
+
 What somebody watched is private. Don't send it, or what is on the screen, to a service before the person has turned that on in your settings.
 
 - `host.AddAssistant` hears what is said to the microphone button before it becomes a search. `Takes` says at once whether the words are for you, and `Ask` gets them. Titles and commands such as "pause" should stay with VibeCast.
