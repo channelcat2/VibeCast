@@ -26,7 +26,7 @@ To add a key, choose **Get a key**. The page of the service opens on the PC, whe
 - Keep talking. It knows what you asked before, so "something shorter" is enough. A few minutes after you close it, it still does.
 - OK opens the page of a film or series, and starts a video or game. Play starts it right away, and Menu shows what else you can do.
 - **Stop**, or Back, ends an answer at any time. A film that was paused to listen goes on.
-- **Read answers aloud** uses a voice of Windows. Turn it off, or choose another voice and speed, in its settings.
+- **Read answers aloud** uses a natural voice that is made on your PC. It needs one download of 350 MB, which starts by itself, and until then answers are only shown as text. Turn it off, or choose another voice, volume and speed, in its settings.
 
 ### About what you're watching
 
