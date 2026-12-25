@@ -73,13 +73,15 @@ internal sealed class PlaneDirector
 
     private Vector3 _eye;
     private double _pace, _held, _min = 9, _max;
-    private int _steps, _leaps;
+    private int _steps, _leaps, _leapt, _all;
     private Vector2 _spotWas;
     private float _bigWas;
     private void Watch(PlaneCamera c, double gone)
     {
         var v = gone > 0 ? Vector3.Distance(c.Eye, _eye) / gone : 0;
         _eye = c.Eye;
+        // After a leap it begins anew, or that one step would make all after it seem uneven.
+        if (Over is { } over && over.Leaps != _leapt) { _leapt = over.Leaps; _all++; _held = 0; _pace = 0; return; }
         // Only while it flies along with one and nobody turns it.
         _held = Target is { Seen: 1 } && _u >= 1 && _rush == 0 && _turn == _wantTurn && _up == _wantUp && _zoom == _wantZoom && Spot == _spotWas && Big == _bigWas ? _held + gone : 0;
         (_spotWas, _bigWas) = (Spot, Big);
@@ -96,9 +98,9 @@ internal sealed class PlaneDirector
     public Airspace? Over;
     public string? Said()
     {
-        var said = _steps < 60 ? null : FormattableString.Invariant($"; the camera flew at {_min * 100:0} to {_max * 100:0} % of the reported speed, {_leaps} of {_steps} steps uneven");
-        (_steps, _leaps, _min, _max) = (0, 0, 9, 0);
-        return said;
+        var said = (_all == 0 ? "" : $"; {_all} times everything was somewhere else at once, as nobody had looked for long") + (_steps < 60 ? "" : FormattableString.Invariant($"; the camera flew at {_min * 100:0} to {_max * 100:0} % of the reported speed, {_leaps} of {_steps} steps uneven"));
+        (_steps, _leaps, _all, _min, _max) = (0, 0, 0, 9, 0);
+        return said.Length > 0 ? said : null;
     }
 
     private PlaneCamera Next(double t, double gone, float free)

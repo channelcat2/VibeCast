@@ -699,7 +699,7 @@ internal sealed class PlanesScreen : Screen, IOutside
         _over.Text = (_tour ? "Tour  ·  " : "") + (_air.Place is null ? "Demo flight" : km < 8 ? "Overhead" : $"{OutsideView.Far(km)} {wind} of {_air.City}");
         _head.Text = PlaneLook.Name(p);
         _under.Text = PlaneLook.Under(p);
-        var later = (DateTime.UtcNow - s.At).TotalSeconds;
+        var later = _air.Later(s);
         Fact(0, "Altitude", OutsideView.High(p.Height(later)));
         Fact(1, "Ground speed", OutsideView.Fast(p.Knots));
         Fact(2, "Heading", $"{PlaneLook.Heading(p.Track)} {OutsideView.Winds[(int)Math.Round(((p.Track % 360) + 360) % 360 / 45) % 8]}");
