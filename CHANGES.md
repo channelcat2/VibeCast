@@ -3,7 +3,7 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
-- Airplanes and the other moving themes run more smoothly behind the home page, above all on slower PCs
+- Airplanes and the other moving themes should run more smoothly behind the home page, above all on slower PCs
 
 ## 0.1.240
 - One quick menu: Menu on the remote, or hold Esc, opens a bar at the bottom with Home, Party, what is on, Search and Settings
