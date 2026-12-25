@@ -2346,41 +2346,30 @@ public sealed partial class MainWindow : Window, IShell
     /// <summary>The app was opened from a page, which Back at its start goes back to instead of home.</summary>
     private bool _backToPage;
 
-    public string? OpenOffer(string url, string title)
+    public string? OpenOffer(string url, string title, string? service = null)
     {
-        if (!Uri.TryCreate(url, UriKind.Absolute, out var u) || u.Scheme != "https") return "Can't open that address.";
-        var host = u.Host.ToLowerInvariant();
-        // Netflix and YouTube go straight to the film, which then plays.
-        if ((host == "netflix.com" || host.EndsWith(".netflix.com")) && System.Text.RegularExpressions.Regex.Match(u.AbsolutePath, @"^/(?:[a-z-]+/)?(?:title|watch)/(\d{1,12})$") is { Success: true } n)
+        var to = OfferLink.Of(url, service, title);
+        if (to.Film is { } film)
         {
-            Watch(new WebPlace("netflix", n.Groups[1].Value, title, "", null, 0, 0, 0));
+            Watch(new WebPlace(to.App!, film, title, "", null, 0, 0, 0)); // Netflix and YouTube go straight to the film, which then plays.
             return null;
         }
-        if ((host == "youtube.com" || host.EndsWith(".youtube.com")) && u.AbsolutePath == "/watch"
-            && System.Web.HttpUtility.ParseQueryString(u.Query)["v"] is { Length: 11 } v && v.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_'))
+        if (WebApp.All.FirstOrDefault(a => a.Id == to.App) is { } app)
         {
-            Watch(new WebPlace("youtube", v, title, "", null, 0, 0, 0));
+            var fromPage = !_atHome && _stack.Count > 0 && !_playback.Active;
+            if (to.Url is { } page) Choose(Together.Of(app.Id, page, title), () => { SwitchTo(app, null, page); _backToPage = fromPage; });
+            else
+            {
+                _ = Search(title, app.Id); // The link says nothing of use, so the app looks for the title itself.
+                _backToPage = fromPage;
+            }
             return null;
         }
-        // JustWatch sends Prime Video's titles through Amazon's own address, which Prime Video's page also takes.
-        if (host == "watch.amazon.com" && u.AbsolutePath == "/detail" && System.Web.HttpUtility.ParseQueryString(u.Query)["gti"] is { Length: < 100 } gti
-            && gti.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-') && WebApp.All.FirstOrDefault(a => a.Id == "prime") is { } prime)
-        {
-            SwitchTo(prime, null, "https://www.primevideo.com/detail?gti=" + gti); // A party has no name for it before its page is there.
-            return null;
-        }
-        // YouTube TV is a service of its own, not YouTube.
-        if (host != "tv.youtube.com" && WebApp.All.FirstOrDefault(a => Domain(new Uri(a.Home).Host) == Domain(host)) is { } app)
-        {
-            Choose(Together.Of(app.Id, u.AbsoluteUri, title), () => SwitchTo(app, null, u.AbsoluteUri));
-            return null;
-        }
-        // A service VibeCast has no page for yet.
-        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(u.AbsoluteUri) { UseShellExecute = true }); }
+        if (to.Url is null) return "Can't open that address.";
+        // A service VibeCast has no app for.
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(to.Url) { UseShellExecute = true }); }
         catch (System.ComponentModel.Win32Exception) { return "Couldn't open a web browser."; }
         return "Opened in your web browser.";
-
-        static string Domain(string host) => string.Join('.', host.ToLowerInvariant().Split('.').TakeLast(2));
     }
 
     public void SetSubtitles(SubtitleStyle style)

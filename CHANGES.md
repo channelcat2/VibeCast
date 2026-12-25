@@ -5,6 +5,10 @@ The app shows this list when a new version is ready, after an update, and under 
 ## Next
 - Everything you ask with the voice button goes to the Assistant when it is set up, also a title
 - The Assistant can look through what you watched on Netflix and Crunchyroll, once you allow it
+- Where to watch: titles open in VibeCast whenever it has an app for the service, also Crunchyroll, not in a web browser
+
+## 0.1.237
+- Crunchyroll: an episode paused for long stays there instead of its website showing, and Play goes on from the same place
 
 ## 0.1.236
 - YouTube videos that have 5.1 sound now play in 5.1 on a TV or receiver that supports it

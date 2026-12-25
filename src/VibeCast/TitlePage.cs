@@ -426,7 +426,7 @@ public sealed class FoundScreen : Screen
             {
                 "subscription" => (MenuIcons.Check, "Included"), "free" => (Gift, "Free"), "ads" => (Gift, "Free with ads"), "rent" => (MenuIcons.Clock, $"Rent {w.Price}"), _ => (Bag, p.Ways.Count > 2 ? w.Price! : $"Buy {w.Price}"),
             }).ToList();
-            cards.Add(new ServiceCard($"{p.ServiceId}|{p.Detail}", service.Id, name, service.Within, ways, p.Quality, () => Open(p.Url)));
+            cards.Add(new ServiceCard($"{p.ServiceId}|{p.Detail}", service.Id, name, service.Within, ways, p.Quality, () => Open(p.Url, p.Service)));
         }
         _where.Set(cards);
         var country = new RegionInfo(_shell.Catalog.Country).EnglishName;
@@ -439,9 +439,9 @@ public sealed class FoundScreen : Screen
     private const string Gift = "M4 11H20V20H4ZM3 7H21V11H3ZM12 7V20M12 7C9 7 7 6 7.500 4.300C8.200 2.500 11 3.500 12 7C13 3.500 15.800 2.500 16.500 4.300C17 6 15 7 12 7", Bag = "M5 8H19L20 20.500H4ZM8.500 10.500V7A3.500 3.500 0 0 1 15.500 7V10.500";
     private string? _ownKey;
 
-    private void Open(string url)
+    private void Open(string url, string service)
     {
-        if (_shell.OpenOffer(url, TitleName) is { } said) Say(_whereNote, said);
+        if (_shell.OpenOffer(url, TitleName, service) is { } said) Say(_whereNote, said);
     }
 
     /// <summary>Reddit's threads about it. Slow at times, so it comes last and never holds up the rest.</summary>

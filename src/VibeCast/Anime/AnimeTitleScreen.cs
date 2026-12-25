@@ -42,13 +42,13 @@ internal sealed class AnimeTitleScreen : Screen
             foreach (var p in known.Platforms)
             {
                 var service = ServiceName.Of(p.Service);
-                first.Add(new ServiceCard($"{p.ServiceId}|{p.Detail}", service.Id, service.Name, service.Within, [.. p.Ways.Take(2).Select(w => (w.Kind is "rent" ? MenuIcons.Clock : MenuIcons.Check, w.Kind switch { "subscription" => "Included", "free" => "Free", "ads" => "Free with ads", "rent" => $"Rent {w.Price}", _ => $"Buy {w.Price}" }))], p.Quality, () => Go(p.Url)));
+                first.Add(new ServiceCard($"{p.ServiceId}|{p.Detail}", service.Id, service.Name, service.Within, [.. p.Ways.Take(2).Select(w => (w.Kind is "rent" ? MenuIcons.Clock : MenuIcons.Check, w.Kind switch { "subscription" => "Included", "free" => "Free", "ads" => "Free with ads", "rent" => $"Rent {w.Price}", _ => $"Buy {w.Price}" }))], p.Quality, () => Go(p.Url, p.Service)));
             }
         else if (_looked && _catalog is null)
             foreach (var p in _title.Places)
             {
                 var service = ServiceName.Of(p.Site);
-                first.Add(new ServiceCard(p.Url, service.Id, service.Name, service.Within, [(MenuIcons.About, "On AniList's list")], "", () => Go(p.Url.Replace("http://", "https://"))));
+                first.Add(new ServiceCard(p.Url, service.Id, service.Name, service.Within, [(MenuIcons.About, "On AniList's list")], "", () => Go(p.Url, p.Site)));
             }
         GlideButton Button(string key, string label, string icon, Action act) => new(key, label, ink => MenuIcons.Draw(icon, 29, ink, 2.3), new(System.Windows.Media.Color.FromRgb(0x15, 0x16, 0x1C)), act);
         var more = new List<GlideItem>();
@@ -119,7 +119,7 @@ internal sealed class AnimeTitleScreen : Screen
         else Details.Open(_window, own);
     }
 
-    private void Go(string url) { if (_window.OpenOffer(url, _title.Series) is { } said) _note.Text = said; }
+    private void Go(string url, string service) { if (_window.OpenOffer(url, _title.Series, service) is { } said) _note.Text = said; }
 
     /// <summary>The page that every film and series has, with critics, Reddit and the watchlist.</summary>
     private void More() => Discover.Open(_window, new FoundTitle
