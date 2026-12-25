@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.239
 - Everything you ask with the voice button goes to the Assistant when it is set up, also a title
 - The Assistant can look through what you watched on Netflix and Crunchyroll, once you allow it
 
