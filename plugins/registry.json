@@ -2455,22 +2455,21 @@
       "id": "assistant",
       "versions": [
         {
-          "version": "0.6.0",
-          "api": 33,
-          "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.6.0/assistant-0.6.0.zip",
-          "sha256": "e9f190b49a05a6dcf121512a1432a2c0cbfc36ec52821f808b4903d312aae2e9",
-          "size": 21691914,
+          "version": "0.7.0",
+          "api": 34,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.7.0/assistant-0.7.0.zip",
+          "sha256": "8f2bfbcf3e7ef24cfd5c97532d25ec1d2ef16c3d022170e8098271ea2d1cd277",
+          "size": 21696114,
           "requires": {},
           "changes": [
-            "Ask for a part of a video that is not open yet, and the assistant opens it and goes to that part by itself",
-            "New setting Speed: Fast, Balanced or Smart. It picks the model and how long it thinks",
-            "With a ChatGPT plan, Balanced now uses a quicker model than before",
-            "The voice starts speaking sooner"
+            "Starts a film or video right at the part you ask for, instead of opening it first and then skipping",
+            "Finds parts more often, also when a line is not remembered exactly",
+            "When its voice fails while a film is open, it tries again"
           ],
           "small": {
-            "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.6.0/assistant-0.6.0-update.zip",
-            "sha256": "2207658f9f6b9cac4094bcd5e821d2da4f346481f3cae0177b5c6151282e18cd",
-            "size": 1232200,
+            "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.7.0/assistant-0.7.0-update.zip",
+            "sha256": "f2d521215fb49b6a5744c533d5062cb18453e1aed8029a16fc81a854ceb34139",
+            "size": 1236400,
             "parts": [
               {
                 "path": "Anthropic.dll",
@@ -2509,6 +2508,20 @@
               }
             ]
           }
+        },
+        {
+          "version": "0.6.0",
+          "api": 33,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.6.0/assistant-0.6.0.zip",
+          "sha256": "e9f190b49a05a6dcf121512a1432a2c0cbfc36ec52821f808b4903d312aae2e9",
+          "size": 21691914,
+          "requires": {},
+          "changes": [
+            "Ask for a part of a video that is not open yet, and the assistant opens it and goes to that part by itself",
+            "New setting Speed: Fast, Balanced or Smart. It picks the model and how long it thinks",
+            "With a ChatGPT plan, Balanced now uses a quicker model than before",
+            "The voice starts speaking sooner"
+          ]
         },
         {
           "version": "0.5.1",
