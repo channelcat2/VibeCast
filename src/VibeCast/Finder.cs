@@ -290,6 +290,7 @@ internal sealed class Finder(MainWindow window) : IGuide
         {
             if (await server.GetItemAsync(item.RatingKey) is not { } full || MediaChoice.Best(full) is not { } choice) return null;
             var (whole, lines) = await FilmScript.Best(choice.SubtitlesInVlc(), choice.CurrentSubtitle, full.Duration, FilmScript.Language, s => FilmScript.Read(server, choice.Part.Key, s, VlcEngine.Log, CancellationToken.None));
+            if (lines.Count == 0) VlcEngine.Log($"no lines of the film to look in: {FilmScript.Why(choice.SubtitlesInVlc())}");
             return new(whole, [.. lines.Select(l => (l.At, l.Text))], full.Chapter is { Count: > 1 } all ? [.. all.Select(c => (TimeSpan.FromMilliseconds(c.StartTimeOffset), c.Name))] : [], TimeSpan.FromMilliseconds(full.Duration));
         }
     }

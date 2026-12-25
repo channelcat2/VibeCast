@@ -43,6 +43,11 @@ public static class FilmScript
         return best;
     }
 
+    /// <summary>For the log, when there are no lines: what there is instead, such as "none of 3 subtitles is text (pgs, vobsub)".</summary>
+    public static string Why(IReadOnlyList<PlexStream> subtitles) => subtitles.Count == 0 ? "it has no subtitles"
+        : subtitles.Count(Readable) is > 0 and var n ? $"{n} of {subtitles.Count} subtitles are text, but no line could be read"
+        : $"none of {subtitles.Count} subtitles is text ({string.Join(", ", subtitles.Select(s => s.Codec ?? "unknown").Distinct())})";
+
     /// <summary>The lines of one of them. Throws when the server does not answer.</summary>
     /// <param name="file">The film they are in, as the server calls it.</param>
     public static async Task<(bool Whole, List<SubtitleLine> Lines)> Read(PlexServer server, string file, PlexStream stream, Action<string>? log, CancellationToken ct)

@@ -1743,6 +1743,7 @@ public sealed class Playback
         var chosen = on >= 0 && on < _subtitles.Count ? _subtitles[on] : null;
         var run = _run;
         var got = await FilmScript.Best(_subtitles, chosen, Length, FilmScript.Language, s => run == _run ? LinesOf(s, ct) : Task.FromResult((false, new List<SubtitleLine>())));
+        if (run == _run && got.Lines.Count == 0) VlcEngine.Log($"no lines of the film to look in: {FilmScript.Why(_subtitles)}");
         return run == _run ? got : (false, []);
     }
 
