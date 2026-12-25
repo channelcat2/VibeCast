@@ -145,7 +145,7 @@ public sealed class VoiceSearch
         _sound.Clear();
         var since = Environment.TickCount64;
         var heard = await _speech.Read(sound);
-        InputLog.Note($"Voice: {(heard is null ? "not understood" : heard.Trim().Length == 0 ? "nothing in it" : "understood")} after {Environment.TickCount64 - since} ms");
+        InputLog.Note($"Voice: {(heard is null ? "not understood" : heard.Trim().Length == 0 ? "nothing in it" : "understood")} after {Environment.TickCount64 - since} ms, on {_speech.Threads} threads");
         if (turn != _turn || !IsOpen) return;
         if (heard is null) { Fail("Voice search failed", "Try again. If the problem continues, restart VibeCast"); return; }
         await Follow(heard, sound);

@@ -5,6 +5,9 @@ The app shows this list when a new version is ready, after an update, and under 
 ## Next
 - YouTube videos that have 5.1 sound now play in 5.1 on a TV or receiver that supports it
 
+## 0.1.235
+- Voice search understands you sooner on many PCs, such as those with a Core i7-9700K
+
 ## 0.1.234
 - YouTube comments have larger text and a frame that glides along. Replies unfold below their comment, and Back folds them
 - YouTube comments show pins, creator comments and creator hearts, and switch between Top and Newest at the top
