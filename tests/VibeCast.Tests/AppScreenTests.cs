@@ -511,6 +511,17 @@ public class ControlsTests(HeadlessEdge edge) : AppProgressTestsShared(edge), IC
     }
 }
 
+public class ScriptNameTests
+{
+    /// <summary>JavaScript lets a second function of the same name take the place of the first without a word.</summary>
+    [Fact]
+    public void NoFunctionIsReplacedByAnotherOfItsName()
+    {
+        foreach (var file in new[] { "tv.js", "watch.js", "youtube.js", "twitch.js", "crunchyroll.js", "netflix.js" })
+            Assert.Empty(System.Text.RegularExpressions.Regex.Matches(AppScreenTests.Read(file), @"^  (?:async )?function\*? (\w+)\(", System.Text.RegularExpressions.RegexOptions.Multiline).GroupBy(m => m.Groups[1].Value).Where(g => g.Count() > 1).Select(g => $"{file}: {g.Key}"));
+    }
+}
+
 /// <summary>Twitch has its choices of quality in a menu of its player, which is opened and closed for it.</summary>
 public class TwitchQualityTests(HeadlessEdge edge) : AppProgressTestsShared(edge), IClassFixture<HeadlessEdge>
 {

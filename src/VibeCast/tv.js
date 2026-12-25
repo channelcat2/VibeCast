@@ -1938,7 +1938,7 @@ function vibecastScreen(service) {
       facts: Object.entries({ ...own, ...measured() }).filter(e => e[1]).map(([name, v]) => ({ name, value: String(v) })), chapters: [],
     };
   }
-  async function choose(name, option) { return await (await service.choices?.())?.[name]?.find(o => o.title === option)?.run() === true; }
+  async function chooseOption(name, option) { return await (await service.choices?.())?.[name]?.find(o => o.title === option)?.run() === true; }
   async function details() {
     let own = {}, open = true, timer;
     const paint = () => {
@@ -2197,7 +2197,7 @@ function vibecastScreen(service) {
       if (!!isPaused() !== paused) togglePlay(true);
     },
     controls,
-    choose,
+    choose: chooseOption,
     goOn,
     get small() { return !!tiny; },
     /** The Menu button, or OK held on a remote. False when the highlighted title has no menu of its own. */

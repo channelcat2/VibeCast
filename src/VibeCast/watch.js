@@ -966,7 +966,7 @@
     return get();
   }
   const controls = () => ({ choices: Object.entries(chooses()).map(([name, c]) => ({ name, now: c.now, options: c.options.map(o => o.name) })), facts: measured().map(([name, value]) => ({ name, value })), chapters: current?.id === watched() ? current.info?.chapters || [] : [] });
-  function choose(name, option) { const o = chooses()[name]?.options.find(o => o.name === option); o?.run(); return !!o; }
+  function chooseOption(name, option) { const o = chooses()[name]?.options.find(o => o.name === option); o?.run(); return !!o; }
 
   // ---- The end of a film ----
 
@@ -1109,7 +1109,7 @@
   addEventListener('resize', () => { if (mode === 'panel') placeFilm(); });
 
   Object.defineProperty(window, '__vibecastWatch', { value: Object.freeze({
-    controls, choose, script,
+    controls, choose: chooseOption, script,
     chosen: () => mode === 'bar' && deep ? picks[pickNext]?.n : null,
     describe: () => JSON.stringify({ active: active(), mode, jump: !jumpButton.classList.contains('in') ? '' : jumpName.textContent + (jumpButton.classList.contains('on') ? ', chosen' : ''), deep, pickNext, picks: picks.length, recommended: picks[pickNext]?.n.title, button: shown()[pick]?.id, tab, over: !!over, chosen, items: items.length, scroll: Math.round(scroll), text: items[chosen]?.e.innerText.slice(0, 160), subtitles: subtitled(), liked: rated('like'), disliked: rated('dislike'), toast: toast.classList.contains('in') ? toast.textContent : '', track: trackName(captions('track')), tracks: tracks().length, goal, at: player()?.getProgressState?.().current, paused: film()?.paused, chapter: part.textContent, title: name.textContent, soon: !!soon }),
   }) });
