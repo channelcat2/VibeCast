@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.229
 - The Assistant plugin (0.4.0) can skip to a scene you describe and take you back: "skip to the part where they find the boat"
 - Ask the Assistant "is this in 4K?" or "make it better quality", and it checks and raises it on YouTube and Twitch
 - The Assistant answers sooner, and starts a clear match right away: "play that film with the volleyball"
