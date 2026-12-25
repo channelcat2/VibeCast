@@ -248,6 +248,7 @@ public sealed class Playback
         _item = item;
         _choice = null;
         _shown.Clear();
+        _inside = null;
         _drawn = null;
         LeaveBars();
         _subtitles = [];
@@ -1725,7 +1726,19 @@ public sealed class Playback
     /// </summary>
     internal async Task<(bool Whole, List<SubtitleLine> Lines)> Said(CancellationToken ct)
     {
-        var (run, server, now) = (_run, _server, TimeSpan.FromMilliseconds(Position));
+        var now = TimeSpan.FromMilliseconds(Position);
+        var (whole, all) = await Script(ct);
+        // With only a part of the file, what was on the screen fills the rest.
+        return all.Count == 0 ? (false, _shown.Until(now)) : (whole, SubtitleLines.Until(whole ? all : all.Concat(_shown.Until(now)).DistinctBy(l => ((int)l.At.TotalSeconds / 2, l.Text)), now));
+    }
+
+    /// <summary>
+    /// What is said in all of the film, from a subtitle file beside it or from the subtitles inside of it. Empty when there are none that are text.
+    /// Whole is false when not all of it could be read in time.
+    /// </summary>
+    internal async Task<(bool Whole, List<SubtitleLine> Lines)> Script(CancellationToken ct)
+    {
+        var (run, server) = (_run, _server);
         var on = SubtitleChoices().Skip(1).ToList().FindIndex(c => c.Current);
         var chosen = on >= 0 && on < _subtitles.Count ? _subtitles[on] : null;
         var file = chosen is { IsExternal: true } ? chosen : chosen is null ? _subtitles.FirstOrDefault(s => s.IsExternal && s.Codec is "srt" or "ass" or "ssa" or "vtt" or "webvtt") : null;
@@ -1742,11 +1755,27 @@ public sealed class Playback
                     if (run != _run) return (false, []);
                     _file = (key, lines);
                 }
-                if (_file?.Lines is { Count: > 0 } all) return (true, SubtitleLines.Until(all, now));
+                if (_file?.Lines is { Count: > 0 } all) return (true, all);
             }
             catch (Exception e) when (Errors.IsNetwork(e) && !ct.IsCancellationRequested) { } // What was on the screen is there still.
-        return (false, _shown.Until(now));
+
+        static bool Text(PlexStream s) => !s.IsExternal && s is { Index: not null, Codec: "srt" or "subrip" or "ass" or "ssa" };
+        var inside = chosen is not null && Text(chosen) ? [chosen] : _subtitles.Where(Text).ToList();
+        var language = System.Globalization.CultureInfo.CurrentUICulture;
+        if (inside.Count == 0 || _choice is not { } choice || inside[MediaChoice.PreferredSubtitle(inside.Select(s => s.Label).ToList(), (language.IsNeutralCulture ? language : language.Parent).EnglishName)] is not { } stream) return (false, []);
+        if (_inside is not { Whole: true } known || known.Id != stream.Id)
+            try
+            {
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                var read = await Task.Run(() => MkvSubtitles.Read((from, count, stop) => server.GetPieceAsync(choice.Part.Key, from, count, stop), stream.Index!.Value, TimeSpan.FromSeconds(8), ct), ct);
+                if (run != _run) return (false, []);
+                VlcEngine.Log(read is { } r ? $"read {r.Lines.Count} lines of the subtitles inside the film in {clock.ElapsedMilliseconds} ms{(r.Whole ? "" : ", not all")}" : "the subtitles inside the film can't be read by its index");
+                _inside = (stream.Id, read?.Whole ?? true, read?.Lines ?? []);
+            }
+            catch (Exception e) when (Errors.IsNetwork(e) && !ct.IsCancellationRequested) { return (false, []); }
+        return _inside is { Lines.Count: > 0 } found ? (found.Whole, found.Lines) : (false, []);
     }
+    private (string Id, bool Whole, List<SubtitleLine> Lines)? _inside;
 
     public sealed record TrackChoice(string Label, bool Current, Action Pick);
 
@@ -1808,7 +1837,19 @@ public sealed class Playback
 
     private void UpdateInfo()
     {
-        if (_choice is not { } c) return;
+        if (_choice is null) return;
+        _facts.Children.Clear();
+        foreach (var (name, value) in Facts())
+            _facts.Children.Add(Ui.Stack(Ui.Label(name, 17, Ui.Dim), Ui.Label(value, 22, maxWidth: 552)).Margin(0, 0, 0, 14));
+    }
+
+    /// <summary>With the names they have in the menu. In an episode too, where the buttons do something else.</summary>
+    internal List<(TimeSpan At, string Name)> ChapterList => _started && _item?.Chapter is { Count: > 1 } all ? [.. all.Select(c => (TimeSpan.FromMilliseconds(c.StartTimeOffset), c.Name))] : [];
+
+    /// <summary>What the page of details says.</summary>
+    internal List<(string Name, string Value)> Facts()
+    {
+        if (_choice is not { } c) return [];
         var p = Player;
         using var media = p?.Media;
         var stats = media?.Statistics;
@@ -1839,9 +1880,7 @@ public sealed class Playback
             ("Screen", screen),
             ("Frames", $"{stats?.DisplayedPictures ?? 0:N0} shown, {stats?.LostPictures ?? 0:N0} dropped"),
         ];
-        _facts.Children.Clear();
-        foreach (var (name, value) in facts.Where(f => f.Item2.Length > 0))
-            _facts.Children.Add(Ui.Stack(Ui.Label(name, 17, Ui.Dim), Ui.Label(value, 22, maxWidth: 552)).Margin(0, 0, 0, 14));
+        return [.. facts.Where(f => f.Item2.Length > 0)];
     }
 
     /// <summary>For checks: presses one of the buttons, wherever it is among them.</summary>

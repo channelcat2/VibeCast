@@ -484,6 +484,8 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
   const captions = vibecastCaptions({ film: () => held ? null : film(), clock: v => partsNow().some(p => !p.track && v.currentTime >= p.start && v.currentTime < p.end) ? -1 : timeOf(v) });
   // For questions about the episode. Null while it has no subtitles of its own on.
   window.__vibecastSaid = () => { const v = film(), at = v && !held ? timeOf(v) : -1, lines = at >= 0 ? captions.until(at) : []; return lines.length ? lines : null; };
+  // All of the episode, to find a scene in it.
+  window.__vibecastScript = () => film() && !held ? captions.all() : [];
   /** What this film has, in the language of the profile: { words, signs }, each a list of files, or null. */
   function kindsOf(a) {
     const { signs, words } = filesOf(a), own = subtitles && !/^(none|on)$/.test(subtitles) ? subtitles : prefs.language || navigator.language || 'en-US';

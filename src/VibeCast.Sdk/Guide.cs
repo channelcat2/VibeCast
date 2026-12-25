@@ -82,6 +82,24 @@ public sealed record ScreenStory
     public bool Whole { get; init; }
 }
 
+/// <summary>Something that can be chosen about what plays, by the names its menu has too. Since version 31.</summary>
+/// <param name="Name">"Quality", "Subtitles", "Audio" or "Speed".</param>
+/// <param name="Now">What it is. Empty when that is not known.</param>
+public sealed record PlayerChoice(string Name, string Now, IReadOnlyList<string> Options);
+
+/// <summary>What the player that is on can do, and what it does. Since version 31.</summary>
+public sealed record PlayerInfo
+{
+    /// <summary>It goes to other places of the film. Not so for something live, or while the host of a party decides.</summary>
+    public bool Moves { get; init; }
+    /// <summary>It takes the best there is by itself, so that nothing can be raised: the untouched file of a library, or a service that adapts to the connection.</summary>
+    public string Best { get; init; } = "";
+    public IReadOnlyList<PlayerChoice> Choices { get; init; } = [];
+    /// <summary>What its page of details says, such as "Picture" and "3840 × 1600".</summary>
+    public IReadOnlyList<(string Name, string Value)> Facts { get; init; } = [];
+    public IReadOnlyList<(TimeSpan At, string Title)> Chapters { get; init; } = [];
+}
+
 /// <summary>
 /// Finds what there is to watch and play, everywhere VibeCast looks: Plex, the streaming services, videos and the games of other plugins. Opening
 /// goes the same way as with the remote, so a party asks first and the rights of its host count. Ask on the interface thread. Since version 29.
@@ -101,6 +119,18 @@ public interface IGuide
     Task<ScreenNow> Now();
     /// <summary>More about the title of <see cref="Now"/>, which may take a moment to fetch. Since version 30.</summary>
     Task<ScreenStory> Story(CancellationToken ct = default);
+    /// <summary>The player of what is on, or null when nothing plays. Since version 31.</summary>
+    Task<PlayerInfo?> Player(CancellationToken ct = default);
+    /// <summary>
+    /// What is said in all of it, also later, to find a scene somebody asks for. That is more than they may want to know. Whole says that nothing is
+    /// missing. Since version 31.
+    /// </summary>
+    Task<(bool Whole, IReadOnlyList<(TimeSpan At, string Text)> Lines)> Script(CancellationToken ct = default);
+    /// <summary>Goes to this place, as with the timeline. Says what is wrong, or null. Since version 31.</summary>
+    /// <param name="plays">It goes on from there. Otherwise it stays paused if it was.</param>
+    Task<string?> Seek(TimeSpan at, bool plays);
+    /// <summary>Picks one of the <see cref="PlayerInfo.Choices"/>, for what is on now. Says what is wrong, or null. Since version 31.</summary>
+    Task<string?> Choose(string name, string option);
     /// <summary>There is a party with a queue that the person may add to.</summary>
     bool HasQueue { get; }
     /// <summary>Its page. Says what is wrong, or null.</summary>

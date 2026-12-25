@@ -1929,6 +1929,16 @@ function vibecastScreen(service) {
     facts['Screen in HDR'] = matchMedia('(dynamic-range: high)').matches ? 'yes' : 'no';
     return facts;
   }
+  /** For the assistant: what can be chosen, and what the details say. A service with choices() gives { name: [{ title, on, run }] }. */
+  async function controls() {
+    const read = f => Promise.resolve().then(f).catch(x => { console.warn('VibeCast', x); return null; });
+    const all = await read(() => service.choices?.()) || {}, own = await read(() => service.details?.()) || {};
+    return {
+      choices: Object.entries(all).filter(([, o]) => o?.length).map(([name, o]) => ({ name, now: o.find(x => x.on)?.title || '', options: o.map(x => x.title) })),
+      facts: Object.entries({ ...own, ...measured() }).filter(e => e[1]).map(([name, v]) => ({ name, value: String(v) })), chapters: [],
+    };
+  }
+  async function choose(name, option) { return await (await service.choices?.())?.[name]?.find(o => o.title === option)?.run() === true; }
   async function details() {
     let own = {}, open = true, timer;
     const paint = () => {
@@ -2186,6 +2196,8 @@ function vibecastScreen(service) {
       if (canSeek() && Math.abs(seeker.at() * 1000 - ms) > 250) seeker.to(ms / 1000);
       if (!!isPaused() !== paused) togglePlay(true);
     },
+    controls,
+    choose,
     goOn,
     get small() { return !!tiny; },
     /** The Menu button, or OK held on a remote. False when the highlighted title has no menu of its own. */

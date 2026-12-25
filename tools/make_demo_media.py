@@ -70,7 +70,7 @@ def film(path, seconds=60, w=1920, h=1080, fps=24000 / 1001, pq=True, frame=None
         el("AE", [el("D7", 4), el("73C5", 4), el("83", 17), el("86", "S_TEXT/UTF8"), el("22B59C", "eng")])])
     info = el("1549A966", [el("2AD7B1", 1_000_000), el("4489", seconds * 1000.0), el("4D80", "demo"), el("5741", "demo")])
     silence = bytes(48000 * 4 // 10)  # 100 ms
-    clusters, cues, offset = [], [], len(info) + len(tracks)
+    clusters, lines, offset = [], {}, len(info) + len(tracks)
     cue_len = None
     for s in range(seconds):
         blocks = []
@@ -81,9 +81,14 @@ def film(path, seconds=60, w=1920, h=1080, fps=24000 / 1001, pq=True, frame=None
                 blocks.append((s * 1000 + k * 100, el("A3", size(n, 1) + struct.pack(">hB", k * 100, 0x80) + silence)))
         if s % 5 == 1:
             blocks.append((s * 1000 + 1, el("A0", [el("A1", b"\x84" + struct.pack(">hB", 1, 0) + (words or f"Subtitle at {s} s").encode()), el("9B", 3000)])))
-        clusters.append(el("1F43B675", [el("E7", s * 1000)] + [b for _, b in sorted(blocks, key=lambda b: b[0])]))
+        inside = [el("E7", s * 1000)] + [b for _, b in sorted(blocks, key=lambda b: b[0])]
+        for k, b in enumerate(inside):
+            if b[:1] == b"\xa0": lines[s] = sum(map(len, inside[:k]))
+        clusters.append(el("1F43B675", inside))
     points = lambda base: el("1C53BB6B", [el("BB", [
-        el("B3", (s * 1000).to_bytes(4, "big")), el("B7", [el("F7", 1), el("F1", (base + offset + sum(map(len, clusters[:s]))).to_bytes(8, "big"))])])
+        el("B3", (s * 1000).to_bytes(4, "big")), el("B7", [el("F7", 1), el("F1", (base + offset + sum(map(len, clusters[:s]))).to_bytes(8, "big"))])]
+        # Where each line of the subtitles is, from the beginning of what is in its cluster.
+        + ([el("B7", [el("F7", 4), el("F1", (base + offset + sum(map(len, clusters[:s]))).to_bytes(8, "big")), el("F0", lines[s].to_bytes(4, "big"))])] if s in lines else []))
         for s in range(seconds)])
     cue_len = len(points(0))
     with open(path, "wb") as f:

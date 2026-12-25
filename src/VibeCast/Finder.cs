@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Windows.Media.Imaging;
 using VibeCast.Core;
 
@@ -154,6 +155,84 @@ internal sealed class Finder(MainWindow window) : IGuide
             Series = i.Type == "episode" ? i.GrandparentTitle : null, Season = i.Type == "episode" ? i.ParentIndex : null, Episode = i.Type == "episode" ? i.Index : null, Year = i.Year,
             Cast = [.. (i.Role ?? []).Where(r => r.Tag.Length > 0).Take(20).Select(r => (r.Tag, r.Role ?? ""))],
         };
+    }
+
+    // ---- The player ----
+
+    public async Task<PlayerInfo?> Player(CancellationToken ct = default)
+    {
+        if (window.Playback is { Active: true } play)
+        {
+            PlayerChoice? Of(string name, List<Playback.TrackChoice> all) => all.Count < 2 ? null : new(name, all.FirstOrDefault(c => c.Current)?.Label ?? "", [.. all.Select(c => c.Label)]);
+            return new()
+            {
+                Moves = play.Started && !window.Together.Fixed, Best = "This is the original file, played untouched, and the best version of it in the library.", Facts = play.Facts(), Chapters = play.ChapterList,
+                Choices = [.. new[] { Of("Subtitles", play.SubtitleChoices()), Of("Audio", play.AudioChoices()) }.OfType<PlayerChoice>()],
+            };
+        }
+        if (window.Web.App is not { } app || await window.Web.FilmHere() is not { } film) return null;
+        var o = await window.Web.Controls();
+        var choices = new List<PlayerChoice>();
+        foreach (var c in List(o, "choices"))
+            if (Text(c, "name") is { Length: > 0 } name && !(name == "Speed" && window.Together.Party is not null)) // Everybody in a party watches at one speed.
+                choices.Add(new(name, Text(c, "now"), [.. List(c, "options").Where(x => x.ValueKind == JsonValueKind.String).Select(x => Short(x.GetString()!))]));
+        return new()
+        {
+            Moves = !film.Fixed && !window.Together.Fixed, Choices = choices, Best = choices.Any(c => c.Name == "Quality") ? "" : $"{app.Name} chooses the quality by itself, by the connection, the plan of the account and what the PC and the screen can do.",
+            Facts = [.. List(o, "facts").Select(f => (Text(f, "name"), Text(f, "value"))).Where(f => f.Item2.Length > 0)],
+            Chapters = [.. List(o, "chapters").Where(c => c.TryGetProperty("at", out var at) && at.ValueKind == JsonValueKind.Number && at.GetDouble() is >= 0 and < 360000).Select(c => (TimeSpan.FromSeconds(c.GetProperty("at").GetDouble()), Text(c, "title")))],
+        };
+
+        // It is as much a claim of the page as its title.
+        static IEnumerable<JsonElement> List(JsonElement? of, string name) => of is { ValueKind: JsonValueKind.Object } o && o.TryGetProperty(name, out var l) && l.ValueKind == JsonValueKind.Array ? l.EnumerateArray().Take(200).Where(x => x.ValueKind is JsonValueKind.Object or JsonValueKind.String) : [];
+        static string Text(JsonElement of, string name) => of.ValueKind == JsonValueKind.Object && of.TryGetProperty(name, out var t) && t.ValueKind == JsonValueKind.String ? Short(t.GetString()!) : "";
+        static string Short(string s) => s[..Math.Min(s.Length, 200)];
+    }
+
+    public async Task<(bool Whole, IReadOnlyList<(TimeSpan At, string Text)> Lines)> Script(CancellationToken ct = default)
+    {
+        var (whole, lines) = window.Playback.Active ? await window.Playback.Script(ct) : window.Web.App is null ? (false, []) : await window.Web.AllSaid();
+        return (whole, [.. lines.Select(l => (l.At, l.Text))]);
+    }
+
+    private const string Hosts = "Only the host of the party can do that.";
+
+    public async Task<string?> Seek(TimeSpan at, bool plays)
+    {
+        if (at < TimeSpan.Zero) at = TimeSpan.Zero;
+        var to = (long)at.TotalMilliseconds;
+        if (window.Together.Fixed) return Hosts;
+        if (window.Playback is { Active: true } play)
+        {
+            if (!play.Started) return "It hasn't started yet.";
+            if (play.Time.Length > 0 && to >= play.Time.Length) return "It isn't that long.";
+            play.Put(!plays && play.Paused, to);
+            return null;
+        }
+        if (await window.Web.FilmHere() is not { } film) return "Nothing is playing.";
+        if (film.Fixed) return "This can't be moved. It may be live.";
+        if (film.Length > 0 && to >= film.Length) return "It isn't that long.";
+        window.Web.Put(!plays && film.Player.Paused, to);
+        // A page can refuse without a word, such as during an ad.
+        for (var i = 0; i < 12; i++)
+        {
+            await Task.Delay(250);
+            if (await window.Web.FilmHere() is { } now && Math.Abs(now.Player.At - to) < 15_000) return null;
+        }
+        return "The player didn't go there. An ad may be on.";
+    }
+
+    public async Task<string?> Choose(string name, string option)
+    {
+        if (window.Playback is { Active: true } play)
+        {
+            var all = name switch { "Subtitles" => play.SubtitleChoices(), "Audio" => play.AudioChoices(), _ => [] };
+            if (all.FirstOrDefault(c => c.Label == option) is not { } one) return "There is no such choice now.";
+            one.Pick();
+            return null;
+        }
+        if (name == "Speed" && window.Together.Party is not null) return "Everybody in a party watches at one speed.";
+        return window.Web.App is not null && await window.Web.FilmHere() is not null && await window.Web.Choose(name, option) ? null : "There is no such choice now.";
     }
 
     private static string NameOf(PlexItem i) => i.Type == "episode" ? $"{i.GrandparentTitle}: {i.Title} (season {i.ParentIndex}, episode {i.Index})" : i.Title;

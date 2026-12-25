@@ -129,15 +129,19 @@ if (window === window.top && location.hostname === 'www.twitch.tv' && !window.__
     });
     say(done ? 'Subtitles switched' : 'This stream has no subtitles');
   }
-  const quality = ({ openPanel, close }) => settings(async (wait, menu) => {
+  const qualities = () => settings(async (wait, menu) => {
     menu().querySelector('[data-a-target="player-settings-menu-item-quality"]')?.click();
     const all = () => [...document.querySelectorAll('[data-a-target="player-settings-submenu-quality-option"]')];
-    if (!await wait(() => all().length)) return;
-    openPanel('Picture quality', all().map((o, i) => ({
-      title: o.innerText.replace(/\s+/g, ' ').trim(), on: o.querySelector('input')?.checked,
-      run: () => { close(); settings(async (wait, menu) => { menu().querySelector('[data-a-target="player-settings-menu-item-quality"]')?.click(); await wait(() => all().length); all()[i]?.querySelector('input')?.click(); }); },
-    })));
+    if (!await wait(() => all().length)) return null;
+    return all().map((o, i) => ({
+      title: o.innerText.replace(/\s+/g, ' ').trim(), on: !!o.querySelector('input')?.checked,
+      run: () => settings(async (wait, menu) => { menu().querySelector('[data-a-target="player-settings-menu-item-quality"]')?.click(); await wait(() => all().length); all()[i]?.querySelector('input')?.click(); return true; }),
+    }));
   });
+  async function quality({ openPanel, close }) {
+    const all = await qualities();
+    if (all) openPanel('Picture quality', all.map(o => ({ ...o, run: () => { close(); o.run(); } })));
+  }
 
   /** The chat of the page itself, drawn larger. It is only followed while the panel is open. */
   function chat({ el, openPanel }) {
@@ -245,6 +249,7 @@ if (window === window.top && location.hostname === 'www.twitch.tv' && !window.__
     film,
     live: () => !/^\/(videos|[^/]+\/clip)\//.test(location.pathname), // Only past broadcasts and clips can be skipped through.
     about: () => ({ title: words('stream-title') || document.title.replace(/ - Twitch$/, ''), by: [!onClip() && document.querySelector('h1.tw-title')?.innerText || login(), words('stream-game-link'), words('animated-channel-viewers-count') && words('animated-channel-viewers-count') + ' viewers'].filter(Boolean).join(' · ') }),
+    choices: async () => ({ Quality: await qualities() }),
     buttons: tools => [['subtitles', 'Subtitles', () => subtitles(tools)], ...onClip() ? [] : [['chat', 'Chat', () => chat(tools)]], ['settings', 'Quality', () => quality(tools)], ['about', 'About', () => about(tools)]],
   });
 }

@@ -1417,6 +1417,9 @@
       if (Math.abs(p.getCurrentTime() * 1000 - ms) > 250) p.seekTo(ms / 1000, true);
       if (paused) p.pauseVideo(); else p.playVideo();
     },
+    controls: () => window.__vibecastWatch?.controls() ?? null,
+    choose: (name, option) => window.__vibecastWatch?.choose(name, option) ?? false,
+    script: () => window.__vibecastWatch?.script() ?? null,
     /** What is highlighted, here or in the row under a playing film, to put it into a queue. */
     chosen() { const v = open ? !busy && item() : window.__vibecastWatch?.chosen?.(); return v?.id?.length === 11 ? { url: new URL(watchUrl(v.id), location.href).href, title: v.title || '', image: `https://i.ytimg.com/vi/${v.id}/hq720.jpg` } : null; },
     kit: { el, set, text, find, read, post, icon, go, seenOf, marksOf, startOf, signedIn, signIn, askFor }, // For watch.js, the screen over a playing film.

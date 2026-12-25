@@ -1446,7 +1446,13 @@ public sealed class WebHost : Grid
         try
         {
             if (Core is not { } core) return (false, []);
-            var o = JsonSerializer.Deserialize<JsonElement>(await core.ExecuteScriptAsync("window.__vibecastSubtitles?.said?.() ?? null"));
+            return LinesOf(JsonSerializer.Deserialize<JsonElement>(await core.ExecuteScriptAsync("window.__vibecastSubtitles?.said?.() ?? null")));
+        }
+        catch (Exception e) when (e is InvalidOperationException or JsonException or System.Runtime.InteropServices.COMException or ObjectDisposedException) { return (false, []); }
+    }
+
+    private static (bool Whole, List<SubtitleLine> Lines) LinesOf(JsonElement o)
+    {
             if (o.ValueKind != JsonValueKind.Object || !o.TryGetProperty("lines", out var all) || all.ValueKind != JsonValueKind.Array) return (false, []);
             var lines = new List<SubtitleLine>();
             foreach (var l in all.EnumerateArray().Take(6000))
@@ -1454,9 +1460,27 @@ public sealed class WebHost : Grid
                     && l[0].GetDouble() is >= 0 and < 360000 and var at && SubtitleLines.Plain(l[1].GetString()!) is { Length: > 0 } text)
                     lines.Add(new(TimeSpan.FromSeconds(at), text[..Math.Min(text.Length, 400)]));
             return (o.TryGetProperty("whole", out var w) && w.ValueKind == JsonValueKind.True, lines);
-        }
-        catch (Exception e) when (e is InvalidOperationException or JsonException or System.Runtime.InteropServices.COMException or ObjectDisposedException) { return (false, []); }
     }
+
+    /// <summary>What an answer of the page is once it has it, for questions that take it a moment. Null without one.</summary>
+    private async Task<JsonElement?> AskLater(string script, int seconds)
+    {
+        try
+        {
+            if (Core is not { } core) return null;
+            var said = await core.CallDevToolsProtocolMethodAsync("Runtime.evaluate", JsonSerializer.Serialize(new { expression = script, awaitPromise = true, returnByValue = true })).WaitAsync(TimeSpan.FromSeconds(seconds));
+            return JsonSerializer.Deserialize<JsonElement>(said).TryGetProperty("result", out var r) && r.TryGetProperty("value", out var v) ? v : null;
+        }
+        catch (Exception e) when (e is InvalidOperationException or JsonException or TimeoutException or ArgumentException or System.Runtime.InteropServices.COMException) { return null; }
+    }
+
+    /// <summary>What can be chosen about the film in front, its chapters and what the page of details says: { choices, chapters, facts }.</summary>
+    internal Task<JsonElement?> Controls() => AskLater("window.__vibecastTv?.controls?.() ?? null", 8);
+    internal async Task<bool> Choose(string name, string option) => await AskLater($"window.__vibecastTv?.choose?.({JsonSerializer.Serialize(name)}, {JsonSerializer.Serialize(option)}) ?? false", 8) is { ValueKind: JsonValueKind.True };
+
+    /// <summary>What is said in all of the film in front, also later. Services that don't tell only know what was on the screen.</summary>
+    internal async Task<(bool Whole, List<SubtitleLine> Lines)> AllSaid() =>
+        await AskLater("(async () => ({ whole: true, lines: await window.__vibecastTv?.script?.() ?? window.__vibecastScript?.() }))()", 10) is { } o && LinesOf(o) is { Whole: true, Lines.Count: > 0 } all ? all : await Said() is var said ? (false, said.Lines) : default;
 
     /// <param name="corner">Where the film may go when it is left, in parts of the window.</param>
     /// <param name="guest">It is the film of a party with somebody else as the host, who alone goes on to another one.</param>

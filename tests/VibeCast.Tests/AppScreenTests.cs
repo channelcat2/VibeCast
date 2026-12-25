@@ -478,6 +478,39 @@ public abstract class AppProgressTestsShared(HeadlessEdge edge)
     protected static bool Is(JsonElement d, string title) => d.TryGetProperty("title", out var t) && t.GetString() == title;
 }
 
+/// <summary>What the assistant can ask of the player of YouTube and Twitch, and choose there.</summary>
+public class ControlsTests(HeadlessEdge edge) : AppProgressTestsShared(edge), IClassFixture<HeadlessEdge>
+{
+    [Fact]
+    public async Task YouTubeTellsItsQualityAndTakesABetterOne()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(90));
+        await using var page = await Open("youtube-film", "youtube", "https://www.youtube.com/watch?v=sample00001", "", end.Token);
+        await page.Wait("!!window.__vibecastTv?.controls && !!window.__vibecastWatch && !!document.querySelector('#movie_player')");
+        await page.Evaluate("""
+            window.set = [], window.rate = 1, window.subs = false;
+            const tracks = [{ languageCode: 'en', kind: '', displayName: 'English', name: { simpleText: 'English' } }];
+            Object.assign(document.querySelector('#movie_player'), {
+                getPlayerState: () => 1, getDuration: () => 600, getPlaybackQualityLabel: () => '480p',
+                getAvailableQualityData: () => [{ quality: 'hd2160', qualityLabel: '2160p60 HDR', isPlayable: true }, { quality: 'hd1080', qualityLabel: '1080p Premium', isPlayable: false }, { quality: 'large', qualityLabel: '480p', isPlayable: true }],
+                setPlaybackQualityRange: (a, b) => set.push([a, b]), getPlaybackRate: () => rate, getAvailablePlaybackRates: () => [1, 1.5], setPlaybackRate: r => rate = r,
+                getOption: (_, what) => what === 'tracklist' ? tracks : null, isSubtitlesOn: () => subs, setOption() {},
+                toggleSubtitles() { subs = !subs; }, toggleSubtitlesOn() { subs = true; fetch('https://www.youtube.com/api/timedtext?v=sample00001&pot=abc'); },
+            }), 0
+            """);
+        const string told = "JSON.stringify(__vibecastTv.controls().choices.map(c => [c.name, c.now, ...c.options]))";
+        await page.Wait($"{told}.includes('Quality')");
+        var all = JsonSerializer.Deserialize<string>(await page.Evaluate(told))!;
+        Assert.Contains("""["Quality","Auto (480p)","Auto","2160p60 HDR","480p"]""", all);
+        Assert.Contains("""["Speed","Normal","Normal","1.5×"]""", all.Replace("\u00D7", "×"));
+        Assert.Contains("""["Subtitles","Off","Off",""", all);
+        Assert.Equal("true", await page.Evaluate("__vibecastTv.choose('Quality', '2160p60 HDR') && JSON.stringify(set) === '[[\"hd2160\",\"hd2160\"]]' && __vibecastTv.controls().choices.find(c => c.name === 'Quality').now === '2160p60 HDR'"));
+        Assert.Equal("false", await page.Evaluate("__vibecastTv.choose('Quality', '1080p Premium') || __vibecastTv.choose('Toaster', 'On')"));
+        Assert.Equal("true", await page.Evaluate("__vibecastTv.controls().facts.some(f => f.name === 'Quality' && f.value === '480p')"));
+        Assert.Empty(page.Errors);
+    }
+}
+
 /// <summary>What was said until now, for questions about a film.</summary>
 public class SaidTests(HeadlessEdge edge) : AppProgressTestsShared(edge), IClassFixture<HeadlessEdge>
 {

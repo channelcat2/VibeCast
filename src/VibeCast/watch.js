@@ -868,33 +868,41 @@
   }
   const autoplay = () => document.querySelector('.ytp-autonav-toggle-button');
   const playsOn = () => autoplay()?.getAttribute('aria-checked') === 'true';
-  function settings(at = 0) {
-    const p = player(), rows = [], track = captions('track'), all = tracks(), on = subtitled(), language = navigator.language.split('-')[0];
+  /** What can be chosen about the video: { Subtitles, Speed, Quality }, each { now, options: [{ name, on, run }] }, without those it does not have. */
+  function chooses() {
+    const p = player(), sets = {}, track = captions('track'), all = tracks(), on = subtitled(), language = navigator.language.split('-')[0];
     if (all.length) {
-      rows.push(pair('Subtitles', on ? trackName(track) || 'On' : 'Off', () => {
-        const options = [{ name: 'Off', on: !on, run: () => { if (subtitled()) p.toggleSubtitles(); } }];
-        const choose = t => () => { if (!subtitled()) p.toggleSubtitlesOn(); p.setOption('captions', 'track', t); };
-        for (const t of all) options.push({ name: trackName(t), on: on && !track?.translationLanguage && track?.languageCode === t.languageCode && (track.kind || '') === (t.kind || ''), run: choose(t) });
-        const source = all.find(t => t.is_translateable);
-        if (source && !all.some(t => t.languageCode?.split('-')[0] === language)) {
-          const translationLanguage = { languageCode: language, languageName: new Intl.DisplayNames([language], { type: 'language' }).of(language) };
-          options.push({ name: `${translationLanguage.languageName} (translated automatically)`, on: on && track?.translationLanguage?.languageCode === language, run: choose({ ...source, translationLanguage }) });
-        }
-        choices('Subtitles', options);
-      }));
+      const options = [{ name: 'Off', on: !on, run: () => { if (subtitled()) p.toggleSubtitles(); } }];
+      const choose = t => () => { if (!subtitled()) p.toggleSubtitlesOn(); p.setOption('captions', 'track', t); };
+      for (const t of all) options.push({ name: trackName(t), on: on && !track?.translationLanguage && track?.languageCode === t.languageCode && (track.kind || '') === (t.kind || ''), run: choose(t) });
+      const source = all.find(t => t.is_translateable);
+      if (source && !all.some(t => t.languageCode?.split('-')[0] === language)) {
+        const translationLanguage = { languageCode: language, languageName: new Intl.DisplayNames([language], { type: 'language' }).of(language) };
+        options.push({ name: `${translationLanguage.languageName} (translated automatically)`, on: on && track?.translationLanguage?.languageCode === language, run: choose({ ...source, translationLanguage }) });
+      }
+      sets.Subtitles = { now: on ? trackName(track) || 'On' : 'Off', options };
+    }
+    const rate = p.getPlaybackRate?.() ?? 1, speed = r => r === 1 ? 'Normal' : r + '×', rates = p.getAvailablePlaybackRates?.() || [];
+    if (rates.length) sets.Speed = { now: speed(rate), options: rates.map(r => ({ name: speed(r), on: r === rate, run: () => p.setPlaybackRate(r) })) };
+    const qualities = (p.getAvailableQualityData?.() || []).filter(q => q.isPlayable), chosenOne = qualities.find(q => q.quality === quality), label = p.getPlaybackQualityLabel?.();
+    if (qualities.length) sets.Quality = { now: chosenOne?.qualityLabel || (label ? `Auto (${label})` : 'Auto'), options: [
+      { name: 'Auto', on: !chosenOne, run: () => { quality = null; p.setPlaybackQualityRange('auto', 'auto'); } },
+      ...qualities.map(q => ({ name: q.qualityLabel, on: q === chosenOne, run: () => { quality = q.quality; p.setPlaybackQualityRange(q.quality, q.quality); } })),
+    ] };
+    return sets;
+  }
+  function settings(at = 0) {
+    const p = player(), rows = [], sets = chooses(), row = name => { if (sets[name]) rows.push(pair(name, sets[name].now, () => choices(name, chooses()[name]?.options || []))); };
+    if (sets.Subtitles) {
+      row('Subtitles');
       const { size: shared, sizes: sharedSizes } = window.__vibecastSubtitles || {};
       // One size for every app, unless YouTube keeps a look of its own.
       if (shared) rows.push(pair('Subtitle size', sharedSizes[shared][0], () => choices('Subtitle size', Object.entries(sharedSizes).map(([id, [name]]) => ({ name, on: id === shared, run: () => window.chrome?.webview?.postMessage({ vibecast: 'subtitles', size: id }) })))));
       const size = captions('fontSize') ?? 0, sizes = [['Small', -1], ['Normal', 0], ['Large', 1], ['Larger', 2], ['Largest', 3]];
       if (!shared) rows.push(pair('Subtitle size', sizes.find(s => s[1] === size)?.[0] || 'Normal', () => choices('Subtitle size', sizes.map(([name, n]) => ({ name, on: n === size, run: () => p.setOption('captions', 'fontSize', n) })))));
     }
-    const rate = p.getPlaybackRate(), speed = r => r === 1 ? 'Normal' : r + '×';
-    rows.push(pair('Speed', speed(rate), () => choices('Speed', p.getAvailablePlaybackRates().map(r => ({ name: speed(r), on: r === rate, run: () => p.setPlaybackRate(r) })))));
-    const qualities = (p.getAvailableQualityData?.() || []).filter(q => q.isPlayable), chosenOne = qualities.find(q => q.quality === quality), label = p.getPlaybackQualityLabel?.();
-    if (qualities.length) rows.push(pair('Quality', chosenOne?.qualityLabel || (label ? `Auto (${label})` : 'Auto'), () => choices('Quality', [
-      { name: 'Auto', on: !chosenOne, run: () => { quality = null; p.setPlaybackQualityRange('auto', 'auto'); } },
-      ...qualities.map(q => ({ name: q.qualityLabel, on: q === chosenOne, run: () => { quality = q.quality; p.setPlaybackQualityRange(q.quality, q.quality); } })),
-    ])));
+    row('Speed');
+    row('Quality');
     if (autoplay()) rows.push(entry('row', () => { autoplay().click(); settings(chosen); }, el('span', '', 'Play the next video by itself'), el('em', '', playsOn() ? 'On' : 'Off')));
     use({ items: rows, chosen: at });
   }
@@ -902,33 +910,63 @@
   // ---- Details: what is really playing, read again every second while it is open ----
 
   let detailsTimer = 0, counted = null;
+  function measured() {
+    const p = player(), n = p?.getStatsForNerds?.() || {}, v = film(), q = v?.getVideoPlaybackQuality?.(), now = performance.now(), facts = [];
+    const add = (k, x) => { if (x !== undefined && x !== null && x !== '') facts.push([k, String(x)]); };
+    add('Quality', p?.getPlaybackQualityLabel?.());
+    add('Picture', v?.videoWidth && `${v.videoWidth} × ${v.videoHeight}`);
+    if (q) {
+      const before = counted;
+      counted = { v, now, frames: q.totalVideoFrames };
+      if (before?.v === v && !v.paused && now - before.now > 500 && q.totalVideoFrames > before.frames) add('Frames per second', `about ${Math.round((q.totalVideoFrames - before.frames) * 1000 / (now - before.now))}`);
+      add('Dropped frames', `${q.droppedVideoFrames.toLocaleString()} of ${q.totalVideoFrames.toLocaleString()}`);
+    }
+    add('Formats', n.codecs);
+    add('Colour', n.color);
+    add('Connection', n.bandwidth_kbps);
+    add('Loaded ahead', n.buffer_health_seconds);
+    add('Behind live', isLive() ? n.live_latency_secs : '');
+    add('Protection', n.drm);
+    add('Screen in HDR', matchMedia('(dynamic-range: high)').matches ? 'yes' : 'no');
+    return facts;
+  }
   function details() {
     clearInterval(detailsTimer);
     const draw = () => {
       if (mode !== 'panel' || tab !== 'details') { clearInterval(detailsTimer); detailsTimer = 0; return; }
-      const p = player(), n = p?.getStatsForNerds?.() || {}, v = film(), q = v?.getVideoPlaybackQuality?.(), now = performance.now(), facts = [];
-      const add = (k, x) => { if (x !== undefined && x !== null && x !== '') facts.push([k, String(x)]); };
-      add('Quality', p?.getPlaybackQualityLabel?.());
-      add('Picture', v?.videoWidth && `${v.videoWidth} × ${v.videoHeight}`);
-      if (q) {
-        const before = counted;
-        counted = { v, now, frames: q.totalVideoFrames };
-        if (before?.v === v && !v.paused && now - before.now > 500 && q.totalVideoFrames > before.frames) add('Frames per second', `about ${Math.round((q.totalVideoFrames - before.frames) * 1000 / (now - before.now))}`);
-        add('Dropped frames', `${q.droppedVideoFrames.toLocaleString()} of ${q.totalVideoFrames.toLocaleString()}`);
-      }
-      add('Formats', n.codecs);
-      add('Colour', n.color);
-      add('Connection', n.bandwidth_kbps);
-      add('Loaded ahead', n.buffer_health_seconds);
-      add('Behind live', isLive() ? n.live_latency_secs : '');
-      add('Protection', n.drm);
-      add('Screen in HDR', matchMedia('(dynamic-range: high)').matches ? 'yes' : 'no');
       const keep = view?.details ? { chosen, scroll } : { chosen: 0, scroll: 0 };
-      use({ details: true, items: facts.map(([k, x]) => entry('text fact', null, el('small', '', k), x)), ...keep });
+      use({ details: true, items: measured().map(([k, x]) => entry('text fact', null, el('small', '', k), x)), ...keep });
     };
     draw();
     detailsTimer = setInterval(draw, 1000);
   }
+
+  // ---- For the assistant ----
+
+  // Where the player got the subtitles of a video. Only an address that it asked for itself is answered.
+  const spoken = new Map();
+  try {
+    new PerformanceObserver(l => { for (const e of l.getEntries()) if (e.name.includes('/api/timedtext')) { const id = new URL(e.name).searchParams.get('v'); if (id) spoken.set(id, e.name); } }).observe({ type: 'resource', buffered: true });
+  } catch (x) { console.warn('VibeCast', x); }
+  /** What is said in all of the video, as [seconds, words], or null without subtitles. Off, they are turned on for a moment to get them. */
+  async function script() {
+    const id = watched(), p = player(), get = async () => {
+      if (!spoken.has(id)) return null;
+      const u = new URL(spoken.get(id));
+      if (u.origin !== location.origin) return null;
+      u.searchParams.set('fmt', 'json3');
+      const r = await fetch(u), t = r.ok ? await r.text() : '';
+      return t ? (JSON.parse(t).events || []).filter(e => e.segs).map(e => [e.tStartMs / 1000, e.segs.map(s => s.utf8 || '').join('').replace(/\s+/g, ' ').trim()]).filter(l => l[1]) : null;
+    };
+    if (!id || !p || isLive()) return null;
+    if (!spoken.has(id) && tracks().length && !subtitled()) {
+      p.toggleSubtitlesOn();
+      try { for (let i = 0; i < 40 && !spoken.has(id); i++) await new Promise(r => setTimeout(r, 100)); } finally { if (watched() === id && subtitled()) p.toggleSubtitles(); }
+    }
+    return get();
+  }
+  const controls = () => ({ choices: Object.entries(chooses()).map(([name, c]) => ({ name, now: c.now, options: c.options.map(o => o.name) })), facts: measured().map(([name, value]) => ({ name, value })), chapters: current?.id === watched() ? current.info?.chapters || [] : [] });
+  function choose(name, option) { const o = chooses()[name]?.options.find(o => o.name === option); o?.run(); return !!o; }
 
   // ---- The end of a film ----
 
@@ -1071,6 +1109,7 @@
   addEventListener('resize', () => { if (mode === 'panel') placeFilm(); });
 
   Object.defineProperty(window, '__vibecastWatch', { value: Object.freeze({
+    controls, choose, script,
     chosen: () => mode === 'bar' && deep ? picks[pickNext]?.n : null,
     describe: () => JSON.stringify({ active: active(), mode, jump: !jumpButton.classList.contains('in') ? '' : jumpName.textContent + (jumpButton.classList.contains('on') ? ', chosen' : ''), deep, pickNext, picks: picks.length, recommended: picks[pickNext]?.n.title, button: shown()[pick]?.id, tab, over: !!over, chosen, items: items.length, scroll: Math.round(scroll), text: items[chosen]?.e.innerText.slice(0, 160), subtitles: subtitled(), liked: rated('like'), disliked: rated('dislike'), toast: toast.classList.contains('in') ? toast.textContent : '', track: trackName(captions('track')), tracks: tracks().length, goal, at: player()?.getProgressState?.().current, paused: film()?.paused, chapter: part.textContent, title: name.textContent, soon: !!soon }),
   }) });

@@ -365,6 +365,8 @@ function vibecastCaptions({ film, clock = v => v.currentTime }) {
     /** What was said until this moment, as [seconds, words], without what is drawn or only fades in. */
     until: at => files.flatMap(f => f.cues).filter(c => c.from <= at && !/\\p[1-9]/.test(c.text)).sort((a, b) => a.from - b.from)
       .map(c => [c.from, c.text.replace(/\{[^}]*\}/g, '').replace(/\\[Nnh]/g, ' ')]),
+    /** The same for all of it. */
+    all() { return this.until(Infinity); },
     describe: () => ({ files: files.map(f => f.cues.length), at: shownAt, lines: [...on.values()].filter(Boolean).map(d => d.line.textContent), lifted }),
   };
 }

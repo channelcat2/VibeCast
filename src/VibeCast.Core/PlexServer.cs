@@ -229,6 +229,19 @@ public sealed class PlexServer(HttpClient http, string clientId, string baseUri,
         return await res.Content.ReadAsByteArrayAsync(ct).ConfigureAwait(false);
     }
 
+    /// <summary>A piece of a film, to look something up in it. Shorter at the end of the file.</summary>
+    public async Task<byte[]> GetPieceAsync(string key, long from, int count, CancellationToken ct)
+    {
+        using var req = PlexAccount.Request(HttpMethod.Get, BaseUri + key, clientId, token);
+        req.Headers.Remove("Accept");
+        req.Headers.Range = new(from, from + count - 1);
+        using var res = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+        if (res.StatusCode == System.Net.HttpStatusCode.RequestedRangeNotSatisfiable) return [];
+        res.EnsureSuccessStatusCode();
+        if (res.StatusCode != System.Net.HttpStatusCode.PartialContent) throw new HttpRequestException("The server doesn't give pieces."); // It would send all of the film.
+        return await res.Content.ReadAsByteArrayAsync(ct).ConfigureAwait(false);
+    }
+
     /// <summary>Direct address of the original file or an external subtitle. VLC cannot send headers, so the token is in the query.</summary>
     public string FileUrl(string key) => $"{BaseUri}{key}{(key.Contains('?') ? '&' : '?')}X-Plex-Token={E(token)}";
 
