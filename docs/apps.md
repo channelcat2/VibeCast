@@ -46,6 +46,8 @@ While a video plays:
 
 **Jump ahead**: when you skip forward in a part that most people skip, such as a sponsor's message, a button offers to go to where they carry on watching. A dot on the timeline shows the place. Press OK while the button is white, or click it. After a few seconds it goes away by itself, and Back closes it at once. This is YouTube's own feature. It needs YouTube Premium, and YouTube doesn't have it for every video.
 
+**Comments** open beside the video, which goes on playing. Up and Down go from one to the next, and OK shows all of a long comment and its replies. Back folds the replies again and returns to the comment, and Back once more closes the comments. At the top, switch between Top and Newest. A pinned comment says so, the creator's name is on a yellow label, and a heart marks what the creator liked.
+
 Shorts are left out.
 
 ## Series, film and game pages

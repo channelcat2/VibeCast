@@ -108,31 +108,72 @@
     .tab.on { background: #f3f4f6; color: #111; flex: 1 }
     .tab.on span { display: block }
     .body { position: relative; flex: 1; margin-top: 18px; overflow: hidden; -webkit-mask: linear-gradient(transparent, #000 14px, #000 calc(100% - 40px), transparent) }
-    .list { position: absolute; left: 0; right: 0; top: 0; padding: 14px 24px 60px; transition: transform .28s var(--ease) }
+    .list { position: absolute; left: 0; right: 0; top: 0; padding: 14px 24px 60px; will-change: transform }
+    /* One frame for the whole list, which glides from choice to choice. In three pieces it only has to be moved and stretched, which costs the page nothing. */
+    .frame { position: absolute; left: 24px; right: 24px; top: 0; height: 24px; opacity: 0; transition: opacity .15s; transform-origin: 0 0; will-change: transform; pointer-events: none; background: #262b34; border: 0 solid ${accent}; border-width: 0 3px }
+    .frame.in { opacity: 1 }
+    .frame.head { border-top-width: 3px; border-radius: 18px 18px 0 0 }
+    .frame.foot { border-bottom-width: 3px; border-radius: 0 0 18px 18px }
+    .frame.mid { height: 100px }
     .item { position: relative; padding: 14px 16px; border-radius: 16px; cursor: pointer }
-    .item.on { background: #262b34; box-shadow: inset 0 0 0 3px ${accent} }
     .item.text { cursor: default }
-    .item.text.on { background: none; box-shadow: none }
     .head { font-size: 27px; font-weight: 600; line-height: 1.25 }
     .facts { margin: 10px 0 18px; color: #aab1bc }
     .channel { display: flex; align-items: center; gap: 14px; margin-bottom: 20px; font-weight: 600 }
     .channel img { width: 52px; height: 52px; border-radius: 50% }
     .channel small { display: block; font-size: 17px; font-weight: 400; color: #aab1bc }
     .words { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 21px; line-height: 1.5 }
-    .comment { display: flex; gap: 14px }
-    .comment img { width: 44px; height: 44px; border-radius: 50%; flex: none; background: #262b34 }
-    .comment > div { min-width: 0; flex: 1 }
-    .reply { margin-left: 46px }
-    .reply img { width: 34px; height: 34px }
-    .who { font-size: 17px; color: #aab1bc }
-    .who b { color: #f3f4f6; font-weight: 600 }
-    .who .maker { padding: 1px 9px; border-radius: 9px; background: #3a414d }
-    .comment .words { font-size: 20px; line-height: 1.42; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; overflow: hidden }
+    .comment { display: flex; gap: 16px; margin-bottom: 8px; padding: 16px 18px 15px 16px }
+    .comment > * { opacity: .74; transition: opacity .2s }
+    .comment.on > * { opacity: 1 }
+    .face { position: relative; flex: none; width: 52px; height: 52px; border-radius: 50%; background: #2d333e; transition: transform .3s cubic-bezier(.3, 1.6, .5, 1), opacity .2s }
+    .face img { width: 100%; height: 100%; border-radius: 50%; opacity: 0; transition: opacity .2s }
+    .face img.in { opacity: 1 }
+    .comment.on .face { transform: scale(1.08) }
+    .comment .said { min-width: 0; flex: 1 }
+    /* Replies hang on a line below the picture of whom they answer. */
+    .reply { margin-left: 50px; padding-top: 12px; padding-bottom: 11px }
+    .reply::before { content: ""; position: absolute; left: -10px; top: 0; bottom: -9px; width: 3px; background: #3a414d }
+    .reply .face { width: 38px; height: 38px }
+    .who { display: flex; align-items: center; gap: 9px; min-height: 26px; margin-bottom: 3px; font-size: 18px; color: #aab1bc; white-space: nowrap }
+    .who b { color: #f3f4f6; font-weight: 600; overflow: hidden; text-overflow: ellipsis }
+    .who span { flex: none }
+    .who svg { width: 18px; height: 18px; margin-left: -3px; stroke-width: 2.6 }
+    .who .maker { padding: 0 11px; border-radius: 13px; background: ${accent}; color: #14171c }
+    .pin { display: flex; align-items: center; gap: 7px; margin-bottom: 4px; font-size: 16px; font-weight: 600; color: ${accent} }
+    .pin svg { width: 17px; height: 17px }
+    .comment .words { font-size: 22px; line-height: 1.42; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; overflow: hidden }
+    .comment .words img { height: 1.25em; margin: 0 2px; vertical-align: -.25em }
+    .comment.clipped:not(.whole) .words { -webkit-mask: linear-gradient(#000 calc(100% - 62px), #0005) }
     .comment.whole .words { display: block }
-    .marks { display: flex; gap: 20px; margin-top: 6px; font-size: 17px; color: #aab1bc }
-    .marks span { display: flex; align-items: center; gap: 7px }
-    .marks svg { width: 18px; height: 18px }
-    .marks .act { color: ${accent} }
+    .marks { display: flex; align-items: center; gap: 18px; margin-top: 9px; font-size: 18px; color: #c3c8d0 }
+    .marks:not(:has(> :not(:empty))) { display: none }
+    .marks span { display: flex; align-items: center; gap: 8px }
+    .marks svg { width: 20px; height: 20px }
+    .marks .heart { position: relative; width: 28px; height: 28px }
+    .marks .heart img { width: 26px; height: 26px; border-radius: 50% }
+    .marks .heart svg { position: absolute; right: -5px; bottom: -4px; width: 18px; height: 18px; fill: #ff3b5c; stroke: #14171c; stroke-width: 2.5 }
+    .marks .act { gap: 7px; height: 34px; padding: 0 14px; border-radius: 17px; background: #ffffff14; color: ${accent}; font-weight: 600; transition: background .2s, color .2s }
+    .marks .act:empty { display: none }
+    .marks .act svg { width: 18px; height: 18px; stroke-width: 2.8; transition: transform .3s var(--ease) }
+    .comment.on .act { background: ${accent}; color: #14171c }
+    .comment.whole .act svg { transform: rotate(180deg) }
+    .order { display: flex; align-items: center; margin-bottom: 10px; padding: 9px 9px 9px 18px; font-size: 20px }
+    .order > span { flex: 1; color: #c3c8d0 }
+    .orders { position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; border-radius: 21px; background: #ffffff14; font-size: 18px; font-weight: 600 }
+    .orders div { position: relative; padding: 0 20px; line-height: 42px; text-align: center; color: #c3c8d0; transition: color .2s }
+    .orders div.now { color: #14171c }
+    .orders i { position: absolute; left: 0; top: 0; bottom: 0; width: 50%; border-radius: 21px; background: #f3f4f6; transition: transform .3s var(--ease) }
+    .orders.second i { transform: translateX(100%) }
+    /* Where comments will be. They breathe until those come. */
+    .ghost { display: flex; gap: 16px; margin-bottom: 8px; padding: 16px; animation: breathe 1.1s ease-in-out infinite alternate }
+    .ghost u { flex: none; width: 52px; height: 52px; border-radius: 50%; background: #2d333e }
+    .ghost div { flex: 1 }
+    .ghost p { height: 16px; margin: 6px 0 13px; border-radius: 8px; background: #2d333e }
+    .ghost p:first-child { width: 38% }
+    .ghost p:last-child { width: 72% }
+    .ghost.reply u { width: 38px; height: 38px }
+    @keyframes breathe { from { opacity: 1 } to { opacity: .45 } }
     .row { display: flex; align-items: center; gap: 16px }
     .row > span { flex: 1; min-width: 0 }
     .row em { font-style: normal; color: #aab1bc; white-space: nowrap }
@@ -195,6 +236,8 @@
     play: 'M8 4.5v15l12-7.5z', pause: 'M6.5 4.5h4v15h-4zM13.5 4.5h4v15h-4z',
     ahead: 'M4 5.5l8 6.5l-8 6.5zM12.5 5.5l8 6.5l-8 6.5z',
     more: 'M5 12h.01M12 12h.01M19 12h.01', details: 'M4 20v-6M10 20V9M16 20v-9M21 20V4',
+    pin: 'M9 3.5h6l-.8 6.500l3.300 3.500h-11l3.300-3.500zM12 13.500v7', check: 'M5 12.500l4.500 4.500L19 7.500', down: 'M6 9.500l6 6l6-6',
+    heart: 'M12 20.500C5 15.500 3 12 3 8.700C3 6 5 4 7.500 4C9.400 4 11 5 12 6.800C13 5 14.600 4 16.500 4C19 4 21 6 21 8.700C21 12 19 15.500 12 20.500z',
     settings: 'M4 7h9M18 7h2M15.5 4.7a2.3 2.3 0 1 0 0 4.6a2.3 2.3 0 0 0 0-4.6M4 17h2M11 17h9M8.5 14.7a2.3 2.3 0 1 0 0 4.6a2.3 2.3 0 0 0 0-4.6',
     like: 'M7 11v9H4v-9zM7 11l4-8c2 0 2.500 1.500 2 3l-.5 3H19l1.500 2l-2 8l-1.500 1H7',
     dislike: 'M7 13V4H4v9zM7 13l4 8c2 0 2.500-1.500 2-3l-.5-3H19l1.500-2l-2-8l-1.500-1H7',
@@ -253,10 +296,27 @@
     return jumps;
   }
 
+  /** The words of a comment, with the little pictures that channels have of their own. The usual emojis are letters, and stay so. */
+  function wordsOf(content) {
+    const all = (content?.content || '').trimEnd(), parts = [], plain = t => t.replace(/:[a-z]+(-[a-z]+)+:/g, ''); // One without a picture arrives as its name.
+    let at = 0;
+    for (const r of content?.attachmentRuns || []) {
+      const name = all.substr(r.startIndex, r.length), url = find(r.element, 'sources')?.at(-1)?.url;
+      if (!(r.startIndex >= at) || !url || !(/^:.+:$/.test(name) || /^[\s\u25a1\ufffc]*$/.test(name))) continue;
+      parts.push(plain(all.slice(at, r.startIndex)), Object.assign(el('img'), { src: url.replace(/=w\d+-h\d+/, '=w72-h72'), alt: '' }));
+      at = r.startIndex + r.length;
+    }
+    return [...parts, plain(all.slice(at))].map((p, i) => i || typeof p !== 'string' ? p : p.trimStart()); // A name that is answered comes with spaces before it.
+  }
+
   /** One page of comments or replies. */
   async function commentsOf(continuation) {
-    const r = await post('next', { continuation }), known = new Map(), found = { items: [], more: null, orders: [], count: '' };
-    for (const m of r.frameworkUpdates?.entityBatchUpdate?.mutations || []) { const c = m.payload?.commentEntityPayload; if (c) known.set(c.key, c); }
+    const r = await post('next', { continuation }), known = new Map(), loved = new Set(), found = { items: [], more: null, orders: [], count: '' };
+    for (const m of r.frameworkUpdates?.entityBatchUpdate?.mutations || []) {
+      const c = m.payload?.commentEntityPayload, state = m.payload?.engagementToolbarStateEntityPayload;
+      if (c) known.set(c.key, c);
+      if (state?.heartState === 'TOOLBAR_HEART_STATE_HEARTED') loved.add(state.key);
+    }
     const entries = (r.onResponseReceivedEndpoints || []).flatMap(e => (e.reloadContinuationItemsCommand || e.appendContinuationItemsAction)?.continuationItems || []);
     for (const e of entries) {
       if (e.continuationItemRenderer) { found.more = find(e, 'continuationCommand')?.token; continue; }
@@ -268,8 +328,10 @@
       const c = known.get(find(e, 'commentKey'));
       if (!c) continue;
       found.items.push({
-        who: c.author?.displayName, maker: c.author?.isCreator, picture: c.author?.avatarThumbnailUrl, when: c.properties?.publishedTime, words: (c.properties?.content?.content || '').replace(/:[a-z]+(-[a-z]+)+:/g, ''), // YouTube's own little pictures arrive as names.
-        likes: c.toolbar?.likeCountNotliked?.trim(), replies: c.toolbar?.replyCount?.trim(), pinned: !!text(find(e, 'pinnedText')), answers: find(e.commentThreadRenderer?.replies, 'continuationCommand')?.token,
+        // Some channels come without a name, but with their address.
+        who: c.author?.displayName || find(c.author?.channelCommand, 'canonicalBaseUrl')?.replace(/^\/(user|c)?\/?/, '').replace(/^channel\/.*/, ''), maker: c.author?.isCreator, sure: c.author?.isVerified || c.author?.isArtist,
+        picture: c.author?.avatarThumbnailUrl, when: c.properties?.publishedTime, words: wordsOf(c.properties?.content), heart: loved.has(c.properties?.toolbarStateKey), by: c.toolbar?.creatorThumbnailUrl,
+        likes: c.toolbar?.likeCountNotliked?.trim(), replies: c.toolbar?.replyCount?.trim(), pinned: !!find(e, 'pinnedText'), answers: find(e.commentThreadRenderer?.replies, 'continuationCommand')?.token,
       });
     }
     return found;
@@ -506,6 +568,7 @@
     for (const b of buttons) if (b.id === 'like' || b.id === 'dislike') b.e.classList.toggle('lit', rated(b.id));
     button('like').label.textContent = i?.rated ? `Like · ${i.rated}` : 'Like';
     button('comments').label.textContent = i?.said ? `Comments · ${i.said}` : 'Comments';
+    if (mode === 'bar' && i && !isLive()) comments(current).catch(e => console.warn('VibeCast', e));
     if (mode === 'panel') placeFilm();
     paintTime();
   }
@@ -648,6 +711,40 @@
   // ---- The panel ----
 
   let tab = 'about', items = [], chosen = 0, scroll = 0, over = null, view = null; // "over" is a list opened from the settings, "view" what a tab keeps.
+
+  // Everything in the list moves alike: drawn to its place, fast at first and soft at the end. A new place while it still moves bends the movement, so
+  // a held button makes one even glide. The browser plays it away from the page, so the film and a page that is busy do not disturb it.
+  const pull = 15, lasts = 640;
+  const drawn = `linear(${Array.from({ length: 33 }, (_, i) => { const t = pull * lasts * i / 32000; return i < 32 ? (1 - (1 + t) * Math.exp(-t)).toFixed(4) : 1; })})`;
+  /** @param parts Pairs of an element and what gives its transform for the values. */
+  function glides(...parts) {
+    let from = [], speed = [], to = [], since = 0, running = [];
+    const when = ms => to.map((goal, i) => {
+      if (ms >= lasts) return [goal, 0];
+      const t = Math.max(0, ms) / 1000, away = from[i] - goal, b = speed[i] + pull * away, fade = Math.exp(-pull * t);
+      return [goal + (away + b * t) * fade, (b - pull * (away + b * t)) * fade];
+    });
+    function play() {
+      const old = running, still = to.every((x, i) => x === from[i] && !speed[i]);
+      const places = still ? [] : Array.from({ length: 33 }, (_, i) => when(i / 32 * lasts).map(v => v[0]));
+      running = still ? [] : parts.map(([e, look]) => { const a = e.animate(places.map(p => ({ transform: look(p) })), { duration: lasts, fill: 'backwards' }); a.startTime = since; return a; });
+      for (const [e, look] of parts) set(e, 'transform', look(to));
+      for (const a of old) a.cancel();
+    }
+    function go(next, kick) {
+      const now = performance.now(), at = when(now - since);
+      if (!to.length) { put(next); return; }
+      if (!kick && next.every((x, i) => x === to[i])) return;
+      [from, speed, to, since] = [at.map(v => v[0]), at.map(v => v[1] + (kick || 0)), next, now];
+      play();
+    }
+    function put(next) { [from, speed, to] = [next, next.map(() => 0), next]; play(); }
+    return { go, put };
+  }
+  const frames = ['mid', 'head', 'foot'].map(c => el('div', 'frame ' + c));
+  const listGlide = glides([list, ([y]) => `translateY(${y.toFixed(2)}px)`]);
+  const frameGlide = glides([frames[0], ([y, h]) => `translateY(${(y + 23).toFixed(2)}px) scaleY(${(Math.max(0, h - 46) / 100).toFixed(5)})`], [frames[1], ([y]) => `translateY(${y.toFixed(2)}px)`], [frames[2], ([y, h]) => `translateY(${(y + h - 24).toFixed(2)}px)`]);
+
   for (const id in names) {
     const e = el('div', 'tab', icon(icons[id]), el('span', '', names[id]));
     e.dataset.id = id;
@@ -662,13 +759,16 @@
   }
 
   function openPanel(id) {
+    const already = mode === 'panel';
     stopSoon();
     show('panel');
     if (mode !== 'panel') return;
+    const all = Object.keys(names), way = already ? Math.sign(all.indexOf(id) - all.indexOf(tab)) : 0;
     tab = id;
     over = null;
     paintTabs();
     fill();
+    if (way) body.animate([{ opacity: 0, transform: `translateX(${way * 36}px)` }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.2, .8, .2, 1)' });
   }
   function paintTabs() {
     for (const t of tabs.children) { t.classList.toggle('on', t.dataset.id === tab); set(t, 'display', has(t.dataset.id) ? '' : 'none'); }
@@ -680,17 +780,16 @@
     if (id === 'settings') { settings(); return; }
     if (id === 'details') { details(); return; }
     if (f.views[id]) { use(f.views[id]); return; }
-    note('Loading…');
+    if (id === 'comments') use({ title: ghosts(6), items: [] }); else note('Loading…');
     const here = () => f === current && tab === id && mode === 'panel';
     try {
-      const i = await info(), v = { items: [], chosen: 0, scroll: 0 };
+      const i = await info(), v = id === 'comments' ? await comments(f) : { items: [], chosen: 0, scroll: 0 };
       if (id === 'about') v.items.push(about(i));
       if (id === 'chapters') {
         for (const c of i.chapters) v.items.push(entry('row', () => { hide(); seekTo(c.at); }, el('div', 'when', clock(c.at)), el('span', '', c.title)));
         v.chosen = Math.max(0, i.chapters.findLastIndex(c => c.at <= player().getProgressState().current));
       }
       if (id === 'next') v.items = i.next.map(upNext);
-      if (id === 'comments' && i.comments) await firstComments(v, i.comments);
       if (v.items.length) f.views[id] = v;
       if (!here()) return;
       paintTabs();
@@ -705,43 +804,93 @@
 
   function entry(cls, run, ...inside) {
     const e = el('div', 'item ' + cls, ...inside), it = { e, run };
+    e.onpointermove = m => { const i = m.movementX || m.movementY ? items.indexOf(it) : -1; if (i >= 0 && i !== chosen) { chosen = i; mark(); } };
     e.onclick = () => { const i = items.indexOf(it); if (i >= 0) { chosen = i; mark(); run?.(); } };
     return it;
   }
 
+  /** What the list shows of a view: a title, each thing with what waits below it, and what comes at the end. */
+  const drawnOf = v => [...frames, ...(v.title ? [v.title] : []), ...v.items.flatMap(i => i.wait ? [i.e, i.wait] : [i.e]), ...(v.tail ? [v.tail] : [])];
+  /** Sizes are all read before anything is written, so the page is laid out only once. */
+  function check(all) { for (const i of all) i.measure?.(); for (const i of all) i.tell?.(); }
   function use(v) {
     view = v;
     items = v.items;
     chosen = clamp(v.chosen || 0, 0, Math.max(0, items.length - 1));
-    list.replaceChildren(...(v.title ? [v.title] : []), ...items.map(i => i.e));
-    for (const i of items) i.check?.();
+    list.replaceChildren(...drawnOf(v));
+    check(items);
     scroll = v.scroll || 0;
-    if (chosen && !scroll) reveal(); else mark();
+    if (chosen && !scroll && !v.steady) reveal(true, true); else mark(true);
+    if (v.fresh) { v.fresh = false; arrive(items.slice(v.below || 0).map(i => i.e), 26); }
   }
-  function mark() {
+  /** @param now Without a movement. */
+  function mark(now) {
     items.forEach((i, n) => i.e.classList.toggle('on', n === chosen));
     scroll = clamp(scroll, 0, Math.max(0, list.offsetHeight - body.clientHeight));
-    set(list, 'transform', `translateY(${-Math.round(scroll)}px)`);
+    const e = items[chosen]?.e, framed = !!e && !e.classList.contains('text'), was = frames[0].classList.contains('in');
+    listGlide[now ? 'put' : 'go']([-Math.round(scroll)]);
+    for (const f of frames) f.classList.toggle('in', framed);
+    if (framed) {
+      const inset = e.offsetLeft - 24; // A reply stands further in.
+      for (const f of frames) set(f, 'left', 24 + inset + 'px');
+      frameGlide[now || !was ? 'put' : 'go']([e.offsetTop, e.offsetHeight]);
+    }
     view.chosen = chosen;
     view.scroll = scroll;
   }
-  /** Brings the choice into view with a bit of what is around it. */
-  function reveal(down = true) {
+  /** Brings the choice into view with a bit of what is around it. Comments pass by a place that stays, so the eyes can rest there. */
+  function reveal(down = true, now = false) {
     const e = items[chosen].e, high = body.clientHeight, edge = 90, from = e.offsetTop, to = from + e.offsetHeight;
     if (e.offsetHeight > high - 2 * edge) scroll = down ? from - 14 : to - high + 50;
+    else if (view.steady) scroll = chosen ? Math.max(from - high * .24, to - high + edge) : 0;
     else if (to > scroll + high - edge) scroll = to - high + edge;
     else if (from < scroll + edge) scroll = chosen ? from - edge : 0;
-    mark();
+    mark(now);
   }
-  function move(sign, by = 1) {
+  function move(sign, by = 1, held = false) {
     const e = items[chosen]?.e, high = body.clientHeight;
     if (!e) return;
+    // After the wheel, it goes on from what is in sight.
+    if (e.offsetTop + e.offsetHeight < scroll || e.offsetTop > scroll + high) {
+      const seen = items.findIndex(i => i.e.offsetTop >= scroll + 14);
+      if (seen >= 0) { chosen = seen; mark(true); return; }
+    }
     // First the rest of something longer than the panel, then the next thing.
     const hidden = sign > 0 ? e.offsetTop + e.offsetHeight - (scroll + high - 50) : scroll + 14 - e.offsetTop;
     if (hidden > 4) { scroll += sign * Math.min(hidden, by > 1 ? high * .8 : 280); mark(); return; }
     const to = clamp(chosen + sign * by, 0, items.length - 1);
     if (to !== chosen) { chosen = to; reveal(sign > 0); }
+    else if (!held && items.length > 1) listGlide.go([-Math.round(scroll)], sign * -420); // The end gives a little and comes back.
     if (sign > 0 && items.length - chosen < 8) view.extend?.();
+  }
+  const inSight = e => { const top = e.offsetTop - scroll; return top < body.clientHeight + 60 && top + e.offsetHeight > -60; };
+  /** They come up one after the other, those in sight. */
+  function arrive(all, by, from = 0) {
+    all.filter(inSight).slice(0, 10).forEach((e, i) => e.animate([{ opacity: 0, transform: `translateY(${by}px)` }, { opacity: 1, transform: 'none' }], { duration: 420, delay: from + i * 34, easing: drawn, fill: 'backwards' }));
+  }
+  const slides = new WeakMap();
+  /** Changes the list, and lets what was in sight glide from where it was to its new place. What went fades out where it stood. */
+  function shift(change) {
+    const top = list.getBoundingClientRect().top, was = new Map();
+    for (const e of list.children) if (e.matches('.item, .title, .ghost') && inSight(e)) was.set(e, [e.getBoundingClientRect().top - top, e.offsetTop, e.offsetLeft, e.offsetWidth]);
+    change();
+    for (const [e, [at, y, x, width]] of was) {
+      if (!e.isConnected) {
+        const gone = e.cloneNode(true);
+        gone.classList.add('gone');
+        gone.classList.remove('item', 'on');
+        gone.style.cssText = `position:absolute;margin:0;top:${y}px;left:${x}px;width:${width}px;pointer-events:none`;
+        list.append(gone);
+        gone.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 130, fill: 'forwards' }).onfinish = () => gone.remove();
+        continue;
+      }
+      slides.get(e)?.cancel();
+      const by = at - e.offsetTop;
+      if (Math.abs(by) > .5) slides.set(e, e.animate([{ transform: `translateY(${by}px)` }, { transform: 'none' }], { duration: lasts, easing: drawn }));
+    }
+    // What was out of sight and may come into it waits until the rest has made way.
+    const high = body.clientHeight;
+    for (const { e } of items) if (!was.has(e) && Math.abs(e.offsetTop - scroll) < 2 * high) e.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 240, delay: 110, fill: 'backwards' });
   }
 
   function about(i) {
@@ -758,94 +907,194 @@
 
   // ---- Comments ----
 
+  /** Empty shapes where comments will be. */
+  function ghosts(count, cls = '') {
+    return el('div', cls && 'ghosts', ...Array.from({ length: count }, () => el('div', 'ghost ' + cls, el('u'), el('div', '', el('p'), el('p'), el('p')))));
+  }
+  /** The comments of a film, asked for once. That happens as soon as their button is in sight, so they are there when it is pressed. */
+  function comments(f) {
+    return f.comments ??= info().then(async i => {
+      const v = { items: [], chosen: 0, scroll: 0, steady: true, fresh: true };
+      if (i.comments) await firstComments(v, i.comments);
+      return v;
+    }).catch(e => { f.comments = null; throw e; });
+  }
   async function firstComments(v, token) {
-    const found = await commentsOf(token), now = found.orders.find(o => o.on) || found.orders[0], other = found.orders.find(o => o !== now);
-    const fresh = [];
-    if (other && found.items.length) fresh.push(entry('row', async () => {
-      const f = current;
-      note('Loading…');
-      try { await firstComments(v, other.token); } catch (e) { console.warn('VibeCast', e); }
-      if (f === current && tab === 'comments' && mode === 'panel') use(v);
-    }, el('span', '', `Sorted by: ${now.name}`), el('em', '', `Show ${other.name.toLowerCase()}`)));
-    v.chosen = fresh.length;
-    v.scroll = 0;
-    v.title = found.count ? el('div', 'title', `${found.count} comments`) : null;
-    v.items = [...fresh, ...found.items.map(c => comment(v, c))];
-    let more = found.more;
+    const found = await commentsOf(token), orders = found.orders.slice(0, 2), kept = {}, count = found.count ? `${found.count} comments` : 'Comments';
+    let now = Math.max(0, orders.findIndex(o => o.on)), more = found.more, turn = 0;
+    const listed = page => page.items.map((c, n) => comment(v, c, null, n < 7));
+    const tail = () => { v.tail = more ? ghosts(1) : null; };
+    let top = [];
+    if (orders.length === 2 && found.items.length) {
+      const names = orders.map(o => el('div', '', o.name)), pill = el('div', 'orders', el('i'), ...names);
+      const paintOrder = () => { pill.classList.toggle('second', now === 1); names.forEach((e, i) => e.classList.toggle('now', i === now)); };
+      paintOrder();
+      const order = entry('order', async () => {
+        const mine = ++turn, was = now, draw = (fresh, moreNow) => {
+          more = moreNow;
+          tail();
+          v.items = [order, ...fresh];
+          v.title = null;
+          v.chosen = v.scroll = 0;
+          v.below = 1; // The switch itself stays.
+          v.fresh = true;
+          if (view === v) use(v);
+        };
+        if (v.items.length > 1) kept[now] = [v.items.slice(1), more];
+        now = 1 - now;
+        paintOrder();
+        if (kept[now]) { draw(...kept[now]); return; }
+        more = null;
+        v.items = [order];
+        v.tail = ghosts(5);
+        if (view === v) { items = v.items; chosen = 0; scroll = 0; list.replaceChildren(...drawnOf(v)); mark(); }
+        try {
+          const page = await commentsOf(orders[now].token);
+          if (mine === turn) draw(listed(page), page.more);
+        } catch (e) {
+          console.warn('VibeCast', e);
+          if (mine !== turn) return;
+          now = kept[was] ? was : 1 - was; // Back to those that are there.
+          paintOrder();
+          draw(...(kept[now] || [[], null]));
+        }
+      }, el('span', '', count), pill);
+      top = [order];
+    } else if (found.count) v.title = el('div', 'title', count);
+    v.chosen = top.length;
+    v.items = [...top, ...listed(found)];
+    tail();
     /** The next page, shortly before the last comment is reached. */
     v.extend = async () => {
       if (!more) return;
-      const token = more;
+      const token = more, mine = now;
       more = null;
       try {
-        const next = await commentsOf(token), added = next.items.map(c => comment(v, c));
-        v.items.push(...added);
-        if (view === v) { list.append(...added.map(i => i.e)); for (const i of added) i.check(); }
+        const next = await commentsOf(token);
+        /** Somebody changed the order meanwhile. The rest goes to the comments that were put away. */
+        const away = from => {
+          if (mine === now) return false;
+          kept[mine]?.[0].push(...next.items.slice(from).map(c => comment(v, c, null)));
+          if (kept[mine]) kept[mine][1] = next.more;
+          return true;
+        };
+        if (away(0)) return;
+        // A few at a time: drawing twenty at once would hold up the movement, and the film.
+        for (let i = 0; i < next.items.length; i += 2) {
+          const added = next.items.slice(i, i + 2).map(c => comment(v, c, null));
+          v.items.push(...added);
+          if (view !== v) continue;
+          v.tail?.before(...added.map(i => i.e));
+          check(added);
+          arrive(added.map(i => i.e), 0);
+          await new Promise(done => setTimeout(done, 50));
+          if (away(i + 2)) return;
+        }
         more = next.more;
-      } catch (e) { console.warn('VibeCast', e); more = token; }
+        const last = v.tail;
+        tail();
+        if (view === v) { if (v.tail) last?.replaceWith(v.tail); else last?.remove(); }
+      } catch (e) { console.warn('VibeCast', e); if (mine === now) more = token; else if (kept[mine]) kept[mine][1] = token; }
     };
   }
   /** Draws comments again after some came or went in the middle. The choice stays with the one it was on. */
   function redraw(v, fallback) {
     if (view !== v) return;
-    const now = items[chosen], keep = scroll;
-    items = v.items;
-    list.replaceChildren(...(v.title ? [v.title] : []), ...items.map(i => i.e));
-    for (const i of items) i.check?.();
+    const now = items[chosen];
+    shift(() => {
+      items = v.items;
+      list.replaceChildren(...drawnOf(v));
+      check(items);
+    });
     chosen = Math.max(0, items.indexOf(items.includes(now) ? now : fallback));
-    scroll = keep;
     mark();
   }
 
-  function comment(v, c, isReply) {
-    const words = el('div', 'words', c.words), hint = el('span', 'act'), marks = el('div', 'marks'), pic = el('img');
-    const who = el('div', 'who', ...(c.who ? [el('b', c.maker ? 'maker' : '', c.who), ' · '] : []), [c.when, c.pinned && 'Pinned'].filter(Boolean).join(' · '));
+  /** @param parent The comment that this one answers, or null. @param soon It is among the first, so its picture is fetched ahead. */
+  function comment(v, c, parent, soon) {
+    const words = el('div', 'words', ...c.words), hint = el('span', 'act'), marks = el('div', 'marks'), face = el('div', 'face'), who = el('div', 'who');
+    const picture = (box, src) => { const p = el('img'); p.decoding = 'async'; if (!soon) p.loading = 'lazy'; p.onload = () => p.classList.add('in'); p.src = src; box.prepend(p); };
+    if (c.who || c.maker) who.append(el('b', c.maker ? 'maker' : '', c.who || current?.info?.channel || ''));
+    if (c.sure && !c.maker) who.append(icon(icons.check));
+    if (c.when) who.append(el('span', '', c.when));
     if (c.likes && c.likes !== '0') marks.append(el('span', '', icon(icons.like), c.likes));
+    if (c.heart) {
+      const heart = el('span', 'heart', icon(icons.heart)), by = c.by || current?.info?.picture;
+      if (by) picture(heart, by);
+      marks.append(heart);
+    }
     marks.append(hint);
-    pic.loading = 'lazy';
-    if (c.picture) pic.src = c.picture;
+    if (c.picture) picture(face, c.picture);
     const count = c.answers && c.replies && c.replies !== '0' ? `${c.replies} ${c.replies === '1' ? 'reply' : 'replies'}` : '';
-    let answers = null, whole = false, loading = false, long = false;
-    // OK shows all of the words and the replies. OK again puts them away.
-    const it = entry('comment' + (isReply ? ' reply' : ''), async () => {
+    let answers = null, whole = false, loading = false, long = null;
+    /** OK shows all of the words and the replies. OK again puts them away. */
+    const turn = async () => {
       if (loading || (!long && !count)) return;
       whole = !whole;
-      it.e.classList.toggle('whole', whole);
-      if (whole && count && !answers) {
+      if (!whole) {
+        if (answers) v.items = v.items.filter(i => !answers.includes(i));
+        put();
+        return;
+      }
+      if (!count) { put(); return; }
+      if (!answers) {
+        // Empty shapes make room at once, and the replies take their place.
         loading = true;
-        hint.textContent = 'Loading replies…';
+        it.wait = ghosts(Math.min(3, parseInt(c.replies) || 1), 'reply');
+        const room = it.wait;
+        put();
+        room.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, delay: 160, fill: 'backwards' }); // Once the comments below have made way.
         try { answers = await replies(c.answers); } catch (e) { console.warn('VibeCast', e); }
         loading = false;
+        it.wait = null;
+        if (!answers) whole = false;
       }
-      if (answers) {
-        const at = v.items.indexOf(it) + 1;
-        if (whole) v.items.splice(at, 0, ...answers); else v.items = v.items.filter(i => !answers.includes(i));
-      }
-      redraw(v, it);
-      if (view === v && items[chosen] === it) reveal();
-    }, pic, el('div', '', who, words, marks));
+      if (answers) v.items.splice(v.items.indexOf(it) + 1, 0, ...answers);
+      put();
+      if (answers && view === v) arrive(answers.map(i => i.e), -16);
+    };
+    function put() {
+      const mine = view === v && items[chosen] === it;
+      if (view === v) redraw(v, it); else it.e.classList.toggle('whole', whole);
+      if (mine) reveal();
+    }
+    const it = entry('comment' + (parent ? ' reply' : ''), turn, face, el('div', 'said', ...(c.pinned ? [el('div', 'pin', icon(icons.pin), 'Pinned')] : []), who, words, marks));
+    /** Puts the replies away from one of them, and goes back to what they answer. */
+    if (parent) it.leave = parent; else it.leave = () => {
+      if (!whole || !answers) return;
+      chosen = items.indexOf(it);
+      turn();
+    };
     async function replies(token) {
-      const found = await commentsOf(token), got = found.items.map(r => comment(v, r, true));
+      const found = await commentsOf(token);
+      // YouTube sometimes begins with a single one.
+      for (let i = 0; i < 2 && found.more && found.items.length < 5; i++) { const next = await commentsOf(found.more); found.items.push(...next.items); found.more = next.more; }
+      const got = found.items.map(r => comment(v, r, it.leave, true));
       if (!found.more) return got;
       const label = el('span', '', 'Show more replies');
+      let busy = false;
       const more = entry('reply row', async () => {
-        if (loading) return;
-        loading = true;
+        if (busy) return;
+        busy = true;
         label.textContent = 'Loading…';
         try {
           const next = await replies(found.more), at = v.items.indexOf(more);
           answers.splice(answers.indexOf(more), 1, ...next);
-          if (at >= 0) { v.items.splice(at, 1, ...next); redraw(v, next[0]); }
+          if (at >= 0) { v.items.splice(at, 1, ...next); redraw(v, next[0]); if (view === v) { arrive(next.map(i => i.e), -16); reveal(); } }
         } catch (e) { console.warn('VibeCast', e); label.textContent = 'Show more replies'; }
-        loading = false;
+        busy = false;
       }, label);
+      more.leave = it.leave;
       return [...got, more];
     }
-    /** Says what OK does, once the size of the words is known. */
-    it.check = () => {
-      const cut = words.scrollHeight > words.clientHeight + 2;
-      long ||= cut;
-      hint.textContent = whole ? (answers ? 'Hide replies' : long ? 'Show less' : count) : [cut && 'Read more', count].filter(Boolean).join(' · ');
+    /** Whether the words are longer than what is shown of them. That stays as it is. */
+    it.measure = () => { long ??= words.scrollHeight > words.clientHeight + 2; };
+    /** Says what OK does. */
+    it.tell = () => {
+      it.e.classList.toggle('clipped', long);
+      it.e.classList.toggle('whole', whole);
+      const says = whole ? (count ? 'Hide replies' : 'Show less') : [long && 'Read more', count].filter(Boolean).join(' · ');
+      if (hint.dataset.says !== says) { hint.dataset.says = says; hint.replaceChildren(...(says ? [says, icon(icons.down)] : [])); }
     };
     return it;
   }
@@ -1001,8 +1250,8 @@
     const across = k === 'ArrowLeft' ? -1 : k === 'ArrowRight' ? 1 : 0, along = k === 'ArrowUp' ? -1 : k === 'ArrowDown' ? 1 : 0, page = k === 'PageUp' ? -1 : k === 'PageDown' ? 1 : 0;
     if (mode === 'panel') {
       stopSoon();
-      if (along) move(along);
-      if (page) move(page, 4);
+      if (along) move(along, 1, repeat);
+      if (page) move(page, 4, repeat);
       if (across && !repeat && !over) {
         const all = Object.keys(names).filter(has), to = all[all.indexOf(tab) + across];
         if (to) openPanel(to); else if (across < 0) hide();
@@ -1056,6 +1305,8 @@
   addEventListener('vibecast', e => {
     if (e.detail !== 'back' || e.defaultPrevented || !active() || (!mode && !jumpOffered())) return;
     if (over) { settings(over.back); over = null; e.preventDefault(); return; }
+    // From a reply, Back first leads to the comment it answers.
+    if (mode === 'panel' && items[chosen]?.e.classList.contains('reply') && items[chosen].leave) { items[chosen].leave(); e.preventDefault(); return; }
     const last = film()?.ended || (mode === 'line' && film()?.paused);
     hide();
     if (!last) e.preventDefault();
