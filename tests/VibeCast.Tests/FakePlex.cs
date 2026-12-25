@@ -121,7 +121,7 @@ public sealed class FakePlex : IDisposable
                     new { title = "Shows", hubIdentifier = "show", Metadata = new[] { Show() } } } });
                 return;
             case "/library/sections/1/all":
-                if ((q["actor"] ?? q["director"]) is not null) { Container(c, new { totalSize = 5, Metadata = Enumerable.Range(2, 5).Select(i => Movie(i)).ToArray() }); return; }
+                if ((q["actor"] ?? q["director"]) is not null) { Container(c, new { totalSize = 5, Metadata = Enumerable.Range(2, OnlyHd ? 11 : 5).Select(i => Movie(i)).ToArray() }); return; }
                 int start = int.Parse(q["X-Plex-Container-Start"]!), size = int.Parse(q["X-Plex-Container-Size"]!);
                 // Every other film is new, and every third of a genre. Any order but the one by title is backwards.
                 var all = Enumerable.Range(0, Movies).Where(i => (q["unwatched"] is null || i % 2 == 0) && (q["genre"] is null || i % 3 == 0)).ToList();
@@ -275,7 +275,7 @@ public sealed class FakePlex : IDisposable
         thumb = $"/library/metadata/{i}/thumb/1", originallyAvailableAt = $"{_films[i].Year}-{i % 12 + 1:00}-{i % 28 + 1:00}", art = $"/library/metadata/{i}/art/1", duration = 6_480_000 + i * 263_000 % 3_900_000, viewOffset = offset, contentRating = _films[i].Rated,
         Image = Lettering(i), Chapter = Chapters(60_000), Extras = Trailer(i),
         audienceRating = _films[i].Imdb, audienceRatingImage = "imdb://image.rating", rating = _films[i].Tomatoes, ratingImage = "rottentomatoes://image.rating.ripe",
-        Genre = _films[i].Genres.Select(g => new { tag = g }).ToArray(), Media = Media(true), guid = $"plex://movie/{i}",
+        Genre = _films[i].Genres.Select(g => new { tag = g }).ToArray(), Media = OnlyHd && i % 4 != 0 ? Hd(i) : Media(true), guid = $"plex://movie/{i}", Guid = OnlyHd ? new[] { new { id = $"tmdb://{9_000_000 + i}" } } : [],
         Director = new[] { new { id = 500, tag = "Ines Moreau" } },
         Role = Cast(),
     };
@@ -293,6 +293,10 @@ public sealed class FakePlex : IDisposable
         Director = new[] { new { id = 500, tag = "Ines Moreau" } },
         Role = Cast(),
     };
+
+    /// <summary>FAKE_HD=1 has most of the named films only in 1080p, and gives them numbers that something can download them by.</summary>
+    private static readonly bool OnlyHd = Environment.GetEnvironmentVariable("FAKE_HD") == "1";
+    private static object[] Hd(int i) => [new { videoResolution = i % 3 == 0 ? "720" : "1080", width = 1920, height = 1080, bitrate = 8000, videoCodec = "h264", audioCodec = "aac", audioChannels = 2, Part = new[] { new { id = 1, key = "/library/parts/1/0/low.mkv", size = 4_000_000_000L + i * 900_000_000L } } }];
 
     /// <param name="files">So many more subtitles beside the film, from 20 on. 23 is the chosen one.</param>
     private static object[] Media(bool english = false, int files = 0) =>

@@ -45,6 +45,15 @@ Ask while something plays: "who is that?", "what did they just say?", "what happ
 
 It finds scenes by their subtitles and chapters. Without either it can only guess, and says so. In a party, only the host can skip, unless everybody may.
 
+### Upgrades and downloads
+
+With the [Reelhound plugin](https://github.com/channelcat2/VibeCast-plugin-reelhound) connected, ask for better copies of what is in your Plex, or for something new: "upgrade all the Clint Eastwood movies to 4K", "download the new Dune", "get the missing episodes".
+
+- It looks up every film that fits and shows those that can be had, with the quality and size of the copy you have now.
+- OK on a cover leaves it out. The button, or saying "yes", starts the rest. Nothing starts before that.
+- The covers then show how far each download is. Ask "how are my downloads" to see them again later.
+- How large the new copies are is only known once they are found. A film in 4K often takes 20 to 80 GB.
+
 ### Quicker answers
 
 With ChatGPT, **Fast mode** in the assistant's settings gets answers sooner, for more of your plan or credit per question. With any service, a smaller **Model** answers sooner than the most capable one.
@@ -60,4 +69,4 @@ Your words as text, the time, and the titles that VibeCast finds for them, with 
 - **Send my voice as a recording** is off. When it is on, the service hears what you said to the assistant instead of reading it, which helps with names and accents. Commands and searches stay on your PC. Gemini takes recordings, and so does ChatGPT with a key and the model GPT-6.3 Astra. ChatGPT with your plan, Claude and Grok don't. With a free Gemini key, Google may use the recording to improve its products.
 - **Search the internet** is on. The service then looks up what is new.
 
-What was said earlier in the conversation, and which suggestions you opened, go along until you start over. Suggestions are sorted for your taste on your PC, without sending your history. The assistant can look things up, show them, open them and add them to the queue of a party, and use the player of what is on. It can't buy or delete anything, change other settings or write to anybody.
+What was said earlier in the conversation, and which suggestions you opened, go along until you start over. Suggestions are sorted for your taste on your PC, without sending your history. The assistant can look things up, show them, open them and add them to the queue of a party, and use the player of what is on. It can get downloads ready, but only you can start them. When you ask about your library, the titles that fit go along with their quality and size. It can't buy or delete anything, change other settings or write to anybody.
