@@ -38,6 +38,8 @@ public sealed partial class Remotes
             _lately.Enqueue($"{DateTime.Now:HH:mm:ss} {what}");
             if (_lately.Count > MostLately) _lately.Dequeue();
         }
+        // Kept on the disk too, or nobody could tell afterwards why a microphone was silent.
+        if (!what.StartsWith("helper: button") && !what.StartsWith("Windows: ") && !what.StartsWith("key service: ")) InputLog.Note("Remote: " + what);
         if (_examining is null || _notes.Count >= MostNotes) return;
         _notes.Add($"{_noting.Elapsed.TotalSeconds,7:0.00} {what}");
     }

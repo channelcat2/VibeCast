@@ -312,10 +312,11 @@ internal sealed class OptionsPage : Screen
 
     private MenuItem Line(Option o)
     {
+        var act = o.Do ?? (() => { }); // A line may only have something to say.
         MenuItem item = o.Page is not null ? new(o.Name, () => { }, Then.Stay) { Icon = o.Icon, Value = o.Value, Sub = () => [] } // Drawn as one that leads on.
-            : o.On is { } on ? new(o.Name, o.Do!, Then.Stay) { Icon = o.Icon, On = on }
+            : o.On is { } on ? new(o.Name, act, Then.Stay) { Icon = o.Icon, On = on }
             : o.Choices is not null ? new(o.Name, () => { }, Then.Open) { Icon = o.Icon, Value = () => Now(o) }
-            : new(o.Name, o.Do!, Then.Stay) { Icon = o.Icon, Value = o.Value, Progress = o.Progress };
+            : new(o.Name, act, Then.Stay) { Icon = o.Icon, Value = o.Value, Progress = o.Progress };
         if (o.Faint) item = item with { Faint = true };
         _byItem[item] = o;
         return item;
