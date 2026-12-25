@@ -2455,23 +2455,20 @@
       "id": "assistant",
       "versions": [
         {
-          "version": "0.4.0",
-          "api": 31,
-          "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.4.0/assistant-0.4.0.zip",
-          "sha256": "ae71b85b9971b8fbef6363d59a039bd2ab852f1b6fe3b08b0e6ee377f7db2a47",
-          "size": 21665890,
+          "version": "0.5.0",
+          "api": 32,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.5.0/assistant-0.5.0.zip",
+          "sha256": "da54d1db4d5a8f2dec7a278ae5834c248d7f0753ed25cf452bdfa69b95227873",
+          "size": 21682466,
           "requires": {},
           "changes": [
-            "Starts a clear match right away, such as the film with the volleyball",
-            "Answers much sooner, and ChatGPT has a Fast mode in the settings",
-            "Skips to a scene you ask for, and back again",
-            "Checks the quality of what is playing, and raises it",
-            "Follows a conversation for hours"
+            "Ask for upgrades of many films at once, such as all Clint Eastwood movies in 4K: it shows them, and one OK starts them through Reelhound",
+            "Ask how your downloads are to see them with covers and progress"
           ],
           "small": {
-            "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.4.0/assistant-0.4.0-update.zip",
-            "sha256": "9bcc77936adb61053cb4f3434372c7db596d786cb15e1864b2da69bd7de6f300",
-            "size": 1206176,
+            "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.5.0/assistant-0.5.0-update.zip",
+            "sha256": "41f94bf165e79ebcd1084872dfd141a0313b31a5266d121320a566de76793df0",
+            "size": 1222752,
             "parts": [
               {
                 "path": "Anthropic.dll",
@@ -2510,6 +2507,21 @@
               }
             ]
           }
+        },
+        {
+          "version": "0.4.0",
+          "api": 31,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.4.0/assistant-0.4.0.zip",
+          "sha256": "ae71b85b9971b8fbef6363d59a039bd2ab852f1b6fe3b08b0e6ee377f7db2a47",
+          "size": 21665890,
+          "requires": {},
+          "changes": [
+            "Starts a clear match right away, such as the film with the volleyball",
+            "Answers much sooner, and ChatGPT has a Fast mode in the settings",
+            "Skips to a scene you ask for, and back again",
+            "Checks the quality of what is playing, and raises it",
+            "Follows a conversation for hours"
+          ]
         },
         {
           "version": "0.3.0",
