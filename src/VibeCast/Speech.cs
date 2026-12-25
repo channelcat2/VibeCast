@@ -4,6 +4,7 @@ using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text;
 using System.Windows.Threading;
+using VibeCast.Core;
 using Whisper.net;
 
 namespace VibeCast;
@@ -20,6 +21,7 @@ public sealed class Speech(HttpClient http)
     private static readonly string Source = "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/" + File;
 
     private static string Model => Path.Combine(Settings.Folder, "Speech", File);
+    private readonly Cores _cores = new();
     private readonly SemaphoreSlim _gate = new(1, 1);
     private WhisperFactory? _factory;
     private DispatcherTimer? _idle;
@@ -87,7 +89,7 @@ public sealed class Speech(HttpClient http)
     }
 
     /// <summary>Loads the model while the person is still talking.</summary>
-    public void Warm() { if (Ready) _ = Task.Run(async () => { try { await Load(); } catch (Exception e) when (Expected(e)) { Debug.WriteLine(e); } }); }
+    public void Warm() { _cores.Look(); if (Ready) _ = Task.Run(async () => { try { await Load(); } catch (Exception e) when (Expected(e)) { Debug.WriteLine(e); } }); }
 
     private static bool Expected(Exception e) => e is WhisperModelLoadException or WhisperProcessingException or IOException or DllNotFoundException or InvalidOperationException or NotSupportedException;
 
@@ -98,11 +100,17 @@ public sealed class Speech(HttpClient http)
         finally { _gate.Release(); }
     }
 
+    /// <summary>How many it used last, for the log.</summary>
+    public int Threads { get; private set; }
+
     /// <summary>What was said, or null when it could not be worked out.</summary>
     public async Task<string?> Read(short[] sound)
     {
         _idle?.Stop();
-        try { return await Task.Run(() => Understand(sound)); }
+        // Measured while they spoke.
+        var threads = _cores.Free(8);
+        Threads = threads;
+        try { return await Task.Run(() => Understand(sound, threads)); }
         catch (Exception e) when (Expected(e)) { Debug.WriteLine(e); return null; }
         finally
         {
@@ -113,13 +121,13 @@ public sealed class Speech(HttpClient http)
         }
     }
 
-    private async Task<string> Understand(short[] sound)
+    private async Task<string> Understand(short[] sound, int threads)
     {
         var factory = await Load();
         await _gate.WaitAsync();
         try
         {
-            await using var reader = factory.CreateBuilder().WithLanguage("en").WithThreads(Math.Clamp(Environment.ProcessorCount / 2, 1, 8)).WithNoContext().WithSingleSegment()
+            await using var reader = factory.CreateBuilder().WithLanguage("en").WithThreads(threads).WithNoContext().WithSingleSegment()
                 .WithAudioContextSize(Math.Clamp(sound.Length / 320 + 200, 500, 1500)) // It would listen to 30 seconds otherwise, however short the sound is.
                 .WithPrompt("YouTube, Netflix, Crunchyroll, Twitch, Disney+, Hulu, HBO Max, Prime Video, Apple TV, Instagram, Plex.").Build();
             var text = new StringBuilder();
