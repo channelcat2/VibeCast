@@ -32,7 +32,6 @@ public sealed class Playback
     // What was said until now, for questions about the film.
     private readonly ShownLines _shown = new();
     private string? _drawn;
-    private (string Key, List<SubtitleLine> Lines)? _file;
     private PlexMarker? _marker, _passed; // The intro or credits playing now, and the one the person has dealt with.
     private long _markerUntil;
     private bool _onButtons;
@@ -248,7 +247,7 @@ public sealed class Playback
         _item = item;
         _choice = null;
         _shown.Clear();
-        _inside = null;
+        _read.Clear();
         _drawn = null;
         LeaveBars();
         _subtitles = [];
@@ -1738,44 +1737,53 @@ public sealed class Playback
     /// </summary>
     internal async Task<(bool Whole, List<SubtitleLine> Lines)> Script(CancellationToken ct)
     {
-        var (run, server) = (_run, _server);
         var on = SubtitleChoices().Skip(1).ToList().FindIndex(c => c.Current);
         var chosen = on >= 0 && on < _subtitles.Count ? _subtitles[on] : null;
-        var file = chosen is { IsExternal: true } ? chosen : chosen is null ? _subtitles.FirstOrDefault(s => s.IsExternal && s.Codec is "srt" or "ass" or "ssa" or "vtt" or "webvtt") : null;
-        if (file is { Key: { } key, IsExternal: true })
-            try
-            {
-                if (_file?.Key != key)
-                {
-                    var bytes = await server.GetImageAsync(key, ct);
-                    string text;
-                    try { text = new System.Text.UTF8Encoding(false, true).GetString(bytes); }
-                    catch (System.Text.DecoderFallbackException) { text = System.Text.Encoding.Latin1.GetString(bytes); }
-                    var lines = await Task.Run(() => SubtitleLines.Read(text), ct);
-                    if (run != _run) return (false, []);
-                    _file = (key, lines);
-                }
-                if (_file?.Lines is { Count: > 0 } all) return (true, all);
-            }
-            catch (Exception e) when (Errors.IsNetwork(e) && !ct.IsCancellationRequested) { } // What was on the screen is there still.
-
-        static bool Text(PlexStream s) => !s.IsExternal && s is { Index: not null, Codec: "srt" or "subrip" or "ass" or "ssa" };
-        var inside = chosen is not null && Text(chosen) ? [chosen] : _subtitles.Where(Text).ToList();
+        static bool Text(PlexStream s) => s.IsExternal ? s.Codec is "srt" or "subrip" or "ass" or "ssa" or "vtt" or "webvtt" : s is { Index: not null, Codec: "srt" or "subrip" or "ass" or "ssa" };
+        // The ones that are on, or those in the language of this PC. One that can't be read makes way for the next.
         var language = System.Globalization.CultureInfo.CurrentUICulture;
-        if (inside.Count == 0 || _choice is not { } choice || inside[MediaChoice.PreferredSubtitle(inside.Select(s => s.Label).ToList(), (language.IsNeutralCulture ? language : language.Parent).EnglishName)] is not { } stream) return (false, []);
-        if (_inside is not { Whole: true } known || known.Id != stream.Id)
-            try
+        var name = (language.IsNeutralCulture ? language : language.Parent).EnglishName;
+        var left = chosen is not null && Text(chosen) ? [chosen] : _subtitles.Where(Text).ToList();
+        for (var run = _run; left.Count > 0;)
+        {
+            var one = left[MediaChoice.PreferredSubtitle(left.Select(s => s.Label).ToList(), name)];
+            var (whole, lines) = await LinesOf(one, ct);
+            if (run != _run) return (false, []);
+            if (lines.Count > 0) return (whole, lines);
+            left.Remove(one);
+        }
+        return (false, []);
+    }
+
+    private async Task<(bool Whole, List<SubtitleLine> Lines)> LinesOf(PlexStream stream, CancellationToken ct)
+    {
+        if (_read.TryGetValue(stream.Id, out var known) && (known.Whole || known.Lines.Count == 0)) return known;
+        var (run, server, choice) = (_run, _server, _choice);
+        if (choice is null) return (false, []);
+        var got = (Whole: false, Lines: new List<SubtitleLine>());
+        try
+        {
+            if (stream is { IsExternal: true, Key: { } key })
+            {
+                var bytes = await server.GetImageAsync(key, ct);
+                string text;
+                try { text = new System.Text.UTF8Encoding(false, true).GetString(bytes); }
+                catch (System.Text.DecoderFallbackException) { text = System.Text.Encoding.Latin1.GetString(bytes); }
+                got = (true, await Task.Run(() => SubtitleLines.Read(text), ct));
+            }
+            else
             {
                 var clock = System.Diagnostics.Stopwatch.StartNew();
                 var read = await Task.Run(() => MkvSubtitles.Read((from, count, stop) => server.GetPieceAsync(choice.Part.Key, from, count, stop), stream.Index!.Value, TimeSpan.FromSeconds(8), ct), ct);
-                if (run != _run) return (false, []);
                 VlcEngine.Log(read is { } r ? $"read {r.Lines.Count} lines of the subtitles inside the film in {clock.ElapsedMilliseconds} ms{(r.Whole ? "" : ", not all")}" : "the subtitles inside the film can't be read by its index");
-                _inside = (stream.Id, read?.Whole ?? true, read?.Lines ?? []);
+                if (read is { } all) got = (all.Whole, all.Lines);
             }
-            catch (Exception e) when (Errors.IsNetwork(e) && !ct.IsCancellationRequested) { return (false, []); }
-        return _inside is { Lines.Count: > 0 } found ? (found.Whole, found.Lines) : (false, []);
+        }
+        catch (Exception e) when (Errors.IsNetwork(e) && !ct.IsCancellationRequested) { return (false, []); } // What was on the screen is there still.
+        if (run == _run) _read[stream.Id] = got;
+        return got;
     }
-    private (string Id, bool Whole, List<SubtitleLine> Lines)? _inside;
+    private readonly Dictionary<string, (bool Whole, List<SubtitleLine> Lines)> _read = []; // Of this film.
 
     public sealed record TrackChoice(string Label, bool Current, Action Pick);
 

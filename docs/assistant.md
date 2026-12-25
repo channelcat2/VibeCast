@@ -23,7 +23,7 @@ To add a key, choose **Get a key**. The page of the service opens on the PC, whe
 ## Asking
 
 - Titles, apps and commands stay as quick as before: "Inception", "open Netflix" and "pause" never go to the assistant. While its page is open, everything but commands does.
-- Keep talking. It knows what you asked before, so "something shorter" is enough. A few minutes after you close it, it still does.
+- Keep talking. It knows what you asked before, so "something shorter" is enough. For three hours after you close it, it still does, and it knows which of its suggestions you opened. **Start over** begins a new conversation.
 - OK opens the page of a film or series, and starts a video or game. Play starts it right away, and Menu shows what else you can do.
 - **Stop**, or Back, ends an answer at any time. A film that was paused to listen goes on.
 - **Read answers aloud** uses a natural voice that is made on your PC. It needs one download of 350 MB, which starts by itself, and until then answers are only shown as text. Turn it off, or choose another voice, volume and speed, in its settings.
@@ -34,7 +34,15 @@ Ask while something plays: "who is that?", "what did they just say?", "what happ
 
 - It needs **What's on the screen**. If that is off, the first question offers to turn it on.
 - It gets words and never a picture, so "who is that?" is worked out from who speaks and who plays in it.
-- What was said comes from the subtitles. In Plex, a subtitle file beside the film has all of it, even with subtitles off. In Crunchyroll it is all there while subtitles are on. Elsewhere it knows the lines that were on the screen while subtitles were on, so turn them on first.
+- What was said comes from the subtitles. In Plex it can read text subtitles of the film even while they are off, but not subtitles that are pictures, as on many discs. On YouTube it can read the subtitles of the video. In Crunchyroll it is all there while subtitles are on. Elsewhere it knows the lines that were on the screen while subtitles were on, so turn them on first.
+
+### Scenes and quality
+
+- **Skip to a scene:** "skip to the part where they find the boat", or "show me when he says that". The answer appears for a moment, and then it plays from there. "Take me back to where I was" returns.
+- **Check the quality:** "is this in 4K?" or "make it better quality". On YouTube and Twitch it can choose a higher quality for this video. A film from Plex always plays as the original file, and services such as Netflix choose by themselves, so there it tells you what you are getting and why.
+- It can also change the subtitles, sound track and speed of what is on, where the player offers that.
+
+It finds scenes by their subtitles and chapters. Without either it can only guess, and says so. In a party, only the host can skip, unless everybody may.
 
 If it answers too often, set **When it answers** to **When called by name**. Then it only listens to "Claude, ..." or "ask Gemini for ...".
 
@@ -43,8 +51,8 @@ If it answers too often, set **When it answers** to **When called by name**. The
 Your words as text, the time, and the titles that VibeCast finds for them, with their descriptions and whether they are in your library. They go only to the service you chose. The rest is up to you, for each profile:
 
 - **What I watched and played** is off. When it is on, titles from your history go along when a question needs them.
-- **What's on the screen** is off. When it is on, the name of the app goes along with each question, and when you ask about what is on, its title, description, cast and what was said so far. Never a picture or its sound.
+- **What's on the screen** is off. When it is on, the name of the app goes along with each question, and when you ask about what is on, its title, description, cast and what was said so far. After that, the title and how far you are go along with your next questions. When you ask for a scene or the quality, all of the subtitles, the chapters or the details of the player go along too. Never a picture or its sound.
 - **Send my voice as a recording** is off. When it is on, the service hears what you said to the assistant instead of reading it, which helps with names and accents. Commands and searches stay on your PC. Gemini takes recordings, and so does ChatGPT with a key and the model GPT-6.3 Astra. ChatGPT with your plan, Claude and Grok don't. With a free Gemini key, Google may use the recording to improve its products.
 - **Search the internet** is on. The service then looks up what is new.
 
-Suggestions are sorted for your taste on your PC, without sending your history. The assistant can look things up, show them, open them and add them to the queue of a party. It can't buy or delete anything, change settings or write to anybody.
+What was said earlier in the conversation, and which suggestions you opened, go along until you start over. Suggestions are sorted for your taste on your PC, without sending your history. The assistant can look things up, show them, open them and add them to the queue of a party, and use the player of what is on. It can't buy or delete anything, change other settings or write to anybody.

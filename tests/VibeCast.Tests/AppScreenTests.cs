@@ -511,6 +511,42 @@ public class ControlsTests(HeadlessEdge edge) : AppProgressTestsShared(edge), IC
     }
 }
 
+/// <summary>Twitch has its choices of quality in a menu of its player, which is opened and closed for it.</summary>
+public class TwitchQualityTests(HeadlessEdge edge) : AppProgressTestsShared(edge), IClassFixture<HeadlessEdge>
+{
+    [Fact]
+    public async Task TheQualityIsReadAndChosen()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(90));
+        await using var page = await Open("twitch", "twitch", "https://www.twitch.tv/", "", end.Token);
+        await page.Wait("!!window.__vibecastTv?.controls");
+        await page.Evaluate("""
+            (() => {
+                window.level = 'Auto';
+                const button = document.body.appendChild(document.createElement('button')); button.dataset.aTarget = 'player-settings-button';
+                button.onclick = () => {
+                    const open = document.querySelector('[data-a-target="player-settings-menu"]');
+                    if (open) { open.remove(); return; }
+                    const menu = document.body.appendChild(document.createElement('div')); menu.dataset.aTarget = 'player-settings-menu';
+                    const item = menu.appendChild(document.createElement('button')); item.dataset.aTarget = 'player-settings-menu-item-quality'; item.textContent = 'Quality';
+                    item.onclick = () => { menu.innerHTML = ''; for (const name of ['Auto', '1080p60 (Source)', '480p']) {
+                        const o = menu.appendChild(document.createElement('div')), i = document.createElement('input'); o.dataset.aTarget = 'player-settings-submenu-quality-option'; o.textContent = name;
+                        i.type = 'radio'; i.checked = name === level; i.onclick = () => window.level = name; o.append(i);
+                    } };
+                };
+            })(), 0
+            """);
+        await page.Evaluate("__vibecastTv.controls().then(c => window.told = JSON.stringify(c.choices)), 0");
+        await page.Wait("window.told === '[{\"name\":\"Quality\",\"now\":\"Auto\",\"options\":[\"Auto\",\"1080p60 (Source)\",\"480p\"]}]'");
+        await page.Wait("!document.querySelector('[data-a-target=\"player-settings-menu\"]')");
+        await page.Evaluate("__vibecastTv.choose('Quality', '1080p60 (Source)').then(r => window.done = r), 0");
+        await page.Wait("window.done === true && level === '1080p60 (Source)' && !document.querySelector('[data-a-target=\"player-settings-menu\"]')");
+        await page.Evaluate("__vibecastTv.choose('Quality', '8K').then(r => window.no = r), 0");
+        await page.Wait("window.no === false");
+        Assert.Empty(page.Errors);
+    }
+}
+
 /// <summary>What was said until now, for questions about a film.</summary>
 public class SaidTests(HeadlessEdge edge) : AppProgressTestsShared(edge), IClassFixture<HeadlessEdge>
 {

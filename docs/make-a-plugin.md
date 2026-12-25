@@ -105,6 +105,8 @@ Since `api` 29, `host.Guide` finds what there is to watch and play, wherever it 
 
 Since `api` 30, `Story` tells more about what is on: the episode, the cast, and what was said until now, as far as subtitles tell. It never tells what comes later. An assistant that sets `Listens` and `Hear` gets the recording of a voice instead of only the words. Ask the person first, because it leaves their PC with you.
 
+Since `api` 31, `Player` tells what can be chosen about what is on, such as its quality and subtitles, and `Choose` chooses it. `Script` gives all that is said in it, also what comes later, where the subtitles can be read, and `Seek` goes to a place. In a party, only those who may use the player can. Each of them says what is wrong, or null.
+
 What somebody watched is private. Don't send it, or what is on the screen, to a service before the person has turned that on in your settings.
 
 - `host.AddAssistant` hears what is said to the microphone button before it becomes a search. `Takes` says at once whether the words are for you, and `Ask` gets them. Titles and commands such as "pause" should stay with VibeCast.
