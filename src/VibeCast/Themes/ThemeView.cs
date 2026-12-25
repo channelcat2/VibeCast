@@ -253,10 +253,12 @@ internal sealed class ThemeView : FrameworkElement
         if (!_fresh && (use == ThemeUse.Menu || use == ThemeUse.Moving && _pace.Strained))
         {
             // It holds its picture, and gathers speed again afterwards.
+            Holds = true;
             (_speed, _before, _shown) = (0, TimeSpan.Zero, TimeSpan.Zero);
             if (_menu && clock >= _menuUntil) Listen(false); // Until the menu moves again.
             return;
         }
+        Holds = false;
         var pause = _shown == TimeSpan.Zero ? 1 : (now - _shown).TotalSeconds;
         if (!_fresh && !_pace.Due(pause, Fluent)) return;
         // One that is finished and only has to be handed over is worth a moment. Otherwise the last one would stay for twice as long.
@@ -321,6 +323,8 @@ internal sealed class ThemeView : FrameworkElement
         worker.Ask(_theme, _turn, moment, w, h, _things.AsSpan(0, count * ThemePainter.Each), count);
     }
     private bool _still, _gave;
+    /// <summary>It stands still on purpose, as a menu is open or the page moves.</summary>
+    public bool Holds { get; private set; }
     private int _warm; // Pictures since something new was to be drawn.
 
     // ---- Where WPF reads ----

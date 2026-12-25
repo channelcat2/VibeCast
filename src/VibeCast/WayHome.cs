@@ -17,9 +17,10 @@ internal sealed class WayHome
     private volatile bool _over, _still;
 
     /// <param name="window">The one whose page has to move again afterwards, when a theme is behind it.</param>
-    public WayHome(string from, nint window = 0, Func<bool>? themed = null) => (_from, _window, _themed) = (from, window, themed);
+    /// <param name="holds">Whether that theme stands still on purpose, as under an open menu.</param>
+    public WayHome(string from, nint window = 0, Func<bool>? themed = null, Func<bool>? holds = null) => (_from, _window, _themed, _holds) = (from, window, themed, holds);
     private readonly nint _window;
-    private readonly Func<bool>? _themed;
+    private readonly Func<bool>? _themed, _holds;
 
     private double Now => Stopwatch.GetElapsedTime(_pressed).TotalMilliseconds;
 
@@ -66,8 +67,11 @@ internal sealed class WayHome
         // Not only whether the theme is drawn, but whether it is seen to move.
         await Task.Delay(1000);
         if (_window == 0 || _themed?.Invoke() != true) return;
-        var (looks, changes) = await WindowLooks.Watch(_window, 1500);
-        if (_themed()) InputLog.Note(looks == 0 ? "The theme behind the home page: nothing could be seen of it" : $"The theme behind the home page: {changes} new pictures seen in {looks} looks after the way home from {_from}");
+        var held = false;
+        var (looks, changes) = await WindowLooks.Watch(_window, 1500, () => held |= _holds?.Invoke() == true);
+        if (!_themed()) return;
+        InputLog.Note("The theme behind the home page: " + (looks == 0 ? held ? "not looked at, as it stood still for a menu or a movement" : "nothing could be seen of it"
+            : $"{changes} new pictures seen in {looks} looks after the way home from {_from}{(held ? ", until it stood still for a menu or a movement" : "")}"));
     }
 
     // ---- What holds the page up at any time ----

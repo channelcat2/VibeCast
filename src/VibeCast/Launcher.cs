@@ -362,6 +362,8 @@ public sealed partial class Launcher : Grid
 
     /// <summary>A theme moves behind the page, with nothing of the page's own over it.</summary>
     public bool Themed => _themed && _themeRuns && _sheet is null;
+    /// <summary>It stands still on purpose just now.</summary>
+    public bool ThemeHolds => _theme.Holds;
 
     /// <summary>Something is about to move over it.</summary>
     public void Hold() => _theme.Held = true;

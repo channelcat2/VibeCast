@@ -20,7 +20,7 @@ public sealed partial class MainWindow
         _keyboard.Close();
         if (_atHome && !_playback.Active || !Together.MayLeave()) return;
         var turn = ++_turn;
-        var note = new WayHome(Front, Handle, () => _atHome && !_closing && _home.Themed);
+        var note = new WayHome(Front, Handle, () => _atHome && !_closing && _home.Themed, () => _home.ThemeHolds);
         var small = Together.KeepsFilm;
         if (!small) await Together.Browse();
         if (_closing || turn != _turn) return;
