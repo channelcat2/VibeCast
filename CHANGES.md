@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.234
 - YouTube comments have larger text and a frame that glides along. Replies unfold below their comment, and Back folds them
 - YouTube comments show pins, creator comments and creator hearts, and switch between Top and Newest at the top
 - YouTube comments are there as soon as you open them, in most cases
