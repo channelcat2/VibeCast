@@ -136,7 +136,7 @@ internal static class PlexTabs
         public void Watch(WebPlace place) { }
         public void PlayNow(WebPlace place) { }
         public void OpenPage(WebPlace place) { }
-        public string? OpenOffer(string url, string title) => throw new NotSupportedException();
+        public string? OpenOffer(string url, string title, string? shows = null) => throw new NotSupportedException();
         public Catalog Catalog => throw new NotSupportedException();
         public TitleTalk Talk => throw new NotSupportedException();
     }
