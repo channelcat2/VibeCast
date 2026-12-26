@@ -268,9 +268,15 @@ internal abstract class CranePage : Screen
         Window.Pads.StickFree = false;
         Toys.Hum("loop-music", 0);
         // The one who draws has to be done before its window goes.
-        Scene?.Dispose();
+        var (scene, view) = (Scene, _view);
+        var ended = scene?.End(120) ?? true;
         _wide.Children.Clear();
-        _view?.Dispose();
+        if (ended) view?.Dispose();
+        else
+        {
+            // Its window waits out of sight until nothing draws on it any more.
+            Task.Run(() => scene!.End(20000)).ContinueWith(_ => Dispatcher.BeginInvoke(() => view?.Dispose()));
+        }
         (Scene, _view) = (null, null);
     }
 

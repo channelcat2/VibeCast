@@ -12,7 +12,7 @@ public readonly record struct CraneCase(int Print, Vector3 Size, StoreFormat For
     /// <summary>A little thicker than real ones, for the prongs.</summary>
     private const float Thick = 1.3f;
 
-    public static StoreTitle TitleOf(CranePrize p) => new(p.Id, p.Title) { Series = p.Kind == CraneKindOf.Series, Year = p.Year, About = p.Story };
+    public static StoreTitle TitleOf(CranePrize p) => new(p.Id, p.Title) { Series = p.Kind == CraneKindOf.Series, Year = p.Year is > 0 ? p.Year : null, About = p.Story };
 
     public static CraneCase? Of(CranePrize p)
     {

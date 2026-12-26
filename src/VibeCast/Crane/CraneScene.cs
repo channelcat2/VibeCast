@@ -556,10 +556,12 @@ internal sealed class CraneScene(nint window, IReadOnlyList<CraneKind> kinds, IR
     internal void Give() => Order(() => { if (Stand?.Game.Things.FirstOrDefault(t => t is { Prize: not null, Won: false, In: true }) is { } thing) { var by = new Vector3(-0.3f, -0.5f, 0.2f) - thing.Body.At; foreach (var s in thing.Limbs) { s.Wake(); s.At += by; } _over = false; } });
 #endif
 
-    public void Dispose()
+    public void Dispose() => End(3000);
+    /// <summary>Stops it. True when it no longer uses its window, which may go then. While it is still opening, that takes longer than somebody should wait.</summary>
+    public bool End(int wait)
     {
         _end = true;
         _wake.Set();
-        if (_thread is { IsAlive: true }) _thread.Join(3000); // Its window goes next.
+        return _thread is not { IsAlive: true } t || t.Join(wait);
     }
 }
