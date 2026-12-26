@@ -1,5 +1,6 @@
 using System.Numerics;
 using VibeCast.Core;
+using VibeCast.Core.Physics;
 using Xunit;
 
 namespace VibeCast.Tests;
@@ -28,6 +29,68 @@ public class CraneTests
             return [g.Carriage, .. g.Things.Select(t => t.Body.At)];
         }
         Assert.Equal(Run(), Run());
+    }
+}
+
+/// <summary>The arms, however long somebody waits.</summary>
+public class CraneArmTests
+{
+    /// <summary>In Takoyaki the halves of the bucket went on closing until they lay on top of it, with the ball on them.</summary>
+    [Theory, MemberData(nameof(CraneTests.Kinds), MemberType = typeof(CraneTests))]
+    public void No_arm_turns_through_its_stops(CraneKind kind)
+    {
+        var g = CraneGame.Of(kind, [], false, 4);
+        var hinges = g.World.Links.OfType<Hinge>().ToList();
+        Assert.NotEmpty(hinges);
+        void Go(float seconds, Vector2 go = default, bool press = false)
+        {
+            for (var i = 0; i < seconds * 120; i++)
+            {
+                g.Step(new(go, press && i == 0));
+                Assert.All(hinges, h => Assert.InRange(h.Angle, h.Least - 0.12f, h.Most + 0.12f));
+            }
+        }
+        Go(5);
+        Go(1, new(1, 0.5f));
+        Go(4);
+        Go(5, press: true);
+    }
+
+    [Fact]
+    public void Every_ball_falls_out_below_the_bucket_and_onto_the_plate()
+    {
+        for (var seed = 0; seed < 3; seed++)
+        {
+            var g = CraneGame.Of(CraneKind.Takoyaki, [], false, seed);
+            for (var i = 0; i < 120 * 4; i++) g.Step(default); // Somebody looks at it first.
+            while (g.Carriage.X < TakoyakiGame.Plate.X || g.Carriage.Z > TakoyakiGame.Plate.Z) g.Step(new(new(g.Carriage.X < TakoyakiGame.Plate.X ? 1 : 0, g.Carriage.Z > TakoyakiGame.Plate.Z ? 1 : 0), false));
+            for (var ball = 0; ball < 3; ball++)
+            {
+                for (var i = 0; i < 120 * 2; i++) g.Step(default);
+                var it = g.Things.Last(t => t.Prize is null);
+                Assert.InRange(it.Body.At.Y, g.TheArm.Tip.Y - 0.005f, g.TheArm.Pieces[0].Origin.Y);
+                g.Step(new(default, true));
+                var low = 9f;
+                for (var i = 0; i < 90; i++) { g.Step(default); low = Math.Min(low, it.Body.At.Y); Assert.True(it.Body.At.Y < g.TheArm.Pieces[0].Origin.Y); }
+                Assert.InRange(low, -0.02f, 0.07f); // On the plate, or on a ball that lies there.
+            }
+        }
+    }
+
+    /// <summary>One that rolled on under the plate was shot up through it, to the roof.</summary>
+    [Fact]
+    public void A_ball_beside_the_plate_is_gone()
+    {
+        var g = CraneGame.Of(CraneKind.Takoyaki, [], false, 1);
+        g.Step(new(default, true));
+        for (var i = 0; i < 30; i++) g.Step(default);
+        var ball = g.Things.Last(t => t.Prize is null);
+        g.Step(new(default, true));
+        for (var i = 0; i < 20; i++) g.Step(default);
+        var edge = TakoyakiGame.Plate + new Vector3(0, -0.075f, TakoyakiGame.Deep * TakoyakiGame.Pitch / 2 + 0.03f);
+        ball.Body.Put(edge, Quaternion.Identity);
+        ball.Body.Speed = new(0, 0, -1);
+        for (var i = 0; i < 20; i++) { g.Step(default); Assert.True(ball.Body.At.Y < edge.Y + 0.001f); }
     }
 }
 
