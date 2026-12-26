@@ -55,14 +55,16 @@ public class PlaneTests
         Assert.Equal(painted.Count, painted.Distinct().Count());
     }
 
-    /// <summary>After a change of planes.hlsl or themes.hlsli they have to be made anew, or everybody waits for them. tools/ThemeShots says how.</summary>
-    [Fact]
-    public void The_programs_that_come_with_the_app_are_those_of_the_text()
+    /// <summary>After a change of planes.hlsl, holidays.hlsl or themes.hlsli they have to be made anew, or everybody waits for them. tools/ThemeShots says how.</summary>
+    [Theory]
+    [InlineData("planes", 21)]
+    [InlineData("holidays", 3)]
+    public void The_programs_that_come_with_the_app_are_those_of_the_text(string theme, int count)
     {
-        var text = (File.ReadAllText(Source("themes.hlsli")) + "\n" + File.ReadAllText(Source("planes.hlsl"))).Replace("\r", "");
+        var text = (File.ReadAllText(Source("themes.hlsli")) + "\n" + File.ReadAllText(Source(theme + ".hlsl"))).Replace("\r", "");
         var name = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text)))[..16];
-        var made = Directory.GetFiles(Source("made"), "*.cso").Select(f => Path.GetFileNameWithoutExtension(f).Split('-')).ToList();
-        Assert.Equal(21, made.Count);
+        var made = Directory.GetFiles(Source("made"), "*.cso").Select(f => Path.GetFileNameWithoutExtension(f).Split('-')).Where(m => m[0] == theme).ToList();
+        Assert.Equal(count, made.Count);
         Assert.All(made, m => Assert.Equal(name, m[2]));
     }
 }

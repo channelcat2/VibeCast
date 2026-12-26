@@ -24,7 +24,7 @@ $env:VIBECAST_WINDOW = '1280x720'; $env:VIBECAST_DATA = "$scratch\data"; $env:VI
 
 ## Themes of the home page
 
-The programs of Airplanes take long to compile, so they come with the app, in `src/VibeCast/Themes/made`. After each change of `planes.hlsl` or `themes.hlsli`, delete the files there and make them again: build `tools/ThemeShots` in Release and run it with `src/VibeCast/Themes/made made`. `PlaneTests` fails when they are old. ThemeShots also draws single pictures of a theme. Its first lines say how.
+The programs of Airplanes and Holiday town take long to compile, so they come with the app, in `src/VibeCast/Themes/made`. After each change of `planes.hlsl`, `holidays.hlsl` or `themes.hlsli`, make them again (those that are still right stay): build `tools/ThemeShots` in Release and run it with `src/VibeCast/Themes/made made`. `PlaneTests` fails when they are old. ThemeShots also draws single pictures of a theme. Its first lines say how.
 
 ## The site and the README
 

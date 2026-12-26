@@ -24,7 +24,7 @@ internal sealed record HomeTheme(string Id, string Name, string About, string Ki
         new("silk", "Silk", "Folds of silk in the colours of the highlighted app.", "2D") { Follows = "Highlighted app" },
         new("lights", "Northern lights", "Curtains of light over a still lake, with a cabin at its shore.", "2D"),
         new("valley", "Paper valley", "A valley cut out of paper, from cherry blossom to snow.", "2D") { Follows = "Time of day, seasons and moon" },
-        new("holidays", "Holiday town", "A small town in the mountains that decorates for each holiday, and for the seasons in between.", "3D") { Follows = "Holidays and seasons" },
+        new("holidays", "Holiday town", "A small town in the mountains that decorates for each holiday, and for the seasons in between.", "3D") { Follows = "Holidays and seasons", Things = true },
         new("fireside", "Fireside", "A cabin with a fire of logs and a sleeping cat. Behind the window is the weather of the season.", "3D") { Follows = "Time of day, seasons" },
         new("quest", "Pixel quest", "A game from the nineties that plays itself, with a fox that runs past castles and floating islands.", "2D") { Follows = "Time of day and moon" },
         new("neon", "Neon drive", "An endless road along the sea, into a sunset of the eighties.", "3D"),

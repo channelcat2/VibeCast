@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Holiday town is alive: people walk about, stand at the stalls and skate on the pond, children play and dogs come along
+- Holiday town: windows go on and off with people behind the curtains, garlands swing, and a cable car goes up the mountain
 
 ## 0.1.253
 - YouTube, Twitch and Instagram: videos can have a filter now, such as a picture tube. Press Menu during one and choose Filter
