@@ -11,6 +11,7 @@ The app shows this list when a new version is ready, after an update, and under 
 - Mountain lake: a wide lake lies in the valley, and the mountains are mirrored in it
 - Video filters: ready for Anime, a filter that redraws old anime in Plex and on YouTube. Update the plugin to get it
 - Assistant: knows which title is selected in Discover, Anime and Cable TV when you ask about it
+- Quick menu: the first time it opens after a start is quicker too, also right after VibeCast has come up
 
 ## 0.1.263
 - Video store: the film first plays on the television in the viewing room, then you move closer until it fills the screen
