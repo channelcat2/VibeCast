@@ -3,6 +3,10 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Video store: the film first plays on the television in the viewing room, then you move closer until it fills the screen
+- Video store: after a film the tape or disc goes back into its box, and you stand at your shelf again. OK skips it
+- Video store: the Play button on a shelf goes through the viewing room too, and a button held too long no longer skips it
+- Video store: with HDR films, the screen changes over before the viewing room appears, not in the middle of it
 
 ## 0.1.259
 - Quick menu: a new look, with more color and movement, the picture of what is on and how far it is, and centered icons

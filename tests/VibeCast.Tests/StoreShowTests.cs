@@ -24,7 +24,7 @@ public class StoreShowTests
         foreach (var people in new[] { 0, 2, 12 })
         {
             var show = new StoreShow(medium, people);
-            Assert.InRange(show.Whole, 6, 10);
+            Assert.InRange(show.Whole, 5, 9);
             var (last, seen) = (StoreAct.Leave, new List<StoreAct> { StoreAct.Leave });
             for (var t = 0f; t < show.Whole + 5; t += 0.05f)
             {
@@ -34,8 +34,26 @@ public class StoreShowTests
                 last = act;
             }
             Assert.Equal([StoreAct.Leave, StoreAct.Sit, StoreAct.Insert, StoreAct.Watch], seen);
-            Assert.Equal(StoreShow.Watch, show.At(show.Whole).For, 0.01f);
+            Assert.Equal(StoreShow.Reads, show.At(show.Whole).For, 0.01f);
         }
+    }
+
+    [Theory, InlineData(StoreMedium.Vhs), InlineData(StoreMedium.Clamshell), InlineData(StoreMedium.Dvd), InlineData(StoreMedium.BluRay)]
+    public void After_the_film_all_goes_back_into_the_box_the_way_it_came_out(StoreMedium medium)
+    {
+        var show = new StoreShow(medium, 0);
+        Assert.InRange(show.Home, 2, 4);
+        Assert.Equal((StoreAct.Over, 0f), show.Back(0));
+        var last = show.Insert + 0.01f;
+        for (var t = StoreShow.Over; t < show.Home + 1; t += 0.05f)
+        {
+            var (act, at) = show.Back(t);
+            Assert.Equal(StoreAct.Insert, act);
+            Assert.InRange(at, 0, last);
+            last = at;
+        }
+        Assert.Equal(0, last);
+        Assert.Equal(1.4f, show.Back(show.Undone(1.4f)).For, 0.01f); // Its sound comes when it happens.
     }
 
     [Fact]
