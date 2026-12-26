@@ -181,7 +181,8 @@ float4 Show(Point v) : SV_Target
     if (d.y < 0.24)
     {
         float before = s;
-        for (int i = 0; i < 92 && s < 16; i++)
+        // A ray that runs low over the land needs many steps. With too few it ends in the air, and sky shows below the mountains.
+        for (int i = 0; i < 260 && s < 16; i++)
         {
             float3 q = o + d * s;
             float gap = q.y - land(q.xz);
@@ -191,7 +192,7 @@ float4 Show(Point v) : SV_Target
         if (hit) for (int j = 0; j < 4; j++) { float m = (before + s) * 0.5; float3 q = o + d * m; if (q.y < land(q.xz)) s = m; else before = m; }
     }
     float4 k = float4(0, 0, 0, 1);
-    if (!hit || s > 6) k = over(o, d, chance, lit);
+    if (!hit) k = over(o, d, chance, lit);
     c = above * k.w + k.rgb;
     if (hit)
     {
@@ -273,7 +274,7 @@ float4 Show(Point v) : SV_Target
         }
         float haze = 1 - exp(-pow(s * 0.082, 1.7) * (1 + 0.8 * L.grey + 1.1 * wet));
         float3 air = lerp(lerp(L.low, L.zenith, 0.22), rgb(0x8E86B4) * (0.25 + 0.6 * L.day), L.dusk * 0.45 * (1 - L.grey)) + L.warm * pow(saturate(dot(d, Sun.xyz)), 8) * 0.25;
-        c = lerp(g, lerp(air, c, smoothstep(9, 16, s) * 0.6), saturate(haze));
+        c = lerp(g, lerp(air, sky(d, false), smoothstep(9, 16, s) * 0.6), saturate(haze)); // Without stars and clouds, which are behind the mountains.
     }
 
     // Windmills on the hills. They turn as the wind blows.
