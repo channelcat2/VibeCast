@@ -108,13 +108,13 @@ public sealed class WebHost : Grid
     /// <summary>What the page calls itself.</summary>
     public string? PageTitle => Core?.DocumentTitle;
 
-    private static string Read(string name)
+    internal static string Read(string name)
     {
         using var s = typeof(WebHost).Assembly.GetManifestResourceStream(name)!;
         return new StreamReader(s).ReadToEnd();
     }
 
-    private static Task<CoreWebView2Environment> Environment()
+    internal static Task<CoreWebView2Environment> Environment()
     {
         if (_environment is { IsFaulted: false } e) return e;
         return _environment = CoreWebView2Environment.CreateAsync(null, Path.Combine(Settings.Folder, "Web"), new CoreWebView2EnvironmentOptions

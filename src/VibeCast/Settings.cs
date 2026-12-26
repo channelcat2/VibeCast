@@ -73,6 +73,9 @@ public sealed class Settings
     public bool StreamingAtmos { get; set; } = true;
     /// <summary>The channel of cable TV that was on last, by its id.</summary>
     [Personal] public string? CableChannel { get; set; }
+    /// <summary>The TV provider, by its id. Null until one was chosen. See <see cref="Core.CableProvider"/>.</summary>
+    [Personal] public string? CableProvider { get; set; }
+    [Personal] public Core.CableBreaks CableBreaks { get; set; }
     /// <summary>Play a little of the highlighted Plex title, without sound.</summary>
     [Personal] public bool Previews { get; set; } = true;
     public bool MatchRefreshRate { get; set; }

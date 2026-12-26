@@ -111,6 +111,8 @@ public sealed class PlexItem
     public string? Tagline { get; set; }
     public int? Year { get; set; }
     public string? ContentRating { get; set; }
+    /// <summary>Who made a film, or the network that first had a series.</summary>
+    public string? Studio { get; set; }
     public double? Rating { get; set; }
     public double? AudienceRating { get; set; }
     public string? RatingImage { get; set; }

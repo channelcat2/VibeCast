@@ -337,6 +337,7 @@ internal static class Dev
                         else Out(shop?.Describe() ?? "store: not open");
                         break;
                     case "fromstart": w.Tv.FromStart(); break;
+                    case "ads": Out(await w.Tv.Shoot(Path.Combine(Settings.Folder, arg)) ? "commercials: " + arg : "commercials: none"); break; // ads:a.png is the picture of the commercials, which a shot does not have.
                     case "cable": Out($"{w.Tv.Describe()} | {(w.Page as CableScreen)?.Describe()}"); break;
                     case "planes" when arg.EndsWith(".png"): // The same of Airplanes.
                         using (var f = File.Create(Path.Combine(Settings.Folder, arg))) new PngBitmapEncoder { Frames = { BitmapFrame.Create(w.Flight!.Drawn()) } }.Save(f);

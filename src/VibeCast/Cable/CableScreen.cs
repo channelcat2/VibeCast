@@ -27,6 +27,7 @@ internal sealed class CableScreen : Screen
     private readonly Border _typed;
     private readonly DispatcherTimer _tick = new() { Interval = TimeSpan.FromSeconds(5) }, _number = new() { Interval = TimeSpan.FromMilliseconds(1500) };
     private MessageScreen? _message;
+    private CableProviderPage? _choice;
     private string? _shownArt, _shownItem;
     private int _turn;
     private bool _closed;
@@ -64,16 +65,55 @@ internal sealed class CableScreen : Screen
         {
             var channels = await Tv.Channels();
             if (_closed) return;
+            if (channels.Count == 0 && Tv.Guide.Provider.Id != CableProvider.Usual)
+            {
+                Say($"{Tv.Guide.Provider.Name} has no channels for your library", "It needs series and films of its time. Another provider may have more.", ("Choose another provider", Providers));
+                return;
+            }
             if (channels.Count == 0) { Say("No channels yet", $"Channels are made from your library. A channel needs at least {Cable.FewestFilms} films, or a series with 8 episodes."); return; }
+            if (_window.Settings.CableProvider is null && _choice is null) Providers(); // The first time one chooses.
             _grid.Guide = Tv.Guide;
+            _grid.Skin(Tv.Guide.Provider);
+            _channel.Foreground = _grid.Accent;
             _grid.Take(channels, Tv.Channel?.Id);
         }
         catch (Exception e) when (Errors.IsNetwork(e)) { if (!_closed) Say("Can't reach the server.", null, ("Try again", Load)); return; }
         Children.Remove(_message);
         _message = null;
         if (_all.Visibility != Visibility.Visible) Ui.Animate(_all, OpacityProperty, 1, 260, 0);
-        _all.Visibility = Visibility.Visible;
+        _all.Visibility = _choice is null ? Visibility.Visible : Visibility.Collapsed;
         Tick();
+    }
+
+    /// <summary>The page where one chooses the provider.</summary>
+    private void Providers()
+    {
+        Children.Remove(_choice);
+        Children.Remove(_message);
+        _message = null;
+        _turn++;
+        _window.Preview.Stop();
+        var s = _window.Settings;
+        _choice = new(s.CableProvider ?? CableProvider.Usual, s.CableBreaks, (id, breaks) => { (s.CableProvider, s.CableBreaks) = (id, breaks); _window.SaveSoon(); Done(); });
+        Children.Add(_choice);
+        Ui.Animate(_choice, OpacityProperty, 1, 260, 0);
+        _all.Visibility = Visibility.Collapsed;
+        _choice.Count(Tv.Guide);
+    }
+
+    private void Done()
+    {
+        Children.Remove(_choice);
+        _choice = null;
+        Load();
+    }
+
+    private void Breaks(CableBreaks breaks)
+    {
+        if (_window.Settings.CableBreaks == breaks) return;
+        _window.Settings.CableBreaks = breaks;
+        _window.SaveSoon();
+        Load();
     }
 
     private void Say(string title, string? detail = null, params (string, Action)[] actions)
@@ -85,7 +125,7 @@ internal sealed class CableScreen : Screen
 
     public override void OnShown()
     {
-        if (_message is not null || _grid.Guide is null) return;
+        if (_message is not null || _choice is not null || _grid.Guide is null) return;
         Load(); // Another day may have begun, or another library is in use.
     }
 
@@ -120,7 +160,7 @@ internal sealed class CableScreen : Screen
     {
         var turn = ++_turn;
         _window.Preview.Stop();
-        if (_grid.Channel is not { } channel) return;
+        if (_grid.Channel is not { } channel || _choice is not null) return;
         _channel.Text = $"{channel.Number}   {channel.Name}";
         if (_grid.Now is not { } on) { _rating.Of(null); (_title.Text, _meta.Text, _times.Text, _summary.Text) = ("", "", "", ""); return; }
         var item = on.Item;
@@ -167,28 +207,45 @@ internal sealed class CableScreen : Screen
 
     private IEnumerable<MenuItem> Lines(CableChannel channel, Airing on)
     {
-        yield return new($"Watch channel {channel.Number}", () => Tv.Tune(channel)) { Icon = MenuIcons.Play, Help = on.Start > DateTime.UtcNow ? $"{channel.Name}, with what is on now. This title starts at {CableBanner.Clock(on.Start)}." : $"{channel.Name}, where the programme is now." };
+        yield return new($"Watch channel {channel.Number}", () => Tv.Tune(channel)) { Icon = MenuIcons.Play, Help = on.Start > DateTime.UtcNow ? $"{channel.Name}, with what is on now. This title starts at {CableBanner.Clock(on.Start)}." : $"{channel.Name}, where the program is now." };
         yield return new("Watch from the beginning", () => _window.Play(on.Item, true)) { Icon = MenuIcons.Restart, Help = "Plays this title as in Plex, not as part of the channel. Plex saves your position." };
         if (on.Item.Type == "movie") yield return new("Details", () => Details.Open(_window, on.Item)) { Icon = MenuIcons.About };
+        yield return new("TV provider", Providers) { Icon = MenuIcons.Screen, Value = () => Tv.Guide.Provider.Name, Help = "Each provider has its own channels and schedule, such as cable of the 90s or whole series in order." };
+        yield return new("Commercials", () => { }) { Icon = MenuIcons.Clock, Value = () => _window.Settings.CableBreaks switch { CableBreaks.Off => "Off", CableBreaks.Short => "Short breaks", _ => "Like real TV" }, Sub = Kinds, Help = "Breaks with commercials that fit the channel and its time. They come from YouTube." };
+    }
+
+    private IEnumerable<MenuItem> Kinds()
+    {
+        MenuItem One(CableBreaks kind, string name, string help) => new(name, () => Breaks(kind), Current: _window.Settings.CableBreaks == kind) { Radio = true, Help = help };
+        yield return One(CableBreaks.Off, "Off", "Programs follow each other closely.");
+        yield return One(CableBreaks.Short, "Short breaks", "A short break now and then.");
+        yield return One(CableBreaks.Real, "Like real TV", "A half hour show takes half an hour, and programs begin on time.");
     }
 
     /// <summary>What is in focus in the guide, for those who follow the host of a party.</summary>
     internal Browsing Looks()
     {
-        if (_message is not null || _grid.Channel is not { } channel || _grid.Now is not { } on) return new(AppId) { Name = Card.Name };
+        if (_message is not null || _choice is not null || _grid.Channel is not { } channel || _grid.Now is not { } on) return new(AppId) { Name = Card.Name };
         return new(AppId) { Name = Card.Name, Title = on.Item.DisplayTitle, Detail = $"{channel.Number}  {channel.Name}" };
     }
 
     /// <summary>In the menu of VibeCast.</summary>
     public IEnumerable<MenuItem> Items()
     {
-        if (_message is not null || _grid.Channel is not { } channel || _grid.Now is not { } on) yield break;
+        if (_message is not null || _choice is not null || _grid.Channel is not { } channel || _grid.Now is not { } on) yield break;
         foreach (var line in Lines(channel, on)) yield return line;
     }
 
     public override bool OnNav(Nav key)
     {
         if (_message is not null) return _message.OnNav(key);
+        if (_choice is not null)
+        {
+            if (_choice.OnNav(key)) return true;
+            if (key != Nav.Back || _window.Settings.CableProvider is null) return false;
+            Done();
+            return true;
+        }
         switch (key)
         {
             case Nav.Up: _grid.Row(-1); return true;
@@ -208,7 +265,7 @@ internal sealed class CableScreen : Screen
 
     public override bool OnText(string text)
     {
-        if (_message is not null || text.Length != 1 || !char.IsAsciiDigit(text[0])) return false;
+        if (_message is not null || _choice is not null || text.Length != 1 || !char.IsAsciiDigit(text[0])) return false;
         Type(_digits.Text.Length >= 3 ? text : _digits.Text + text);
         if (_digits.Text.Length == 3) ToNumber();
         return true;
@@ -230,7 +287,7 @@ internal sealed class CableScreen : Screen
         Follow();
     }
 
-    internal string Describe() => $"guide {(_message is not null ? "message" : "")} {_channel.Text} | {_title.Text} | {_meta.Text} | {_times.Text} | {_grid.Describe()}";
+    internal string Describe() => $"guide {(_message is not null ? "message" : "")}{_choice?.Describe()} {_channel.Text} | {_title.Text} | {_meta.Text} | {_times.Text} | {_grid.Describe()}";
 }
 
 /// <summary>
@@ -245,7 +302,12 @@ internal sealed class CableGrid : FrameworkElement
     private double Wide => ActualWidth;
     private double PerMinute => Math.Max(1, Wide - Names) / Minutes;
     private static readonly Typeface Plain = new(Ui.Font, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal), Bold = new(Ui.Font, FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
-    private static readonly Brush Films = Fill(0xFF1C2838), Series = Fill(0xFF1D2C2C), Over = Fill(0x24FFFFFF), Ink = Fill(0xCC14110A);
+    private static readonly Brush Over = Fill(0x24FFFFFF), Ink = Fill(0xCC14110A);
+    private Brush _films = Fill(0xFF1C2838), _series = Fill(0xFF1D2C2C);
+    /// <summary>What stands out in the guide of this provider.</summary>
+    public Brush Accent { get; private set; } = Ui.Accent;
+
+    public void Skin(CableProvider p) => (_films, _series, Accent) = (Fill(0xFF000000 | p.Colors.Films), Fill(0xFF000000 | p.Colors.Series), Fill(0xFF000000 | p.Colors.Accent));
 
     private static Brush Fill(uint argb)
     {
@@ -395,14 +457,15 @@ internal sealed class CableGrid : FrameworkElement
         if (channel == Channel) Focused?.Invoke();
     }
 
-    private Airing? On(CableChannel channel, DateTime utc) => Day(channel, Cable.DayOf(utc))?.FirstOrDefault(a => a.IsOn(utc));
+    private Airing? On(CableChannel channel, DateTime utc) => Day(channel, Cable.DayOf(channel, utc))?.FirstOrDefault(a => a.IsOn(utc));
 
     private IEnumerable<Airing> Seen(CableChannel channel)
     {
         var to = _from.AddMinutes(Minutes);
-        for (var day = Cable.DayOf(_from); day <= Cable.DayOf(to); day++)
+        var known = DateTime.MinValue;
+        for (var day = Cable.DayOf(channel, _from); day <= Cable.DayOf(channel, to); day++)
             foreach (var a in Day(channel, day) ?? [])
-                if (a.Next > _from && a.Start < to) yield return a;
+                if (a.Next > _from && a.Start < to && a.Start >= known) { known = a.Next; yield return a; } // One can be in two days.
     }
 
     // ---- Drawing ----
@@ -427,7 +490,7 @@ internal sealed class CableGrid : FrameworkElement
         }
         var now = X(DateTime.UtcNow);
         if (now < Names || now > Wide) return;
-        dc.DrawRoundedRectangle(Ui.Accent, null, new Rect(now - 1.5, Head - 9, 3, 9), 1.5, 1.5);
+        dc.DrawRoundedRectangle(Accent, null, new Rect(now - 1.5, Head - 9, 3, 9), 1.5, 1.5);
     }
 
     private void DrawLines()
@@ -438,9 +501,10 @@ internal sealed class CableGrid : FrameworkElement
         {
             var (c, y, mine) = (_channels[i], Head + (i - _top) * High, i == _row);
             dc.DrawRoundedRectangle(mine ? Ui.PanelHigh : Ui.Panel, null, new Rect(0, y, Names - Gap, High - Gap), 8, 8);
-            var number = Text($"{c.Number}", 25, mine ? Ui.Accent : Ui.Text, 60, true);
+            var number = Text($"{c.Number}", 25, mine ? Accent : Ui.Text, 60, true);
             dc.DrawText(number, new Point(18, y + (High - Gap - number.Height) / 2 - 1));
             var name = Text(c.Name, 19, mine ? Ui.Text : Showcase.Soft, Names - Gap - 92, lines: 2);
+            if (c.Color is { } own) dc.DrawRoundedRectangle(Fill(0xFF000000 | own), null, new Rect(0, y + 12, 5, High - Gap - 24), 2.5, 2.5);
             dc.DrawText(name, new Point(80, y + (High - Gap - name.Height) / 2 - 1));
             foreach (var a in Seen(c))
             {
@@ -448,9 +512,9 @@ internal sealed class CableGrid : FrameworkElement
                 if (r - l < Gap + 3) continue;
                 var here = mine && a.IsOn(_at);
                 var box = new Rect(l, y, r - l - Gap, High - Gap);
-                dc.DrawRoundedRectangle(here ? Ui.Accent : c.OfFilms ? Films : Series, null, box, 8, 8);
+                dc.DrawRoundedRectangle(here ? Accent : a.Item.Type != "episode" ? _films : _series, null, box, 8, 8);
                 if (!here && a.Start <= now && X(now) is var done && done > l + 8) dc.DrawRoundedRectangle(Over, null, new Rect(l, y, Math.Min(done, box.Right) - l, box.Height), 8, 8);
-                if (X(now) is var at && at >= box.Left && at < box.Right) dc.DrawRectangle(here ? Ink : Ui.Accent, null, new Rect(at - 1.5, y, 3, box.Height)); // Under the words.
+                if (X(now) is var at && at >= box.Left && at < box.Right) dc.DrawRectangle(here ? Ink : Accent, null, new Rect(at - 1.5, y, 3, box.Height)); // Under the words.
                 if (box.Width < 46) continue;
                 var early = a.Start < _from ? "‹ " : "";
                 var title = Text(early + a.Item.DisplayTitle, 20, here ? Ui.OnAccent : Ui.Text, box.Width - 26, true);

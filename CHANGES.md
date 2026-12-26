@@ -3,6 +3,9 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Cable TV: choose a TV provider, each with its own channels: networks of the 90s, satellite of the 2000s, an antenna of the 70s and 80s, every series whole and in order, only films, or a bit of everything
+- Cable TV: channels have a rhythm like real TV, with kids in the morning and films in the evening, and no longer begin everything at the same moments
+- Cable TV: commercials, when you want them. They come from YouTube and fit the channel, its viewers and its time, so Nickelodeon of the 90s has commercials of the 90s. In a party everybody sees the same ones
 
 ## 0.1.255
 - Pixel quest: gems only go when the fox touches them, and blobs only when it lands on them

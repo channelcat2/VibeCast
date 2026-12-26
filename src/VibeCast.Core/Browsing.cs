@@ -22,6 +22,8 @@ public sealed record Browsing(string App)
     public string? Detail { get; init; }
     /// <summary>The address of a picture of it.</summary>
     public string? Picture { get; init; }
+    /// <summary>The commercials that are on, on a channel of cable TV, by the clock of the server. See <see cref="CableSpot"/>.</summary>
+    public string? Break { get; init; }
     /// <summary>Filled in by the server.</summary>
     public string Who { get; init; } = "";
     /// <summary>When it became this, by the clock of the server. Filled in by the server.</summary>
@@ -31,7 +33,7 @@ public sealed record Browsing(string App)
     public Browsing? Clean(string who, long now) => !IsApp(App) ? null : new(App)
     {
         Name = ServerText.Clean(Name, 40), Place = Short(Place), Item = Short(Item), Title = ServerText.Clean(Title, 200), Detail = ServerText.Clean(Detail, 120),
-        Picture = Picture is { Length: <= 1000 } p && p.StartsWith("https://", StringComparison.Ordinal) ? p : null, Who = who, Since = now,
+        Picture = Picture is { Length: <= 1000 } p && p.StartsWith("https://", StringComparison.Ordinal) ? p : null, Break = CableSpot.Parse(Break)?.ToString(), Who = who, Since = now,
     };
 
     /// <summary>The same place and focus, whoever looks at it and since when.</summary>

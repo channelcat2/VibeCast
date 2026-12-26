@@ -237,7 +237,7 @@ public sealed class Playback
         _server = server;
         Active = true;
         _started = _pictured = _paused = _dragging = _onButtons = _over = false; // An episode may come right after another one.
-        (_spu, _marker, _passed) = (null, null, null);
+        (_spu, _marker, _passed, _hushed) = (null, null, null, null);
         _heard = null;
         (_next, _tail, _stay, _peekWanted, _peekShown, _peek.Source) = (null, null, false, -1, -1, null);
         HideHover();
@@ -267,6 +267,7 @@ public sealed class Playback
             if (full is null || MediaChoice.Best(full) is not { } choice) { await Fail("This title has no playable file."); return; }
             (_item, _choice) = (full, choice);
             var begins = at < full.Duration ? at.Value : fromStart ? 0 : full.ViewOffset;
+            if (air is not null) _air = air = Tv?.Fitted(full, air) ?? air;
             Hold(air?.At(DateTime.UtcNow) ?? begins);
             BuildButtons();
             PlaceTicks();
@@ -283,8 +284,8 @@ public sealed class Playback
             if (air is not null)
             {
                 Waits = true;
-                if (air.Start - DateTime.UtcNow > TimeSpan.FromSeconds(1)) Tv?.Rests();
-                while (air.Start - DateTime.UtcNow is { Ticks: > 0 } left)
+                if (air.Resumes(DateTime.UtcNow) - DateTime.UtcNow > TimeSpan.FromSeconds(1)) Tv?.Rests();
+                while (air.Resumes(DateTime.UtcNow) - DateTime.UtcNow is { Ticks: > 0 } left)
                 {
                     await Task.Delay(left < TimeSpan.FromMilliseconds(500) ? left : TimeSpan.FromMilliseconds(500));
                     if (run != _run) return;
@@ -339,6 +340,26 @@ public sealed class Playback
     internal bool Waits { get; private set; }
     /// <summary>From a channel, here or at the host of the party. Plex is told nothing of it: no place, and not that it was watched.</summary>
     internal bool OnAir => _air is not null || Tv?.FromHost == true;
+
+    /// <summary>The film stands still while a break of its channel has the screen and the speakers.</summary>
+    internal void Interrupt(bool on)
+    {
+        if (!_started || Player is not { } p) return;
+        _paused = on;
+        // What goes to the receiver undecoded keeps the output for itself, also while it is paused.
+        if (on && SendsSound && p.AudioTrack is > -1 and var track) { _hushed = track; p.SetPause(true); p.SetAudioTrack(-1); return; }
+        if (!on && _hushed is { } back) { _hushed = null; p.SetAudioTrack(back); }
+        p.SetPause(on);
+    }
+    private int? _hushed;
+    /// <summary>The same for a film that has gone into the corner.</summary>
+    internal void GoOnSmall()
+    {
+        if (Player is not { } p) return;
+        if (_hushed is { } back) { _hushed = null; p.SetAudioTrack(back); }
+        _paused = false;
+        p.SetPause(false);
+    }
 
     /// <summary>The picture is gone, and the next one is about to be chosen. The film before is no longer heard.</summary>
     internal async Task Blank()
@@ -1217,7 +1238,7 @@ public sealed class Playback
 
     internal void TogglePause()
     {
-        if (!_started) ShowBar();
+        if (!_started || Tv?.Resting == true) ShowBar(); // Nobody pauses commercials.
         else if (!Refuses()) SetPaused(!_paused);
     }
 

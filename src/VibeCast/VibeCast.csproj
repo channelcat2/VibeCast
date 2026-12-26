@@ -62,6 +62,7 @@
     <EmbeddedResource Include="Crane\crane.hlsl" LogicalName="crane.hlsl" />
     <EmbeddedResource Include="tiles\*" LogicalName="tiles/%(Filename)%(Extension)" />
     <EmbeddedResource Include="preview.html" LogicalName="preview.html" />
+    <EmbeddedResource Include="Cable\breaks.html" LogicalName="breaks.html" />
     <ProjectReference Include="..\VibeCast.Core\VibeCast.Core.csproj" />
     <ProjectReference Include="..\VibeCast.Sdk\VibeCast.Sdk.csproj" />
     <!-- Not a library: the program that fills the screen during an update. Goes beside VibeCast.exe. -->
