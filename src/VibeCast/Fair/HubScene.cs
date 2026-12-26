@@ -29,7 +29,7 @@ internal sealed class HubScene : FairScene
 
     protected override void Move(float dt)
     {
-        Look(new(_mouse.X * 0.25f, 0.55f + _mouse.Y * 0.10f, 7.9f), new(0, -0.56f, 0), dt);
+        Look(new(_mouse.X * 0.25f, 0.55f + _mouse.Y * 0.10f, 7.9f), new(0, -0.42f, 0), dt);
         _spin *= MathF.Exp(-dt * 1.4f);
         _turn += dt * (_speed + _spin);
         Frame.Box(new(0, -1.30f, 0), new(30, 0.1f, 20), FairFrame.Rgb(0x241A3E), FairStuff.Floor, casts: false);

@@ -86,7 +86,7 @@ public sealed partial record PrizeWish(string Name)
             if (unplayed) rest = PlayedWord().Replace(rest, " ");
             return wish with { Kind = PrizeKind.Game, FromYear = at?.From, ToYear = at?.To, New = unplayed, Words = Spaces().Replace(Fillers().Replace(rest, " "), " ").Trim() };
         }
-        if (Has("videos?|youtube|clips?|vlogs?|trailers?")) { wish = wish with { Kind = PrizeKind.Video, Words = Fillers().Replace(text, " ").Trim() is { Length: > 0 } w ? Spaces().Replace(w, " ") : "best videos of the week" }; return wish; }
+        if (Has("videos?|youtube|clips?|vlogs?|trailers?")) { wish = wish with { Kind = PrizeKind.Video, Words = Typed(said) }; return wish; }
         if (Has("series|shows?|tv|binge|sitcoms?|seasons?")) { wish = wish with { Kind = PrizeKind.Series }; clear = true; }
         if (Has("movies?|films?|flicks?")) { wish = wish with { Kind = wish.Kind == PrizeKind.Series ? PrizeKind.Any : PrizeKind.Film }; clear = true; }
 
@@ -148,6 +148,17 @@ public sealed partial record PrizeWish(string Name)
         return Regex.Match(text, @"\b(?:from|of|in) ((?:19|20)\d\d)\b") is { Success: true } one && int.Parse(one.Groups[1].Value, CultureInfo.InvariantCulture) is var only ? (only, only) : null;
     }
 
+    /// <summary>
+    /// What one would type into YouTube for it. The words stay as they are, for "YouTube Poop" or "Epic Rap Battles" mean something only together. Only what
+    /// is said to whoever listens goes.
+    /// </summary>
+    private static string Typed(string said)
+    {
+        var s = Polite().Replace(Spaces().Replace(said, " ").Trim().TrimEnd('.', '!', '?', ','), "");
+        s = OnYouTube().Replace(s, "").Trim();
+        return Regex.IsMatch(s, @"^(?:(?:good|great|best|fun|random|youtube)\s+)*(?:videos?|clips?|youtube)?$", RegexOptions.IgnoreCase) ? "best videos of the week" : s;
+    }
+
     /// <summary>Small letters without signs and accents.</summary>
     internal static string Plain(string s)
     {
@@ -175,5 +186,6 @@ public sealed partial record PrizeWish(string Name)
     [GeneratedRegex(@"\b(?:(?:video|retro|console|computer|old|classic) )?games?\b|\bconsoles?\b|\bsomething to play\b|\b(?:good|best|fun|great|random)\b")] private static partial Regex GameWord();
     [GeneratedRegex(@"\b(?:between|before|until|till|after|since|from|and|early|late)\b|\b\d{2,4} ?s?\b|\b(?:seventies|eighties|nineties|noughties|aughts|two thousands)\b")] private static partial Regex YearWord();
     [GeneratedRegex(@"\b(?:that|which|have not|have|haven t|havent|never|played|unplayed|new)\b")] private static partial Regex PlayedWord();
+    [GeneratedRegex(@"\s+(?:on|from|off) youtube$|\s+please$", RegexOptions.IgnoreCase)] private static partial Regex OnYouTube();
     [GeneratedRegex(@"\s+")] private static partial Regex Spaces();
 }

@@ -136,7 +136,7 @@ public sealed class Catalog
     {
         // A name that the catalogue doesn't have in this country would bring everything there is.
         if (!(await Packages(ct).ConfigureAwait(false)).Contains(service)) return [];
-        const int many = 100;
+        const int many = 40; // As one page of its website shows, for one selection of prizes. Its lists are never collected.
         var key = $"on|{service}|{string.Join(',', genres)}|{from}|{to}|{kind}|{page}";
         Task<List<CatalogTitle>> task;
         lock (_known)

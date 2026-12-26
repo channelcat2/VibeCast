@@ -1539,13 +1539,14 @@ public sealed partial class MainWindow : Window, IShell
         _whoPage.Close(true);
         _keyboard.Close();
         if (_plugin == app && !_playback.Active) return;
+        var over = _overPage;
         var turn = ++_turn;
         var (crosses, way) = (InApp, InApp ? Hold() : null);
         await StopFor(crosses, turn);
         if (_closing || turn != _turn) { LetGo(way); return; }
         if (!crosses) EndHomeward();
         _ = KeepHome();
-        LeavePlugin();
+        if (over && crosses && _plugin is not null && PageStays) KeepUnder(); else LeavePlugin();
         Screen page;
         try { page = app.Open(); }
         catch (Exception e) when (Plugins.Blame(e)) { GoHome(); _home.ShowMessage($"Can't open {app.Look.Name}", e.Message); return; }
@@ -1626,6 +1627,9 @@ public sealed partial class MainWindow : Window, IShell
         if (_returns) (_returns, _backToPage) = (false, true); // Nobody may leave now.
     }
     private bool _keep, _returns; // For the next SwitchTo.
+    private bool _overPage;
+    /// <summary>What this opens stays over the page in front, also when it is a game of a plugin. Back leads here.</summary>
+    internal async Task<string?> OverPage(Func<Task<string?>> open) { _overPage = true; try { return await open(); } finally { _overPage = false; } }
 
     /// <summary>Closes every page of the plugin's app, so that Plex is as it was.</summary>
     /// <param name="id">Only if it belongs to this plugin, which also stops being on the screen.</param>

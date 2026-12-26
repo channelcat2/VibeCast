@@ -200,19 +200,33 @@ public static class PrizeOdds
 /// <param name="Pattern">Which drawing is on the foil, see fair.hlsl.</param>
 public sealed record PackKind(string Id, string Name, string About, uint One, uint Two, int Pattern, PrizeWish Wish)
 {
+    /// <summary>In front of the others: a bit of everything.</summary>
+    public static PackKind Mix { get; } = new("mix", "Mix for you", "A bit of everything, picked for your taste", 0x7A1FD0, 0xFFB23D, 0, new("Mix for you") { Id = "mix" });
+    /// <summary>The empty one that asks what should be in it.</summary>
+    public static PackKind Make { get; } = new("make", "Make a pack", "Say or type anything, and get a pack of it", 0x2A2A48, 0xFFFFFF, 7, new("Make a pack"));
+
+    private static readonly (uint, uint)[] Colours = [(0xE8408F, 0xFFB23D), (0x1B66E0, 0x7CF5D6), (0x7A2BE0, 0xFF7AC6), (0xE05A1B, 0xFFE45C), (0x0E8A6A, 0xB6FF7A), (0xC21E3A, 0x7FB8FF)];
+    /// <summary>One that somebody wished for. The same words always look the same.</summary>
+    public static PackKind Of(PrizeWish wish, string name = "")
+    {
+        var n = wish.Asked.Aggregate(17u, (h, c) => h * 31 + char.ToLowerInvariant(c)) % 997;
+        var (one, two) = Colours[n % (uint)Colours.Length];
+        return new("~" + wish.Asked, name.Length > 0 ? name : wish.Name, $"You asked for “{wish.Asked}”", one, two, wish.Kind == PrizeKind.Game ? 6 : (int)(n / 7 % 6), wish);
+    }
+
     public static IReadOnlyList<PackKind> All { get; } =
     [
         new("feature", "Main feature", "Films for the whole evening", 0xC21E3A, 0xFFB347, 0, new("Main feature") { Kind = PrizeKind.Film }),
         new("binge", "Binge", "Series to get lost in", 0x3A2BD8, 0x35D6FF, 1, new("Binge") { Kind = PrizeKind.Series }),
-        new("chills", "Chills", "Horror and thrillers", 0x2A0B12, 0xE0243A, 2, new("Chills") { Genres = ["Horror", "Thriller"], Tense = 0.7f, Kind = PrizeKind.Any }),
-        new("laughs", "Big laughs", "Comedies, silly to sharp", 0xFF8A00, 0xFFE14D, 3, new("Big laughs") { Genres = ["Comedy"], Light = 0.6f }),
-        new("worlds", "Other worlds", "Science fiction and fantasy", 0x0B3F8C, 0x8CF2E0, 4, new("Other worlds") { Genres = ["Science fiction", "Fantasy"] }),
-        new("cozy", "Cozy night", "Warm, kind and easy", 0xB8533A, 0xFFD9A0, 5, new("Cozy night") { Light = 0.9f, Tense = -0.7f }),
-        new("anime", "Anime", "Series and films from Japan", 0xE0338A, 0x7FE3FF, 1, new("Anime") { Genres = ["Anime"] }),
-        new("family", "Family", "For everyone on the couch", 0x1FA35B, 0xC8F560, 3, new("Family") { Genres = ["Family", "Animation"], Without = ["Horror", "Anime"], Light = 0.6f }),
-        new("gems", "Hidden gems", "What few people have seen", 0x136B5C, 0xE8C35A, 4, new("Hidden gems") { Hidden = 0.8f }),
-        new("rewind", "Rewind", "The seventies to the nineties", 0x6A2C91, 0xFF7EB6, 5, new("Rewind") { FromYear = 1970, ToYear = 1999 }),
-        new("mind", "Mind benders", "They stay with you for days", 0x20232E, 0x9FB4FF, 0, new("Mind benders") { Think = 0.9f }),
+        new("chills", "Chills", "Horror and thrillers", 0x2A0B12, 0xE0243A, 2, new("Chills") { Words = "horror short film", Genres = ["Horror", "Thriller"], Tense = 0.7f, Kind = PrizeKind.Any }),
+        new("laughs", "Big laughs", "Comedies, silly to sharp", 0xFF8A00, 0xFFE14D, 3, new("Big laughs") { Words = "funniest comedy sketches", Genres = ["Comedy"], Light = 0.6f }),
+        new("worlds", "Other worlds", "Science fiction and fantasy", 0x0B3F8C, 0x8CF2E0, 4, new("Other worlds") { Words = "sci-fi short film", Genres = ["Science fiction", "Fantasy"] }),
+        new("cozy", "Cozy night", "Warm, kind and easy", 0xB8533A, 0xFFD9A0, 5, new("Cozy night") { Words = "cozy relaxing vlog", Light = 0.9f, Tense = -0.7f }),
+        new("anime", "Anime", "Series and films from Japan", 0xE0338A, 0x7FE3FF, 1, new("Anime") { Words = "anime openings best", Genres = ["Anime"] }),
+        new("family", "Family", "For everyone on the couch", 0x1FA35B, 0xC8F560, 3, new("Family") { Words = "funny animals for the whole family", Genres = ["Family", "Animation"], Without = ["Horror", "Anime"], Light = 0.6f }),
+        new("gems", "Hidden gems", "What few people have seen", 0x136B5C, 0xE8C35A, 4, new("Hidden gems") { Words = "award winning short film", Hidden = 0.8f }),
+        new("rewind", "Rewind", "The seventies to the nineties", 0x6A2C91, 0xFF7EB6, 5, new("Rewind") { Words = "best tv commercials of the 80s and 90s", FromYear = 1970, ToYear = 1999 }),
+        new("mind", "Mind benders", "They stay with you for days", 0x20232E, 0x9FB4FF, 0, new("Mind benders") { Words = "mind blowing science explained", Think = 0.9f }),
         new("clips", "Clip show", "Videos you'd never have looked for", 0xD8232A, 0xFFF0E0, 2, new("Clip show") { Kind = PrizeKind.Video }),
         new("games", "Game night", "Games from your own library", 0x14307A, 0x59E0FF, 6, new("Game night") { Kind = PrizeKind.Game }),
         new("pixels", "Pixel classics", "Games from before 1996", 0x6B1FB0, 0xFFD23C, 6, new("Pixel classics") { Kind = PrizeKind.Game, ToYear = 1995 }),

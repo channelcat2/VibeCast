@@ -10,7 +10,7 @@ namespace VibeCast;
 internal sealed class PackScene : FairScene
 {
     private enum Part { Choose, Make, Tear, Torn, Cards, Done }
-    private readonly IReadOnlyList<PackKind> _kinds;
+    private readonly List<PackKind> _kinds;
     private readonly FairPicture[] _fronts;
     private readonly Follow3[] _packs;
     private Part _part;
@@ -43,7 +43,7 @@ internal sealed class PackScene : FairScene
     {
         if (rip) (_part, _waits) = (Part.Tear, true);
         if (make) _part = Part.Make;
-        _kinds = kinds;
+        _kinds = [.. kinds];
         _fronts = [.. kinds.Select(Front)];
         _on = Math.Clamp(on, 0, kinds.Count - 1);
         _turn = _on;
@@ -60,11 +60,16 @@ internal sealed class PackScene : FairScene
         return PackKind.All.Contains(k) || k.Id is "make" or "mix" ? Fronts[k.Id] = made : made;
     }
 
-    public void Start() => Tell(() => Picked?.Invoke(On));
+    public void Start() { Turn(); Tell(() => Picked?.Invoke(On)); }
 
     private bool _seals;
     /// <summary>All that belongs in the new pack is there.</summary>
-    public void Seal() => _seals = true;
+    /// <param name="kind">What it is called in the end.</param>
+    public void Seal(PackKind kind)
+    {
+        if (kind != On) (_kinds[_on], _fronts[_on]) = (kind, Front(kind));
+        _seals = true;
+    }
 
     public override IEnumerable<(Nav Key, string Does)> Hints => _part switch
     {
@@ -183,7 +188,7 @@ internal sealed class PackScene : FairScene
         var f = Frame;
         f.Box(new(0, -1.34f, 4), new(30, 0.1f, 14), FairFrame.Rgb(0x1C1836), FairStuff.Floor, casts: false);
         var cards = _part is Part.Cards or Part.Done;
-        Look(_part switch { Part.Choose => new(_mouse.X * 0.12f, 0.12f, 5.5f), Part.Make => new(_mouse.X * 0.12f, 0.45f, 4.9f), Part.Tear => new(_mouse.X * 0.12f, 0.35f, 3.9f), Part.Torn => new(0, 0.3f, 4.4f), _ => new(0, 0.05f, 6.0f) }, cards ? new(0, -0.05f, 0) : new(0, _part is Part.Choose or Part.Make ? -0.30f : 0.02f, 0), dt, 0.55f);
+        Look(_part switch { Part.Choose => new(_mouse.X * 0.12f, 0.36f, 6.5f), Part.Make => new(_mouse.X * 0.12f, 0.62f, 6.0f), Part.Tear => new(_mouse.X * 0.12f, 0.35f, 3.9f), Part.Torn => new(0, 0.3f, 4.4f), _ => new(0, 0.05f, 6.0f) }, cards ? new(0, -0.05f, 0) : new(0, _part is Part.Choose or Part.Make ? -0.09f : 0.02f, 0), dt, 0.55f);
         _turn = Glide(new(_turn, 0, 0), new(_on, 0, 0), ref _slide, 0.22f, dt).X;
         var c = Vector3.Lerp(FairFrame.Rgb(On.One), FairFrame.Rgb(On.Two), 0.5f);
         (f.TintA, f.TintB) = (new(Vector3.Lerp(FairFrame.Rgb(On.One), new(0.8f), 0.12f) * 1.4f, 1.8f), new(Vector3.Lerp(FairFrame.Rgb(On.Two), new(0.8f), 0.12f) * 1.2f, 1.8f));

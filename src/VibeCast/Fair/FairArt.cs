@@ -71,6 +71,13 @@ internal static class FairArt
         d.DrawText(Text(from, Half, 27, new SolidColorBrush(Color.FromArgb(210, 255, 255, 255)), W - 48, 1, TextAlignment.Left), new(26, 654));
     }, ct);
 
+    public static byte[] Jpeg(BitmapSource p)
+    {
+        using var to = new System.IO.MemoryStream();
+        new JpegBitmapEncoder { QualityLevel = 92, Frames = { BitmapFrame.Create(p) } }.Save(to);
+        return to.ToArray();
+    }
+
     /// <summary>A game has a box, which can be high or wide. It stands whole on its own colours, with the console below.</summary>
     public static Task<byte[]?> Game(BitmapSource? box, string name, string console, Vector3 colour, CancellationToken ct) => Paint(d =>
     {
