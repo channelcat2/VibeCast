@@ -30,6 +30,7 @@ JOBS = {
     "themes": ({"Previews": False, "Theme": "sea"}, [], {"VIBECAST_NOW": "2026-06-20T20:50"}, "wait:6000;theme:choose;wait:2500;shot:themes.png"),
     "flights": ({"Previews": False, "Theme": "planes", "Place": {"Name": "Harbour City", "Latitude": 45, "Longitude": -120}}, [], {"VIBECAST_NOW": "2026-06-20T16:30", "VIBECAST_OUTSIDE": str(Path(__file__).parent / "outside")}, "wait:10200;shot:flights.png"),  # Nobody flies there.
     "airplanes": ({"Previews": False, "Theme": "planes", "Place": {"Name": "Harbour City", "Latitude": 45, "Longitude": -120}}, [], {"VIBECAST_NOW": "2026-06-20T16:30", "VIBECAST_OUTSIDE": str(Path(__file__).parent / "outside")}, "wait:8000;plugin:open,planes;wait:3000;Right;wait:6000;shot:airplanes.png"),
+    "arcade": ({"Previews": False, "Theme": "arcade", "CraneLast": "Bridge", "CraneToys": {"bear": 1}}, [], {}, "wait:3500;arcade:open;wait:4500;shot:arcade.png;Left;wait:900;Select;wait:1200;arcade:hold,right;wait:1100;arcade:free,right;wait:600;shot:arcade-claw.png"),
     "arrange": ({"Previews": False}, [], {}, "wait:3500;Right;Right;wait:600;Menu;wait:600;Select;wait:500;Right;wait:900;shot:arrange.png"),
     "profiles": ({"ViewerNow": "main", "Viewers": [{"Id": "main", "Name": "Alex", "Avatar": "robot", "Colour": 4}, {"Id": "a1", "Name": "Emma", "Avatar": "penguin", "Colour": 6},
         {"Id": "a2", "Name": "Noah", "Avatar": "fox", "Colour": 0}]}, [], {}, "wait:4500;Right;wait:900;shot:profiles.png"),

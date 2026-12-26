@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Arcade theme: a new button at the top of the home page opens an arcade with eight crane machines to play
+- Three are classic claw machines, four are skill machines like those in Japan, and one is a sweet pusher. The toys you win are kept
 
 ## 0.1.247
 - Neon drive: the sun, the city and the hills now turn together with the road, and move much less
