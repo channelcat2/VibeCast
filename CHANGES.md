@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- YouTube: 5.1 also plays when the TV or receiver is switched on after VibeCast
+- YouTube: the player shows 5.1 surround beside the channel, and Details says why a video plays in stereo
 
 ## 0.1.262
 - Plex: on the page of a film the time left no longer lies under the buttons

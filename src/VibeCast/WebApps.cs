@@ -1019,10 +1019,26 @@ public sealed class WebHost : Grid
     internal void Answer(int turn, bool play) => _ = Call("Runtime.evaluate", new { expression = $"window.__vibecastAnswer?.({turn}, {(play ? "true" : "false")})", userGesture = true });
 
     private bool _surround;
-    /// <summary>The sound output can play 5.1, so YouTube may choose it. A page that is open already goes by it from its next video page on.</summary>
+    /// <summary>The sound output can play 5.1, so YouTube may choose it. A page that is open already goes by it from its next video on.</summary>
     internal bool Surround { get => _surround; set { if (_surround != value) { _surround = value; Retheme(); } } }
     /// <summary>Sets Windows to surround for the sound of a page, or back. Done when the sound can start.</summary>
     internal Func<bool, Task>? Speakers { get; init; }
+    /// <summary>A film is about to open, and the sound output may be another one by now.</summary>
+    internal Action? Listens { get; init; }
+    /// <summary>What Windows sends to the sound output, for the log.</summary>
+    internal Func<string>? Output { get; init; }
+
+    /// <summary>One line in web.log for each YouTube video: which sound it has, and why it is not 5.1.</summary>
+    private void Heard(JsonElement said)
+    {
+        string Word(string name) => said.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String && v.GetString() is { Length: > 0 and < 60 } s && s.All(c => char.IsAsciiLetterOrDigit(c) || c is ' ' or '-') ? s : "";
+        string Or(string name, string none) => Word(name) is { Length: > 0 } word ? word : none;
+        var six = said.TryGetProperty("six", out var x) && x.ValueKind == JsonValueKind.True;
+        var line = $"sound {Or("heard", "unknown")} ({Or("itag", "?")}), {(six ? "5.1" : "stereo")}{(six ? "" : ", because " + VibeCast.Core.SurroundReason.Tell(Word("why")))}; "
+            + $"the video has 5.1 in: {Or("has", "nothing")}; this browser decodes: {Or("can", "no Dolby")}; YouTube's Dolby: {Or("offered", "unknown")}; 5.1 allowed: {(_surround ? "yes" : "no")}";
+        var output = Output;
+        _ = Task.Run(() => WebLog.Say("YouTube", $"{line}; Windows sends {output?.Invoke() ?? "?"}"));
+    }
 
     /// <summary>A page wants to play 5.1, and holds the sound back until it hears that it can. Or it doesn't need it any more.</summary>
     private async void Speak(WebView2 view, bool on, int turn)
@@ -1411,7 +1427,10 @@ public sealed class WebHost : Grid
         }
         if (kind.GetString() == "surround")
         {
-            if (app == "youtube" && source?.StartsWith("https://www.youtube.com/", StringComparison.Ordinal) == true && doc.RootElement.TryGetProperty("on", out var wants))
+            if (app != "youtube" || source?.StartsWith("https://www.youtube.com/", StringComparison.Ordinal) != true) return;
+            if (doc.RootElement.TryGetProperty("look", out _)) Listens?.Invoke();
+            else if (doc.RootElement.TryGetProperty("heard", out _)) Heard(doc.RootElement);
+            else if (doc.RootElement.TryGetProperty("on", out var wants))
                 Speak(view, wants.ValueKind == JsonValueKind.True, doc.RootElement.TryGetProperty("turn", out var asks) && asks.TryGetInt32(out var number) ? number : 0);
             return;
         }

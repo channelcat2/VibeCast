@@ -174,7 +174,7 @@ public sealed partial class MainWindow : Window, IShell
         if (Environment.GetEnvironmentVariable("VIBECAST_SERVER") is { } dev) _account = new PlexAccount(_http, Settings.ClientId, dev);
 #endif
         TitleRatings = new TitleRatings(Online, System.IO.Path.Combine(Settings.Folder, "ratings.json"));
-        _web = new WebHost(_shelf) { Speakers = WebSurround, History = _history, Viewer = () => Settings.Now, Subtitles = Settings.Subtitles, TitleTheme = Settings.TitleTheme, Ratings = RatingsOn, RatingsOf = (t, ct) => TitleRatings.OfAsync(t, ct) };
+        _web = new WebHost(_shelf) { Speakers = WebSurround, Listens = () => _ = LookForSurround(), Output = SurroundOutput.Tell, History = _history, Viewer = () => Settings.Now, Subtitles = Settings.Subtitles, TitleTheme = Settings.TitleTheme, Ratings = RatingsOn, RatingsOf = (t, ct) => TitleRatings.OfAsync(t, ct) };
         TellRatings();
         Pointer.Watch();
         Hdr = new HdrSwitch(Displays.GetHdr, Displays.SetHdr, () => Settings.HdrToRestore, d => { Settings.HdrToRestore = d; Settings.Save(); }) { Changed = (on, ms) => InputLog.Note($"The screen went {(on ? "into" : "out of")} HDR in {ms} ms") };
@@ -387,7 +387,7 @@ public sealed partial class MainWindow : Window, IShell
             _ = Hdr.Off(); // Left on only if the last run was cut short.
             _ = Atmos.Off();
             _ = SurroundOut.End();
-            LookForSurround();
+            _ = LookForSurround();
             Connect();
             Link.Start();
             if (_devSize is null) // A scripted check must not switch the TV over, or take somebody's remote.
@@ -1405,7 +1405,7 @@ public sealed partial class MainWindow : Window, IShell
             TakeKeys(); // Back must work while it loads.
         }
         if (cover) _ = Unveil(way);
-        if (app.Id == "youtube") LookForSurround();
+        var looks = app.Id == "youtube" ? LookForSurround() : Task.CompletedTask;
         // The screen and the sound switch over while the card grows.
         if (!app.HasHdr) ScreenBack();
         else if (Settings.StreamingHdr) TurnHdrOn();
@@ -1419,7 +1419,7 @@ public sealed partial class MainWindow : Window, IShell
         _ui.Visibility = Visibility.Collapsed;
         steps.Next("the card");
         // Before a film, so that it does not lose its sound halfway through its first second. A home page can load meanwhile.
-        if (title is not null || url is not null) await sound;
+        if (title is not null || url is not null) await Task.WhenAll(sound, Task.WhenAny(looks, Task.Delay(1000))); // YouTube asks at once what can be played.
         steps.Next("Atmos");
         if (_closing || turn != _turn) return;
         _web.Open(app, fromHome || cover, title?.Url ?? url);
@@ -1517,11 +1517,13 @@ public sealed partial class MainWindow : Window, IShell
         return SurroundOut.Use(WebSound, on);
     }
 
+    private int _looks;
     /// <summary>Finds out whether the sound output can play 5.1, which decides what YouTube is allowed to choose. A receiver may have been switched on since.</summary>
-    private async void LookForSurround()
+    private async Task LookForSurround()
     {
-        var allowed = Settings.AutoSurround;
-        _web.Surround = await Task.Run(() => SurroundOutput.Default() is { } output && SurroundOutput.Read(output) is var now && (now.On || now.Supported && allowed));
+        var (allowed, turn) = (Settings.AutoSurround, ++_looks);
+        var can = await Task.Run(() => SurroundOutput.Default() is { } output && SurroundOutput.Read(output) is var now && (now.On || now.Supported && allowed));
+        if (turn == _looks) _web.Surround = can;
     }
 
     /// <summary>No film is in the corner any more.</summary>
