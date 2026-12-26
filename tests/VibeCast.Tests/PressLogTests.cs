@@ -6,6 +6,19 @@ namespace VibeCast.Tests;
 public class PressLogTests
 {
     [Fact]
+    public void A_remote_is_in_use_for_a_while_after_a_press_and_not_when_it_goes_to_sleep()
+    {
+        var log = new PressLog();
+        log.Connected(0);
+        Assert.False(log.InUse(1000));
+        log.Came("the helper", 5000);
+        Assert.True(log.InUse(13000)); // As on 2026-12-26: broken 8 s after a press.
+        log.Connected(14000);
+        Assert.True(log.InUse(15000)); // Broken again before the next press.
+        Assert.False(log.InUse(5000 + 1800000)); // Asleep.
+    }
+
+    [Fact]
     public void Only_first_presses_and_those_after_a_rest_are_told()
     {
         var log = new PressLog();

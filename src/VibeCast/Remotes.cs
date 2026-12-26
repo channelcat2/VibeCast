@@ -80,6 +80,10 @@ public sealed partial class Remotes
     public event Action<VoiceEnd>? VoiceEnded;
     /// <summary>The microphone button was pressed and no sound came. The connection to the microphone is made anew.</summary>
     public event Action? VoiceSilent;
+    /// <summary>The connection of a remote in use broke, and is not back after a moment. Not when it goes to sleep.</summary>
+    public event Action? Broke;
+    /// <summary>A remote is connected again.</summary>
+    public event Action? Back;
 
     /// <summary>What Windows turns into media and browser keys. These reach the window in use by themselves.</summary>
     private static bool WindowsKnows(RemoteButton b) => b is RemoteButton.Back or RemoteButton.Home or RemoteButton.Mute or RemoteButton.VolumeUp or RemoteButton.VolumeDown
@@ -496,6 +500,7 @@ public sealed partial class Remotes
         foreach (var part in sound.Chunk(320)) Heard?.Invoke(part);
     }
     internal void PretendSilence() => VoiceSilent?.Invoke();
+    internal void PretendBreak(bool back) => (back ? Back : Broke)?.Invoke();
     internal void PretendVoiceEnd(VoiceEnd end) => VoiceEnded?.Invoke(end);
 #endif
 
@@ -547,14 +552,23 @@ public sealed partial class Remotes
             if (_closed) return;
             Remote.Connected = d.ConnectionStatus == BluetoothConnectionStatus.Connected;
             _owner.Note(Remote.Connected ? "connected" : "connection lost");
-            if (Remote.Connected) { _connection++; Presses.Connected(Environment.TickCount64); SetUp(); Probe(); }
+            if (Remote.Connected) { _connection++; Presses.Connected(Environment.TickCount64); SetUp(); Probe(); _owner.Back?.Invoke(); }
             else
             {
+                if (Presses.InUse(Environment.TickCount64)) Missed();
                 _owner.Report(this, null, WindowsDelivers); // Nothing stays held down.
                 Voice.Lost();
             }
             _owner.Changed?.Invoke();
         });
+
+        private const int MissedMs = 1000;
+        private async void Missed()
+        {
+            var connection = _connection;
+            await Task.Delay(MissedMs); // Often it is back at once.
+            if (!_closed && !_owner._closed && connection == _connection && !Remote.Connected) _owner.Broke?.Invoke();
+        }
 
         private async void Begin()
         {

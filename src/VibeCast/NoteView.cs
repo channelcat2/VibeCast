@@ -82,7 +82,8 @@ public sealed class NoteView
         return true;
     }
 
-    internal void Show(Person? who, string title, string text, string? icon = null, NoteAct? act = null)
+    /// <param name="stays">How long it stays, for something that is over at a certain moment. Whoever shows it closes it then.</param>
+    internal void Show(Person? who, string title, string text, string? icon = null, NoteAct? act = null, TimeSpan? stays = null)
     {
         if (_window.WindowState == WindowState.Minimized) return;
         _face.Child = who is not null ? Faces.Of(who, 76) : MenuIcons.Draw(icon ?? MenuIcons.People, 52, Theming.Accent);
@@ -94,7 +95,7 @@ public sealed class NoteView
         IsOpen = true;
         Reposition();
         _leave.Stop();
-        _leave.Interval = TimeSpan.FromSeconds((act is null ? 4 : 7) + Math.Min(6, text.Length / 20.0)); // Long enough to read it, and to reach for the button.
+        _leave.Interval = stays ?? TimeSpan.FromSeconds((act is null ? 4 : 7) + Math.Min(6, text.Length / 20.0)); // Long enough to read it, and to reach for the button.
         _stay.Begin(Pointer.Place);
         _until = Environment.TickCount64 + (long)_leave.Interval.TotalMilliseconds + LateMs;
         _leave.Start();
