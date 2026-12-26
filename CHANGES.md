@@ -3,6 +3,7 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Arcade: the crane machines stay sharp on large screens. They were often drawn smaller than the graphics card could manage
 
 ## 0.1.271
 - Filter menu: saving a preset is under Customize now, for videos and games, so the menu is shorter
