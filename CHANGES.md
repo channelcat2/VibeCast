@@ -3,6 +3,7 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- On-screen keyboard: the selection goes straight to the next key, and up and down keep their place, also with a stick held
 
 ## 0.1.264
 - Play for it: videos and games you win always open, also with a large library of retro games

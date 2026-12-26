@@ -14,6 +14,7 @@ public sealed class OnScreenKeyboard
     private readonly WebHost _web;
     private readonly OverlayWindow _overlay;
     private readonly StackPanel _rows = new();
+    private readonly KeyRows _places = new();
     private readonly TextBlock _title = Ui.Label("", 22, Ui.Dim).Margin(6, 0, 0, 14);
     private readonly Border _panel;
     private int _row, _column;
@@ -98,7 +99,7 @@ public sealed class OnScreenKeyboard
         ChipRow NewRow()
         {
             var row = new ChipRow { HoverFocus = true };
-            row.Clicked += () => { _row = _rows.Children.IndexOf(row); Paint(); };
+            row.Clicked += () => { (_row, _column) = (_rows.Children.IndexOf(row), row.Index); Paint(); };
             _rows.Children.Add(row);
             return row;
         }
@@ -153,12 +154,7 @@ public sealed class OnScreenKeyboard
 
     private void Paint()
     {
-        for (var i = 0; i < Rows; i++)
-        {
-            var row = (ChipRow)_rows.Children[i];
-            row.Active = i == _row;
-            if (i == _row) row.Focus(_column);
-        }
+        KeyRows.Light(_rows.Children.OfType<ChipRow>(), _row, _column);
     }
 
     public void OnNav(Nav key)
@@ -173,9 +169,7 @@ public sealed class OnScreenKeyboard
             case Nav.Up or Nav.Down:
                 var to = Math.Clamp(_row + (key == Nav.Up ? -1 : 1), 0, Rows - 1);
                 if (to == _row) break;
-                // The last row has fewer, wider keys. Keep roughly the same place across.
-                var (from, next) = (row.Children.Count, ((ChipRow)_rows.Children[to]).Children.Count);
-                _column = row.Index * next / from;
+                _column = _places.Lead(row, (ChipRow)_rows.Children[to]);
                 _row = to;
                 Paint();
                 break;

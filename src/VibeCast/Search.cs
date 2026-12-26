@@ -20,6 +20,7 @@ public sealed class SearchScreen : BoardScreen, ITakesSpeech
     private readonly StackPanel _keyboard;
     private readonly Border _hint = new() { Margin = new Thickness(6, 8, 0, 0) };
     private readonly List<ChipRow> _keys = [];
+    private readonly KeyRows _places = new();
     private readonly DispatcherTimer _wait = new() { Interval = TimeSpan.FromMilliseconds(320) };
     private readonly Dictionary<string, CatalogTitle> _matched = [];
     private List<PlexItem> _plex = [], _videos = [];
@@ -206,12 +207,9 @@ public sealed class SearchScreen : BoardScreen, ITakesSpeech
 
     private void Move(int to)
     {
-        // The last row has fewer, wider keys. The focus keeps about the same place across.
-        var from = _keys[_row];
-        var column = from.Index * _keys[to].Children.Count / Math.Max(1, from.Children.Count);
+        var column = _places.Lead(_keys[_row], _keys[to]);
         _row = to;
-        for (var i = 0; i < _keys.Count; i++) _keys[i].Active = i == _row;
-        _keys[to].Focus(column);
+        KeyRows.Light(_keys, _row, column);
         Sounds.Play(Cue.Move);
     }
 
