@@ -386,12 +386,12 @@ internal sealed class ThemeView : FrameworkElement
             return DateTimeOffset.Now;
         }
     }
+    /// <summary>What the graphics card drew last. A shot of the page may show an older picture of the theme, as WPF keeps a copy for that.</summary>
+    internal BitmapSource Drawn() => _image.Copy();
 #if DEBUG
     /// <summary>For tools/Smooth: when a picture of the theme goes to the screen, and the moment it shows, in seconds.</summary>
     internal Action<TimeSpan, double>? Traced;
     internal string Says => (_pace.Said() ?? "nothing said") + _outside.Said();
-    /// <summary>What the graphics card drew last. A shot of the page may show an older picture of the theme, as WPF keeps a copy for that.</summary>
-    internal BitmapSource Drawn() => _image.Copy();
     internal static DateTimeOffset? Pretended = DateTimeOffset.TryParse(Environment.GetEnvironmentVariable("VIBECAST_NOW"), CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out var then) ? then : null;
     internal string Describe() => $"theme {_theme.Id}, opacity {Opacity:0.00}, hears {_hears}, speed {_speed:0.00}, {(_worker is null ? "nothing on the graphics card" : _pace.Describe())}{(Broken ? ", BROKEN" : "")}";
 #endif

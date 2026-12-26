@@ -73,7 +73,7 @@ foreach (var shot in args.Skip(1))
     }
     for (var i = 0; i < Key("t", 0) * 120; i++) game.Step(default);
     var aspect = size[0] / (float)size[1];
-    var (eye, look) = row ? CraneCamera.Row(stand.X, stand.Wide) : CraneCamera.Play(stand, Key("side", 0), Key("near", 0));
+    var (eye, look) = row ? CraneCamera.Row(stand) : CraneCamera.Play(stand, Key("side", 0), Key("near", 0));
     if (Key("zoom", 1) is > 1 and var zoom) { look += new Vector3(Key("x", 0), Key("y", 0), 0); eye = look + (eye - look) / zoom; }
     var (right, up, ahead) = CraneWords.Axes(eye, look);
     var view = CraneWords.View(eye, look, CraneCamera.Lens, aspect);

@@ -49,6 +49,18 @@ internal unsafe struct CraneFrameValues
 [StructLayout(LayoutKind.Sequential)]
 internal struct CranePanelValues { public Vector4 Where, From, Tint, Shape, Screen; }
 
+/// <summary>From where a picture was made that lies before the machines, in their room, and how much of it is still seen.</summary>
+/// <param name="Lens">Half of what it shows at a distance of 1, from the middle to the top.</param>
+/// <param name="Whole">The same of the picture of the distances, which is always 16 by 9.</param>
+/// <param name="Scale">How large a metre of it is here.</param>
+/// <param name="Middle">From here it gives way, as far as <paramref name="Reach"/>.</param>
+/// <param name="Stays">How much of what is beside the machines is never taken away.</param>
+/// <param name="Soft">How far out of focus it is, in parts of its height.</param>
+internal readonly record struct CraneBackdrop(Vector3 Eye, Vector3 To, float Lens, float Whole, float Scale, Vector3 Middle, float Reach, float Seen, float Stays, float Soft)
+{
+    public const float Near = 2;
+}
+
 /// <summary>What there is to draw, sorted by its mesh.</summary>
 internal sealed class CraneShapes
 {
@@ -74,6 +86,20 @@ internal sealed unsafe class CranePainter : IDisposable
     /// <summary>The triangles of all toys, sharp and coarse. They take a moment, and never change.</summary>
     private static readonly Lazy<Task<(CraneMesh Fine, CraneMesh Rough)[]>> ToyMeshes = new(() => Task.Run(() => ToyModel.All.AsParallel().AsOrdered().Select(t => (CraneMesh.Toy(t, 44), CraneMesh.Toy(t, 26))).ToArray()));
     public static void Prepare() => _ = ToyMeshes.Value;
+    private static readonly string[] Places = ["PlaceThing", "PlaceAbove", "PlaceToy", "PlaceSpark", "PlaceWhole", "PlacePanel"];
+    private static readonly string[] Shows = ["ShowThing", "ShowToy", "ShowCup", "ShowDome", "ShowSpark", "ShowRoom", "ShowOnce", "ShowBright", "ShowHalf", "ShowTwice", "ShowFinish", "ShowPanel", "ShowStill"];
+    /// <summary>The programs, compiled or as they were kept.</summary>
+    private static readonly object Compiling = new();
+    private static Dictionary<string, byte[]> Codes()
+    {
+        lock (Compiling)
+        {
+            var source = Source();
+            return Places.Select(n => (Name: n, Kind: "vs_5_0")).Concat(Shows.Select(n => (Name: n, Kind: "ps_5_0"))).AsParallel().ToDictionary(e => e.Name, e => Shaders.Made("crane", source, e.Name, e.Kind, Kept));
+        }
+    }
+    /// <summary>Compiles them ahead, which takes a second or two after each new version, so that nobody waits for it later.</summary>
+    public static void Compile() { if (Kept is not null) Codes(); }
 
     private readonly nint _window;
     private readonly ID3D11Device _device;
@@ -130,11 +156,9 @@ internal sealed unsafe class CranePainter : IDisposable
         }
 
         // The programs are made beside each other, which only the very first visit notices.
-        var source = Source();
-        string[] place = ["PlaceThing", "PlaceAbove", "PlaceToy", "PlaceSpark", "PlaceWhole", "PlacePanel"], show = ["ShowThing", "ShowToy", "ShowCup", "ShowDome", "ShowSpark", "ShowRoom", "ShowOnce", "ShowBright", "ShowHalf", "ShowTwice", "ShowFinish", "ShowPanel"];
-        var codes = place.Select(n => (n, "vs_5_0")).Concat(show.Select(n => (n, "ps_5_0"))).AsParallel().ToDictionary(e => e.n, e => Shaders.Made("crane", source, e.n, e.Item2, Kept));
-        foreach (var n in place) _place[n] = _device.CreateVertexShader(codes[n]);
-        foreach (var n in show) _show[n] = _device.CreatePixelShader(codes[n]);
+        var codes = Codes();
+        foreach (var n in Places) _place[n] = _device.CreateVertexShader(codes[n]);
+        foreach (var n in Shows) _show[n] = _device.CreatePixelShader(codes[n]);
         _layout = _device.CreateInputLayout([new InputElementDescription("POSITION", 0, Format.R32G32B32_Float, 0, 0), new InputElementDescription("NORMAL", 0, Format.R32G32B32_Float, 12, 0), new InputElementDescription("COLOR", 0, Format.R32_UInt, 24, 0), new InputElementDescription("BLENDINDICES", 0, Format.R32_UInt, 28, 0)], codes["PlaceToy"]);
         ID3D11Buffer Constants(int size) => _device.CreateBuffer(new BufferDescription((uint)size, BindFlags.ConstantBuffer, ResourceUsage.Dynamic, CpuAccessFlags.Write));
         (_frame, _draw, _panel) = (Constants(sizeof(CraneFrameValues)), Constants(32), Constants(sizeof(CranePanelValues)));
@@ -308,12 +332,12 @@ internal sealed unsafe class CranePainter : IDisposable
         if (plain is { } c) _context.ClearRenderTargetView(_sceneTarget!, new Color4(c.X, c.Y, c.Z, 1)); else Whole("ShowRoom");
     }
 
-    private void Whole(string show)
+    private void Whole(string show, ID3D11BlendState? blend = null)
     {
         _context.IASetInputLayout(null);
         _context.RSSetState(_flat);
         _context.OMSetDepthStencilState(_no);
-        _context.OMSetBlendState(null);
+        _context.OMSetBlendState(blend);
         _context.VSSetShader(_place["PlaceWhole"]);
         _context.PSSetShader(_show[show]);
         _context.Draw(3, 0);
@@ -429,7 +453,22 @@ internal sealed unsafe class CranePainter : IDisposable
 
     /// <param name="seen">0 is dark.</param>
     /// <param name="bare">Without the shine, and the same everywhere.</param>
-    public void End(IReadOnlyList<StorePanel> panels, float seen, bool bare = false)
+    private StoreSheet? _still;
+    private ID3D11Texture2D? _far;
+    private ID3D11ShaderResourceView? _farView;
+    /// <summary>What was on the screen before the machines, and how near all in it is: red is <see cref="CraneBackdrop.Near"/> through the distance.</summary>
+    public void Still(StorePainting? picture, StorePainting? near)
+    {
+        _still?.Dispose(); _farView?.Dispose(); _far?.Dispose();
+        (_still, _far, _farView) = (null, null, null);
+        if (picture is null || near is null) return;
+        _still = Sheet(picture);
+        _far = _device.CreateTexture2D(new Texture2DDescription(Format.B8G8R8A8_UNorm, (uint)near.Width, (uint)near.Height, 1, 1, BindFlags.ShaderResource));
+        fixed (byte* p = near.Pixels) _context.UpdateSubresource(_far, 0, null, (nint)p, (uint)near.Width * 4, 0);
+        _farView = _device.CreateShaderResourceView(_far);
+    }
+
+    public void End(IReadOnlyList<StorePanel> panels, float seen, bool bare = false, CraneBackdrop? before = null)
     {
         _context.OMSetRenderTargets(_onceTarget!);
         _context.PSSetShaderResource(6, _manyView!);
@@ -468,6 +507,13 @@ internal sealed unsafe class CranePainter : IDisposable
         Write(_panel, new CranePanelValues { Tint = new(bare ? 1 : 0, 0, 0, seen), Screen = new(0, 0, 1f / _size.W, 1f / _size.H) });
         Whole("ShowFinish");
         _context.PSUnsetShaderResource(5);
+        if (before is { } b && _still is not null)
+        {
+            _context.PSSetShaderResource(4, _still.View);
+            _context.PSSetShaderResource(10, _farView!);
+            Write(_panel, new CranePanelValues { Where = new(b.Eye, b.Lens), From = new(b.To, b.Reach), Tint = new(b.Middle, b.Seen), Shape = new((float)_size.W / _size.H, 0, CraneBackdrop.Near * b.Scale, b.Lens / b.Whole), Screen = new(b.Stays, b.Soft, 0, 0) });
+            Whole("ShowStill", _mix);
+        }
 
         _context.IASetInputLayout(null);
         _context.IASetPrimitiveTopology(PrimitiveTopology.TriangleStrip);

@@ -92,6 +92,45 @@ internal sealed class CraneScene(nint window, IReadOnlyList<CraneKind> kinds, IR
     }
     private Matrix4x4 _view = Matrix4x4.Identity;
 
+    // ---- From the home page and back ----
+
+    /// <summary>It begins where the picture behind the home page was made, and waits there for <see cref="Enter"/>.</summary>
+    public bool FromHome { init => (_way, _wayTo, _in) = value ? (1, 1, 1) : (0, 0, 0); }
+    /// <summary>The picture behind the home page, as it is now. <see cref="Covered"/> says when it is on the screen.</summary>
+    public void Still(StorePainting picture, StorePainting near) => Order(() => { _painter?.Still(picture, near); (_stilled, _keeps, _tellsStill) = (true, true, true); });
+    /// <summary>Goes from there to the machines.</summary>
+    public void Enter() => Order(() => _wayTo = 0);
+    /// <summary>Goes back to where that picture was made.</summary>
+    public void Return() => Order(() => { if (_way <= 0) { _from = (_eye, _to); _stilled = false; } _wayTo = 1; (_plays, _shown) = (false, null); _paper.Clear(); });
+    /// <summary>The picture of the home page is on the screen. One has come to where one was going.</summary>
+    public event Action? Covered, Arrived;
+    private float _way, _wayTo;
+    private (Vector3 Eye, Vector3 To)? _from;
+    // There is a picture for this way, and there was ever one.
+    private bool _stilled, _keeps, _tellsStill;
+    private float _beside; // How far one looks at the machine only.
+    private const float WayTakes = 1.55f;
+
+#if DEBUG
+    /// <summary>Stands still so far on the way, from 0 at the machines to 1.</summary>
+    internal void Stands(float at) => Order(() => { _still_ = at >= 0; if (_still_) _way = at; });
+    private bool _still_;
+#endif
+    private void Walk(float t)
+    {
+#if DEBUG
+        if (_still_) return;
+#endif
+        if (_way == _wayTo) return;
+        // Without the picture one can't get there, only near.
+        var most = _wayTo > 0 && !_stilled ? Math.Max(_way, 0.40f) : 1;
+        _way = _wayTo > _way ? Math.Min(Math.Min(_way + t / WayTakes, _wayTo), most) : Math.Max(_way - t / WayTakes, _wayTo);
+        if (_way != _wayTo) return;
+        if (_way == 0) _from = null;
+        Arrived?.Invoke();
+    }
+    private static float Softer(float x) => x * x * x * (x * (x * 6 - 15) + 10);
+
     // ---- Playing ----
 
     private int _at = first;
@@ -161,6 +200,8 @@ internal sealed class CraneScene(nint window, IReadOnlyList<CraneKind> kinds, IR
         if (drops != Drops) { Drops = drops; Counts?.Invoke(); }
         var down = game?.Stage is CraneStage.Dropping or CraneStage.Closing or CraneStage.Lifting;
         Ease(ref _near, down ? 1 : 0, 2.6f, t);
+        Ease(ref _beside, _plays ? 1 : 0, 4, t);
+        if (!_plays && _beside < 0.01f) _beside = 0;
         Ease(ref _side, _plays ? _sideTo : 0, 6, t);
         Ease(ref _aimSeen, _ring && _plays && game?.Stage is CraneStage.Steering or CraneStage.Dropping ? 1 : 0, 9, t);
         int? left = _plays && game?.Left is <= 10 and var l ? (int)Math.Ceiling(l) : null;
@@ -365,11 +406,13 @@ internal sealed class CraneScene(nint window, IReadOnlyList<CraneKind> kinds, IR
             var t = (float)Math.Min(steps / hz, 0.05);
             if (!opened) { opened = true; log($"the cranes are open after {clock.ElapsedMilliseconds} ms"); Opened?.Invoke(); }
             _in = Math.Min(1, _in + t / 0.6f);
+            Walk(t);
             Step(t);
             if (!_painter.Fit(_scale)) { Lost(); continue; }
             Picture(t, (float)now);
             if (_shoot) { _shoot = false; _photo?.TrySetResult(_painter.Photo()); }
             if (!_painter.Present()) { Lost(); continue; }
+            if (_tellsStill) { _tellsStill = false; Covered?.Invoke(); }
             Fits(_painter.Took * hz / 1000);
         }
         log($"the cranes: {Drawn} pictures at {hz:0} Hz, {Late} late, the worst {Worst * 1000:0} ms, the last took {_painter?.Took:0.0} ms at {_scale:0.00} of the size with {_layers} layers");
@@ -385,9 +428,17 @@ internal sealed class CraneScene(nint window, IReadOnlyList<CraneKind> kinds, IR
         if (_eye == default) (_eye, _to) = (_plays ? eye + new Vector3(0, 0.1f, 0.5f) : eye + new Vector3(0, 0.2f, 1.2f), to);
         Spring(ref _eye, ref _eyeSpeed, eye, 6, t);
         Spring(ref _to, ref _toSpeed, to, 6, t);
-        var (right, up, ahead) = CraneWords.Axes(_eye, _to);
         // On a picture that is less wide than usual, one stands further back.
         var lens = CraneCamera.Lens * Math.Max(1, 1.6f / aspect);
+        var home = CraneCamera.Home;
+        if (_way > 0)
+        {
+            var (a, b) = _from ?? (eye, to);
+            var s = Softer(_way);
+            (_eye, _to, _eyeSpeed, _toSpeed) = (Vector3.Lerp(a, home.Eye, s), Vector3.Lerp(b, home.To, s), default, default);
+            lens = float.Lerp(lens, CraneCamera.HomeLens(aspect), s);
+        }
+        var (right, up, ahead) = CraneWords.Axes(_eye, _to);
         var view = _view = CraneWords.View(_eye, _to, lens, aspect);
         var held = _shown is not null ? Math.Min(1, _shownFor * 4) : 0;
         CraneFrameValues Frame(CraneStand s)
@@ -407,7 +458,7 @@ internal sealed class CraneScene(nint window, IReadOnlyList<CraneKind> kinds, IR
         }
         painter.Begin(Frame(stand));
         // Those that can be seen, the farthest first.
-        foreach (var s in _stands.OfType<CraneStand>().Where(s => s == stand || Math.Abs(s.X - _eye.X) < 3.2f && _side < 0.3f).OrderByDescending(s => Math.Abs(s.X - stand.X)))
+        foreach (var s in _stands.OfType<CraneStand>().Where(s => s == stand || Math.Abs(s.X - _eye.X) < 3.2f + _way * 4 && _side < 0.3f).OrderByDescending(s => Math.Abs(s.X - stand.X)))
         {
             s.Rich = _scale > 0.7f;
             s.Gather(s == stand ? (float)_behind : 0, s == stand ? _lean : default, s == stand && _pushed > 0, t);
@@ -421,7 +472,10 @@ internal sealed class CraneScene(nint window, IReadOnlyList<CraneKind> kinds, IR
             painter.Machine(f, _none, _front, Math.Max(12, _layers));
         }
         for (var i = 0; i < _words.Length; i++) if (_sheets[i] is null && _words[i] is { } w) _sheets[i] = painter.Sheet(w);
-        painter.End(Panels(wide, high), Soft(_in));
+        // The machines come out of the picture from the one that is in it, and spread from there.
+        var gone = 1 - _way;
+        var reach = 9 * MathF.Pow(Math.Clamp((gone - 0.10f) / 0.66f, 0, 1), 1.7f) - 0.6f;
+        painter.End(Panels(wide, high), Soft(_in), before: _keeps && Math.Min(_eye.X, _to.X) < 3 ? new(home.Eye, home.To, CraneCamera.HomeLens(aspect), CraneCamera.HomeWhole, CraneCamera.HomeScale, new(0, 1.2f, 0.2f), reach, 1 - Math.Clamp((gone - 0.72f) / 0.2f, 0, 1), 1, 0.012f * Math.Clamp(_beside, 0, 1)) : null);
     }
     private static float Soft(float x) => x * x * (3 - 2 * x);
     private static void Spring(ref Vector3 x, ref Vector3 v, Vector3 to, float quick, float t)
@@ -439,12 +493,13 @@ internal sealed class CraneScene(nint window, IReadOnlyList<CraneKind> kinds, IR
         // On a very wide screen the words stay in the middle, as on the pages.
         var page = Math.Min(wide, high * 16f / 9);
         var left = (wide - page) / 2;
-        if (!_plays) _panels.Add(new(null, new(0, high * 0.52f, wide, high * 0.48f), 0.96f, 1, Colour: new(0.006f, 0.004f, 0.012f)));
+        var there = Soft(Math.Clamp(1 - _way * 4, 0, 1));
+        if (!_plays) _panels.Add(new(null, new(0, high * 0.52f, wide, high * 0.48f), 0.96f * there, 1, Colour: new(0.006f, 0.004f, 0.012f)));
         void Put(CraneText which, Func<StoreSheet, (float X, float Y)> where)
         {
             if (_sheets[(int)which] is not { } s || _seen[(int)which] <= 0) return;
             var (x, y) = where(s);
-            _panels.Add(new(s, new(MathF.Round(x), MathF.Round(y), s.Width, s.Height), Soft(_seen[(int)which])));
+            _panels.Add(new(s, new(MathF.Round(x), MathF.Round(y), s.Width, s.Height), Soft(_seen[(int)which]) * there));
         }
         Put(CraneText.Plate, s => (left + 60 * unit, _plays ? 54 * unit : high - 64 * unit - s.Height));
         Put(CraneText.Score, s => (left + page - 60 * unit - s.Width, _plays ? 54 * unit : high - 122 * unit - s.Height));

@@ -303,6 +303,7 @@ internal static class Dev
                         // arcade:point,0.1,-0.2 and arcade:click,0.1,-0.2 are the mouse, and with arcade:give something is won.
                         var cranes = w.Page as CranePage;
                         if (arg == "open") w.ChooseArcade();
+                        else if (arg.StartsWith("way,")) cranes?.Scene_?.Stands(float.Parse(arg[4..], System.Globalization.CultureInfo.InvariantCulture));
                         else if (arg.StartsWith("setup"))
                         {
                             // One machine as somebody else fills it, with invented films.

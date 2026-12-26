@@ -1587,6 +1587,9 @@ public sealed partial class MainWindow : Window, IShell
         Screen page;
         try { page = app.Open(); }
         catch (Exception e) when (Plugins.Blame(e)) { GoHome(); _home.ShowMessage($"Can't open {app.Look.Name}", e.Message); return; }
+        // The arcade behind the home page has these machines in it, so one only goes up to them.
+        var walks = !crosses && _atHome && page is ArcadeScreen && _home.GiveWay();
+        if (walks) ((ArcadeScreen)page).Out = _home.Stand;
         (_atHome, _homeDepth, _plugin) = (false, _stack.Count, app);
         Sounds.Play(Cue.Open);
         Preview.Stop();
@@ -1603,8 +1606,12 @@ public sealed partial class MainWindow : Window, IShell
             return;
         }
         _plex.UpdateLayout();
-        _ = _home.Cover(app);
-        await FadeInPages();
+        if (walks) await ((ArcadeScreen)page).Entered;
+        else
+        {
+            _ = _home.Cover(app);
+            await FadeInPages();
+        }
         if (turn == _turn) _home.Hide();
     }
 

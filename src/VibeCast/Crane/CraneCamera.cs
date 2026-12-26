@@ -30,6 +30,29 @@ internal static class CraneCamera
     }
     private static Vector3 Room(CraneStand s, Vector3 p) => p * s.Scale + new Vector3(s.X, s.Floor, 0);
 
+    // The arcade behind the home page has a machine with a claw, see tools/Rooms/arcade.py. The first one of the row stands where that is, so one can go from
+    // there to here without a cut. These are its camera and that machine, with z up and y away from the camera.
+    private static readonly Vector3 HomeEye = new(1.10f, -5.60f, 1.56f), HomeTo = new(-0.27f, 0, 1.06f), HomeClaw = new(1.965f, -0.52f, 0);
+    private const float HomeTurn = 0.10f, HomeZoom = 1 / 1.035f;
+    /// <summary>How large a metre of that room is here.</summary>
+    public const float HomeScale = 1.12f;
+    /// <summary>Half of what the whole picture of that room shows at a distance of 1.</summary>
+    public const float HomeWhole = 0.3575f;
+    public static float HomeLens(float aspect) => HomeWhole * HomeZoom * Math.Min(1, 16f / 9 / aspect);
+    public static (Vector3 Eye, Vector3 To) Home
+    {
+        get
+        {
+            static Vector3 Here(Vector3 p)
+            {
+                var (sin, cos) = MathF.SinCos(HomeTurn);
+                var d = p - HomeClaw;
+                return new Vector3(cos * d.X - sin * d.Y, d.Z, -(sin * d.X + cos * d.Y)) * HomeScale;
+            }
+            return (Here(HomeEye), Here(HomeTo));
+        }
+    }
+
     /// <summary>Before the row of machines.</summary>
     public static (Vector3 Eye, Vector3 To) Row(CraneStand s)
     {
