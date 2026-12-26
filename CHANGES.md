@@ -4,6 +4,8 @@ The app shows this list when a new version is ready, after an update, and under 
 
 ## Next
 - Paper valley: houses, trees and hills fit together in depth, balloons fly high before the mountains, and little paper people live there: they walk their dogs, play, fish and picnic, a train crosses the valley, and by night lanterns rise
+- Holiday town is alive: people walk about, stand at the stalls and skate on the pond, children play and dogs come along
+- Holiday town: windows go on and off with people behind the curtains, garlands swing, and a cable car goes up the mountain
 
 ## 0.1.258
 - Arcade: the button takes you into the arcade behind the home page, up to the machines, and Home brings you back the same way

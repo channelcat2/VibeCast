@@ -427,7 +427,7 @@ internal sealed unsafe partial class ThemePainter : IDisposable
         return $"{Path.GetFileNameWithoutExtension(file)}-{entry}-{Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text.Replace("\r", ""))))[..16]}.cso";
     }
 
-    /// <summary>Airplanes would take up to half a minute to make on a new PC, and Paper valley a third of that, so their programs come with VibeCast. tools/ThemeShots makes them.</summary>
+    /// <summary>Airplanes would take up to half a minute to make on a new PC, and Paper valley and Holiday town a good part of that, so their programs come with VibeCast. tools/ThemeShots makes them.</summary>
     internal static byte[]? Shipped(string name)
     {
         using var s = typeof(ThemePainter).Assembly.GetManifestResourceStream("made/" + name);
@@ -438,6 +438,7 @@ internal sealed unsafe partial class ThemePainter : IDisposable
     }
     /// <summary>All that come with it, for whoever makes them.</summary>
     internal static IEnumerable<(string File, string Entry, string Profile)> Come => StepParts.Concat([("Show", "ps_5_0"), ("Place", "vs_5_0"), ("Thing", "ps_5_0")]).Select(p => ("planes.hlsl", p.Item1, p.Item2))
+        .Concat(new[] { ("Show", "ps_5_0"), ("Place", "vs_5_0"), ("Thing", "ps_5_0") }.Select(p => ("holidays.hlsl", p.Item1, p.Item2)))
         .Concat(ValleyParts.Append(("Show", "ps_5_0")).Select(p => ("valley.hlsl", p.Item1, p.Item2)));
 
     internal static byte[] Code(string file, string entry, string profile)

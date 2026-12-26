@@ -16,11 +16,14 @@ internal sealed unsafe partial class ThemePainter
     /// <summary>The days of Holiday town, by the number of the holiday, or 10 and more for spring, summer, autumn and winter.</summary>
     private static readonly Dictionary<int, string> Dressed = new() { [1] = "newyear", [2] = "lunarnewyear", [3] = "valentines", [4] = "stpatricks", [5] = "easter", [6] = "independence", [7] = "halloween", [8] = "thanksgiving", [9] = "christmas", [10] = "spring", [11] = "summer", [12] = "autumn", [13] = "winter" };
 
+    /// <summary>Where the windows and garlands of Holiday town are, the same on every day.</summary>
+    private const string Rooms = "town-rooms.png";
+
     /// <summary>What a theme with pictures wears, in the order of the pictures its program reads from t1 on. Cover is a picture as large, of which one colour goes into the
     /// fourth number of each dot. Blue comes first in a picture: 0 is blue, 1 green and 2 red.</summary>
     private static readonly Dictionary<string, (string Name, string? Cover, int Colour)[]> Worn = new()
     {
-        ["holidays"] = [("sky", "about", 0), ("warm", "about", 1), ("bulbs", "about", 2), ("marks", null, 0), ("glow", null, 0), ("shine", null, 0)],
+        ["holidays"] = [("sky", "about", 0), ("warm", "about", 1), ("bulbs", "about", 2), ("marks", null, 0), ("glow", null, 0), ("shine", null, 0), (Rooms, null, 0)],
         ["fireside"] = [("fire", "about", 2), ("lamps", "about", 1), ("bulbs", null, 0), ("day", null, 0), ("flames", null, 0), ("view", null, 0)],
         ["neon"] = [("far", "far-cover", 1), ("side", "side-cover", 1), ("small", "small-cover", 1), ("car", "car-cover", 1)],
         ["lights"] = [("trees", "cover", 1)],
@@ -80,7 +83,7 @@ internal sealed unsafe partial class ThemePainter
         var all = new (nint Dots, int Width, int Height)[names.Length];
         try
         {
-            Parallel.For(0, names.Length, new ParallelOptions { MaxDegreeOfParallelism = 3 }, i => all[i] = Dots($"{t.Of}-{names[i]}.jpg"));
+            Parallel.For(0, names.Length, new ParallelOptions { MaxDegreeOfParallelism = 3 }, i => all[i] = Dots(names[i] == Rooms ? Rooms : $"{t.Of}-{names[i]}.jpg"));
             for (var i = 0; i < t.Names.Length; i++)
             {
                 var (name, cover, colour) = t.Names[i];

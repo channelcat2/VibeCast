@@ -31,7 +31,7 @@ Hold OK on an app or a title of a row. On a keyboard, hold Enter. It is Y or △
 | **Silk** | Folds of silk | The highlighted app |
 | **Northern lights** | Curtains of light over a still lake, with a cabin at its shore | |
 | **Paper valley** | A valley cut out of paper, with little paper people, a train and balloons | Time of day, seasons and the moon |
-| **Holiday town** | A small town in the mountains that decorates, in 3D | Nine holidays, and the seasons in between |
+| **Holiday town** | A small town in the mountains that decorates, with people out and about, in 3D | Nine holidays, and the seasons in between |
 | **Fireside** | A cabin with a fire of logs, a sleeping cat and a window, in 3D | Time of day, and the weather of the season |
 | **Pixel quest** | A game from the nineties that plays itself | Time of day and the moon |
 | **Neon drive** | An endless road along the sea into a sunset of the eighties, in 3D | |
