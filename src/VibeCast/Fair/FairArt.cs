@@ -71,6 +71,39 @@ internal static class FairArt
         d.DrawText(Text(from, Half, 27, new SolidColorBrush(Color.FromArgb(210, 255, 255, 255)), W - 48, 1, TextAlignment.Left), new(26, 654));
     }, ct);
 
+    /// <summary>A game has a box, which can be high or wide. It stands whole on its own colours, with the console below.</summary>
+    public static Task<byte[]?> Game(BitmapSource? box, string name, string console, Vector3 colour, CancellationToken ct) => Paint(d =>
+    {
+        var c = Of(colour);
+        d.DrawRectangle(new LinearGradientBrush(Times(c, 1.1), Times(c, 0.22), 90), null, new Rect(0, 0, W, H));
+        // Pixels that fly up.
+        var r = new Random(name.Sum(x => x));
+        for (var i = 0; i < 70; i++) { double y = r.Next(H), size = 6 + r.Next(3) * 6; d.DrawRectangle(new SolidColorBrush(Color.FromArgb((byte)(18 + r.Next(50) * y / H), 255, 255, 255)), null, new Rect(Math.Floor(r.Next(W) / 12.0) * 12, Math.Floor(y / 12) * 12, size, size)); }
+        if (box is not null)
+        {
+            var by = Math.Min((W - 36.0) / box.PixelWidth, 590.0 / box.PixelHeight);
+            Size size = new(box.PixelWidth * by, box.PixelHeight * by);
+            var at = new Rect(new((W - size.Width) / 2, 20 + (590 - size.Height) / 2), size);
+            d.DrawRectangle(new SolidColorBrush(Color.FromArgb(110, 0, 0, 0)), null, new Rect(at.X + 7, at.Y + 9, at.Width, at.Height));
+            var shown = new ImageBrush(box) { Stretch = Stretch.Fill };
+            RenderOptions.SetBitmapScalingMode(shown, BitmapScalingMode.HighQuality);
+            d.DrawRectangle(shown, null, at);
+        }
+        else
+        {
+            var pad = Geometry.Parse(MenuIcons.Pad);
+            d.PushTransform(new TranslateTransform(W / 2.0 - 96, 90));
+            d.PushTransform(new ScaleTransform(8, 8));
+            d.DrawGeometry(null, new Pen(Brushes.White, 1.6) { LineJoin = PenLineJoin.Round, StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round }, pad);
+            d.Pop();
+            d.Pop();
+            var title = Text(name, Heavy, 50, Brushes.White, W - 48, 5);
+            d.DrawText(title, new(24, 330));
+        }
+        d.DrawRectangle(new SolidColorBrush(Color.FromArgb(150, 0, 0, 0)), null, new Rect(0, 628, W, H - 628));
+        d.DrawText(Text(console, Half, 32, Brushes.White, W - 40), new(20, 646));
+    }, ct);
+
     private static Color Of(Vector3 v) => Color.FromRgb((byte)Math.Clamp(v.X * 255, 0, 255), (byte)Math.Clamp(v.Y * 255, 0, 255), (byte)Math.Clamp(v.Z * 255, 0, 255));
     private static Color Times(Color c, double by) => Color.FromRgb((byte)Math.Min(255, c.R * by), (byte)Math.Min(255, c.G * by), (byte)Math.Min(255, c.B * by));
     private static Color Mix(Color a, Color b, double t) => Color.FromRgb((byte)(a.R + (b.R - a.R) * t), (byte)(a.G + (b.G - a.G) * t), (byte)(a.B + (b.B - a.B) * t));
@@ -139,6 +172,22 @@ internal static class FairArt
                 d.DrawGeometry(null, new Pen(new SolidColorBrush(Faint(Mix(two, Colors.White, 0.5), 0.95)), 13), Geometry.Parse($"M {F(middle.X - 122)},{F(middle.Y - 20)} C {F(middle.X - 330)},{F(middle.Y + 60)} {F(middle.X + 330)},{F(middle.Y + 60)} {F(middle.X + 122)},{F(middle.Y - 20)}"));
                 d.Pop();
                 break;
+            case 6: // A controller of big pixels, and small ones that fly.
+                for (var i = 0; i < 110; i++) { double size = 8 + r.Next(3) * 8; d.DrawRectangle(new SolidColorBrush(Faint(i % 3 == 0 ? Colors.White : i % 3 == 1 ? two : one, 0.20 + r.NextDouble() * 0.45)), null, new Rect(r.Next(W / 16) * 16, 60 + r.Next(33) * 16, size, size)); }
+                string[] pad = ["..#########..", ".###########.", "##.#####o#o##", "#...###o#o###", "##.##########", "####.....####", "###.......###", ".#.........#."];
+                for (var pass = 0; pass < 2; pass++) for (var y = 0; y < pad.Length; y++) for (var x = 0; x < pad[y].Length; x++)
+                {
+                    if (pad[y][x] == '.' && (y > 4 || x is 0 or 12 || y < 2)) continue;
+                    var at = new Rect(middle.X - 13 * 14 + x * 28 + (pass == 0 ? 9 : 0), middle.Y - 118 + y * 28 + (pass == 0 ? 11 : 0), 28.6, 28.6);
+                    d.DrawRectangle(new SolidColorBrush(pass == 0 ? Faint(Times(one, 0.25), 1) : pad[y][x] switch { '#' => y < 1 ? Mix(two, Colors.White, 0.55) : two, 'o' => Mix(one, Colors.White, 0.75), _ => Times(one, 0.45) }), null, at);
+                }
+                break;
+            case 7: // Nothing yet: a place for one's own, with a plus in it.
+                for (var i = 0; i < 20; i++) d.DrawGeometry(new SolidColorBrush(Faint(Colors.White, i % 2 == 0 ? 0.14 : 0.02)), null, Wedge(middle, 700, i * 18, 9));
+                d.DrawRoundedRectangle(new SolidColorBrush(Faint(Times(one, 0.35), 0.85)), new Pen(new SolidColorBrush(Faint(Colors.White, 0.95)), 7) { DashStyle = new([3.2, 2.4], 0), DashCap = PenLineCap.Round }, new Rect(middle.X - 128, middle.Y - 172, 256, 344), 34, 34);
+                foreach (var (w, h) in new[] { (150.0, 34.0), (34, 150) }) d.DrawRoundedRectangle(Brushes.White, null, new Rect(middle.X - w / 2, middle.Y - h / 2, w, h), 17, 17);
+                foreach (var (x, y, z) in new[] { (-158.0, -206.0, 40.0), (166, 150, 30), (150, -224, 22), (-172, 196, 24) }) d.DrawGeometry(new SolidColorBrush(Mix(two, Colors.White, 0.6)), null, Sparkle(new(middle.X + x, middle.Y + y), z));
+                break;
             default: // A sun behind waves.
                 d.DrawEllipse(new LinearGradientBrush(Mix(two, Colors.White, 0.25), Mix(two, one, 0.5), 90), null, middle, 156, 156);
                 for (var i = 0; i < 5; i++) d.DrawRectangle(new SolidColorBrush(Faint(Times(one, 0.6), 0.9)), null, new Rect(0, middle.Y + 18 + i * 28, W, 4 + i * 3.4));
@@ -157,8 +206,9 @@ internal static class FairArt
         do name = Text(kind.Name.ToUpper(CultureInfo.CurrentUICulture), Heavy, size0 -= 4, Brushes.White, W - 48, 2); while (size0 > 34 && (name.Height > 128 || kind.Name.Split(' ').Any(w => new FormattedText(w.ToUpper(CultureInfo.CurrentUICulture), CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, Heavy, size0, Brushes.White, 1).Width > W - 50)));
         d.DrawText(Text(kind.Name.ToUpper(CultureInfo.CurrentUICulture), Heavy, size0, new SolidColorBrush(Color.FromArgb(190, 0, 0, 0)), W - 48, 2), new(27, 596 - name.Height + 4));
         d.DrawText(name, new(24, 596 - name.Height));
-        d.DrawText(Text($"{PrizeOdds.PackSize} cards  ·  1 rare or better", Half, 22, new SolidColorBrush(Color.FromArgb(225, 255, 255, 255)), W - 48), new(24, 604));
+        d.DrawText(Text(kind.Id == "make" ? "Say it or type it" : $"{PrizeOdds.PackSize} cards  ·  1 rare or better", Half, 22, new SolidColorBrush(Color.FromArgb(225, 255, 255, 255)), W - 48), new(24, 604));
     }, ct);
+    private static Geometry Sparkle(Point at, double r) => Geometry.Parse($"M {F(at.X)},{F(at.Y - r)} Q {F(at.X)},{F(at.Y)} {F(at.X + r)},{F(at.Y)} Q {F(at.X)},{F(at.Y)} {F(at.X)},{F(at.Y + r)} Q {F(at.X)},{F(at.Y)} {F(at.X - r)},{F(at.Y)} Q {F(at.X)},{F(at.Y)} {F(at.X)},{F(at.Y - r)} Z");
     private static string F(double v) => v.ToString("0.##", CultureInfo.InvariantCulture);
     private static Geometry Wedge(Point at, double far, double turn, double half)
     {

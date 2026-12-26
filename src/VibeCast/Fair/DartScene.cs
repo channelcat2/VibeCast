@@ -25,6 +25,7 @@ internal sealed class DartScene : AimScene
         Start(new(0, 0.42f));
         (Frame.Low, Frame.High) = (new(0.020f, 0.008f, 0.022f), new(0.085f, 0.030f, 0.075f));
     }
+    public override (int Left, int Of)? Tries => (_left, Darts);
     public override IEnumerable<(Nav Key, string Does)> Hints => Over ? [] : [(Nav.Right, "Aim"), (Nav.Select, _left == 1 ? "Throw the last dart" : $"Throw, {_left} left")];
     protected override Vector3 Row => new(-2.05f, -0.98f, 2.4f);
 

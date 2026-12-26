@@ -34,6 +34,7 @@ internal sealed class DropScene : GameScene
         (Frame.Low, Frame.High) = (new(0.008f, 0.014f, 0.034f), new(0.020f, 0.060f, 0.120f));
     }
     public override bool Sticks => !Over;
+    public override (int Left, int Of)? Tries => (_left, Discs);
     public override IEnumerable<(Nav Key, string Does)> Hints => Over || _left == 0 ? [] : [(Nav.Right, "Move"), (Nav.Select, _left == 1 ? "Drop the last disc" : $"Drop, {_left} left")];
     protected override Vector3 Row => new(-2.25f, 0.55f, 1.6f);
     public override void Point(Vector2 at) { base.Point(at); _byMouse = true; }

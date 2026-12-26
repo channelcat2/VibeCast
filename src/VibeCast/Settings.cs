@@ -43,6 +43,10 @@ public sealed class Settings
     public bool AutoSurround { get; set; } = true;
     /// <summary>The assistant adds titles to what can be won in Discover.</summary>
     public bool FairHelp { get; set; } = true;
+    /// <summary>Where the prizes of Play for it come from, see <see cref="Core.PrizeSources"/>, and what makes them rare.</summary>
+    [Personal] public List<string> FairFrom { get; set; } = [];
+    [Personal] public string? FairRule { get; set; }
+    [Personal] public string? FairLuck { get; set; }
     /// <summary>How subtitles look in films and in the streaming apps.</summary>
     [Personal] public Core.SubtitleStyle Subtitles { get; set; } = new();
     /// <summary>The icons of the people in the party, their reactions and messages, over what is on.</summary>

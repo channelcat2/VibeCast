@@ -19,9 +19,15 @@ internal sealed class Prize
     public string Detail { get; init; } = "";
     /// <summary>Why it is among them, when somebody said it.</summary>
     public string Why { get; init; } = "";
+    /// <summary>What makes it as rare as it is.</summary>
+    public string Reason { get; init; } = "";
+    /// <summary>The app or service it is in, or empty.</summary>
+    public string App { get; init; } = "";
+    /// <summary>By which another VibeCast finds the same one, or empty: "m603" and "s1396" are films and series by their number in TMDB.</summary>
+    public string Code { get; init; } = "";
     public Rarity Rarity { get; set; }
     public Vector3 Colour { get; init; } = new(0.3f, 0.3f, 0.5f);
-    /// <summary>Its number in Discover, or -1 for a video.</summary>
+    /// <summary>Its number in Discover, or -1 for a video or game.</summary>
     public int Title { get; init; } = -1;
     public Pick? Video { get; init; }
     public required FairPicture Picture { get; init; }
