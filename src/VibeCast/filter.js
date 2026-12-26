@@ -32,10 +32,18 @@
       c = clamp(mat3(1.660491, -.12455, -.018151, -.587641, 1.1329, -.100579, -.07285, -.008349, 1.11873) * c, 0., 1.);
       o = vec4(mix(12.92 * c, 1.055 * pow(c, vec3(1. / 2.4)) - .055, step(.0031308, c)), 1);
     }`;
+  // While the video is drawn smaller, as on its way into the corner, fine lines would turn into wide stripes. So they melt together first, as far as they will be anyway.
+  const melt = `#version 300 es
+    precision highp float;
+    uniform sampler2D Src_at;
+    uniform float Level;
+    in vec2 v_Uv;
+    out vec4 o;
+    void main() { o = vec4(textureLod(Src_at, v_Uv, Level).rgb, 1); }`;
   const most = 16384;
   let on = true, film = null, canvas = null, gl = null, parallel = null, programs = new Map(), vertex = null;
   let plan = null, coming = null, source = null, black = null, asked = '', number = 0, turn = 0, looking = 0, frame = 0, wrong = null, lost = 0;
-  let hdr = '', ordinary = null, checked = 0, due = false;
+  let hdr = '', ordinary = null, checked = 0, due = false, large = null, scale = 1;
 
   /** The video that fills the page. Small ones, such as previews in a list, stay as they are. */
   function find() {
@@ -66,6 +74,8 @@
     for (const [name, value] of [['left', film.offsetLeft], ['top', film.offsetTop], ['width', film.offsetWidth], ['height', film.offsetHeight]]) set(name, value + 'px');
     for (const name of same) set(name, its.getPropertyValue(name));
     set('display', seen ? 'block' : 'none');
+    const now = Math.min(1, film.getBoundingClientRect().width / film.offsetWidth) || 1;
+    if (Math.abs(now - scale) > .01) { scale = now; due = seen; }
     if (over !== canvas.matches(':popover-open')) {
       if (over) { canvas.popover = 'manual'; canvas.showPopover(); } else { canvas.hidePopover(); canvas.removeAttribute('popover'); }
     }
@@ -106,7 +116,7 @@
     programs = new Map();
     vertex = null;
     source = texture();
-    ordinary = null;
+    ordinary = large = null;
     black = texture();
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 255]));
     const mine = canvas;
@@ -114,7 +124,7 @@
       if (canvas !== mine) return;
       e.preventDefault();
       canvas.remove();
-      canvas = gl = plan = coming = ordinary = null;
+      canvas = gl = plan = coming = ordinary = large = null;
       asked = '';
       if (++lost > 3) fail('graphics lost');
     });
@@ -217,6 +227,26 @@
     return ordinary.texture;
   }
 
+  /** Where the whole picture goes first when it is seen smaller than it is, or null. */
+  function larger(w, h) {
+    if (scale > .95) {
+      if (large && scale === 1) { gl.deleteTexture(large.texture); gl.deleteFramebuffer(large.frame); large = null; }
+      return null;
+    }
+    const p = program(melt);
+    if (!ready(p)) { due = true; return null; }
+    if (large?.w !== w || large.h !== h) {
+      if (large) { gl.deleteTexture(large.texture); gl.deleteFramebuffer(large.frame); }
+      gl.activeTexture(gl.TEXTURE0);
+      large = { w, h, program: p, texture: texture(), frame: gl.createFramebuffer() };
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      gl.texStorage2D(gl.TEXTURE_2D, Math.floor(Math.log2(Math.max(w, h))) + 1, gl.RGBA8, w, h);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, large.frame);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, large.texture, 0);
+    }
+    return large;
+  }
+
   const time = new Float32Array(1), count = new Uint32Array(1);
   /** The picture that the video shows now. */
   function draw() {
@@ -232,10 +262,10 @@
     if (due) return;
     time[0] = performance.now() / 1000 % 3600;
     count[0] = ++number;
-    const [w, h] = plan.size;
+    const [w, h] = plan.size, first = larger(w, h);
     for (const s of plan.turns[number % plan.turns.length]) {
       const to = plan.made[s.to], l = plan.layers[s.to];
-      gl.bindFramebuffer(gl.FRAMEBUFFER, to?.frame ?? null);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, to?.frame ?? first?.frame ?? null);
       let [x, y, pw, ph] = [0, 0, l?.width ?? w, l?.height ?? h];
       if (!to && s.part) {
         gl.clearColor(0, 0, 0, 1);
@@ -244,11 +274,11 @@
         y = Math.max(0, Math.floor(s.part[1]));
         pw = Math.min(w, Math.ceil(s.part[0] + s.part[2])) - x;
         ph = Math.min(h, Math.ceil(s.part[1] + s.part[3])) - y;
-        y = h - y - ph;
+        if (!first) y = h - y - ph;
       }
       gl.viewport(x, y, pw, ph);
       gl.useProgram(s.program.it);
-      gl.uniform1f(s.program.flip, to ? 0 : h);
+      gl.uniform1f(s.program.flip, to || first ? 0 : h);
       for (const [unit, t] of [s.source === -1 ? picture : black, plan.made[s.a]?.texture ?? black, plan.made[s.b]?.texture ?? black].entries()) {
         gl.activeTexture(gl.TEXTURE0 + unit);
         gl.bindTexture(gl.TEXTURE_2D, t);
@@ -256,6 +286,17 @@
       gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, s.buffer);
       gl.bufferSubData(gl.UNIFORM_BUFFER, plan.timeAt, time);
       gl.bufferSubData(gl.UNIFORM_BUFFER, plan.numberAt, count);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
+    if (first) {
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, first.texture);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.viewport(0, 0, w, h);
+      gl.useProgram(first.program.it);
+      gl.uniform1f(first.program.flip, h);
+      gl.uniform1f(gl.getUniformLocation(first.program.it, 'Level'), Math.log2(1 / scale));
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
     if (!seen) { seen = true; follow(); say({ works: true }); }
