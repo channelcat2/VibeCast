@@ -230,17 +230,21 @@ internal sealed partial class FairScreen : Screen, ITakesSpeech
 
     // ---- What the page says ----
 
-    private void Head(string name, string line)
+    /// <param name="bad">Something went wrong, or is not as it was asked for. The line is then larger and brighter, to be read from the sofa.</param>
+    private void Head(string name, string line, bool bad = false)
     {
         (_head.Text, _head.Visibility) = (name, name.Length > 0 ? Visibility.Visible : Visibility.Collapsed);
         (_sub.Text, _sub.Visibility) = (line, line.Length > 0 ? Visibility.Visible : Visibility.Collapsed);
         var plays = _at is At.Rip or At.Game;
         // In a game it stands in the corner, where it covers nothing.
         (_signBox.HorizontalAlignment, _signBox.VerticalAlignment, _signBox.Margin, _signBox.Padding, _signBox.Background, _signBox.CornerRadius) = plays ? (HorizontalAlignment.Left, VerticalAlignment.Top, new Thickness(Side - 40, 22, 0, 0), new Thickness(24, 10, 26, 13), HintBack, new CornerRadius(20)) : (HorizontalAlignment.Center, VerticalAlignment.Top, new Thickness(0, 112, 0, 0), default(Thickness), (Brush?)null, default(CornerRadius));
-        (_head.FontSize, _sub.FontSize, _sub.MaxWidth) = plays ? (28, 20, 420) : (44, 23, 1500);
+        (_head.FontSize, _sub.FontSize, _sub.MaxWidth) = plays ? (28, 20, 420) : (44, bad ? 30 : 23, 1500);
+        _sub.Foreground = bad ? Warns : Ui.Text;
         foreach (var t in new[] { _head, _sub }) (t.HorizontalAlignment, t.TextAlignment) = plays ? (HorizontalAlignment.Left, TextAlignment.Left) : (HorizontalAlignment.Center, TextAlignment.Center);
     }
 
+    private static readonly Brush Warns = Frozen(0xFF, 0xD2, 0x7A);
+    private static Brush Frozen(byte r, byte g, byte b) { var brush = new SolidColorBrush(Color.FromRgb(r, g, b)); brush.Freeze(); return brush; }
     internal static Brush Tone(Rarity r)
     {
         var c = FairFrame.Rare[(int)r];

@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Play for it: a ticket in your own words always gets prizes, and says it when nothing fits exactly
+- Voice: when something goes wrong, VibeCast says what happened and what to do, larger and longer than before
 
 ## 0.1.271
 - Filter menu: saving a preset is under Customize now, for videos and games, so the menu is shorter

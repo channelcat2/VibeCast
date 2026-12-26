@@ -284,6 +284,8 @@ public sealed record Assistant(Func<string, bool> Takes, Action<string, Action?>
     public Func<PlanWish, CancellationToken, Task<WishPlan?>>? Plan { get; init; }
     /// <summary>Looks through what a search found, and gives the places of those that are what was meant, the best first. Null when it can't. Since version 39.</summary>
     public Func<CheckWish, CancellationToken, Task<IReadOnlyList<int>?>>? Check { get; init; }
+    /// <summary>Reads a sentence of VibeCast aloud, such as why something failed, if the person has answers read aloud. Otherwise does nothing. Since version 41.</summary>
+    public Action<string>? Read { get; init; }
 }
 
 /// <summary>What somebody wants to play for. Since version 39.</summary>
@@ -309,6 +311,8 @@ public sealed record WishPlan
     public IReadOnlyList<VideoWish> Searches { get; init; } = [];
     /// <summary>Places in <see cref="PlanWish.Games"/>.</summary>
     public IReadOnlyList<int> Games { get; init; } = [];
+    /// <summary>Why there is nothing in it, in a sentence for the person that says what they can do. Null when it isn't known. Since version 41.</summary>
+    public string? Wrong { get; init; }
 }
 /// <summary>What was found for a wish. Since version 39.</summary>
 /// <param name="Found">Each with its title and channel.</param>

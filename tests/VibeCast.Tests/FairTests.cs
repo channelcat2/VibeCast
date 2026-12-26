@@ -26,6 +26,25 @@ public class FairTests(Xunit.Abstractions.ITestOutputHelper told)
 
     private void Tell(string of, IEnumerable<int> titles) => told.WriteLine($"{of}: {string.Join(", ", titles.Select(i => $"{Map.Titles[i].Name} ({Map.Titles[i].Year})"))}");
 
+    [Theory]
+    [InlineData("Can you make a pack of funny cat videos", "funny cat videos")]
+    [InlineData("Make me a card pack with YouTube Poop videos", "YouTube Poop videos")]
+    [InlineData("create a ticket for street food clips", "street food clips")]
+    public void What_is_said_about_the_ticket_is_not_searched_for(string said, string words) => Assert.Equal(words, Read(said).Words);
+
+    [Theory]
+    [InlineData("shows with Tom Hanks from the twenties under one hour")]
+    [InlineData("retro games that my grandmother would have loved to play on a rainy afternoon in 1987")]
+    [InlineData("videos of that really funny thing where somebody builds a boat out of ice")]
+    [InlineData("purple submarine nonsense")]
+    public void When_nothing_fits_there_is_something_nearer_and_at_last_everything(string said)
+    {
+        var looser = Read(said).Looser().ToList();
+        Assert.Equal(PrizeWish.Mix, looser[^1].Wish.Id);
+        Assert.All(looser, l => { Assert.EndsWith(".", l.Says); Assert.Empty(l.Wish.Asked); Assert.NotEqual(Read(said).Words, l.Wish.Words.Length > 0 ? l.Wish.Words : "-"); });
+        if (Read(said).Kind != PrizeKind.Any) Assert.Equal(Read(said).Kind, looser[0].Wish.Kind);
+    }
+
     [Fact]
     public void A_sentence_becomes_a_wish()
     {

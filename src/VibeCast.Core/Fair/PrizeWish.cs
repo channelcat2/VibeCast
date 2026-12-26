@@ -44,6 +44,9 @@ public sealed partial record PrizeWish(string Name)
     /// <summary>Of one that was chosen from a list.</summary>
     public string Id { get; init; } = "";
 
+    /// <summary>The id of the usual selection.</summary>
+    public const string Mix = "mix";
+
     private static readonly (string Words, string[] Genres)[] ByWord =
     [
         ("science fiction|sci fi|scifi|space|robots?|aliens?", ["Science fiction"]), ("horror|slashers?|ghosts?|zombies?|vampires?", ["Horror"]), ("scary|spooky|creepy|frightening|terrifying", ["Horror"]), ("thrillers?|suspense", ["Thriller"]),
@@ -127,6 +130,31 @@ public sealed partial record PrizeWish(string Name)
         return wish with { Clear = clear, Words = clear ? "" : text };
     }
 
+    /// <summary>
+    /// What to look for in its place when nothing fits, the nearest first, each with a sentence that says so. The last fits always, if there is anything at all.
+    /// </summary>
+    public IEnumerable<(PrizeWish Wish, string Says)> Looser()
+    {
+        const string closest = "These come closest.";
+        var plain = new PrizeWish(Name) { Kind = Kind, Mine = Mine };
+        switch (Kind)
+        {
+            case PrizeKind.Game:
+                if (Words.Length > 0 && (FromYear ?? ToYear) is not null) yield return (plain with { FromYear = FromYear, ToYear = ToYear }, "These are your games from those years.");
+                yield return (plain, "These are some of your games.");
+                break;
+            case PrizeKind.Video:
+                var few = Spaces().Replace(Chatter().Replace(Plain(Words), " "), " ").Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                if (few.Length > 0 && string.Join(' ', few.Take(5)) is var short_ && !short_.Equals(Words, StringComparison.OrdinalIgnoreCase)) yield return (plain with { Words = short_ }, closest);
+                break;
+            default:
+                if (Genres.Count > 0) yield return (plain with { Genres = Genres, Without = Without, Light = Light, Tense = Tense, Think = Think }, closest);
+                if (Kind != PrizeKind.Any || Mine) yield return (plain with { Light = Light, Tense = Tense, Think = Think, Hidden = Hidden }, closest);
+                break;
+        }
+        yield return (new(Name) { Id = Mix }, "Here is a mix of everything instead.");
+    }
+
     private static (int? From, int? To)? Years(string text)
     {
         if (Regex.Match(text, @"\b(?:between|from) (\d{4}) (?:and|to|until|till) (\d{4})\b") is { Success: true } b) return (int.Parse(b.Groups[1].Value, CultureInfo.InvariantCulture), int.Parse(b.Groups[2].Value, CultureInfo.InvariantCulture));
@@ -182,11 +210,13 @@ public sealed partial record PrizeWish(string Name)
 
     [GeneratedRegex(@"\b(?:like|similar to|in the style of|such as)\b (?!that\b|this\b|to\b)(.+)$")] private static partial Regex Similar();
     [GeneratedRegex(@"\b(?:under|less than|below|shorter than|at most|up to|within) (?:an? )?(\w+) (min\w*|hours?)( and a half)?\b")] private static partial Regex Under();
-    [GeneratedRegex(@"\b(?:some|something|any|a|an|the|me|us|give|show|find|get|make|want|would|like|i|we|to|play|for|watch|please|can|you|videos?|youtube|clips?|on|from|let|lets|s|pack|tickets?|of|with)\b")] private static partial Regex Fillers();
-    [GeneratedRegex(@"^(?:(?:hey|ok|okay|please|can you|could you|i want|i'd like|i would like|we want|we'd like|give me|give us|show me|show us|find me|find us|find|make me|make us|get me|get us|let's play for|let's watch|play for|to watch|to see|some|a pack of|a pack with|a tickets? (?:to|for|of|with))\s+)+", RegexOptions.IgnoreCase)] private static partial Regex Polite();
+    [GeneratedRegex(@"\b(?:some|something|any|a|an|the|me|us|give|show|find|get|make|create|build|want|would|like|i|we|to|play|for|watch|please|can|you|videos?|youtube|clips?|on|from|let|lets|s|pack|tickets?|of|with)\b")] private static partial Regex Fillers();
+    [GeneratedRegex(@"^(?:(?:hey|ok|okay|please|can you|could you|i want|i'd like|i would like|we want|we'd like|give me|give us|show me|show us|find me|find us|find|(?:make|create|build|print|open|put together)(?: me| us)?|get me|get us|let's play for|let's watch|play for|to watch|to see|some|(?:a |another |new |card )*(?:packs?|tickets?) (?:to|for|of|with|full of|about))\s+)+", RegexOptions.IgnoreCase)] private static partial Regex Polite();
     [GeneratedRegex(@"\b(?:(?:video|retro|console|computer|old|classic) )?games?\b|\bconsoles?\b|\bsomething to play\b|\b(?:good|best|fun|great|random)\b")] private static partial Regex GameWord();
     [GeneratedRegex(@"\b(?:between|before|until|till|after|since|from|and|early|late)\b|\b\d{2,4} ?s?\b|\b(?:seventies|eighties|nineties|noughties|aughts|two thousands)\b")] private static partial Regex YearWord();
     [GeneratedRegex(@"\b(?:that|which|have not|have|haven t|havent|never|played|unplayed|new)\b")] private static partial Regex PlayedWord();
     [GeneratedRegex(@"\s+(?:on|from|off) youtube$|\s+please$", RegexOptions.IgnoreCase)] private static partial Regex OnYouTube();
+    /// <summary>What says nothing about a video when many words are too many.</summary>
+    [GeneratedRegex(@"\b(?:some|something|any|a|an|the|me|us|give|show|find|get|make|create|want|would|like|i|we|it|to|for|watch|please|can|you|videos?|youtube|clips?|on|in|from|of|with|and|or|that|this|which|where|are|is|be|really|very|just|kind|stuff|things?|good|great|best|pack|tickets?)\b")] private static partial Regex Chatter();
     [GeneratedRegex(@"\s+")] private static partial Regex Spaces();
 }

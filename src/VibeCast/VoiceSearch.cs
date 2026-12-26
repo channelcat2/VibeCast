@@ -12,13 +12,13 @@ namespace VibeCast;
 /// </summary>
 public sealed class VoiceSearch
 {
-    private const double Wide = 860, High = 150;
+    private const double Wide = 1080, High = 150;
     private readonly MainWindow _window;
     private readonly Remotes _remotes;
     private readonly RemoteActions _actions;
     private readonly Speech _speech;
     private readonly OverlayWindow _overlay;
-    private readonly TextBlock _title = Ui.Label("", 34, bold: true), _detail = Ui.Label("", 22, Ui.Dim);
+    private readonly TextBlock _title = Ui.Label("", 34, bold: true), _detail = Ui.Label("", 26, Ui.Dim);
     private readonly ScaleTransform _pulse = new(1, 1);
     private readonly DispatcherTimer _leave = new();
     private readonly List<short> _sound = [];
@@ -53,7 +53,7 @@ public sealed class VoiceSearch
         remotes.VoiceStarted += Start;
         remotes.Heard += Hear;
         remotes.VoiceEnded += end => _ = End(end);
-        remotes.VoiceSilent += () => { if (!_actions.Trying && !IsOpen && _window.Settings.VoiceSearch) Say("Can't hear the remote", "Reconnecting to its microphone. Try again in a few seconds", 3500); };
+        remotes.VoiceSilent += () => { if (!_actions.Trying && !IsOpen && _window.Settings.VoiceSearch) Fail("Can't hear the remote", "VibeCast is reconnecting to its microphone. Try again in a few seconds"); };
     }
 
     // ---- Listening ----
@@ -74,7 +74,7 @@ public sealed class VoiceSearch
         {
             _remotes.StopListening(false);
             _speech.Fetch();
-            Say("Voice search isn't ready yet", _speech.Status, 3500);
+            Fail("Voice search isn't ready yet", _speech.Fetching ? $"{_speech.Status}. Try again when it's done" : _speech.Status);
             return;
         }
         Helper?.Hush?.Invoke();
@@ -137,7 +137,7 @@ public sealed class VoiceSearch
     {
         _actions.Light(RemoteButton.Voice, false);
         Level?.Invoke(0);
-        if (how == VoiceEnd.Refused && !_actions.Trying && !IsOpen) { Say("Hold the button while you speak", "Release it when you're done", 3000); return; }
+        if (how == VoiceEnd.Refused && !_actions.Trying && !IsOpen) { Fail("Hold the button while you speak", "Release it when you're done"); return; }
         if (!_listening) return;
         _listening = false;
         InputLog.Note($"Voice: {how}, {_sound.Count / (double)RemoteVoice.Rate:0.0} s of sound"); // Never what was said.
@@ -151,7 +151,7 @@ public sealed class VoiceSearch
         var heard = await _speech.Read(sound);
         InputLog.Note($"Voice: {(heard is null ? "not understood" : heard.Trim().Length == 0 ? "nothing in it" : "understood")} after {Environment.TickCount64 - since} ms, on {_speech.Threads} threads");
         if (turn != _turn || !IsOpen) return;
-        if (heard is null) { Fail("Voice search failed", "Try again. If the problem continues, restart VibeCast"); return; }
+        if (heard is null) { Fail("Your voice couldn't be processed", "Try again. If the problem continues, restart VibeCast"); return; }
         await Follow(heard, sound);
     }
 
@@ -170,13 +170,15 @@ public sealed class VoiceSearch
             Close();
             return;
         }
-        if (_message) { Close(); return; } // What it was for has gone, and a message is no search.
+        if (_message) { Fail("Your message wasn't sent", "The party's messages were closed. Open them and say it again"); return; } // What it was for has gone, and a message is no search.
         if (_window.TypingBox is { } box && !(box.Commands && asked.Kind != SpokenKind.Search))
         {
             if (box.Field == SpokenField.Secret) { Refuse(); return; }
             if (box.Searches && asked.Kind == SpokenKind.Search && Asks(heard.Trim(), sound)) return;
             Went(box.Searches ? "into the search box" : "into a text box");
-            box.Fill(SpokenText.Type(heard, box.Field));
+            var typed = SpokenText.Type(heard, box.Field);
+            if (typed.Length == 0) { Fail("That can't be typed here", box.Field == SpokenField.Code ? "Say only letters and numbers, or use the on-screen keyboard" : "Try again, or use the on-screen keyboard"); return; }
+            box.Fill(typed);
             Close();
             return;
         }
@@ -185,7 +187,9 @@ public sealed class VoiceSearch
         else if (Helper is null) Went("to the search, as there is no assistant");
         else if (Asks(heard.Trim(), sound)) return;
         if (asked.Kind is SpokenKind.Search or SpokenKind.Open or SpokenKind.Home or SpokenKind.Settings) _window.Over.Close();
-        Say(asked.Kind == SpokenKind.Search ? $"“{asked.Words}”" : heard.Trim(), _lost ? "The assistant stopped, so this is a search" : asked.App is { } app ? AppLook.All.First(l => (l.App?.Id ?? "plex") == app).Name : "", 1800);
+        // Somebody has the assistant, and gets a plain search: it is said why.
+        var alone = asked.Kind != SpokenKind.Search ? null : _lost ? "The Assistant stopped over an error, so this is a search" : Helper is { CanSuggest: { } can } && !can() ? "The Assistant isn't set up, so this is a search. Set it up in Settings > Assistant" : null;
+        Say(asked.Kind == SpokenKind.Search ? $"“{asked.Words}”" : heard.Trim(), alone ?? (asked.App is { } app ? AppLook.All.First(l => (l.App?.Id ?? "plex") == app).Name : ""), alone is null ? 1800 : 4500);
         var resume = _resume;
         _resume = null;
         if (asked.Kind == SpokenKind.Search)
@@ -195,6 +199,11 @@ public sealed class VoiceSearch
         }
         // A film that was paused to listen only goes on if nobody asked for something else.
         if (asked.Kind is not (SpokenKind.Pause or SpokenKind.Stop or SpokenKind.Open or SpokenKind.Home or SpokenKind.Settings) || !_window.Playback.Active) resume?.Invoke();
+        if (asked.Kind is (SpokenKind.Play or SpokenKind.Pause or SpokenKind.Stop or SpokenKind.Next or SpokenKind.Previous or SpokenKind.Forward or SpokenKind.Rewind) && _window.AtHome && !_window.Playback.Active && !_window.Together.Corner.IsOpen)
+        {
+            Fail("Nothing is playing", $"“{heard.Trim()}” works while something plays");
+            return;
+        }
         switch (asked.Kind)
         {
             case SpokenKind.Open: _window.OpenApp(WebApp.All.FirstOrDefault(a => a.Id == asked.App), null); break;
@@ -214,7 +223,14 @@ public sealed class VoiceSearch
 
     // ---- What it shows ----
 
-    private void Fail(string title, string detail) => Say(title, detail, 3000);
+    /// <summary>What went wrong and what to do, long enough to read it from the sofa. It is read aloud too for whoever has that for answers.</summary>
+    private void Fail(string title, string detail)
+    {
+        InputLog.Note($"Voice: said “{title}”");
+        Say(title, detail, Math.Max(4500, 1500 + 60 * (title.Length + detail.Length)));
+        try { Helper?.Read?.Invoke($"{title}. {detail}."); }
+        catch (Exception e) when (_window.Plugins.Blame(e)) { }
+    }
 
     private void Say(string title, string detail, int ms = 0)
     {

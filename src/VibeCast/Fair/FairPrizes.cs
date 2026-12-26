@@ -7,6 +7,12 @@ namespace VibeCast;
 /// <summary>Whether the assistant took part: it wasn't asked, there is none, it didn't answer, or it did.</summary>
 internal enum Helped { Not, Nobody, Failed, Yes }
 
+/// <summary>What is in a ticket.</summary>
+/// <param name="Name">What the assistant calls it, or empty.</param>
+/// <param name="Wrong">With prizes, what is not quite as asked for. Without any, why there are none.</param>
+/// <param name="Said">Why the assistant had nothing, if it said so.</param>
+internal sealed record Filled(List<Prize> All, Helped How, string Name, string? Wrong, string? Said = null);
+
 /// <summary>Finds what can be won: titles of the map of Discover, what is in the library, videos and games. An assistant can choose too.</summary>
 internal sealed class FairPrizes(MainWindow window, Finds finds, Taste taste)
 {
@@ -47,9 +53,26 @@ internal sealed class FairPrizes(MainWindow window, Finds finds, Taste taste)
         })];
     }
 
+    /// <summary>For somebody's own words there is always something to play for, if there is anything at all, and it is said what it is.</summary>
     /// <param name="help">Asks the assistant what the wish means, and lets it choose. That takes some seconds.</param>
-    /// <returns>No prizes when nothing was found, with the reason. With prizes the reason says what is not quite as asked for.</returns>
-    public async Task<(List<Prize> Prizes, Helped How, string Name, string? Wrong)> FillAsync(PrizeWish wish, int shuffle, bool help, CancellationToken ct)
+    public async Task<Filled> FillAsync(PrizeWish wish, int shuffle, bool help, CancellationToken ct)
+    {
+        var first = await FitsAsync(wish, shuffle, help, ct);
+        if (first.All.Count > 0) return first;
+        if (wish.Asked.Length > 0)
+            foreach (var (looser, says) in wish.Looser())
+                if (await FitsAsync(looser, shuffle, false, ct) is { All.Count: >= PrizeOdds.PackSize } found)
+                {
+                    VlcEngine.Log($"fair: nothing fit a wish for {wish.Kind}, so {found.All.Count} others came in its place");
+                    return found with { How = first.How, Said = first.Said, Wrong = $"{first.Wrong} {says}" };
+                }
+        VlcEngine.Log($"fair: nothing was found for a wish for {wish.Kind}");
+        return first with { Wrong = first.Wrong is Nothing or NoGame ? $"{first.Wrong} Try fewer or other words." : first.Wrong };
+    }
+    private const string Nothing = "Nothing was found that fits that.", NoGame = "None of your games fit that.";
+
+    /// <returns>No prizes when nothing fits, with the reason.</returns>
+    private async Task<Filled> FitsAsync(PrizeWish wish, int shuffle, bool help, CancellationToken ct)
     {
         var (from, rule, there) = (Sources, Rule, There());
         string Of(string id) => there.FirstOrDefault(t => t.Id == id).Name ?? id;
@@ -64,7 +87,7 @@ internal sealed class FairPrizes(MainWindow window, Finds finds, Taste taste)
         var chance = new Random(shuffle);
         var mine = wish.Kind is PrizeKind.Game or PrizeKind.Any && !wish.Mine && PrizeSources.Gives(from, PrizeKind.Game) ? Mine(from).OrderBy(_ => chance.Next()).ToList() : [];
 
-        var (plan, how) = help ? await Understand(wish, titled, filmed, mine, ct) : (null, Helped.Not);
+        var (plan, how, said) = help ? await Understand(wish, titled, filmed, mine, ct) : (null, Helped.Not, null);
         ct.ThrowIfCancellationRequested();
         var planned = plan is not null && (plan.Titles.Count > 0 || plan.Searches.Count > 0 || plan.Games.Count > 0);
         if (planned) (titled, filmed) = (titled && (plan!.Titles.Count > 0 || !asked), filmed && (plan!.Searches.Count > 0 || !asked));
@@ -101,7 +124,7 @@ internal sealed class FairPrizes(MainWindow window, Finds finds, Taste taste)
             if (only && fits.Count == 0 && wish.Kind == PrizeKind.Any) fits = mine;
             games = [.. fits.Take(only ? Many : Many / 4)];
         }
-        if (wish.Kind == PrizeKind.Game && games.Count == 0) wrong = mine.Count == 0 ? "No games were found. Add some in Retro games first." : "None of your games fit that. Try fewer or other words.";
+        if (wish.Kind == PrizeKind.Game && games.Count == 0) wrong = mine.Count == 0 ? "No games were found. Add some in Retro games first." : NoGame;
 
         List<Pick> videos = [];
         if (filmed)
@@ -114,7 +137,7 @@ internal sealed class FairPrizes(MainWindow window, Finds finds, Taste taste)
                 (videos, var few) = await Videos(searches, asked ? wish.Asked : "", most, help && planned, ct);
                 if (few is { } n && only) wrong = n == 0 ? "Nothing on YouTube is quite that, so these are what comes closest." : $"Only {n} videos are quite that. The others come closest.";
             }
-            catch (Exception e) when (Errors.IsNetwork(e) && !ct.IsCancellationRequested) { if (only) wrong = "YouTube can't be reached right now. Try again in a few minutes."; }
+            catch (Exception e) when (Errors.IsNetwork(e) && !ct.IsCancellationRequested) { VlcEngine.Log($"fair: YouTube can't be searched, {e.GetType().Name}"); if (only) wrong = "YouTube can't be reached right now."; }
             ct.ThrowIfCancellationRequested();
         }
 
@@ -142,7 +165,7 @@ internal sealed class FairPrizes(MainWindow window, Finds finds, Taste taste)
         var made = titles.Select((t, i) => OfTitle(t, rare[i], why.GetValueOrDefault(t, ""), _pool.Why(t, rule), At(t), At(t) is { Length: > 0 } a ? Of(a) : ""))
             .Concat(videos.Select((v, i) => OfVideo(v, rare[titles.Count + i], i == 0 ? $"First in {best}" : $"Number {i + 1} in {best}")))
             .Concat(games.Select((g, i) => OfGame(g, rare[titles.Count + videos.Count + i], Why(g, rule)))).ToList();
-        return (made, how, planned && asked ? plan!.Name : "", made.Count > 0 ? wrong : wrong ?? "Nothing fits that. Try fewer or other words.");
+        return new(made, how, planned && asked ? plan!.Name : "", made.Count > 0 ? wrong : wrong ?? Nothing, said);
     }
     private const int Enough = 12;
 
@@ -284,8 +307,7 @@ internal sealed class FairPrizes(MainWindow window, Finds finds, Taste taste)
     };
     private static string Days(DateTime when) => (DateTime.UtcNow - when).TotalDays switch { < 1 => "today", < 2 => "yesterday", < 60 and var d => $"{d:0} days ago", < 730 and var d => $"{d / 30:0} months ago", var d => $"{d / 365:0} years ago" };
 
-    /// <summary>The id of the usual selection.</summary>
-    public const string Mix = "mix";
+    private const string Mix = PrizeWish.Mix;
     private static bool Pretends =>
 #if DEBUG
         MadeUp.On;
@@ -296,10 +318,16 @@ internal sealed class FairPrizes(MainWindow window, Finds finds, Taste taste)
     /// <summary>The one that can choose now.</summary>
     private Assistant? Helper() => window.Plugins.Running.Select(r => r.Helper).LastOrDefault(h => h?.CanSuggest?.Invoke() == true);
     public bool HasHelper => Helper() is not null;
-
-    private async Task<(WishPlan? Plan, Helped How)> Understand(PrizeWish wish, bool titles, bool videos, List<PlayPrize> games, CancellationToken ct)
+    /// <summary>For whoever has answers read aloud.</summary>
+    public void Aloud(string sentence)
     {
-        if (Helper() is not { } helper) return (null, Helped.Nobody);
+        try { Helper()?.Read?.Invoke(sentence); }
+        catch (Exception e) when (window.Plugins.Blame(e)) { }
+    }
+
+    private async Task<(WishPlan? Plan, Helped How, string? Said)> Understand(PrizeWish wish, bool titles, bool videos, List<PlayPrize> games, CancellationToken ct)
+    {
+        if (Helper() is not { } helper) return (null, Helped.Nobody, null);
         var words = wish.Asked.Length > 0 ? wish.Asked : wish.Name;
         bool? series = wish.Kind switch { PrizeKind.Series => true, PrizeKind.Film => false, _ => null };
         try
@@ -307,12 +335,12 @@ internal sealed class FairPrizes(MainWindow window, Finds finds, Taste taste)
             WishPlan? plan;
             if (helper.Plan is { } ask) plan = await ask(new(words, 30) { Titles = titles, Series = series, Videos = videos, Games = [.. games.Take(400).Select(g => $"{g.Game.Title} · {g.Game.Detail}")] }, ct).WaitAsync(TimeSpan.FromSeconds(45), ct);
             else if (titles && helper.Suggest is { } name) plan = new() { Titles = await name(new(words, 24) { Series = series }, ct).WaitAsync(TimeSpan.FromSeconds(40), ct) ?? [] };
-            else return (null, Helped.Nobody);
+            else return (null, Helped.Nobody, null);
             var any = plan is not null && plan.Titles.Count + plan.Searches.Count + plan.Games.Count > 0;
             VlcEngine.Log($"fair: the assistant {(any ? $"named {plan!.Titles.Count} titles, {plan.Searches.Count} searches and {plan.Games.Count} games" : "had nothing")}");
-            return any ? (plan, Helped.Yes) : (null, Helped.Failed);
+            return any ? (plan, Helped.Yes, null) : (null, Helped.Failed, plan?.Wrong);
         }
-        catch (Exception e) when (Errors.IsNetwork(e) && !ct.IsCancellationRequested || e is TimeoutException or InvalidOperationException) { VlcEngine.Log($"fair: the assistant named nothing, {e.GetType().Name}"); return (null, Helped.Failed); }
+        catch (Exception e) when (Errors.IsNetwork(e) && !ct.IsCancellationRequested || e is TimeoutException or InvalidOperationException) { VlcEngine.Log($"fair: the assistant named nothing, {e.GetType().Name}"); return (null, Helped.Failed, null); }
     }
     private static string Short(string why) => why.Length > 90 ? why[..88].TrimEnd() + "…" : why;
     private int Named(Suggestion s)

@@ -91,7 +91,7 @@ The button with the diamonds shows it, with an example for each of the five step
 
 ### With the Assistant
 
-With the [Assistant](assistant.md) set up, it works out what you mean when you make a ticket, writes the searches for YouTube, and checks which videos fit before they become prizes. It gets your words, the titles of the videos that were found and, if games can be won, the names of your games. It gets what you watched only if you allow that in its settings. The page says whether the Assistant picked the prizes or only your words were searched for. **Assistant picks** in the menu turns this off.
+With the [Assistant](assistant.md) set up, it works out what you mean when you make a ticket, writes the searches for YouTube, and checks which videos fit before they become prizes. It gets your words, the titles of the videos that were found and, if games can be won, the names of your games. It gets what you watched only if you allow that in its settings. The page says whether the Assistant picked the prizes or only your words were searched for, and why when the Assistant couldn't answer. When nothing fits, you get what comes closest, and the page says so. **Assistant picks** in the menu turns this off.
 
 ## Search in More like this
 

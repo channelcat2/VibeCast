@@ -8,8 +8,6 @@ namespace VibeCast;
 /// <summary>The packs, the games, and what is won.</summary>
 internal sealed partial class FairScreen
 {
-    private sealed record Filled(List<Prize> All, Helped How, string Name, string? Wrong);
-
     private readonly List<PackKind> _own = [];
     private readonly Dictionary<string, Task<Filled>> _packs = [];
     private CancellationTokenSource _look = new();
@@ -34,7 +32,8 @@ internal sealed partial class FairScreen
         var at = kinds.FindIndex(k => k.Id == _pack?.Id);
         var scene = Tickets(kinds, at > 0 ? at : kinds.IndexOf(PackKind.Mix));
         Enter(At.Home, scene);
-        Head(HomeHead(), wrong ?? "Or say what you feel like, and it becomes a ticket.");
+        if (wrong is null) Head(HomeHead(), "Or say what you feel like, and it becomes a ticket.");
+        else Head("Your ticket couldn't be made", wrong, bad: true);
         lock (scene) scene.Start();
     }
 
@@ -84,7 +83,9 @@ internal sealed partial class FairScreen
             _own.Remove(kind);
             _packs.Remove(kind.Id);
             Toys.Play("fair-miss", 0.5, 0.8f, 1);
-            Home(filled.Wrong);
+            var why = string.Join(' ', new[] { filled.Said, filled.Wrong }.OfType<string>());
+            Home(why);
+            find.Aloud($"Your ticket couldn't be made. {why}");
             return;
         }
         var made = kind with { Name = filled.Name.Length > 0 ? filled.Name : kind.Name, About = $"“{Cut(said)}”  ·  {Counts(filled.All)}" };
@@ -94,7 +95,11 @@ internal sealed partial class FairScreen
             if (_view.Scene != scene || go != _go) return;
             _pack = k;
             Enter(At.Home, scene);
-            Head("Your ticket is ready", filled.Wrong ?? How(filled.How));
+            // Both count: that nobody understood it, and that something else came in its place.
+            var how = filled.How == Helped.Failed ? $"{filled.Said ?? "The Assistant didn't answer."} This was found by its words only." : filled.Wrong is null ? How(filled.How) : "";
+            var line = $"{how} {filled.Wrong}".Trim();
+            Head("Your ticket is ready", line, bad: filled.How == Helped.Failed || filled.Wrong is not null);
+            if (filled.How == Helped.Failed || filled.Wrong is not null) find.Aloud(line);
             Tell(k);
         };
         lock (scene) scene.Seal(made);
@@ -104,7 +109,6 @@ internal sealed partial class FairScreen
     {
         Helped.Yes => "Picked by the Assistant.",
         Helped.Nobody => "Found by its words only. With the Assistant plugin set up, it understands what you mean.",
-        Helped.Failed => "The Assistant didn't answer, so this was found by its words only.",
         _ => "Found by its words only, as Assistant picks is off.",
     };
     private static string Counts(List<Prize> all) => string.Join(", ", all.GroupBy(p => p.Title < 0 ? p.Video is { Kind: PickKind.Game } ? 3 : 2 : p.Kind == CraneKindOf.Series ? 1 : 0).OrderBy(g => g.Key)
@@ -121,8 +125,7 @@ internal sealed partial class FairScreen
             var asked = k.Wish.Asked.Length > 0;
             try
             {
-                var (all, how, name, wrong) = await find.FillAsync(k.Wish, Random.Shared.Next(), asked && _window.Settings.FairHelp, ct);
-                return new(all, how, name, wrong);
+                return await find.FillAsync(k.Wish, Random.Shared.Next(), asked && _window.Settings.FairHelp, ct);
             }
             catch (OperationCanceledException) { return new([], Helped.Not, "", "Cancelled."); }
         }
@@ -153,7 +156,7 @@ internal sealed partial class FairScreen
         if (_closed || go != _go || _at != At.Games) return;
         _filled = filled.All;
         lock (_ring) _ring.Set(filled.All);
-        Head(k.Name, filled.All.Count == 0 ? filled.Wrong! : $"{Counts(filled.All)} to win. Choose how you want to play for them.{(filled.Wrong is { } w ? " " + w : "")}");
+        Head(k.Name, bad: filled.All.Count == 0, line: filled.All.Count == 0 ? filled.Wrong! : $"{Counts(filled.All)} to win. Choose how you want to play for them.{(filled.Wrong is { } w ? " " + w : "")}");
     }
 
     /// <summary>Those that have not been seen here yet, as places in a list.</summary>
@@ -173,7 +176,7 @@ internal sealed partial class FairScreen
         {
             Toys.Play("fair-miss", 0.5, 0.8f, 1);
             if (rip is not null) Choose(pack);
-            Head(pack.Name, filled.All.Count == 0 ? filled.Wrong! : $"There is too little to win for {game.Name}. Choose another game or another ticket.");
+            Head(pack.Name, bad: true, line: filled.All.Count == 0 ? filled.Wrong! : $"There is too little to win for {game.Name}. Choose another game or another ticket.");
             return;
         }
         _game = game;
