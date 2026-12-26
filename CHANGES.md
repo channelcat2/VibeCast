@@ -4,6 +4,7 @@ The app shows this list when a new version is ready, after an update, and under 
 
 ## Next
 - Remote: after it reconnects, VibeCast checks that it answers, and sets up its microphone again if it doesn't
+- Quick menu: Update VibeCast is the last button under Settings now
 
 ## 0.1.264
 - Play for it: videos and games you win always open, also with a large library of retro games
