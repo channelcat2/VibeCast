@@ -66,6 +66,20 @@ public class TownLifeTests
     }
 
     [Fact]
+    public void Skaters_keep_clear_of_each_other_and_of_the_shore()
+    {
+        var things = new Vector4[TownLife.Most * 4];
+        for (var t = 0.0; t < 3000; t += 0.7)
+        {
+            var n = TownLife.Fill(things, t, 9, 3, 20);
+            var on = Enumerable.Range(0, n).Where(i => things[i * 4 + 1].X == (float)TownLife.Kind.Skates).Select(i => new Vector2(things[i * 4].X, things[i * 4].Y)).ToList();
+            Assert.Equal(6, on.Count);
+            Assert.All(on, p => Assert.True(new Vector2((p.X - TownLife.Pond.X) / TownLife.Pond.Z, (p.Y - TownLife.Pond.Y) / TownLife.Pond.W).Length() < 0.9f));
+            for (var i = 0; i < 6; i++) for (var k = 0; k < i; k++) Assert.True(Vector2.Distance(on[i], on[k]) > 0.9f, $"two at {on[i]} after {t}");
+        }
+    }
+
+    [Fact]
     public void At_night_fewer_are_out_than_in_the_evening()
     {
         var things = new Vector4[TownLife.Most * 4];

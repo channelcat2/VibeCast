@@ -270,14 +270,18 @@ internal static class TownLife
             for (var i = 0; i < 6; i++)
             {
                 var one = Dressed(i + 1100, 0, i is 1 or 4);
-                double w = 0.105 + 0.022 * i, a = t * w + i * 1.7;
-                // Bows that never come back the same way.
-                Vector2 Spot(double at) => new(Pond.X + (float)(Math.Sin(at) * 6.6 + Math.Sin(at * 2.618 + i) * 1.6), Pond.Y + (float)(Math.Cos(at * 1.37 + i * 0.9) * 2.1 + Math.Sin(at * 0.71 + i) * 0.6));
-                var (p, q) = (Spot(a), Spot(a + 0.02));
+                // Round the pond the same way, as people do, so nobody skates through anybody. Each is now a bit faster and now a bit slower, further in or further out.
+                double Round(double at) => at * 0.27 + (i + 0.20 * Math.Sin(at * 0.083 + i * 2.1) + 0.08 * Math.Sin(at * 0.31 + i * 1.3)) * Math.Tau / 6;
+                Vector2 Spot(double at)
+                {
+                    double a = Round(at), wide = 0.86 + 0.14 * Math.Sin(at * 0.117 + i * 1.9);
+                    return new(Pond.X + (float)(Math.Cos(a) * 8.7 * wide), Pond.Y + (float)(Math.Sin(a) * 2.7 * wide));
+                }
+                var (p, q) = (Spot(t), Spot(t + 0.1));
                 one.At = new(p, Water);
                 one.Heading = MathF.Atan2(q.Y - p.Y, q.X - p.X);
                 one.Phase = (float)((t * (0.42 + 0.05 * Chance(i, 5, 0)) + i * 0.3) % 1000);
-                one.Gait = Smooth(0.15f, 0.9f, Vector2.Distance(p, q) / 0.02f * (float)w);
+                one.Gait = Smooth(0.15f, 0.9f, Vector2.Distance(p, q) / 0.1f);
                 one.Kind = Kind.Skates;
                 Add(one);
             }

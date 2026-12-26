@@ -6,6 +6,21 @@ The app shows this list when a new version is ready, after an update, and under 
 - Holiday town is alive: people walk about, stand at the stalls and skate on the pond, children play and dogs come along
 - Holiday town: windows go on and off with people behind the curtains, garlands swing, and a cable car goes up the mountain
 
+## 0.1.257
+- Video store: you walk through it now. Up and Down walk, Left and Right turn to a shelf, and OK takes the box in front of you
+- Video store: boxes look like the real ones, as VHS, DVD, Blu-ray or 4K depending on the year of the film
+- Video store: a film you choose goes into its player in a viewing room first. OK skips that, and the menu turns it off
+- Video store in a party: everybody sits down in the viewing room together and sees the film go in
+
+## 0.1.256
+- Continue watching: Plex titles have the Plex icon, like those of the other services, and no title in the row shows a rating
+
+## 0.1.255
+- Pixel quest: gems only go when the fox touches them, and blobs only when it lands on them
+
+## 0.1.254
+- Play for it, Discover and Arcade: Back from a YouTube video or another app returns to them, as you left them, not to Plex
+
 ## 0.1.253
 - YouTube, Twitch and Instagram: videos can have a filter now, such as a picture tube. Press Menu during one and choose Filter
 - This needs version 1.3 of the Video filters plugin. HDR videos play in SDR while a filter is on
