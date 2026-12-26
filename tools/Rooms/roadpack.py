@@ -75,7 +75,7 @@ raw = struct.pack("<4s3I", b"ROAD", len(names), nv, ni) + b"".join(table) + b"".
 print(len(names), "models", nv, "corners", ni // 3, "triangles", (to / "neon-road.bin").stat().st_size // 1024, "KB")
 
 # What is far away, and how solid it is.
-far = np.load(work / "far-sky.npy"); c = far[..., :3] * 2.5 + np.load(work / "far-windows.npy")[..., :3]
+far = np.load(work / "far-sky.npy"); c = far[..., :3] + np.load(work / "far-windows.npy")[..., :3] + np.load(work / "far-wire.npy")[..., :3]
 c = np.log2(1 + 64 * np.clip(c, 0, 8)) / np.log2(1 + 64 * 8)
 Image.fromarray((c * 255 + .5).clip(0, 255).astype(np.uint8)).save(to / "neon-far.jpg", quality=88, subsampling=0, optimize=True)
 Image.fromarray((far[..., 3] * 255 + .5).clip(0, 255).astype(np.uint8)).save(to / "neon-far-cover.jpg", quality=90, optimize=True)

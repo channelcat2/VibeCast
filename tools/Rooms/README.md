@@ -22,9 +22,9 @@ It needs Python with Blender as a module (`pip install bpy`), and numpy, scipy, 
 These three run in Blender 5.3 itself (`blender -b --factory-startup -P <file> -- <work>`), and use fonts of Windows for the signs.
 
 1. `road.py -- <work> [names]` builds everything along the road, the cars and the wheels, each as a model with the light of the evening on it. Without names it makes all of them, which takes about three minutes.
-2. `roadfar.py -- <work>` makes the city and the hills far away.
+2. `roadfar.py -- <work>` makes the city and the hills far away, with the net of light on them.
 3. `python roadpack.py <work> ../../src/VibeCast/Themes` puts them into `neon-road.bin`, `neon-walls.jpg` and `neon-far.jpg`.
 
-`RoadTrip.cs` says what stands where along the road and how the car moves, `ThemeRoad.cs` draws it, and `neon.hlsl` makes the sky, the sea and the wet road.
+`RoadTrip.cs` says what stands where along the road and how the car moves, `ThemeRoad.cs` draws it, and `neon.hlsl` makes the sky, the sea, the net of light and the wet road. It also darkens the walls of the houses, so that only windows, signs and their outlines shine.
 
 `finish.py` prints where things are in the pictures: copy that into `fireside.hlsl` or `arcade.hlsl` when something in the room or the camera moves. `ThemePictures.cs` lists the pictures of each theme. `tools/ThemeShots` draws the result.
