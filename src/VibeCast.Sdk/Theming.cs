@@ -11,7 +11,8 @@ namespace VibeCast;
 /// </summary>
 internal static class Theming
 {
-    private const int ChangeMs = 420;
+    /// <summary>How long the colours take to change. A test makes it longer to see the way.</summary>
+    internal static int ChangeMs = 420;
 
     /// <summary>A brush belongs to the thread it is used on.</summary>
     private sealed class Set
@@ -40,7 +41,7 @@ internal static class Theming
 
             void Go(Animatable what, DependencyProperty property, Color colour)
             {
-                if (ms > 0) what.BeginAnimation(property, new ColorAnimation(colour, TimeSpan.FromMilliseconds(ms)) { EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut } }, HandoffBehavior.SnapshotAndReplace);
+                if (ms > 0) what.BeginAnimation(property, new ColorAnimation((Color)what.GetValue(property), colour, TimeSpan.FromMilliseconds(ms)) { EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut } }, HandoffBehavior.SnapshotAndReplace);
                 else what.BeginAnimation(property, null);
                 what.SetValue(property, colour); // Under the animation, for copies.
             }

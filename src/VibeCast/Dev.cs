@@ -349,6 +349,10 @@ internal static class Dev
                         using (var f = File.Create(Path.Combine(Settings.Folder, arg))) new PngBitmapEncoder { Frames = { BitmapFrame.Create(w.Flight!.Drawn()) } }.Save(f);
                         break;
                     case "planes": Out(w.Flight?.Describe() ?? "airplanes: not open"); break;
+                    case "look" when arg == "": Out($"look {Theming.Now.Id}: panel {Theming.Panel.Color}, accent {Theming.Accent.Color}"); break; // look alone tells the colours of this moment.
+                    case "look": // look:neon,8000 changes how the menus look while they are up, as slowly as that.
+                        if (arg.Contains(',')) Theming.ChangeMs = int.Parse(arg.Split(',')[1]);
+                        Theming.Take(MenuLooks.Of(HomeTheme.Of(arg.Split(',')[0]), DateTime.Now)); break;
                     case "theme" when arg.EndsWith(".png"): // theme:a.png is the picture that the graphics card made last, which a shot does not always have.
                         using (var f = File.Create(Path.Combine(Settings.Folder, arg))) new PngBitmapEncoder { Frames = { BitmapFrame.Create(w.Home.ThemeDrawn()) } }.Save(f);
                         break;
