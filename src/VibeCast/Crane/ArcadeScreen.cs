@@ -39,11 +39,24 @@ internal sealed class ArcadeScreen(MainWindow window) : CranePage(window, [.. Cr
         Window.Settings.CraneLast = Kinds[At].ToString();
         Window.Settings.Save();
     }
-    protected override bool Leave() { Play(false); return true; }
+    protected override bool Leave() { Scene?.Restock(); Play(false); return true; }
+    protected override CraneRules Rules => new(Window.Settings.CraneGrip, Window.Settings.CraneOnce, Window.Settings.CraneRefill);
+
+    private static readonly int[] Once = [3, 6, 12, 18];
+    private void Set(Action change) { change(); Changed(); }
 
     public override IEnumerable<MenuItem> Items()
     {
         yield return new("Your toys", Shelf, Then.Leave) { Icon = MenuIcons.Heart, Value = () => Standing!, Help = "Everything you have won here." };
+        var s = Window.Settings;
+        yield return new("Claw strength", () => Set(() => s.CraneGrip = (CraneGrip)(((int)s.CraneGrip + 1) % 3)), Then.Stay)
+        {
+            Icon = MenuIcons.Full, Value = () => s.CraneGrip switch { CraneGrip.Real => "Realistic", CraneGrip.Kind => "Easier", _ => "Strong" },
+            Help = "Realistic: as in a real arcade, the claw holds on in some tries and lets go in others. Easier: it holds better after each miss. Strong: it always holds on.",
+        };
+        if (s.CraneGrip == CraneGrip.Real)
+            yield return new("Strong grip", () => Set(() => s.CraneOnce = Once[(Array.IndexOf(Once, s.CraneOnce) + 1) % Once.Length]), Then.Stay) { Icon = MenuIcons.Full, Value = () => $"About 1 in {s.CraneOnce} tries", Help = "How often the claw holds on all the way. Owners of real machines set this too." };
+        yield return new("Refill while playing", () => Set(() => s.CraneRefill = !s.CraneRefill), Then.Stay) { Icon = MenuIcons.Full, On = () => s.CraneRefill, Help = "Off: a machine is filled up again when you leave it, or when it is empty." };
         foreach (var i in base.Items()) yield return i;
     }
 }

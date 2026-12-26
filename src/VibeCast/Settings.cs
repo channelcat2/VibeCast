@@ -167,8 +167,19 @@ public sealed class Settings
     [Personal] public Dictionary<string, int> CraneToys { get; set; } = [];
     /// <summary>The machine that was played last.</summary>
     [Personal] public string? CraneLast { get; set; }
+    /// <summary>How the claws in the arcade hold, and in one of how many tries they hold on all the way when it is as in a real one.</summary>
+    [Personal] public Core.CraneGrip CraneGrip { get; set; } = Core.CraneGrip.Real;
+    [Personal] public int CraneOnce { get; set; } = 6;
+    /// <summary>Whether a circle shows where the claw comes down, and whether won toys are replaced before one leaves the machine.</summary>
+    [Personal] public bool CraneRing { get; set; }
+    [Personal] public bool CraneRefill { get; set; }
     public bool CraneMusic { get; set; } = true;
     public bool CraneSounds { get; set; } = true;
+
+    /// <summary>Steps, boxes and the player in the video store.</summary>
+    public bool StoreSounds { get; set; } = true;
+    /// <summary>A film from the video store is first put into a player, in a room with a couch.</summary>
+    [Personal] public bool StoreShow { get; set; } = true;
 
     /// <summary>The order each Plex library was put in, by its key. Only those that are not from A to Z any more.</summary>
     [Personal] public Dictionary<string, string> LibrarySort { get; set; } = [];

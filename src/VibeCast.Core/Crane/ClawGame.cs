@@ -42,7 +42,7 @@ public sealed class ClawArm : CraneArm
             var half = new Vector3(Vector3.Distance(p3, p4) / 2, 0.0020f * k, (prongs == 4 ? 0.014f : 0.012f) * k);
             var prong = world.Add(new Solid([
                 Part.Rod(p0, p1, 0.0062f * k).Of(0.35f, paint: CranePaint.Chrome), Part.Rod(p1, p2, 0.0062f * k).Of(0.35f, paint: CranePaint.Chrome), Part.Rod(p2, p3, 0.0062f * k).Of(0.45f, paint: CranePaint.Chrome),
-                Part.Block((p3 + p4) / 2, half, lies, 0.0022f * k).Of(0.34f, paint: CranePaint.Chrome), Part.Ball(p0, 0.0095f * k).In(CranePaint.Steel, true)], mass: 0.075f * k * k * k)
+                Part.Block((p3 + p4) / 2, half, lies, 0.0022f * k).Of(0.5f, paint: CranePaint.Chrome), Part.Ball(p0, 0.0095f * k).In(CranePaint.Steel, true)], mass: 0.075f * k * k * k)
             { Restless = true, Family = 1, SpinDrag = 1, Tag = this });
             prong.Put(_hub.Origin, Quaternion.Identity);
             Pieces.Add(prong);
@@ -103,6 +103,8 @@ public sealed class ClawGame : CraneGame
         Kind = kind;
         _k = kind == CraneKind.Jumbo ? 1.9f : kind == CraneKind.Capsules ? 0.86f : 1;
         _full = kind == CraneKind.Jumbo ? 9 : kind == CraneKind.Capsules ? 70 : 30;
+        // Flat cases need less room.
+        if (kind != CraneKind.Capsules && Prizes.Any(p => CraneCase.Of(p) is not null)) _full = _full * 3 / 2;
         Size = new Vector3(0.82f, 0.92f, 0.72f) * _k;
         _hole = 0.235f * _k;
         (Fast, Quick) = (0.28f * MathF.Sqrt(_k), 1.25f * MathF.Sqrt(_k));
@@ -133,7 +135,9 @@ public sealed class ClawGame : CraneGame
             case CraneForm.Plush: return Toy(p, 0.185f * _k * SizeOf(p));
             default:
                 if (Kind == CraneKind.Capsules) goto case CraneForm.Capsule;
-                return Box(p, new Vector3(0.050f, 0.072f, 0.034f) * _k * SizeOf(p), 95 / _k);
+                // Flat cases are lighter for their size than they would really be, but no feathers.
+                var half = Sized(p, new Vector3(0.050f, 0.072f, 0.034f) * _k * SizeOf(p));
+                return Box(p, half, CraneCase.Of(p) is null ? 95 / _k : 0.095f * _k * _k * _k / (8 * half.X * half.Y * half.Z));
         }
     }
 
@@ -148,16 +152,17 @@ public sealed class ClawGame : CraneGame
         {
             while (x < -w + _hole + step * 0.5f && z > d - _hole - step * 0.5f) Along();
             var t = Make();
-            t.Body.Put(new(x + Between(-0.01f, 0.01f), y, z + Between(-0.01f, 0.01f)), Kind == CraneKind.Capsules ? Any() : Quaternion.CreateFromYawPitchRoll(Between(-0.9f, 0.9f), Between(-0.5f, 0.3f), Between(-0.6f, 0.6f)));
+            t.Put(new(x + Between(-0.01f, 0.01f), y, z + Between(-0.01f, 0.01f)), Kind == CraneKind.Capsules ? Any() : Quaternion.CreateFromYawPitchRoll(Between(-0.9f, 0.9f), Between(-0.5f, 0.3f), Between(-0.6f, 0.6f)));
             Along();
         }
         void Along() { x += step; if (x > w - step / 2 + 0.001f) { x = -w + step / 2; z += step; if (z > d - step / 2 + 0.001f) (z, y) = (-d + step / 2, y + step); } }
         // The claw is above it all meanwhile.
         foreach (var s in Arm.Pieces) s.Away = true;
-        foreach (var l in World.Links) l.Loose = true;
+        var arm = World.Links.Where(l => l is not Seam).ToList();
+        foreach (var l in arm) l.Loose = true;
         Settle(6);
         foreach (var s in Arm.Pieces) s.Away = false;
-        foreach (var l in World.Links) l.Loose = false;
+        foreach (var l in arm) l.Loose = false;
         World.Remove(lid);
         Settle(2);
     }
@@ -165,22 +170,65 @@ public sealed class ClawGame : CraneGame
     private float _wait;
     protected override void After()
     {
-        // The machine is filled up from behind when there is room.
+        // The machine is filled up from behind.
         if (Stage is not CraneStage.Ready || (_wait += Dt) < 0.5f) return;
         _wait = 0;
         var (inside, gone) = (Things.Count(t => !t.Won), Things.FirstOrDefault(t => t.Won && t.Body.At.Y < -0.5f * _k));
-        if (gone is not null) { World.Remove(gone.Body); Things.Remove(gone); }
-        if (inside >= _full) return;
+        if (gone is not null) Remove(gone);
+        if (inside >= _full) { Full(); return; }
+        if (!Refills) return;
         var made = Make();
-        made.Body.Put(new(Between(-0.2f, 0.3f) * _k, Size.Y * 0.72f, -Size.Z * 0.27f), Any());
+        made.Put(new(Between(-0.2f, 0.3f) * _k, Size.Y * 0.72f, -Size.Z * 0.27f), Any());
         Events.Add(new(CraneNote.Refill, made.Body.At, 0, made));
+    }
+
+    /// <summary>
+    /// When the claw is meant to hold on, what lies under it comes a little towards it while it closes, so that the prongs get around it and don't only
+    /// scratch along its side. It is never more than twice its weight, so nothing flies, and whatever slips out is let go.
+    /// </summary>
+    protected override void Before()
+    {
+        if (Stage is CraneStage.Closing && _mine is null && Since > 0.05f) { _mine = Things.Where(t => !t.Won && Off(t) < 0.105f * _k).MinBy(Off); _pulls = Rules.Grip switch { CraneGrip.Strong => 1, CraneGrip.Real => Holds ? 1 : 0, _ => Chance.NextSingle() < 0.25f + Luck ? 1 : 0 }; }
+        if (Stage is not (CraneStage.Closing or CraneStage.Lifting or CraneStage.Carrying)) _mine = null;
+        if (_mine is not { } t || _pulls <= 0) return;
+        if (Off(t) > 0.14f * _k) { _pulls = 0; return; }
+        var hub = Arm.Pieces[0];
+        var to = Middle - Core(t);
+        // A soft spring to the middle between the prongs, as strong as what it holds is heavy.
+        var a = to * (420 / _k) + (hub.Speed - t.Body.Speed) * 14 + new Vector3(0, 7, 0);
+        if (a.Length() > 24) a *= 24 / a.Length();
+        a *= _pulls * Math.Min(1, Since / 0.25f + (Stage == CraneStage.Closing ? 0 : 1));
+        foreach (var s in t.Limbs) { s.Wake(); s.Speed += a * Dt; }
+    }
+    // What lies in a corner is out of its reach.
+    protected override bool Reaches(CraneThing t) => t.Body.At is var at && at.X > Room.From.X - 0.04f * _k && at.X < Room.To.X + 0.04f * _k && at.Z > Room.From.Y - 0.04f * _k && at.Z < Room.To.Y + 0.04f * _k;
+    private CraneThing? _mine;
+    private float _pulls;
+    private Vector3 Middle => Arm.Tip + new Vector3(0, 0.045f * _k, 0);
+    private float Off(CraneThing t) => (Core(t) - Middle).Length();
+    /// <summary>The middle of all its weight.</summary>
+    private static Vector3 Core(CraneThing t)
+    {
+        var (sum, all) = (Vector3.Zero, 0f);
+        foreach (var s in t.Limbs) (sum, all) = (sum + s.At * s.Mass, all + s.Mass);
+        return sum / all;
     }
 
     protected override void Again()
     {
-        foreach (var t in Things.Where(t => !t.Won)) t.Body.Push(new Vector3(Between(-0.5f, 0.2f), Between(1.0f, 1.8f), Between(0, 0.6f)) * t.Body.Mass * MathF.Sqrt(_k), t.Body.At + new Vector3(Between(-0.02f, 0.02f), 0, Between(-0.02f, 0.02f)));
+        foreach (var t in Things.Where(t => !t.Won)) t.Toss(new Vector3(Between(-0.5f, 0.2f), Between(1.0f, 1.8f), Between(0, 0.6f)) * MathF.Sqrt(_k), new Vector3(Between(-4, 4), Between(-2, 2), Between(-4, 4)) / _k);
     }
 
-    /// <summary>It closes firmly and then holds a little less, as such machines do: what lies well between the prongs stays there.</summary>
-    protected override float Grip(bool home) => (Kind == CraneKind.Capsules ? 0.10f : 0.055f) + (home ? 0.42f : 0.55f) * Luck * Luck;
+    /// <summary>
+    /// It closes firmly and then holds a little less, as such machines do: what lies well between the prongs stays there. A real one has its own strength
+    /// for the way up and for the way home. It lifts nearly everything a little, and lets most of it slip before the top.
+    /// </summary>
+    protected override float Grip(bool home)
+    {
+        if (Rules.Grip == CraneGrip.Strong || Rules.Grip == CraneGrip.Real && Holds) return 1;
+        if (Rules.Grip == CraneGrip.Real) return Weak + (home ? 0 : (0.45f - Weak) * Math.Clamp(1 - (Since - 0.45f) / 0.7f, 0, 1));
+        return Usual(home);
+    }
+    private float Weak => Kind == CraneKind.Capsules ? 0.016f : 0.012f;
+    private float Usual(bool home) => (Kind == CraneKind.Capsules ? 0.10f : 0.055f) + (home ? 0.42f : 0.55f) * Luck * Luck;
 }

@@ -7,7 +7,7 @@ using System.Windows.Media.Imaging;
 namespace VibeCast;
 
 /// <summary>
-/// Themes whose light was worked out ahead of time: tools/HolidayTown builds Holiday town and follows the light in it, tools/Rooms does so for Fireside, Neon drive
+/// Themes whose light was worked out ahead of time: tools/HolidayTown builds Holiday town and follows the light in it, tools/NorthernTrees grows the trees of Northern lights, tools/Rooms does so for Fireside, Neon drive
 /// and Arcade, and here come the pictures of that light. The graphics card only puts them together and moves what is alive, so even a slow one has time left.
 /// All of it runs on the thread that draws.
 /// </summary>
@@ -23,6 +23,7 @@ internal sealed unsafe partial class ThemePainter
         ["holidays"] = [("sky", "about", 0), ("warm", "about", 1), ("bulbs", "about", 2), ("marks", null, 0), ("glow", null, 0), ("shine", null, 0)],
         ["fireside"] = [("fire", "about", 2), ("lamps", "about", 1), ("bulbs", null, 0), ("day", null, 0), ("flames", null, 0), ("view", null, 0)],
         ["neon"] = [("far", "far-cover", 1), ("walls", null, 0)],
+        ["lights"] = [("trees", "cover", 1)],
         ["arcade"] = [("still", "about", 2), ("neon", "about", 1), ("glow", null, 0), ("lampa", null, 0), ("lampb", null, 0)],
     };
 

@@ -39,6 +39,7 @@ public sealed partial class Launcher
 
     /// <summary>The row under Continue watching with the ways to find something to watch: apps of VibeCast's own, with a large card each.</summary>
     internal const string DoorsRow = "Discover";
+    private const string GoingRow = "Continue watching";
     private IReadOnlyList<PluginApp> _doors = [];
     private List<PlexItem> _doorTiles = [];
     /// <summary>The apps of that row. The picture of a card is tiles/&lt;id&gt;-door.jpg, and what stands before it &lt;id&gt;-door.png, 1200 x 460.</summary>

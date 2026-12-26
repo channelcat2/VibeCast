@@ -34,6 +34,7 @@ public class ThemePictureTests
 
     [Theory]
     [InlineData("fireside")]
+    [InlineData("lights")]
     [InlineData("neon")]
     [InlineData("arcade")]
     public void A_theme_has_all_its_pictures(string theme)

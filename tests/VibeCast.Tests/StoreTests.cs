@@ -119,7 +119,7 @@ public class StoreTests
             // All of them before boxes of one side, as when somebody shows the others something.
             var together = plan.Places[chance.Next(plan.Places.Count)];
             var here = plan.Places.Where(p => p.Face == together.Face).ToList();
-            var (mine, taken) = (plan.AlongOf(here[chance.Next(here.Count)]), new List<float>());
+            var (mine, taken) = (plan.Mine(here[chance.Next(here.Count)]), new List<float>());
             var room = plan.Faces[together.Face].Bays * StorePlan.BayWide;
             for (var i = 0; i < at.Length; i++)
             {

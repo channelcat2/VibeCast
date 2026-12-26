@@ -1078,7 +1078,7 @@ public sealed partial class Together
                 catch (Exception e) when (Errors.IsNetwork(e)) { (why, short_) = ("Plex isn't responding.", "Their Plex server isn't responding."); }
             if (Party?.Now?.Item.Id != item.Id) return; // Something else is on by now.
             if (found is null) { (_failed, _notFound) = ((item.Id, short_), (item.Id, _window.HasPlex ? _window.PlexId : null)); _watch.Skip(); Tell(null, $"Can't open {item.Title}", why); return; }
-            await _window.PlayFor(found, at < 60_000, () => Party?.Now?.Item.Id == item.Id);
+            await _window.PlayFor(found, at < 60_000, () => Party?.Now?.Item.Id == item.Id, item.Key);
             return;
         }
         if (WebApp.All.FirstOrDefault(a => a.Id == item.App) is not { } app || PartyPlaces.Address(item.App, item.Key) is not { } url)

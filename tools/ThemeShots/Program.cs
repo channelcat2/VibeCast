@@ -4,6 +4,7 @@
 // ThemeShots <folder> portraits[:turn=1.5708] draws one of each livery as the interface shows them, and portraits:of=B738,A320[:airline=ASA:big=2] these types.
 // ThemeShots <folder> outline:of=B738,A320 writes the lines of these from the side, from above and from the front, 100 units for a metre with the nose at 1000,2000, to lay them over a photo or a drawing.
 // ThemeShots src/VibeCast/Themes/made made makes the programs of Airplanes anew, after each change of planes.hlsl or themes.hlsli.
+// ThemeShots <folder> touches[:from=40:steps=4000] draws Pixel quest for each pixel the fox runs, and says whether stones and slimes only go when it touches them. Run it after each change of quest.hlsl.
 // PACE=1 draws no faster than the home page does, so the card stays as slow as it is there.
 // QUICK=1 only draws, and measures nothing.
 // COSTS=1 says what each step of a theme that has them takes.
@@ -57,6 +58,7 @@ foreach (var shot in args.Skip(1))
     }
     if (parts[0] == "portraits") { Portraits(parts); continue; }
     if (parts[0] == "made") { Made(); continue; }
+    if (parts[0] == "touches") { Touches(parts); continue; }
     if (parts[0] == "land")
     {
         // The true land below the shots that follow: land:lat=34.1:lon=-118.2:miles=40. LAND is the folder it is kept in. What isn't there is asked for once.
@@ -163,6 +165,74 @@ void Made()
 {
     foreach (var old in Directory.GetFiles(folder, "*.cso")) File.Delete(old);
     Parallel.ForEach(ThemePainter.PlaneParts, p => File.WriteAllBytes(Path.Combine(folder, ThemePainter.Name("planes.hlsl", p.Entry)), ThemePainter.Code("planes.hlsl", p.Entry, p.Profile)));
+}
+
+// Pixel quest by what is truly drawn: its program then gives what each pixel belongs to in place of its colour.
+void Touches(string[] parts)
+{
+    const int Stone = 1, Slime = 2, Flat = 4, Fox = 8, Path_ = 16;
+    var keys = parts.Skip(1).Select(p => p.Split('=')).ToDictionary(p => p[0], p => float.Parse(p[1]));
+    var plain = ThemePainter.Text; const string end = "return float4(saturate(o), 1);";
+    if (plain("quest.hlsl").Split(end).Length != 2) throw new InvalidOperationException("quest.hlsl no longer ends as this expects.");
+    ThemePainter.Text = name => name == "quest.hlsl" ? plain(name).Replace(end, "return float4(seen / 255.0, 0, 0, 1);") : plain(name);
+    painter.Take("quest", false);
+    // The same as in the program: how large a pixel of the game is, and where its rows and columns begin.
+    int w = size[0], h = size[1], big = Math.Max(1, (int)Math.Floor(h / 234f + 0.35f)), middle = (int)Math.Floor((float)w / big * 0.5f), lift = (int)Math.Floor((float)h / big - 240), columns = w / big;
+    int first = (int)(keys.GetValueOrDefault("from", 40) * 34), steps = (int)keys.GetValueOrDefault("steps", 4000), wrong = 0, taken = 0, missed = 0, beaten = 0, passed = 0;
+    void Wrong(int run, string what) { if (++wrong <= 20) Console.WriteLine($"  at t={(run + 0.5) / 34:0.00}: {what}"); }
+    var before = new Dictionary<(int X, int Y), int>();
+    var m = ThemeSky.Moment(14, 1.5f, 0.42f, null);
+    for (var run = first; run < first + steps; run++)
+    {
+        m.Time.X = (run + 0.5f) / 34; painter.Draw(m, default, 0);
+        var bytes = painter.Read();
+        var now = new Dictionary<(int X, int Y), int>(); // By where it is in the land.
+        for (var y = 100; y < 240; y++)
+            for (var x = 0; x < columns; x++)
+            {
+                int sx = x * big + big / 2, sy = (y + lift) * big + big / 2; if (sy < 0 || sy >= h) continue;
+                var k = bytes[(sy * w + sx) * 4 + 2]; if ((k & ~Path_) != 0) now[(x - middle + run, y)] = k;
+            }
+        var fox = now.Where(p => (p.Value & Fox) != 0).Select(p => p.Key).ToHashSet();
+        if (fox.Count < 100) Wrong(run, "the fox is not there");
+        int tail = fox.Min(p => p.X), feet = fox.Max(p => p.Y);
+        if (now.Any(p => (p.Value & Fox) != 0 && (p.Value & (Stone | Slime)) != 0)) Wrong(run, "the fox is in front of something it should have taken");
+        if (now.Any(p => p.Value == (Fox | Path_))) Wrong(run, "the fox is in the ground");
+        List<List<(int X, int Y)>> Parts(Dictionary<(int X, int Y), int> all, int what)
+        {
+            var list = new List<List<(int X, int Y)>>();
+            foreach (var p in all.Where(p => (p.Value & what) != 0).Select(p => p.Key).OrderBy(p => p.X)) if (list.Count > 0 && p.X - list[^1][^1].X <= 1) list[^1].Add(p); else list.Add([p]);
+            return list;
+        }
+        int Middle(List<(int X, int Y)> p) => (p[0].X + p[^1].X) / 2;
+        bool Near(List<(int X, int Y)> p) => p.Any(a => fox.Contains(a) || fox.Contains((a.X - 1, a.Y)) || fox.Contains((a.X + 1, a.Y)) || fox.Contains((a.X, a.Y - 1)) || fox.Contains((a.X, a.Y + 1)));
+        var left = run - middle + 12; // What is at the edge of the picture leaves it.
+        var stones = Parts(now, Stone);
+        foreach (var p in Parts(before, Stone))
+        {
+            if (stones.Any(q => Math.Abs(Middle(q) - Middle(p)) <= 3) || p[0].X < left) continue;
+            taken++; if (!Near(p)) Wrong(run, $"a stone went {Middle(p) - tail} right of the tail, {feet - p.Max(a => a.Y)} over the feet, untouched");
+        }
+        missed += stones.Count(p => p[^1].X == tail);
+        foreach (var p in stones) if (p[^1].X == tail) Wrong(run, "a stone stayed behind the fox");
+        var slimes = Parts(now, Slime);
+        foreach (var p in Parts(before, Slime))
+        {
+            if (slimes.Any(q => Math.Abs(Middle(q) - Middle(p)) <= 3) || p[0].X < left) continue;
+            beaten++;
+            // The lowest pixels of the fox stand right on it, all of them, and none are in it.
+            var on = fox.Where(a => a.Y == feet).ToList();
+            if (p.Any(fox.Contains) || !on.All(a => p.Contains((a.X, a.Y + 1)))) Wrong(run, $"a slime went without feet on it, {p.Min(a => a.Y) - feet} under them");
+            if (before.Where(b => (b.Value & Fox) != 0).Max(b => b.Key.Y) >= feet) Wrong(run, "the fox did not come from above");
+            if (!now.Any(b => (b.Value & Flat) != 0)) Wrong(run, "a slime went without getting flat");
+        }
+        passed += slimes.Count(p => p[^1].X == tail);
+        foreach (var p in slimes) if (p[^1].X == tail) Wrong(run, "a slime stayed behind the fox");
+        before = now;
+    }
+    ThemePainter.Text = plain;
+    Console.WriteLine($"{w}x{h}, {steps} pixels of the way from t={first / 34f:0}: {taken} stones taken, {missed} missed, {beaten} slimes jumped on, {passed} missed, {wrong} faults");
+    if (wrong > 0 || taken == 0 || beaten == 0) Environment.ExitCode = 1;
 }
 
 void Outline(string of)
