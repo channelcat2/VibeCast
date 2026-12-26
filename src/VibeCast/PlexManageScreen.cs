@@ -29,6 +29,7 @@ public sealed class PlexManageScreen : Screen
     private readonly CancellationTokenSource _cts = new();
     private readonly Dictionary<MenuItem, string?> _art = new(ReferenceEqualityComparer.Instance);
 
+    private const string Waits = "Loading…";
     private string _at;
     private bool _active, _inside, _shown, _busy;
     private string _lines = "", _drawn = "";
@@ -188,7 +189,12 @@ public sealed class PlexManageScreen : Screen
 
     private void Fill(bool fresh = false)
     {
-        _name.Text = _about?.FriendlyName is { Length: > 0 } name ? name : "Plex server";
+        var called = _about?.FriendlyName is { Length: > 0 } name ? name : "Plex server";
+        if (called != _name.Text)
+        {
+            _name.Text = called;
+            if (_shown) Ui.Animate(_name, OpacityProperty, 1, 260, 0);
+        }
         _art.Clear();
         var items = (_at switch { Playing => NowItems(), People => PeopleItems(), Libraries => LibraryItems(), History => HistoryItems(), _ => ServerItems() }).ToList();
         // It is asked again and again, and the lines only change when there is something new.
@@ -199,13 +205,16 @@ public sealed class PlexManageScreen : Screen
         var at = _list.Index;
         _list.Fill(items, 0);
         if (!fresh && was is not null) _list.Focus(at < items.Count && items[at].Label == was ? at : _list.IndexOf(was) is >= 0 and var there ? there : Math.Min(at, items.Count - 1), moving: false);
-        if (fresh && _shown) _list.Arrive(26, 0);
+        if ((fresh || was == Waits) && _shown) _list.Arrive(26, 0); // What was asked for comes in like the part itself.
         Explain();
     }
 
     private void Explain()
     {
         if (_list.Selected is not { } item) return;
+        // Another line fades in. News about the same one, such as how far a film is, just changes.
+        if (_title.Text != item.Label && _shown)
+            foreach (var part in new UIElement[] { _title, _help, _icon }) Ui.Animate(part, OpacityProperty, 1, 180, 0);
         _title.Text = item.Label;
         _help.Text = item.Help ?? "";
         var art = _art.GetValueOrDefault(item);
@@ -232,7 +241,7 @@ public sealed class PlexManageScreen : Screen
 
     /// <summary>What stands there while there is nothing else to show.</summary>
     private MenuItem Empty(bool known, string none, string help) => _failed.TryGetValue(_at, out var why)
-        ? new("Try again", () => Load(_at), Then.Stay) { Icon = MenuIcons.Reload, Help = why } : known ? Line(none, MenuIcons.About, help) : Line("Loading…", MenuIcons.Clock);
+        ? new("Try again", () => Load(_at), Then.Stay) { Icon = MenuIcons.Reload, Help = why } : known ? Line(none, MenuIcons.About, help) : Line(Waits, MenuIcons.Clock);
 
     private static string Many(int n, string one, string many) => n == 1 ? $"1 {one}" : $"{n:N0} {many}";
     private void Tell(string title, string text) => _window.Together.Note.Show(null, title, text);

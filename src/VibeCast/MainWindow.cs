@@ -2305,7 +2305,7 @@ public sealed partial class MainWindow : Window, IShell
             _ = _home.Dismiss();
         }
         Preview.Stop();
-        _stack.Peek().Visibility = Visibility.Collapsed;
+        if (s is PlexManageScreen) HideUnder(_stack.Peek(), _barBox.IsVisible ? _barBox.ActualHeight : 0); else _stack.Peek().Visibility = Visibility.Collapsed;
         _barBox.Visibility = Visibility.Collapsed;
         _stack.Push(s);
         _pages.Children.Add(s);
@@ -2362,6 +2362,32 @@ public sealed partial class MainWindow : Window, IShell
     public void ArrangeHome() => _home.Arrange();
     public void ChooseTheme() { EndHomeward(); _home.ChooseTheme(); }
 
+    /// <summary>Leaves a page in sight until the one over it has faded in, so that they dissolve into each other.</summary>
+    /// <param name="bar">The height of the tabs over it, which go at once. The page stays where it was.</param>
+    private async void HideUnder(Screen page, double bar)
+    {
+        var margin = page.Margin;
+        page.Margin = new Thickness(margin.Left, margin.Top + bar, margin.Right, margin.Bottom);
+        await Task.Delay(280);
+        page.Margin = margin;
+        if (_stack.Count > 0 && _stack.Peek() != page) page.Visibility = Visibility.Collapsed;
+    }
+
+    /// <summary>The picture of a page that was closed fades away over the one it was opened from.</summary>
+    private async void FadeAway(Screen gone)
+    {
+        gone.IsHitTestVisible = false;
+        if (_barBox.Visibility == Visibility.Visible)
+        {
+            gone.Margin = new Thickness(0, -_barBox.ActualHeight, 0, 0); // The tabs are back and move the pages down.
+            Ui.Animate(_barBox, OpacityProperty, 1, 240, 0);
+        }
+        _pages.Children.Add(gone);
+        Ui.Animate(gone, OpacityProperty, 0, 240, 1);
+        await Task.Delay(280);
+        _pages.Children.Remove(gone);
+    }
+
     private void Back()
     {
         if (_stack.Count > 1)
@@ -2389,6 +2415,7 @@ public sealed partial class MainWindow : Window, IShell
             else
             {
                 _stack.Peek().OnShown();
+                if (gone is PlexManageScreen && !_pages.Children.Contains(gone)) FadeAway(gone);
                 if (_stack.Peek() is BoardScreen board) board.Arrive(true);
                 else Appear(_stack.Peek(), 1.03);
             }
