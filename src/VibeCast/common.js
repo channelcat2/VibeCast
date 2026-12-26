@@ -614,55 +614,59 @@ function vibecastPart(host, all, stage, done) {
   return end;
 }
 /**
- * Reads what was watched in a service, for the suggestions of VibeCast, so gently that the service hardly notices: at most three parts for each opening, with
- * pauses, and not again for six hours. First comes what is new, and then a little more of what is older, up to twenty parts in all over many days.
- * After an error, a refusal or a slow answer it leaves the service alone for days. Where it stopped is kept for each profile.
- * @param load Gets a part, 0 being the latest: { items, end }, with end for the last one. @param when The time of an item, in milliseconds.
- * @param tell Gets the items of each part at once. @param stop Whether something else matters more now, such as a film.
+ * Reads what was watched in a service, for the suggestions of VibeCast. The first time that is all of it, the latest first, one part every 20 seconds while
+ * the service is open. How far it is, VibeCast keeps with the history itself, so it goes on there and never reads anything twice. Afterwards only what is
+ * new is asked for, at most every six hours. After an error, a refusal or a slow answer the service is left alone, longer each time.
+ * @param load Gets a part, 0 being the latest: { items, end, total }, with end for the last one and total for the number of all items, if known.
+ * @param when The time of an item, in milliseconds. @param tell Gives the items of a part to VibeCast. @param stop Whether it has to wait just now.
  */
 async function vibecastSeenGently({ whose, load, when, tell, stop, note }) {
-  const store = 'vibecast-seen', day = 86400000, start = Date.now(), atOnce = 3, most = 20;
+  const store = 'vibecast-seen', hour = 3600000, pace = 20000, most = 200, sleep = ms => new Promise(r => setTimeout(r, ms));
+  const post = m => window.chrome?.webview?.postMessage(m);
   let all = {};
-  try { all = JSON.parse(localStorage.getItem(store)) || {}; } catch { /* From the beginning. */ }
-  const old = all[whose] || {}, was = { last: old.last || 0, back: old.back || null, fails: old.fails || 0, rest: old.rest || 0 };
-  // An older VibeCast read all of it at once, after which a service may have had enough. It gets some days of quiet first.
-  if ('whole' in old) { all[whose] = { ...was, tried: start, rest: start + 2 * day }; try { localStorage.setItem(store, JSON.stringify(all)); } catch { /* Looked at again next time. */ } return; }
-  if (start < was.rest || start - (old.tried || 0) < day / 4) return;
-  const keep = more => { try { localStorage.setItem(store, JSON.stringify({ ...all, [whose]: Object.assign(was, more) })); return true; } catch { return false; } };
-  if (!keep({ tried: start })) return; // It would begin anew each time.
-  let parts = 0, read = 0, slow = false;
+  try { all = JSON.parse(localStorage.getItem(store)) || {}; } catch { /* VibeCast knows better anyway. */ }
+  // Older versions kept in the page how far they were. VibeCast takes that over.
+  const was = await new Promise(r => { window.__vibecastSeenAt = r; post({ vibecast: 'seenat', whose, old: all[whose] || null }); setTimeout(r, 5000, null); });
+  if (!was) return; // Without an answer it would begin anew each time.
+  if (all[whose]) { delete all[whose]; try { localStorage.setItem(store, JSON.stringify(all)); } catch { /* It is only looked at when VibeCast knows nothing. */ } }
+  const reading = () => was.next > 0;
+  if (Date.now() < was.rest || (!reading() && Date.now() - was.tried < 6 * hour)) return;
+  const keep = more => post({ vibecast: 'seenkeep', whose, place: Object.assign(was, more) });
+  let parts = 0, read = 0;
   const get = async at => {
-    if (parts) await new Promise(r => setTimeout(r, 5000));
-    if (slow || stop()) return null;
+    if (Date.now() - was.asked < pace) await sleep(pace);
+    while (stop()) await sleep(5000);
+    const asked = Date.now();
+    keep({ asked });
+    const part = await Promise.race([load(at), new Promise((_, no) => setTimeout(no, 10000, new Error('no answer in time')))]);
     parts++;
-    const asked = Date.now(), part = await Promise.race([load(at), new Promise((_, no) => setTimeout(no, 10000, new Error('no answer in time')))]);
-    slow = Date.now() - asked > 4000;
     read += part.items.length;
-    if (part.items.length) tell(part.items);
+    if (part.items.length) await tell(part.items);
+    part.slow = Date.now() - asked > 4000;
     return part;
   };
   const reaches = (part, time) => part.end || !part.items.length || when(part.items.at(-1)) <= time;
+  const slow = part => { if (part.slow) throw new Error('slow'); };
   try {
-    let newest = 0, at = 0, part;
-    do {
-      if (!(part = await get(at))) break;
-      newest ||= part.items.length ? when(part.items[0]) : 0;
-      at++;
-    } while (was.last && !reaches(part, was.last) && at < atOnce);
-    if (part) {
-      // What lies between this and what was known before is read bit by bit.
-      if (!reaches(part, was.last)) was.back = { next: at, until: was.back ? was.back.until : was.last };
-      keep({ last: newest || was.last, fails: 0 });
-      while (was.back && parts < atOnce && (part = await get(was.back.next))) {
-        const next = was.back.next + 1;
-        keep({ back: reaches(part, was.back.until) || next >= most ? null : { ...was.back, next } });
-      }
+    if (Date.now() - was.tried >= 6 * hour) {
+      const part = await get(0), newest = part.items.length ? when(part.items[0]) : 0, now = { tried: Date.now(), last: Math.max(newest, was.last), total: part.total || was.total };
+      // What lies between this and what was known before comes part by part. When that was under way already, it only begins again at the top if there is a gap.
+      if (!reaches(part, was.last)) Object.assign(now, { next: 1, until: reading() ? was.until : was.last, read: part.items.length });
+      keep(now);
+      slow(part);
     }
-    if (slow) keep({ rest: start + day });
-    note(`watched: ${read} read in ${parts} ${parts === 1 ? 'part' : 'parts'}${was.back ? ', more another day' : ''}${slow ? ', slow' : ''}`);
+    while (reading()) {
+      const part = await get(was.next), done = reaches(part, was.until) || was.next + 1 >= most;
+      keep({ next: done ? 0 : was.next + 1, read: was.read + part.items.length, total: part.total || was.total });
+      slow(part);
+    }
+    if (was.fails) keep({ fails: 0 });
+    note(`watched: ${read} read in ${parts} ${parts === 1 ? 'part' : 'parts'}`);
   } catch (e) {
     console.warn('VibeCast', e);
-    keep({ fails: was.fails + 1, rest: start + Math.min(30, 3 * 2 ** was.fails) * day });
-    note(`watched: ${String(e?.message || e).slice(0, 80)}`);
+    // Refused it rests for two days at least, otherwise for six hours, and longer each time.
+    const refused = /\b(403|429)\b|refused/.test(e?.message);
+    keep({ fails: was.fails + 1, rest: Date.now() + Math.min(30 * 24, (refused ? 48 : 6) * 3 ** was.fails) * hour });
+    note(`watched: ${String(e?.message || e).slice(0, 80)}, ${read} read in ${parts} ${parts === 1 ? 'part' : 'parts'}`);
   }
 }

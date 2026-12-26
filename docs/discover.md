@@ -105,6 +105,8 @@ The title in focus shows one rating beside its name, and its page shows those of
 
 If you watch films and series in Plex, or in the streaming apps of VibeCast, Discover looks at what you watched lately and prefers titles that go with it. This is worked out on your PC, and nothing about it is sent anywhere. (The [Assistant](assistant.md) plugin can be allowed to send what you watched. That is off until you turn it on.) Signing out of a streaming app also deletes what VibeCast remembered from it.
 
+From Netflix and Crunchyroll, VibeCast reads your whole watch history once. It takes a small part every 20 seconds while the app is open, the latest first, so a long history takes about half an hour. Closing the app only pauses it. What was read stays on your PC, and afterwards VibeCast only asks for what is new. Discover and **Settings > Accounts** say how far it is. When the service answers slowly or not at all, VibeCast waits some hours or days before it goes on.
+
 For **Anime**, every VibeCast asks AniList for the same general lists, so AniList doesn't learn what you watched. JustWatch is asked about a title whose page you open. When you choose single streaming services in **Play for it**, it is also asked what they have that could become a prize. Posters come from Plex's catalog, so your Plex sign-in is needed for them.
 
 The titles and what is known about them come from [Wikidata](https://www.wikidata.org), and are part of VibeCast.

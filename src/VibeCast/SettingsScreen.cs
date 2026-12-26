@@ -442,7 +442,8 @@ internal sealed class OptionsPage : Screen
             .. WebApp.All.Select(app => new Option(accounts, MenuIcons.Person, app.Name, () => Out(app)
                     ? $"Not signed in to {app.Name} on this PC. Open it from the home page to sign in."
                     : $"Choose this to sign out of {app.Name} on this PC. This removes its cookies and saved pages. Other services stay signed in."
-                      + (app.Id == "youtube" ? " This also signs the built-in browser out of your Google account." : app.Id == "prime" ? " This also signs the built-in browser out of Amazon." : ""))
+                      + (app.Id == "youtube" ? " This also signs the built-in browser out of your Google account." : app.Id == "prime" ? " This also signs the built-in browser out of Amazon." : "")
+                      + ((shell as MainWindow)?.Seen.ReadingWords(app.Id, app.Name, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()) is { } reading ? " " + reading : ""))
             {
                 Value = () => State(app),
                 Do = () => { if (!checking && !Out(app)) Confirm(app.Name, $"Removes your {app.Name} sign-in from this PC." + Others(app.Id), () => SignOutOf(app)); },

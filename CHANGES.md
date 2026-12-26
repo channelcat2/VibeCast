@@ -11,6 +11,7 @@ The app shows this list when a new version is ready, after an update, and under 
 - Play for it: each prize shows the icon of its app, and a retro game shows its console
 - Play for it: OK held a little too long on a ticket no longer starts a game by itself
 - On-screen keyboard: the selection goes straight to the next key, and up and down keep their place, also with a stick held
+- Netflix and Crunchyroll: your watch history is read once, in about half an hour, and then remembered. Discover shows how far it is
 
 ## 0.1.264
 - Play for it: videos and games you win always open, also with a large library of retro games
