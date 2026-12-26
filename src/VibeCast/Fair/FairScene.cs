@@ -28,6 +28,8 @@ internal abstract class FairScene
 
     /// <summary>What the buttons do now.</summary>
     public virtual IEnumerable<(Nav Key, string Does)> Hints => [];
+    /// <summary>How many tries are left, and of how many. Null when there is nothing to count.</summary>
+    public virtual (int Left, int Of)? Tries => null;
     /// <summary>The stick of a controller, to the right and up, from -1 to 1.</summary>
     public Vector2 Stick;
     /// <summary>Whether it takes the stick, instead of presses of the directions.</summary>

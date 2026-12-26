@@ -1,5 +1,6 @@
 """The cabin of Fireside: a room of logs and stone, built from numbers, and the light in it, one group of lights at a time.
-python cabin.py <work> [width] [samples] [group ...]"""
+python cabin.py <work> [width] [samples] [group ...]
+python cabin.py <work> 3840 300 cat renders only the cat, in all its poses. PICK=0,12 takes some of them."""
 import math
 import sys
 from pathlib import Path
@@ -8,6 +9,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 from scipy.spatial import Voronoi
 
+from cat import Cat
 from kit import *
 
 work = Path(sys.argv[1]); work.mkdir(parents=True, exist_ok=True)
@@ -314,39 +316,9 @@ o = put(V, f, mat("throw", 0xDCCBA8, .95, sheen=.6, veins=0xB9A47C, grain=40, bu
 for i in range(34): x = 2.425 + .37 * i / 33; tube([(x, -.655, SC - .355), (x + R.uniform(-.004, .004), -.657, SC - .41)], .0028, cloth[0xDCCBA8])
 
 # ---- The cat, asleep ----
-def cat(at):
-    b = bpy.data.metaballs.new("cat"); b.resolution = b.render_resolution = .008; b.threshold = .32; o = bpy.data.objects.new("cat", b); bpy.context.collection.objects.link(o)
-    def e(x, y, z, r, s=1.0): q = b.elements.new(); q.co, q.radius, q.stiffness = (x, y, z), r, 2.0 * s
-    # A body curled around, from the rump past the back to the shoulders, and the head on the tail.
-    for a, r, h in ((-.9, .125, .078), (-.45, .135, .084), (.0, .138, .088), (.5, .138, .090), (1.0, .135, .090), (1.5, .130, .088), (2.0, .122, .084), (2.5, .112, .080), (2.95, .100, .076)): e(.128 * math.cos(a), .098 * math.sin(a), h, r)
-    e(.0, .02, .060, .120); e(-.118, -.062, .088, .088, 1.2); e(-.150, -.092, .076, .050, 1.1); e(-.100, -.095, .080, .070)
-    for i, a in enumerate(np.linspace(-.75, -2.35, 13)): e(.175 * math.cos(a) + .005, .152 * math.sin(a) - .006, .030, .047 - .0009 * i, 1.4)
-    e(-.045, -.125, .028, .045, 1.2); e(-.02, -.105, .032, .045, 1.2)
-    bpy.context.view_layer.update(); me = bpy.data.meshes.new_from_object(o.evaluated_get(bpy.context.evaluated_depsgraph_get())); bpy.data.objects.remove(o)
-    k = bpy.data.objects.new("cat", me); bpy.context.collection.objects.link(k); k.matrix_world = at; me.polygons.foreach_set("use_smooth", np.ones(len(me.polygons), bool))
-    co = np.empty(len(me.vertices) * 3, np.float32); me.vertices.foreach_get("co", co); co = co.reshape(-1, 3); x, y, z = co.T; say("cat", len(co), co.min(0), co.max(0))
-    a = np.arctan2(y / .098, x / .128); tab = np.sin(a * 11 + 1.6 * np.sin(z * 60) + .8 * np.sin(a * 5)); st = np.clip((tab - .15) * 2.6, 0, 1) * np.clip((z - .035) * 26, 0, 1)
-    head = np.exp(-(((x + .122) / .055) ** 2 + ((y + .068) / .055) ** 2)); st = st * (1 - head) + head * np.clip((np.sin(x * 260) - .3) * 2, 0, 1) * (y > -.075) * .8
-    tail = (np.hypot(x / .175, y / .152) > .82) & (z < .062) & (y < -.05); st = np.where(tail, np.clip(np.sin(a * 17) * 2, 0, 1), st)
-    base, dark, white = np.array(light(0xC9803E)), np.array(light(0x7A3A14)), np.array(light(0xF2E4CE)); c = base + (dark - base) * st[:, None]
-    muz = np.exp(-(((x + .160) / .026) ** 2 + ((y + .112) / .030) ** 2 + ((z - .062) / .024) ** 2)); belly = np.clip((.030 - z) * 40, 0, 1) * .5; c = c + (white - c) * np.clip(muz * 1.3 + belly, 0, 1)[:, None]
-    t = me.color_attributes.new("coat", "FLOAT_COLOR", "POINT"); t.data.foreach_set("color", np.concatenate([c, np.ones((len(c), 1))], 1).astype(np.float32).ravel())
-    fur = mat("fur", 0xC9803E, .7, sheen=.3); nn = fur.node_tree.nodes; q = nn.new("ShaderNodeVertexColor"); q.layer_name = "coat"; fur.node_tree.links.new(q.outputs[0], nn["Principled BSDF"].inputs["Base Color"]); me.materials.clear(); me.materials.append(fur)
-    # Hairs that lie along the body, each a thin leaf.
-    me.calc_loop_triangles(); no = np.empty(len(co) * 3, np.float32); me.vertices.foreach_get("normal", no); no = no.reshape(-1, 3); r = np.random.default_rng(1); N = 90000; i = r.integers(0, len(co), N); p = co[i] + r.normal(0, .0016, (N, 3)); m = no[i]
-    along = np.stack([-np.sin(a), np.cos(a) * .77, np.zeros_like(a)], -1)[i]; along -= m * (along * m).sum(1, keepdims=True); d = m * .42 - along * .9 + r.normal(0, .22, (N, 3)); d /= np.linalg.norm(d, axis=1, keepdims=True); l = r.uniform(.008, .016, (N, 1)); l = np.where(head[i][:, None] > .3, l * .55, l)
-    s = np.cross(d, m); s /= np.linalg.norm(s, axis=1, keepdims=True) + 1e-6; w = .00042; V = np.stack([p - s * w - m * .001, p + s * w - m * .001, p + d * l], 1).reshape(-1, 3); h = put(V, np.arange(N * 3).reshape(-1, 3), fur, at=at)
-    t = h.data.color_attributes.new("coat", "FLOAT_COLOR", "POINT"); t.data.foreach_set("color", np.repeat(np.concatenate([c[i] * r.uniform(.8, 1.25, (N, 1)), np.ones((N, 1))], 1), 3, 0).astype(np.float32).ravel())
-    # Ears, a nose, eyes that are shut, and whiskers.
-    face = at @ Matrix.Translation((-.128, -.072, .090)) @ Matrix.Rotation(-.55, 4, "Z") @ Matrix.Rotation(.10, 4, "Y"); ear = mat("ear", 0xB06A34, .8, sheen=.4); skin = mat("skin", 0xD89A86, .7); dark = mat("lid", 0x2A140A, .6)
-    for s in (-1, 1):
-        q = face @ Matrix.Translation((s * .030, .012, .034)) @ Matrix.Rotation(s * .34, 4, "Y") @ Matrix.Rotation(-.12, 4, "X")
-        V = [(.021 * u, .0075 * (1 - u * u) * (1 - v) - .002, .040 * v) if v < 1 else (0, 0, .040) for v in (0, .35, .7, 1) for u in np.linspace(-1, 1, 9) * (1 - v * .96)]; F = [(j * 9 + i, j * 9 + i + 1, (j + 1) * 9 + i + 1, (j + 1) * 9 + i) for j in range(3) for i in range(8)]; o = put(V, F, ear, smooth=True, at=q); o.modifiers.new("t", "SOLIDIFY").thickness = .003
-        put([(x * .7, y - .0045, z * .78) for x, y, z in V], F, skin, smooth=True, at=q)
-        tube([(s * (.012 + .013 * k), -.0445 + .010 * k * k, .0100 - .0055 * math.sin(k * math.pi)) for k in np.linspace(0, 1, 9)], .0011, dark, at=face)
-        for k in range(3): tube([(s * .010, -.056, -.006 - .002 * k), (s * .050, -.060, -.006 + .004 * (1 - k)), (s * .078, -.050, -.010 + .007 * (1 - k))], .00028, linen, at=face)
-    ball(face @ Vector((0, -.0595, .0025)), .0045, skin, (1.2, .8, .8))
-CATX = 1.40; cat(place(CATX, -.30, SC - .012, .62)); spots["cat"] = (CATX, -.33, SC + .06)
+CATX = 1.44; cat = Cat(place(CATX, -.30, SC - .004, .0)); spots["cat"] = (CATX, -.33, SC + .06)
+# The fire is deep in the wall, so little of its light comes this far. A bit more falls on the cat alone, from in front of the hearth, or nothing on it would flicker.
+lamp("fire", "AREA", (-.30, -1.75, .80), (1.0, .40, .13), 7, .5, to=(CATX, -.30, SC + .06)).light_linking.receiver_collection = cat.all
 
 # ---- Books at the left, a chair at the right with a lamp behind it, a rug, and wood ----
 BX0, BX1, BY = -W + .10, CX - CW - .10, -.36
@@ -417,6 +389,20 @@ a, b = seen(sim(0, 30, 0)), seen(sim(144, 30, 192)); spots["fire"] = [round(q, 5
 a, b = seen((WX - WW, .1, WZ - WH)), seen((WX + WW, .1, WZ + WH)); spots["pane"] = [round(q, 5) for q in (a[0], b[1], b[0], a[1])]
 import json; (work / "spots.json").write_text(json.dumps(spots, indent=1)); say(spots)
 import os
+if only == ["cat"]:
+    # A part of the picture around it, for the whole cat and then for its head and its tail in each pose. Hair needs light that goes on for long.
+    s = bpy.context.scene; r = s.render; c = s.cycles; c.max_bounces = c.transmission_bounces = 16; r.use_persistent_data = r.use_border = r.use_crop_to_border = True
+    if os.environ.get("GPU"):
+        q = bpy.context.preferences.addons["cycles"].preferences; q.compute_device_type = os.environ["GPU"]; q.get_devices(); c.device = "GPU"
+        for d in q.devices: d.use = d.type == os.environ["GPU"]
+    u, v, _ = seen((CATX, -.30, SC + .07)); ww, hh = r.resolution_x, r.resolution_y; k = ww / 3840; X, Y = round(u * ww / k) - 268, round(v * hh / k) - 104
+    from cat import HEADS, TAILS
+    boxes = dict(whole=(X, Y, 448, 192), head=(X + 110, Y + 50, 128, 128), tail=(X + 242, Y + 90, 192, 96)); (work / "cat.json").write_text(json.dumps(boxes)); pick = [int(q) for q in os.environ["PICK"].split(",")] if os.environ.get("PICK") else None
+    for i, (part, how) in enumerate([("whole", {})] + [("head", q) for q in HEADS] + [("tail", q) for q in TAILS]):
+        if pick and i not in pick: continue
+        x, y, w, h = boxes[part]; r.border_min_x, r.border_max_x, r.border_min_y, r.border_max_y = x * k / ww, (x + w) * k / ww, 1 - (y + h) * k / hh, 1 - y * k / hh; cat.pose(**how)
+        for g in ("fire", "lamps", "bulbs", "day"): on(g); render(work, f"cat{i}-{g}", samples)
+    sys.exit()
 if os.environ.get("PART"):
     q = [float(v) for v in os.environ["PART"].split(",")]; r = bpy.context.scene.render; r.use_border = r.use_crop_to_border = True; r.border_min_x, r.border_max_x, r.border_min_y, r.border_max_y = q
 if not only: only = ["fire", "lamps", "bulbs", "day"]

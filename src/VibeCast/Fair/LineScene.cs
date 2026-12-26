@@ -17,7 +17,7 @@ internal sealed class LineScene : FairScene
     /// <summary>This is the one.</summary>
     public event Action<Prize>? Chosen;
     /// <summary>What OK does with it.</summary>
-    public string Does { get; init; } = "Watch";
+    public string Does { get => field ?? (On is { Video.Kind: PickKind.Game } ? "Play" : "Watch"); init; }
     public Prize? On => _cards.Count > 0 ? _cards[_on].Prize : null;
 
     public LineScene(IReadOnlyList<(Prize Prize, Pose3 Seen)> won)
@@ -39,6 +39,7 @@ internal sealed class LineScene : FairScene
         _on = to;
         Sound("fair-slide", Place(to).X / 3, 0.8f);
         var p = _cards[to].Prize;
+        Turn();
         Tell(() => Picked?.Invoke(p));
     }
 
@@ -80,7 +81,7 @@ internal sealed class LineScene : FairScene
         var n = _cards.Count;
         var gap = Math.Min(1.34f, 4.9f / Math.Max(1, n - 1));
         var x = (i - (n - 1) / 2f) * gap;
-        return new(x, 0.20f - x * x * 0.012f, -Math.Abs(x) * 0.10f);
+        return new(x, (n == 1 ? 0.02f : 0.20f) - x * x * 0.012f, -Math.Abs(x) * 0.10f); // One alone stands below the heading.
     }
 
     protected override void Move(float dt)
