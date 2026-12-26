@@ -7,6 +7,9 @@ The app shows this list when a new version is ready, after an update, and under 
 - Quick menu: Update VibeCast is the last button under Settings now
 - Holiday town: the people are drawn anew in the style of the houses, with long coats, shawls, aprons and knitted caps
 - Holiday town: people walk slower and more naturally, children go hand in hand with adults, and skaters glide
+- Play for it: starts with tickets that say what you play for. Card packs are now one of the seven games
+- Play for it: each prize shows the icon of its app, and a retro game shows its console
+- Play for it: OK held a little too long on a ticket no longer starts a game by itself
 
 ## 0.1.264
 - Play for it: videos and games you win always open, also with a large library of retro games

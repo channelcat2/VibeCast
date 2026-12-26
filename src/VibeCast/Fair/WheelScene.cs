@@ -120,7 +120,7 @@ internal sealed class WheelScene : GameScene
             var (p, middle, half) = _all[i];
             var a = middle + _angle;
             var on = i == under ? (_done ? 0.6f + 0.4f * MathF.Sin(Time * 10) : 0.22f) : 0;
-            f.Add(FairShape.Slice, Matrix4x4.CreateRotationZ(-a) * Matrix4x4.CreateTranslation(Hub + new Vector3(0, 0, i == _won ? 0.05f * _lit : 0)), new(half, R, 0.05f), p.Colour, FairStuff.Slice, picture: p.Picture, rare: p.Rarity, extra: new(on, 0, 0, 0));
+            f.Add(FairShape.Slice, Matrix4x4.CreateRotationZ(-a) * Matrix4x4.CreateTranslation(Hub + new Vector3(0, 0, i == _won ? 0.05f * _lit : 0)), new(half, R, 0.05f), p.Colour, FairStuff.Slice, picture: p.Middle ?? p.Picture, rare: p.Rarity, extra: new(on, 0, 0, 0));
             var (s, c) = MathF.SinCos(a + half);
             f.Add(FairShape.Tube, Matrix4x4.CreateRotationX(MathF.PI / 2) * Matrix4x4.CreateTranslation(Hub + new Vector3(s * R * 0.965f, c * R * 0.965f, 0.09f)), new(0.026f, 0.055f, 0.026f), Gold, FairStuff.Metal);
         }

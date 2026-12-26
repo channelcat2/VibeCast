@@ -115,7 +115,7 @@ internal sealed partial class FairScreen
         {
             var from = find.Sources;
             _sheetFoot.Text = from.Any(PrizeSources.Groups.Contains) ? groups.First(g => g.Id == from[0]).About : $"Prizes come from {string.Join(", ", from.Select(NameOfApp))}.";
-            _sheetNote.Text = "This is for the packs and for every game. What is on a service comes from JustWatch.";
+            _sheetNote.Text = "This is for all tickets and games. What is on a service comes from JustWatch.";
         }
         static FrameworkElement Mid(FrameworkElement e) { e.HorizontalAlignment = HorizontalAlignment.Center; return e; }
     }
@@ -126,7 +126,7 @@ internal sealed partial class FairScreen
     private void ShowRarity()
     {
         if (_find is not { } find) return;
-        OpenSheet("What makes a prize rare?", "The better it scores in a pack, the rarer it is.", () => Changed(false));
+        OpenSheet("What makes a prize rare?", "The better a prize scores among the others, the rarer it is.", () => Changed(false));
         var s = _window.Settings;
         _choices.Row(PrizeRules.All.Select(r => new FairTile(Centred(Ui.Label(r.Name, 23, bold: true)), 232, 74, () => { s.FairRule = r.Rule.ToString(); Done(); }, () => PrizeRules.Rule(s.FairRule) == r.Rule) { About = r.About }));
         _choices.Row(PrizeRules.Lucks.Select(l => new FairTile(Centred(Ui.Label(l.Name, 23, bold: true)), 232, 74, () => { s.FairLuck = l.Luck.ToString(); Done(); }, () => PrizeRules.Luck(s.FairLuck) == l.Luck)), "How often do rare ones come?");
@@ -168,7 +168,7 @@ internal sealed partial class FairScreen
 
     private void ShowPlayers()
     {
-        OpenSheet("Who is playing?", "With more than one, everyone picks a pack. Then the light chooses who takes a shot.", null);
+        OpenSheet("Who is playing?", "With more than one, everyone picks a ticket. Then the light chooses who takes a shot.", null);
         var party = PartyPlays;
         List<FairTile> all = [.. Enumerable.Range(1, 6).Select(n => new FairTile(Ui.Stack(Centred(Ui.Label($"{n}", 46, bold: true)), Centred(Ui.Label(n == 1 ? "Just me" : "On this couch", 17, Ui.Dim))), 176, 136, () => { (_players, _alone) = (n, true); Fresh(); }, () => !InParty && _players == n))];
         if (party) all.Insert(0, new(Ui.Stack(Middle(MenuIcons.Draw(MenuIcons.People, 44, Ui.Accent)), Centred(Ui.Label("The party", 21, bold: true)).Margin(0, 10, 0, 0)), 200, 136, () => { (_players, _alone) = (1, false); Fresh(); }, () => InParty));
