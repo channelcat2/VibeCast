@@ -74,6 +74,8 @@ public abstract class CraneGame
     public List<CraneThing> Things { get; } = [];
     /// <summary>Since the last time somebody took them out.</summary>
     public List<CraneEvent> Events { get; } = [];
+    /// <summary>Hears of everything that hits something, with both sides of it.</summary>
+    public Action<Hit>? Heard { get; set; }
 
     public CraneStage Stage { get; private set; } = CraneStage.Ready;
     /// <summary>For how long it has been in this stage.</summary>
@@ -293,6 +295,7 @@ public abstract class CraneGame
         Before();
         Hang();
         World.Step();
+        if (Heard is { } heard) foreach (var h in World.Hits) heard(h);
         foreach (var h in World.Hits) if (h.Hard > 0.12f) Events.Add(new(CraneNote.Hit, h.At, h.Hard, h.B.Tag as CraneThing ?? h.A.Tag as CraneThing, h.A.Tag is null ? h.PartA.Paint : h.B.Tag is null ? h.PartB.Paint : 0));
         foreach (var t in Things)
         {

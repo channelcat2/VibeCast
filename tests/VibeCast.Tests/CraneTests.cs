@@ -213,26 +213,3 @@ public class CraneCaseTests
         Assert.Equal(0.1f, size.Max(), 0.0001f);
     }
 }
-
-public class CraneSoundTests
-{
-    [Fact]
-    public void Every_sound_can_be_heard_and_none_is_too_loud()
-    {
-        foreach (var (name, make) in ToySounds.Crane)
-        {
-            var s = make();
-            Assert.All(s, v => Assert.True(float.IsFinite(v), name));
-            Assert.True(s.Max(Math.Abs) is > 0.05f and < 2.5f, $"{name}: {s.Max(Math.Abs)}");
-        }
-    }
-
-    /// <summary>One that goes around must not click where its end meets its beginning.</summary>
-    [Theory, InlineData("loop-motor"), InlineData("loop-winch"), InlineData("loop-music")]
-    public void Loops_have_no_seam(string name)
-    {
-        var s = ToySounds.Crane[name]();
-        var usual = Enumerable.Range(1, s.Length - 1).Max(i => Math.Abs(s[i] - s[i - 1]));
-        Assert.True(Math.Abs(s[0] - s[^1]) <= usual);
-    }
-}

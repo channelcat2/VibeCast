@@ -11,7 +11,7 @@ public readonly record struct Hit(Solid A, Solid B, Part PartA, Part PartB, Vect
 /// what lets a claw hold something between its prongs, and a heap lie still. Everything is worked out in the same order, so the same start gives the same
 /// end. Belongs to one thread.
 /// </summary>
-public sealed class Physical
+public sealed partial class Physical
 {
     public const float Rate = 120;
     private const int Cuts = 8;

@@ -243,7 +243,8 @@ public sealed partial class MainWindow : Window, IShell
         _playback.Shrinking = ShrinkFilm;
         _playback.Left += (film, at) => _leftAt = (film, at);
         Toys.Loud = () => !Settings.PartySounds || _playback.SendsSound ? null : _devSize is null ? 1 : 0; // A check is silent.
-        Toys.Free = () => !Settings.CraneSounds || _playback.SendsSound ? null : _devSize is null ? 1 : 0;
+        ArcadeSound.May = () => _playback.SendsSound ? null : _devSize is null;
+        ArcadeSound.Output = () => _playback.Active ? Settings.AudioDevice : null;
         Toys.InStore = () => !Settings.StoreSounds || _playback.SendsSound ? null : _devSize is null ? 1 : 0;
         Toys.Output = () => _playback.Active ? Settings.AudioDevice : null;
         Sounds.Allowed = () => Settings.Sounds && !_playback.Active && _devSize is null; // Never over a film, which may have the sound output to itself.
@@ -2608,6 +2609,7 @@ public sealed partial class MainWindow : Window, IShell
         if (!_atHome && Page is StoreScreen shelf) { await shelf.Dim(); if (_playback.Active || _closing) { _starting = false; return; } }
         Sounds.Stop();
         Toys.Stop();
+        ArcadeSound.Stop();
         var picture = PictureInFocus;
         _root.UpdateLayout();
         Uncover();
