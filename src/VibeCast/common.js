@@ -170,17 +170,17 @@ const vibecastWideWatch = side => `
 
 /**
  * Tells the app where the buttons over a film are, so that the characters of a party, which sit in front of the page, let them through.
- * @param bar What holds them, with the class "in" while it is there.
+ * @param holder What holds them, with the class "in" while it is there, or what gives that.
  * @param parts A selector for what is seen before the characters.
  * @param all Whether these are all the buttons there are. A site's own can't be found.
  * @returns To be called whenever something of it changes.
  */
-function vibecastFront(bar, parts, all) {
+function vibecastFront(holder, parts, all) {
   let last = '', timer = 0, until = 0;
   const share = n => Math.round(n * 1e4) / 1e4;
   function look() {
     timer = 0;
-    const on = bar.classList.contains('in'), shapes = [];
+    const bar = typeof holder === 'function' ? holder() : holder, on = bar.classList.contains('in'), shapes = [];
     if (on) for (const e of bar.querySelectorAll(parts)) {
       const r = e.getBoundingClientRect(), look = getComputedStyle(e), round = look.borderTopLeftRadius;
       if (!r.width || !r.height || r.left > innerWidth * .6 || r.bottom < innerHeight * .7 || look.opacity < .5 || !e.checkVisibility({ opacityProperty: true })) continue;

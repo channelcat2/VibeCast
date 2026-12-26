@@ -100,6 +100,7 @@ public sealed partial class WebHost : Grid
         _shelf = shelf;
         Visibility = Visibility.Collapsed;
         Pointer.Changed += TellPointer;
+        Theming.Changed += Relook;
         SizeChanged += (_, _) => { if (_away) Away = true; foreach (var v in _views.Values) Zoom(v); if (_small is { } s) { Zoom(s.View); Cut(s.View, _spot); } };
     }
 
@@ -1095,11 +1096,29 @@ public sealed partial class WebHost : Grid
         catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException or ObjectDisposedException) { Debug.WriteLine(e); }
     }
 
-    private string ThemeScript => $"window.__vibecastVolume = {JsonSerializer.Serialize(_volume)}; window.__vibecastInParty = {(_inParty ? "true" : "false")}; window.__vibecastSurround = {(_surround ? "true" : "false")}; window.__vibecastTitleTheme = {JsonSerializer.Serialize(VibeCast.Core.TitleTheme.Of(_titleTheme).Id)}; window.__vibecastRatings = {JsonSerializer.Serialize(_ratings)}; window.__vibecastTv?.rethemed?.(); window.__vibecastTv?.ratings?.();";
+    /// <summary>The menus have another look, and what the pages show of their own goes along with it.</summary>
+    private void Relook()
+    {
+        Retheme();
+        foreach (var view in _views.Values.ToList()) RunIn(view, $"window.__vibecastLook = {LookFor(Theming.Now)}; window.dispatchEvent(new Event('vibecastlook'))");
+    }
+
+    /// <summary>The look of the menus for a page: its colours, and how round the corners are.</summary>
+    internal static string LookFor(MenuLook l)
+    {
+        static string C(System.Windows.Media.Color c) => $"#{c.R:x2}{c.G:x2}{c.B:x2}";
+        return JsonSerializer.Serialize(new
+        {
+            accent = C(l.Accent), lit = C(l.LitHigh), low = C(l.LitLow), on = C(l.OnAccent), halo = C(l.Halo),
+            round = l.Edge switch { LookEdge.Pixel => 0, LookEdge.Cut => 0.15, _ => l.Soft },
+        });
+    }
+
+    private string ThemeScript => $"window.__vibecastLook = {LookFor(Theming.Now)}; window.__vibecastVolume = {JsonSerializer.Serialize(_volume)}; window.__vibecastInParty = {(_inParty ? "true" : "false")}; window.__vibecastSurround = {(_surround ? "true" : "false")}; window.__vibecastTitleTheme = {JsonSerializer.Serialize(VibeCast.Core.TitleTheme.Of(_titleTheme).Id)}; window.__vibecastRatings = {JsonSerializer.Serialize(_ratings)}; window.__vibecastTv?.rethemed?.(); window.__vibecastTv?.ratings?.();";
 
     private async void Retheme()
     {
-        var (theme, party, ratings, surround) = (_titleTheme, _inParty, _ratings, _surround);
+        var (theme, party, ratings, surround, look) = (_titleTheme, _inParty, _ratings, _surround, Theming.Now);
         foreach (var (id, view) in _views.ToList())
             try
             {
@@ -1109,7 +1128,7 @@ public sealed partial class WebHost : Grid
                 await core.ExecuteScriptAsync(ThemeScript);
             }
             catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException or ObjectDisposedException) { Debug.WriteLine(e); }
-        if (_titleTheme != theme || _inParty != party || _ratings != ratings || _surround != surround) Retheme(); // Changed again meanwhile.
+        if (_titleTheme != theme || _inParty != party || _ratings != ratings || _surround != surround || look != Theming.Now) Retheme(); // Changed again meanwhile.
     }
 
     private void Listen(WebView2 view, CoreWebView2Frame frame)

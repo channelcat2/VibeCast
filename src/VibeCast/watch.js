@@ -3,7 +3,7 @@
 (() => {
   const tv = window.__vibecastTv;
   if (!tv || window.__vibecastWatch) return;
-  const { el, set, text, find, read, post, icon, go, seenOf, marksOf, startOf, signedIn, signIn, askFor } = tv.kit;
+  const { el, set, text, find, read, post, icon, go, seenOf, marksOf, startOf, signedIn, signIn, askFor, goFrom } = tv.kit;
 
   const side = 580, accent = '#E5A00D'; // Page pixels. The app scales every page to 900 high.
   const player = () => document.querySelector('#movie_player'), film = () => player()?.querySelector('video');
@@ -193,6 +193,53 @@
     .title { padding: 4px 16px 10px; font-size: 18px; color: #aab1bc }
     .item.fact { padding: 9px 16px; font-size: 20px; line-height: 1.35; overflow-wrap: anywhere }
     .fact small { display: block; font-size: 16px; color: #aab1bc }
+    /* After a film: its last picture stays, dimmed and out of focus, and what to watch next comes in large over it. */
+    .end { position: absolute; inset: 0; opacity: 0; visibility: hidden; transition: opacity .4s, visibility .4s, --vc-accent .42s, --vc-lit .42s, --vc-low .42s, --vc-on .42s, --vc-halo .42s }
+    .end.gone { display: none }
+    .end.in { opacity: 1; visibility: visible; pointer-events: auto }
+    .end::before { content: ""; position: absolute; inset: 0; background: linear-gradient(#0b0d10d9, #0b0d1099 34%, #0b0d10b3 70%, #0b0d10e6) }
+    :host-context([vibecast-small]) .end { display: none }
+    .end .top { position: absolute; left: 50%; top: 52px; width: ${3 * 420 + 2 * 28}px; margin-left: -${(3 * 420 + 2 * 28) / 2}px; display: flex; align-items: center; gap: 16px; transition: transform .45s var(--ease), opacity .3s }
+    .end .was { flex: 1; min-width: 0; margin-right: 24px }
+    .end .was b, .end .was small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+    .end .was b { font-size: 30px; font-weight: 600; line-height: 1.25 }
+    .end .was small { font-size: 19px; color: #c3c8d0 }
+    .choice { flex: none; display: flex; align-items: center; gap: 13px; height: 66px; padding: 0 30px 0 25px; border-radius: calc(33px * var(--vc-round)); background: #ffffff24; font-size: 22px; font-weight: 600; cursor: pointer; transition: transform .25s cubic-bezier(.3, 1.5, .5, 1), color .18s, box-shadow .18s }
+    .choice::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: linear-gradient(var(--vc-lit), var(--vc-low)); opacity: 0; transition: opacity .18s }
+    .choice { position: relative; isolation: isolate }
+    .choice.on::before { opacity: 1 }
+    .choice.on { color: var(--vc-on); transform: scale(1.06); box-shadow: 0 0 34px color-mix(in srgb, var(--vc-halo) 45%, transparent), 0 8px 26px #000a }
+    .choice svg { transition: transform .6s var(--ease) }
+    .choice.replay.on svg { transform: rotate(-360deg) }
+    .grid { position: absolute; left: 50%; top: 172px; bottom: 0; width: ${3 * 420 + 2 * 28 + 80}px; margin-left: -${(3 * 420 + 2 * 28 + 80) / 2}px; overflow: hidden; -webkit-mask: linear-gradient(transparent, #000 20px, #000 calc(100% - 46px), transparent) }
+    .sheet { position: absolute; left: 40px; top: 24px; width: 100%; transition: transform .42s var(--ease) }
+    .card { position: absolute; width: 420px; cursor: pointer }
+    .card .pic::after { content: ""; position: absolute; inset: 0; background: #000; opacity: .24; transition: opacity .25s }
+    .card.on .pic::after { opacity: 0 }
+    .card b, .card small { transition: color .25s }
+    .card:not(.on) b { color: #dfe2e7 }
+    .card .pic { position: relative; width: 420px; height: 236.25px; border-radius: calc(18px * var(--vc-round)); overflow: hidden; background: #1c2027; box-shadow: 0 10px 30px #0008 }
+    .card .pic img { position: absolute; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .35s, transform .5s var(--ease) }
+    .card .pic img.in { opacity: 1 }
+    .card.on .pic img { transform: scale(1.045) }
+    .card .pic i { position: absolute; right: 11px; bottom: 12px; padding: 1px 9px; border-radius: 7px; background: #000c; font-size: 18px; font-style: normal; font-weight: 600 }
+    .card .pic u { position: absolute; left: 0; bottom: 0; height: 6px; background: #f03 }
+    .card.done .pic img { filter: brightness(.55) }
+    .card b { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; margin-top: 13px; font-size: 21px; font-weight: 600; line-height: 1.3 }
+    .card small { display: block; margin-top: 1px; font-size: 17px; color: #c3c8d0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+    /* One ring for all cards, which glides from one to the next. */
+    .ring { position: absolute; left: 0; top: 0; width: 420px; height: 236.25px; border-radius: calc(18px * var(--vc-round)); box-shadow: 0 0 0 4px var(--vc-accent), 0 0 40px color-mix(in srgb, var(--vc-halo) 45%, transparent); opacity: 0; transition: transform .32s var(--ease), opacity .2s; pointer-events: none; z-index: 1 }
+    .ring.in { opacity: 1 }
+    .count { position: absolute; left: 0; right: 0; bottom: 0; padding: 54px 18px 18px; background: linear-gradient(transparent, #000e); font-size: 22px; font-weight: 600; opacity: 0; transition: opacity .3s }
+    .count.in { opacity: 1 }
+    .count::after { content: ""; position: absolute; left: 0; bottom: 0; width: 100%; height: 6px; background: var(--vc-accent); transform-origin: 0 0; animation: fills var(--for) linear forwards }
+    @keyframes fills { from { transform: scaleX(0) } }
+    .end .none { position: absolute; left: 0; right: 80px; top: 220px; text-align: center; font-size: 24px; color: #c3c8d0 }
+    .end.leaves .top { opacity: 0; transform: translateY(-26px) }
+    .end.leaves .grid { opacity: 0; transform: translateY(26px) }
+    .grid { transition: transform .45s var(--ease), opacity .3s }
+    .grow { position: absolute; inset: 0; overflow: hidden; transform-origin: 0 0; background: #000; will-change: transform, clip-path }
+    .grow img { position: absolute; left: 0; top: 50%; width: 100%; aspect-ratio: 16 / 9; translate: 0 -50%; object-fit: cover }
     .toast { position: absolute; left: 50%; top: 48px; transform: translate(-50%, -16px); display: flex; gap: 12px; align-items: center; padding: 14px 26px; border-radius: 30px; background: #14171cf0; font-size: 22px; font-weight: 600; opacity: 0; transition: opacity .2s, transform .25s var(--ease) }
     .toast.in { opacity: 1; transform: translate(-50%, 0) }
     ${vibecastWideWatch(side)}
@@ -205,7 +252,10 @@
     ${own} :is(.ytp-chrome-top, .ytp-chrome-bottom, .ytp-gradient-top, .ytp-gradient-bottom, .ytp-fullscreen-grid, .ytp-pause-overlay, .ytp-bezel-text-wrapper, .ytp-bezel, .ytp-seek-overlay, .ytp-ce-element, .ytp-cards-teaser, .ytp-cards-button, .ytp-tooltip, .ytp-iv-player-content, .html5-endscreen, .ytp-autonav-endscreen-countdown-overlay, .ytp-suggested-action, .ytp-overlays-container > * > :not(.ytp-paid-content-overlay)) { display: none !important }
     /* At the end YouTube slides the film up out of sight to bring up its own grid of videos, hidden above. The film stays, beside the panel. */
     ${own}:is(.ended-mode, .ytp-fullscreen-grid-active) .html5-main-video { top: 50vh !important; translate: 0 -50% }
-    ${own} :is(.html5-video-container, .ytp-caption-window-container) { transform-origin: 0 0 !important; transition: transform .35s cubic-bezier(.2, .8, .2, 1) !important }
+    ${own} :is(.html5-video-container, .ytp-caption-window-container) { transform-origin: 0 0 !important; transition: transform .35s cubic-bezier(.2, .8, .2, 1), filter .7s, opacity .3s !important }
+    html[vibecast-watch="end"] #movie_player:not(.ad-showing) .ytp-caption-window-container { opacity: 0 }
+    /* An HDR picture would change its colors with that. It is only dimmed. */
+    html[vibecast-watch="end"]:not([vibecast-hdr], [vibecast-small]) #movie_player:not(.ad-showing) .html5-video-container { filter: blur(16px) }
     /* Moving the subtitles makes them one layer, which needs its own place above the film. YouTube places them by the width of the whole player, so on a wider screen they get the 16:9 middle. */
     ${own} .ytp-caption-window-container { --in: max(0px, 50vw - 88.8889vh); z-index: 41 !important; left: var(--in) !important; width: calc(100vw - 2 * var(--in)) !important; transform-origin: calc(-1 * var(--in)) 0 !important }
     html[vibecast-watch="bar"] #movie_player:not(.ad-showing) .ytp-caption-window-container { transform: translateY(-290px) !important }
@@ -224,7 +274,8 @@
   const line = el('div', 'line', el('div', 'rest'), loaded, done, cuts, landing, knob, spot), under = el('div', 'under'), bar = el('div', 'bar', name, el('div', 'below', by, part), line, under, shelf);
   const tabs = el('div', 'tabs'), list = el('div', 'list'), body = el('div', 'body', list), panel = el('div', 'panel', tabs, body), toast = el('div', 'toast');
   const jumpName = el('span'), jumpButton = el('div', 'jump');
-  root.append(bar, jumpButton, panel, toast);
+  const lastName = el('b'), lastBy = el('small'), top = el('div', 'top', el('div', 'was', lastName, lastBy)), ring = el('div', 'ring'), cards = el('div', 'sheet', ring), grid = el('div', 'grid', cards), end = el('div', 'end', top, grid);
+  root.append(bar, jumpButton, panel, end, toast);
 
   const icons = {
     subtitles: 'M3 5h18v14H3zM7 12h4M14 12h3M7 15.5h7M17 15.5h.01',
@@ -232,7 +283,7 @@
     about: 'M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18M12 11v5.5M12 7.5v.01',
     comments: 'M4 4h16v12H11l-5 4.5V16H4zM8 8.5h8M8 11.8h5',
     chapters: 'M4 6h.01M8.5 6H20M4 12h.01M8.5 12H20M4 18h.01M8.5 18H20',
-    next: 'M5 5l9 7l-9 7zM18.5 5v14', restart: 'M6 5v14M19 5.5l-9.5 6.5l9.5 6.5z',
+    next: 'M5 5l9 7l-9 7zM18.5 5v14', restart: 'M6 5v14M19 5.5l-9.5 6.5l9.5 6.5z', replay: 'M4 4v5.5h5.5M4.600 9.500a8.500 8.500 0 1 1-1 5',
     play: 'M8 4.5v15l12-7.5z', pause: 'M6.5 4.5h4v15h-4zM13.5 4.5h4v15h-4z',
     ahead: 'M4 5.5l8 6.5l-8 6.5zM12.5 5.5l8 6.5l-8 6.5z',
     more: 'M5 12h.01M12 12h.01M19 12h.01', details: 'M4 20v-6M10 20V9M16 20v-9M21 20V4',
@@ -243,7 +294,7 @@
     dislike: 'M7 13V4H4v9zM7 13l4 8c2 0 2.500-1.500 2-3l-.5-3H19l1.500-2l-2-8l-1.500-1H7',
   };
   jumpButton.append(icon(icons.ahead), jumpName);
-  const front = vibecastFront(bar, '.button, .button.on .tip, .rest, .pick .thumb, .pick b, .heading', () => true);
+  const front = vibecastFront(() => mode === 'end' ? end : bar, '.button, .button.on .tip, .rest, .pick .thumb, .pick b, .heading, .card .pic, .card b, .card small', () => true);
   const names = { about: 'Description', comments: 'Comments', chapters: 'Chapters', next: 'Up next', settings: 'Settings', details: 'Details' };
 
   // ---- What YouTube knows about the film ----
@@ -257,6 +308,13 @@
     for (const k in o) if (k === key) use(o[k]); else each(o[k], key, use);
   }
 
+  /** What the site's own page has loaded for this film already. Null when it holds it in another way, or that of another film. */
+  function onPage(f) {
+    const data = document.querySelector('ytd-watch-flexy')?.data, shown = data?.currentVideoEndpoint?.watchEndpoint?.videoId;
+    if (shown !== f.id) return null;
+    const list = read(data.contents?.twoColumnWatchNextResults?.secondaryResults || {}).items.filter(v => v.id !== f.id);
+    return list.length > 2 ? list : null;
+  }
   function info() {
     const f = current;
     return f.load ??= post('next', { videoId: f.id }).then(n => {
@@ -389,7 +447,8 @@
 
   // ---- What is on screen ----
 
-  // '' is only the film. "line" shows the bar while the arrows still move through the film. "bar" moves among its buttons, "panel" is beside the film.
+  // '' is only the film. "line" shows the bar while the arrows still move through the film. "bar" moves among its buttons, "panel" is beside the film,
+  // and "end" is what comes over it when it is over.
   let mode = '', pick = 0, until = 0, ticker = 0, lowering, lineFrom = -1; // "lineFrom": the button Up left for the timeline.
   // "deep" while the row of recommended videos is up, with "pickNext" the one chosen in it.
   let deep = false, pickNext = 0, picks = [], picksOf = null;
@@ -500,6 +559,7 @@
   /** "stay" leaves an offered jump on the screen when only the time of the bar is over. */
   function hide(stay = false) {
     stopSoon();
+    leaves = '';
     mode = '';
     if (!stay) skipped = -Infinity;
     deep = false;
@@ -526,7 +586,9 @@
   }
 
   function tick() {
+    if (leaves === 'next') return; // The next film is on its way.
     if (!active() || current?.id !== watched()) { hide(); return; }
+    if (mode === 'end') { if (soon) countDown(); return; }
     if (mode !== 'panel' && !dragging && performance.now() > until && !film()?.paused) { hide(true); return; } // Without the bar, this ends the jump that was still offered.
     paintTime();
     if (soon) countDown();
@@ -546,6 +608,7 @@
       set(strip, 'transform', `translateX(${-Math.max(0, pickNext - 1) * pickStep}px)`);
     }
     panel.classList.toggle('in', mode === 'panel');
+    end.classList.toggle('in', mode === 'end');
     front();
     paintJump();
     if (!mode) return;
@@ -608,7 +671,7 @@
   }
   /** The jump that OK makes: for a few seconds after skipping forward in such a part, unless one of the bar's buttons is chosen. */
   function jumpOffered() {
-    if (deep || mode === 'panel' || (mode === 'bar' && pick >= 0) || !active()) return;
+    if (deep || mode === 'panel' || mode === 'end' || (mode === 'bar' && pick >= 0) || !active()) return;
     const j = jumpHere();
     return j && performance.now() - skipped < j.ms ? j : undefined;
   }
@@ -1222,37 +1285,239 @@
 
   // ---- The end of a film ----
 
-  let soon = null;
-  async function ended() {
-    const f = current?.id === watched() ? current : null;
+  const perRow = 3, cardStep = [448, 332];
+  // Where the choice is: "line" at the top or "grid", and the place in it. "leaves" is 'replay' or 'next' while the page goes, and "soon" what plays by itself.
+  let zone = 'grid', choice = 0, nexts = [], endOf = null, leaves = '', soon = null, endSince = 0;
+  const endChoices = [];
+  function addChoice(id, name, run, there = () => true) {
+    const c = { e: el('div', 'choice ' + id, icon(icons[id]), name), run, there };
+    c.e.onclick = () => { if (!leaves) run(); };
+    c.e.onpointermove = m => { if ((m.movementX || m.movementY) && !leaves) { zone = 'line'; choice = tops().indexOf(c); stopSoon(); paintEnd(); } };
+    endChoices.push(c);
+    top.append(c.e);
+  }
+  const tops = () => endChoices.filter(c => c.there());
+  addChoice('replay', 'Replay', () => replay(), () => !isLive());
+  addChoice('comments', 'Comments', () => openPanel('comments'));
+
+  /** The colors of VibeCast's own menus. They fade when the look changes, which they can only as named properties of the page. */
+  const plainLook = { accent, lit: '#f7bc35', low: '#e29808', on: '#14110a', halo: '#ffc03a', round: 1 };
+  for (const [name, initialValue] of Object.entries(plainLook)) try { CSS.registerProperty({ name: '--vc-' + name, syntax: name === 'round' ? '<number>' : '<color>', inherits: true, initialValue: String(initialValue) }); } catch { /* There already. */ }
+  function dress() { for (const [name, value] of Object.entries({ ...plainLook, ...window.__vibecastLook })) end.style.setProperty('--vc-' + name, value); }
+  addEventListener('vibecastlook', dress);
+  dress();
+
+  function ended() {
+    const id = watched();
+    // In a playlist YouTube goes on at once, so nothing needs to come in between.
+    if (new URLSearchParams(location.search).get('list')) setTimeout(() => { if (film()?.ended && watched() === id) showEnd(true); }, 900);
+    else showEnd(true);
+  }
+  /** @param first The film has just ended. Otherwise somebody comes back from the comments, and nothing plays by itself. */
+  function showEnd(first = false) {
     document.querySelector('.ytp-autonav-endscreen-upnext-cancel-button')?.click(); // The countdown here takes its place.
-    openPanel('next');
-    if (!playsOn()) return;
-    await info().catch(() => {});
-    if (mode !== 'panel' || tab !== 'next' || !film()?.ended || (f && f !== current)) return;
-    const first = current.info?.next[0], words = items[0]?.e.querySelector('small');
-    if (!first || !words) return;
-    soon = { first, at: performance.now() + 10000, words, was: words.textContent };
-    words.classList.add('soon');
+    const colors = player()?.getStatsForNerds?.()?.color || '';
+    document.documentElement.toggleAttribute('vibecast-hdr', /2084|b67|hlg|pq/i.test(colors));
+    end.classList.remove('leaves', 'gone');
+    const seen = mode === 'end';
+    show('end');
+    if (mode !== 'end') return;
+    over = null;
+    leaves = '';
+    const f = current, data = player()?.getVideoData?.() || {};
+    lastName.textContent = f.info?.title || data.title || '';
+    lastBy.textContent = f.info?.channel || data.author || '';
+    for (const c of endChoices) set(c.e, 'display', c.there() ? '' : 'none');
+    if (!seen) for (const [i, c] of tops().entries()) rise(c.e, 60 + i * 40);
+    if (first) [zone, choice, endSince] = ['grid', 0, performance.now()];
+    const begin = () => { if (first && nexts.length && playsOn() && film()?.ended) startSoon(); };
+    if (endOf === f && nexts.length) { paintEnd(); begin(); return; }
+    endOf = f;
+    nexts = [];
+    [zone, choice] = ['grid', 0];
+    cards.replaceChildren(ring);
+    paintEnd();
+    const fillEnd = list => {
+      if (current !== f) return;
+      if (list.length) { nexts = list.map(endCard); cards.append(...nexts.map(n => n.e)); }
+      else { cards.append(el('div', 'none', 'Nothing recommended.')); if (tops().length) zone = 'line'; }
+      if (mode !== 'end') return;
+      paintEnd();
+      nexts.slice(0, 6).forEach((n, i) => rise(n.e, 90 + i * 45));
+      begin();
+    };
+    const known = f.info?.next || onPage(f);
+    if (known) fillEnd(known);
+    else info().then(i => fillEnd(i.next), e => {
+      console.warn('VibeCast', e);
+      if (current !== f) return;
+      endOf = null; // Asked again when the page comes back.
+      cards.append(el('div', 'none', "Recommendations didn't load."));
+      if (tops().length) zone = 'line';
+      if (mode === 'end') paintEnd();
+    });
+  }
+  const rise = (e, delay) => e.animate([{ opacity: 0, transform: 'translateY(34px) scale(.96)' }, { transform: 'none' }], { duration: 520, delay, easing: drawn, fill: 'backwards' });
+
+  function endCard(n, k) {
+    const img = Object.assign(el('img'), { decoding: 'async' }), pic = el('div', 'pic', img), e = el('div', 'card', pic, el('b', '', n.title), el('small', '', n.about));
+    if (n.length) pic.append(el('i', '', n.length));
+    const seen = seenOf(n);
+    if (marksOf(n).done) e.classList.add('done'); else if (seen) { const u = el('u'); u.style.width = seen + '%'; pic.append(u); }
+    e.style.transform = `translate(${k % perRow * cardStep[0]}px, ${Math.floor(k / perRow) * cardStep[1]}px)`;
+    const card = { n, e, pic, img };
+    e.onpointermove = m => { if ((m.movementX || m.movementY) && !leaves && (zone !== 'grid' || choice !== k)) { [zone, choice] = ['grid', k]; stopSoon(); paintEnd(false); } };
+    e.onclick = () => { if (!leaves) pickCard(card); };
+    return card;
+  }
+  /** The large picture of a card, or the one that came with the recommendation where there is none. YouTube then sends a tiny grey one. */
+  function loadCard({ n, img }) {
+    if (img.src) return;
+    const spare = n.image || `https://i.ytimg.com/vi/${n.id}/mqdefault.jpg`;
+    vibecastSteady(img, spare);
+    const seen = img.onload;
+    img.onload = () => { if (img.naturalWidth <= 120 && img.src !== spare && /\/hq720\.jpg$/.test(img.src)) img.src = spare; else seen(); };
+    img.src = `https://i.ytimg.com/vi/${n.id}/hq720.jpg`;
+  }
+  let endRow = 0;
+  /** @param moves Whether the rows may move. A mouse chooses what is under it, which must stay there. */
+  function paintEnd(moves = true) {
+    const row = Math.floor(choice / perRow), rows = Math.ceil(nexts.length / perRow);
+    if (zone === 'line') endRow = moves ? 0 : endRow;
+    else if (moves) endRow = clamp(row < endRow ? row : row > endRow + 1 ? row - 1 : endRow, 0, Math.max(0, rows - 2));
+    set(cards, 'transform', `translateY(${-endRow * cardStep[1]}px)`);
+    nexts.forEach((n, k) => {
+      n.e.classList.toggle('on', zone === 'grid' && k === choice);
+      if (Math.floor(k / perRow) < endRow + 3) loadCard(n);
+    });
+    tops().forEach((c, i) => c.e.classList.toggle('on', zone === 'line' && i === choice));
+    const on = zone === 'grid' && !!nexts[choice];
+    if (on) {
+      if (!ring.classList.contains('in')) { ring.style.transition = 'opacity .2s'; ring.getBoundingClientRect(); }
+      set(ring, 'transform', `translate(${choice % perRow * cardStep[0]}px, ${row * cardStep[1]}px)`);
+      ring.getBoundingClientRect();
+      ring.style.transition = '';
+    }
+    ring.classList.toggle('in', on);
+    front();
+  }
+
+  function startSoon() {
+    const count = el('div', 'count');
+    count.style.setProperty('--for', '10s');
+    nexts[0].pic.append(count);
+    soon = { card: nexts[0], at: performance.now() + 10000, count };
     countDown();
+    count.getBoundingClientRect();
+    count.classList.add('in');
   }
   function countDown() {
-    const left = Math.ceil((soon.at - performance.now()) / 1000), { first } = soon;
-    if (left <= 0) { hide(); go(first.id, startOf(first)); } else soon.words.textContent = `Plays in ${left}`;
+    const left = Math.ceil((soon.at - performance.now()) / 1000);
+    if (left <= 0) { const { card } = soon; stopSoon(); openNext(card); } else soon.count.textContent = `Plays in ${left}`;
   }
   function stopSoon() {
     if (!soon) return;
-    soon.words.textContent = soon.was;
-    soon.words.classList.remove('soon');
+    const { count } = soon;
     soon = null;
+    count.classList.remove('in');
+    setTimeout(() => count.remove(), 300);
   }
+
+  /** In a party it is asked first whether it plays now. */
+  function pickCard(card) {
+    stopSoon();
+    const b = card.pic.getBoundingClientRect();
+    if (!askFor(card.n, { x: b.left + b.width * .12, y: b.top + b.height * .62 }, () => openNext(card))) openNext(card);
+  }
+  /** The picture grows out of its card over everything, stays until the next film runs, and then dissolves into it. */
+  function openNext({ n, pic, img }) {
+    if (leaves === 'next') return;
+    const from = startOf(n), f = current, plain = () => { hide(); go(n.id, from, n.list); };
+    if (mode !== 'end' || tv.small || !img.naturalWidth || !pic.checkVisibility()) { plain(); return; }
+    leaves = 'next';
+    const w = innerWidth, h = innerHeight, b = pic.getBoundingClientRect(), s = Math.max(b.width / w, b.height / h), x = b.left + b.width / 2 - w * s / 2, y = b.top + b.height / 2 - h * s / 2;
+    const cutX = Math.max(0, (w - b.width / s) / 2), cutY = Math.max(0, (h - b.height / s) / 2), image = Object.assign(el('img'), { src: img.currentSrc || img.src }), grow = el('div', 'grow', image);
+    const how = { duration: 520, easing: 'cubic-bezier(.3, .7, .1, 1)', fill: 'both' };
+    let done = false;
+    const next = async () => {
+      if (done) return;
+      done = true;
+      const here = current === f && location.pathname === '/watch' && watched() === f.id && !tv.open;
+      const taken = here && await goFrom({ ...n, image: image.src }, from);
+      end.classList.add('gone'); // Under the picture, which would become darker while it fades.
+      hide();
+      setTimeout(() => grow.remove(), taken ? 120 : 0);
+      if (here && !taken) go(n.id, from, n.list);
+    };
+    image.decode().catch(() => {}).then(() => {
+      if (leaves !== 'next') return; // Left meanwhile.
+      root.append(grow);
+      end.classList.add('leaves');
+      image.animate([{ scale: b.width / (w * s) }, { scale: 1 }], how);
+      const a = grow.animate([{ transform: `translate(${x}px, ${y}px) scale(${s})`, clipPath: `inset(${cutY}px ${cutX}px round ${parseFloat(getComputedStyle(pic).borderTopLeftRadius) / s}px)` }, { transform: 'none', clipPath: 'inset(0px 0px round 0px)' }], how);
+      a.onfinish = next;
+      setTimeout(next, 1100); // Also when the page is too busy to say so.
+    });
+  }
+
+  /** From the start. What lies over the film goes at once, and its picture becomes clear when it runs again. */
+  function replay() {
+    if (isLive() || window.__vibecast?.refuses()) return;
+    leavesForFilm();
+    const p = player();
+    p.seekTo(0, true);
+    p.playVideo();
+  }
+  function leavesForFilm() {
+    if (leaves) return;
+    stopSoon();
+    leaves = 'replay';
+    end.classList.add('leaves');
+    const f = current, since = performance.now(), wait = setInterval(() => {
+      const v = film(), runs = v && !v.paused && !v.ended && !v.seeking && v.readyState > 2;
+      if (leaves === 'replay' && current === f && !runs && performance.now() - since < 4000) return;
+      clearInterval(wait);
+      if (leaves !== 'replay') return;
+      if (!runs && film()?.ended) { leaves = ''; end.classList.remove('leaves'); return; } // It did not start.
+      hide();
+    }, 50);
+  }
+
+  function endKey(k, repeat) {
+    if (leaves) return;
+    const x = k === 'ArrowLeft' ? -1 : k === 'ArrowRight' ? 1 : 0, y = k === 'ArrowUp' ? -1 : k === 'ArrowDown' ? 1 : k === 'PageUp' ? -2 : k === 'PageDown' ? 2 : 0;
+    if (k === 'Enter') {
+      if (repeat || performance.now() - endSince < 600) return; // Meant for the film, which ended just then.
+      if (zone === 'line') tops()[choice]?.run(); else if (nexts[choice]) pickCard(nexts[choice]);
+      return;
+    }
+    stopSoon();
+    if (zone === 'line') {
+      choice = clamp(choice + x, 0, tops().length - 1);
+      if (y > 0 && nexts.length) [zone, choice] = ['grid', Math.min(perRow - 1, nexts.length - 1)]; // Below the buttons, which are at the right.
+    } else {
+      const col = choice % perRow, row = Math.floor(choice / perRow), last = Math.floor((nexts.length - 1) / perRow);
+      if (x) choice = row * perRow + clamp(col + x, 0, Math.min(perRow - 1, nexts.length - 1 - row * perRow));
+      else if (y < 0 && !row) { if (!repeat && tops().length) [zone, choice] = ['line', 0]; }
+      else if (y) choice = Math.min(nexts.length - 1, clamp(row + y, 0, last) * perRow + col);
+    }
+    paintEnd();
+  }
+  end.addEventListener('wheel', e => {
+    e.preventDefault();
+    if (leaves) return;
+    stopSoon();
+    const was = endRow;
+    endRow = clamp(endRow + Math.sign(e.deltaY), 0, Math.max(0, Math.ceil(nexts.length / perRow) - 2));
+    if (was !== endRow) { zone = 'grid'; choice = Math.min(nexts.length - 1, endRow * perRow + choice % perRow); paintEnd(false); }
+  }, { passive: false });
 
   // ---- Buttons and mouse ----
 
   function key(k, repeat) {
     const across = k === 'ArrowLeft' ? -1 : k === 'ArrowRight' ? 1 : 0, along = k === 'ArrowUp' ? -1 : k === 'ArrowDown' ? 1 : 0, page = k === 'PageUp' ? -1 : k === 'PageDown' ? 1 : 0;
+    if (mode === 'end') { endKey(k, repeat); return; }
     if (mode === 'panel') {
-      stopSoon();
       if (along) move(along, 1, repeat);
       if (page) move(page, 4, repeat);
       if (across && !repeat && !over) {
@@ -1310,6 +1575,8 @@
     if (over) { settings(over.back); over = null; e.preventDefault(); return; }
     // From a reply, Back first leads to the comment it answers.
     if (mode === 'panel' && items[chosen]?.e.classList.contains('reply') && items[chosen].leave) { items[chosen].leave(); e.preventDefault(); return; }
+    if (mode === 'panel' && film()?.ended && endOf === current) { showEnd(); e.preventDefault(); return; } // Back to where the comments were opened.
+    if (leaves === 'next') { e.preventDefault(); return; } // It is a moment away.
     const last = film()?.ended || (mode === 'line' && film()?.paused);
     hide();
     if (!last) e.preventDefault();
@@ -1320,7 +1587,7 @@
     return from + clamp((e.clientX - r.left) / r.width, 0, 1) * ((s.seekableEnd || s.duration) - from);
   };
   addEventListener('pointermove', e => {
-    if (!e.isTrusted || (!e.movementX && !e.movementY) || mode === 'panel' || !active()) return;
+    if (!e.isTrusted || (!e.movementX && !e.movementY) || mode === 'panel' || mode === 'end' || !active()) return;
     if (mode !== 'bar') pick = -1; // A mouse shows the buttons without choosing one.
     pointed = dragging || e.composedPath().includes(line);
     show('bar', pointed ? 10000 : 3000);
@@ -1349,7 +1616,6 @@
   line.onlostpointercapture = () => { if (dragging) { dragging = pointed = false; goal = null; spot.classList.remove('in'); paintTime(); } };
   body.addEventListener('wheel', e => {
     e.preventDefault();
-    stopSoon();
     scroll += e.deltaY;
     mark();
     if (scroll > list.offsetHeight - body.clientHeight * 2) view.extend?.();
@@ -1357,15 +1623,15 @@
 
   // Media buttons and clicks reach the player by themselves. The bar follows what it does.
   const main = e => e.target === film() && e.target.currentTime > 0 && active();
-  addEventListener('pause', e => { if (!main(e)) return; skipped = -Infinity; if (!e.target.ended && mode !== 'panel' && mode !== 'bar' && goal === null) show('line'); else if (mode) paint(); }, true);
-  addEventListener('play', e => { if (!main(e)) return; if (mode === 'line') show('line', 1500); else if (mode) paint(); }, true);
+  addEventListener('pause', e => { if (!main(e)) return; skipped = -Infinity; if (!e.target.ended && mode !== 'panel' && mode !== 'end' && mode !== 'bar' && goal === null) show('line'); else if (mode) paint(); }, true);
+  addEventListener('play', e => { if (!main(e)) return; if (mode === 'end') leavesForFilm(); else if (mode === 'line') show('line', 1500); else if (mode) paint(); }, true);
   addEventListener('ended', e => { if (main(e)) ended(); }, true);
   addEventListener('resize', () => { if (mode === 'panel') placeFilm(); });
 
   Object.defineProperty(window, '__vibecastWatch', { value: Object.freeze({
     controls, choose: chooseOption, script,
-    chosen: () => mode === 'bar' && deep ? picks[pickNext]?.n : null,
-    describe: () => JSON.stringify({ active: active(), mode, jump: !jumpButton.classList.contains('in') ? '' : jumpName.textContent + (jumpButton.classList.contains('on') ? ', chosen' : ''), deep, pickNext, picks: picks.length, recommended: picks[pickNext]?.n.title, button: shown()[pick]?.id, tab, over: !!over, chosen, items: items.length, scroll: Math.round(scroll), text: items[chosen]?.e.innerText.slice(0, 160), subtitles: subtitled(), liked: rated('like'), disliked: rated('dislike'), toast: toast.classList.contains('in') ? toast.textContent : '', track: trackName(captions('track')), tracks: tracks().length, goal, at: player()?.getProgressState?.().current, paused: film()?.paused, chapter: part.textContent, title: name.textContent, soon: !!soon }),
+    chosen: () => mode === 'end' ? zone === 'grid' && !leaves ? nexts[choice]?.n : null : mode === 'bar' && deep ? picks[pickNext]?.n : null,
+    describe: () => JSON.stringify({ end: mode === 'end' ? { zone, choice, title: zone === 'grid' ? nexts[choice]?.n.title : tops()[choice]?.e.textContent, count: nexts.length, row: endRow, leaves, soon: soon?.count.textContent } : null, active: active(), mode, jump: !jumpButton.classList.contains('in') ? '' : jumpName.textContent + (jumpButton.classList.contains('on') ? ', chosen' : ''), deep, pickNext, picks: picks.length, recommended: picks[pickNext]?.n.title, button: shown()[pick]?.id, tab, over: !!over, chosen, items: items.length, scroll: Math.round(scroll), text: items[chosen]?.e.innerText.slice(0, 160), subtitles: subtitled(), liked: rated('like'), disliked: rated('dislike'), toast: toast.classList.contains('in') ? toast.textContent : '', track: trackName(captions('track')), tracks: tracks().length, goal, at: player()?.getProgressState?.().current, paused: film()?.paused, chapter: part.textContent, title: name.textContent, soon: !!soon }),
   }) });
   if (document.documentElement) paint();
   else new MutationObserver((_, o) => { if (document.documentElement) { o.disconnect(); paint(); } }).observe(document, { childList: true });

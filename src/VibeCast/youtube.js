@@ -830,7 +830,7 @@
     document.documentElement.setAttribute('vibecast-over', '');
     open = busy = covering = true;
     all.classList.add('cover');
-    poster.src = goal.image || '';
+    if (!goal.image || poster.getAttribute('src') !== goal.image) poster.src = goal.image || '';
     stage.classList.add('on');
     set(stage, 'transform', 'none');
     set(stage, 'borderRadius', '0px');
@@ -872,12 +872,36 @@
     document.querySelector('#movie_player')?.pauseVideo?.();
     all.classList.remove('away');
     if (screen && open && !covering) saveList();
-    filmOpens();
     opened = null;
-    goal = { id, title, url: watchUrl(id, from), image, tries: 0 };
+    openCovered({ id, title, image }, from, true);
+    return true;
+  }
+  function openCovered({ id, title, image, list }, from, told) {
+    filmOpens();
+    goal = { id, title, url: watchUrl(id, from, list), image, tries: 0 };
     coverAll();
-    go(id, from, null, true);
+    go(id, from, list, told);
     untilItFills();
+  }
+  /**
+   * After the picture of the next film has grown over the one that is on: this screen takes it over until that film runs. The card in the list that everything
+   * began with stays the one to go back to. False when the film has to be opened without that.
+   */
+  async function goFrom(v, from) {
+    const can = () => !busy && !open && !tiny && !hurry && !!document.querySelector('ytd-app')?.fire && isFilm(location.pathname);
+    if (!can()) return false;
+    poster.src = v.image || '';
+    await Promise.race([poster.decode().catch(() => {}), new Promise(r => setTimeout(r, 400))]); // Without a black moment in between.
+    if (!can()) return false;
+    rising?.();
+    clearInterval(waiting);
+    clearTimeout(timer);
+    sayLate();
+    all.classList.remove('away');
+    stage.style.transition = 'none'; // It fades in otherwise, and the last film would shine through.
+    openCovered(v, from, false);
+    stage.getBoundingClientRect();
+    stage.style.transition = '';
     return true;
   }
   /** Leaves a film that does not start for this screen, which shows itself again when its page is there. */
@@ -1474,7 +1498,7 @@
     script: () => window.__vibecastWatch?.script() ?? null,
     /** What is highlighted, here or in the row under a playing film, to put it into a queue. */
     chosen() { const v = open ? !busy && item() : window.__vibecastWatch?.chosen?.(); return v?.id?.length === 11 ? { url: new URL(watchUrl(v.id), location.href).href, title: v.title || '', image: `https://i.ytimg.com/vi/${v.id}/hq720.jpg` } : null; },
-    kit: { el, set, text, find, read, post, icon, go, seenOf, marksOf, startOf, signedIn, signIn, askFor }, // For watch.js, the screen over a playing film.
+    kit: { el, set, text, find, read, post, icon, go, seenOf, marksOf, startOf, signedIn, signIn, askFor, goFrom }, // For watch.js, the screen over a playing film.
     describe: () => JSON.stringify({ swap, open, site, screen, zone, at, top, index: row()?.index, rows: rows.map(r => `${r.name}:${r.items.length}`), title: item()?.title, wanted, playing, seconds, previewAt: previewAt(), sound, busy, state, covering, late: late.classList.contains('in') ? late.innerText : '' }),
   }) });
   function begin() {

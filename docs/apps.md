@@ -44,6 +44,8 @@ While a video plays:
 | Channel up/down | Next or previous chapter |
 | Back | Closes what is open, then the video |
 
+When a video ends, its last picture dims and goes out of focus, and large recommendations come up over it. The first one is selected. OK plays the selected one, which grows out of its card and fades into the video. Up leads to **Replay**, which starts the same video again, and to **Comments**. With YouTube's autoplay on, the first one plays after 10 seconds, unless you press something before that. Back goes to where you opened the video. The colors go with the theme of your home page.
+
 **5.1 surround**: videos that were uploaded with 5.1 play in 5.1 by themselves, without an account or YouTube Premium. Your TV or receiver has to take 5.1 over HDMI, **Automatic surround output** has to be on under **Settings > Sound**, and Windows needs a Dolby Digital Plus decoder, which many PCs come with. Otherwise you hear YouTube's stereo. The player shows **5.1 surround** beside the channel when it plays. **Details** says why a video plays in stereo: many videos, also ones called a 5.1 test, were uploaded without 5.1.
 
 **Jump ahead**: when you skip forward in a part that most people skip, such as a sponsor's message, a button offers to go to where they carry on watching. A dot on the timeline shows the place. Press OK while the button is white, or click it. After a few seconds it goes away by itself, and Back closes it at once. This is YouTube's own feature. It needs YouTube Premium, and YouTube doesn't have it for every video.

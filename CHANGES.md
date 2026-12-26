@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- YouTube: when a video ends, large recommendations and Replay come up in the middle, over its blurred last picture
+- YouTube: the video you choose there grows out of its card and fades into the video
 - The menus fade to the colors of another theme instead of jumping to them
 
 ## 0.1.274
