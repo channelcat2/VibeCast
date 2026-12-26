@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 namespace VibeCast.Core;
 
 /// <summary>What kind of thing can be won.</summary>
-public enum PrizeKind { Any, Film, Series, Video }
+public enum PrizeKind { Any, Film, Series, Video, Game }
 
 /// <summary>
 /// What somebody wants to play for: which films, series or videos go into the machines. It is chosen from a list, or said in one's own words, which
@@ -35,7 +35,7 @@ public sealed partial record PrizeWish(string Name)
     public int Person { get; init; } = -1;
     /// <summary>The number of a title that it should be like, or -1.</summary>
     public int Like { get; init; } = -1;
-    /// <summary>What to look for on YouTube.</summary>
+    /// <summary>What to look for on YouTube, or among the games.</summary>
     public string Words { get; init; } = "";
     /// <summary>Something in the words said what it should be. Otherwise they are only words.</summary>
     public bool Clear { get; init; } = true;
@@ -76,7 +76,17 @@ public sealed partial record PrizeWish(string Name)
         // A title comes first, for its name can have any of the other words in it.
         if (Similar().Match(text) is { Success: true } m && named(m.Groups[1].Value.Trim()) is >= 0 and var like) { wish = wish with { Like = like }; clear = true; text = text[..m.Index]; }
 
-        if (Has("videos?|youtube|clips?|vlogs?|trailers?")) { wish = wish with { Kind = PrizeKind.Video, Words = Fillers().Replace(text, " ").Trim() is { Length: > 0 } w ? Spaces().Replace(w, " ") : "best videos of the week" }; return wish; }
+        // "Retro" and "classic" say what kind of game, and not how old a film is.
+        if (Has("(?:some|any|a|an|video|retro|console|arcade|computer|old|classic) games?|games|consoles?|something to play") && !Has("hunger games|videos|youtube|clips?|trailers?|movies?|films?|series|shows?"))
+        {
+            var rest = GameWord().Replace(text, " ");
+            var at = Years(text);
+            var unplayed = Has("never played|(?:have not|haven t|havent) played|unplayed|new to (?:me|us)");
+            if (at is not null) rest = YearWord().Replace(rest, " ");
+            if (unplayed) rest = PlayedWord().Replace(rest, " ");
+            return wish with { Kind = PrizeKind.Game, FromYear = at?.From, ToYear = at?.To, New = unplayed, Words = Spaces().Replace(Fillers().Replace(rest, " "), " ").Trim() };
+        }
+        if (Has("videos?|youtube|clips?|vlogs?|trailers?")) { wish = wish with { Kind = PrizeKind.Video, Words = Typed(said) }; return wish; }
         if (Has("series|shows?|tv|binge|sitcoms?|seasons?")) { wish = wish with { Kind = PrizeKind.Series }; clear = true; }
         if (Has("movies?|films?|flicks?")) { wish = wish with { Kind = wish.Kind == PrizeKind.Series ? PrizeKind.Any : PrizeKind.Film }; clear = true; }
 
@@ -138,6 +148,18 @@ public sealed partial record PrizeWish(string Name)
         return Regex.Match(text, @"\b(?:from|of|in) ((?:19|20)\d\d)\b") is { Success: true } one && int.Parse(one.Groups[1].Value, CultureInfo.InvariantCulture) is var only ? (only, only) : null;
     }
 
+    /// <summary>
+    /// What one would type into YouTube for it. The words stay as they are, for "YouTube Poop" or "Epic Rap Battles" mean something only together. Only what
+    /// is said to whoever listens goes.
+    /// </summary>
+    private static string Typed(string said)
+    {
+        var s = Polite().Replace(Spaces().Replace(said, " ").Trim().TrimEnd('.', '!', '?', ','), "");
+        s = OnYouTube().Replace(s, "").Trim();
+        s = Regex.Replace(s, @"^play\s+(?:some\s+|me\s+)?(?=\S+\s+\S)", "", RegexOptions.IgnoreCase);
+        return Regex.IsMatch(s, @"^(?:(?:good|great|best|fun|random|youtube)\s+)*(?:videos?|clips?|youtube)?$", RegexOptions.IgnoreCase) ? "best videos of the week" : s;
+    }
+
     /// <summary>Small letters without signs and accents.</summary>
     internal static string Plain(string s)
     {
@@ -162,5 +184,9 @@ public sealed partial record PrizeWish(string Name)
     [GeneratedRegex(@"\b(?:under|less than|below|shorter than|at most|up to|within) (?:an? )?(\w+) (min\w*|hours?)( and a half)?\b")] private static partial Regex Under();
     [GeneratedRegex(@"\b(?:some|something|any|a|an|the|me|us|give|show|find|get|make|want|would|like|i|we|to|play|for|watch|please|can|you|videos?|youtube|clips?|on|from|let|lets|s|pack|of|with)\b")] private static partial Regex Fillers();
     [GeneratedRegex(@"^(?:(?:hey|ok|okay|please|can you|could you|i want|i'd like|i would like|we want|we'd like|give me|give us|show me|show us|find me|find us|find|make me|make us|get me|get us|let's play for|let's watch|play for|to watch|to see|some|a pack of|a pack with)\s+)+", RegexOptions.IgnoreCase)] private static partial Regex Polite();
+    [GeneratedRegex(@"\b(?:(?:video|retro|console|computer|old|classic) )?games?\b|\bconsoles?\b|\bsomething to play\b|\b(?:good|best|fun|great|random)\b")] private static partial Regex GameWord();
+    [GeneratedRegex(@"\b(?:between|before|until|till|after|since|from|and|early|late)\b|\b\d{2,4} ?s?\b|\b(?:seventies|eighties|nineties|noughties|aughts|two thousands)\b")] private static partial Regex YearWord();
+    [GeneratedRegex(@"\b(?:that|which|have not|have|haven t|havent|never|played|unplayed|new)\b")] private static partial Regex PlayedWord();
+    [GeneratedRegex(@"\s+(?:on|from|off) youtube$|\s+please$", RegexOptions.IgnoreCase)] private static partial Regex OnYouTube();
     [GeneratedRegex(@"\s+")] private static partial Regex Spaces();
 }

@@ -30,6 +30,7 @@ internal sealed class WheelScene : GameScene
         _angle = Chance.NextSingle() * MathF.Tau;
         (Frame.Low, Frame.High) = (new(0.012f, 0.012f, 0.034f), new(0.045f, 0.040f, 0.130f));
     }
+    public override (int Left, int Of)? Tries => (_spun ? 0 : 1, 1);
     public override IEnumerable<(Nav Key, string Does)> Hints => _spun ? [] : [(Nav.Select, "Spin when the lamps are full")];
 
     private float Power => 0.5f + 0.5f * MathF.Sin(Time * 2.6f - 1.2f);

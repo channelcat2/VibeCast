@@ -65,6 +65,7 @@ internal sealed class PlayerButtons : Canvas
             x += round.Width + Gap;
             _all.Add(round);
         }
+        Width = Math.Max(0, x - Gap); // So that what stands beside them knows where they end.
         foreach (var gone in old.Values) Children.Remove(gone);
         Index = Math.Max(0, _all.FindIndex(r => r.Button.Id == focus));
         Paint();

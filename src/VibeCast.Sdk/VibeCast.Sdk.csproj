@@ -13,6 +13,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="VibeCast" />
     <InternalsVisibleTo Include="AvatarShots" />
+    <InternalsVisibleTo Include="Smooth" />
     <EmbeddedResource Include="avatar.hlsl" LogicalName="avatar.hlsl" />
     <EmbeddedResource Include="emoji\*" LogicalName="emoji/%(Filename)%(Extension)" />
     <ProjectReference Include="..\VibeCast.Core\VibeCast.Core.csproj" />

@@ -1,6 +1,7 @@
-// Smooth <seconds> [full|home] [theme=planes] [away=10] [menu=4] [cores=8] [busy=2] [heavy=8] [layers=20] [size=3840x2160] [page=<address of tools/DemoServer> [anew] [moves=1] [shot=a.png]]: how evenly the pictures of Airplanes or another theme come
+// Smooth <seconds> [full|home] [theme=planes] [away=10] [menu=4] [cores=8] [busy=2] [heavy=8] [layers=20] [size=3840x2160] [page=<address of tools/DemoServer> [anew] [moves=1 [rest=20]] [shot=a.png]]: how evenly the pictures of Airplanes or another theme come
 // and how evenly it moves in them, and how many of them Windows really has to show. With away the page leaves for so many seconds again and again.
 // With page it is the whole home page that is measured, and anew draws all of it for each picture of the theme.
+// With rest somebody goes through it for 4 seconds and then leaves it alone for so many, again and again: how the first second is, and how those after it.
 // Its window is hidden by Windows (cloaked) from before it is shown until it is gone, takes no keys and no mouse and is in no list. Keep runs short: it
 // draws as fast as the screen. VIBECAST_DATA is its folder, VIBECAST_OUTSIDE where the invented flights are.
 using System.Diagnostics;
@@ -13,8 +14,9 @@ using System.Windows.Threading;
 using VibeCast;
 
 if (Environment.GetEnvironmentVariable("VIBECAST_DATA") is not { Length: > 0 }) { Console.WriteLine("Set VIBECAST_DATA to a scratch folder first."); return 2; }
-var tabs = args[0] == "plex" ? args[1] : null; // See PlexTabs.cs.
-var seconds = tabs is not null ? 0 : double.Parse(args[0], System.Globalization.CultureInfo.InvariantCulture);
+var tabs = args[0] is "plex" or "plexrest" ? args[1] : null; // See PlexTabs.cs.
+var bars = args[0] == "bar"; // See Bars.cs.
+var seconds = tabs is not null || bars ? 0 : double.Parse(args[0], System.Globalization.CultureInfo.InvariantCulture);
 string Of(string key, string or) => args.FirstOrDefault(a => a.StartsWith(key + "=", StringComparison.Ordinal))?[(key.Length + 1)..] ?? or;
 var full = !args.Contains("home");
 var size = Of("size", "3840x2160").Split('x').Select(int.Parse).ToArray();
@@ -24,7 +26,9 @@ var lazy = new HashSet<int>();
 if (int.Parse(Of("cores", "0")) is > 0 and var cores) Process.GetCurrentProcess().ProcessorAffinity = (nint)((1L << cores) - 1) << 8;
 for (var i = 0; i < int.Parse(Of("busy", "0")); i++) new Thread(() => { lock (lazy) lazy.Add(GetCurrentThreadId()); while (!Volatile.Read(ref stop)) Thread.SpinWait(200); }) { IsBackground = true }.Start();
 ThemePainter.Heavy = int.Parse(Of("heavy", "0")); // The land so many times more for each picture, as on a slower card.
-var page = new Thread(tabs is null ? Run : () => PlexTabs.Run(tabs, size, w => { var on = 1; return DwmSetWindowAttribute(w.Handle, 13, ref on, 4) == 0 && Cloaked(w.Handle); }, w => { SetWindowPos(w.Handle, 1, 0, 0, 0, 0, 0x1 | 0x2 | 0x10 | 0x40); if (!Cloaked(w.Handle)) ShowWindow(w.Handle, 0); }));
+bool Hide(HwndSource w) { var on = 1; return DwmSetWindowAttribute(w.Handle, 13, ref on, 4) == 0 && Cloaked(w.Handle); }
+void Show(HwndSource w) { SetWindowPos(w.Handle, 1, 0, 0, 0, 0, 0x1 | 0x2 | 0x10 | 0x40); if (!Cloaked(w.Handle)) ShowWindow(w.Handle, 0); }
+var page = new Thread(bars ? () => Bars.Run(size, args.Contains("layered"), int.Parse(Of("times", "6")), Hide, Show) : tabs is null ? Run : args[0] == "plexrest" ? () => PlexTabs.Rest(tabs, size, Of, Hide, Show) : () => PlexTabs.Run(tabs, size, Hide, Show));
 page.SetApartmentState(ApartmentState.STA);
 page.Start();
 page.Join();
@@ -59,6 +63,7 @@ void Run()
         turns.Start();
     }
     var backs = new List<long>();
+    var (starts, came) = (new List<long>(), new List<long>()); // When somebody began to go through the page after a rest, and each picture of the page.
     // The page goes out of sight and comes back again and again, as with an app opened from it. After more than 8 seconds the theme has let go of its pictures.
     if (int.Parse(Of("away", "0")) is > 0 and var away)
     {
@@ -119,8 +124,14 @@ void Run()
         if (Of("moves", "") != "")
         {
             var (step, steps) = (0, new[] { Nav.Right, Nav.Right, Nav.Down, Nav.Right, Nav.Down, Nav.Up, Nav.Left, Nav.Up, Nav.Left, Nav.Left });
-            var goes = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(450) };
-            goes.Tick += (_, _) => home.OnNav(steps[step++ % steps.Length]);
+            var goes = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(int.Parse(Of("every", "450"))) };
+            var (rest, turn) = (double.Parse(Of("rest", "0"), System.Globalization.CultureInfo.InvariantCulture), Stopwatch.StartNew());
+            goes.Tick += (_, _) =>
+            {
+                if (rest > 0 && turn.Elapsed.TotalSeconds is > 4 and var t) { if (t < 4 + rest) return; turn.Restart(); }
+                if (rest > 0 && (starts.Count == 0 || turn.ElapsedMilliseconds < 5 && Stopwatch.GetElapsedTime(starts[^1]).TotalSeconds > 1)) starts.Add(Stopwatch.GetTimestamp());
+                home.OnNav(steps[step++ % steps.Length]);
+            };
             goes.Start();
         }
     }
@@ -130,13 +141,15 @@ void Run()
     var looks = new List<(double At, uint Sum, long Clock)>();
     view.Traced = (at, content) => all.Add((at.TotalMilliseconds, content * 1000));
     var last = TimeSpan.Zero;
-    CompositionTarget.Rendering += (_, e) => { var t = ((RenderingEventArgs)e).RenderingTime; if (t != last) { last = t; beats.Add(t.TotalMilliseconds); } };
+    CompositionTarget.Rendering += (_, e) => { var t = ((RenderingEventArgs)e).RenderingTime; if (t != last) { last = t; beats.Add(t.TotalMilliseconds); came.Add(Stopwatch.GetTimestamp()); } };
     // What keeps the thread of the page busy for long.
+    var busies = new List<(long At, double Ms, string What)>();
     var (started, long1) = (0L, new List<string>());
     var name = typeof(DispatcherOperation).GetProperty("Name", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
     Dispatcher.CurrentDispatcher.Hooks.OperationStarted += (_, _) => started = Stopwatch.GetTimestamp();
     Dispatcher.CurrentDispatcher.Hooks.OperationCompleted += (_, e) =>
     {
+        if (Stopwatch.GetElapsedTime(started).TotalMilliseconds is > 8 and var took) busies.Add((started, took, WayHome.Name(e.Operation)));
         if (Stopwatch.GetElapsedTime(started).TotalMilliseconds is > 4 and var ms && began.Elapsed.TotalSeconds > 4) long1.Add($"{began.Elapsed.TotalSeconds:0.00}: {name?.GetValue(e.Operation)} {ms:0.0} ms");
     };
     var (lates, cleared) = (new List<string>(), GC.GetTotalPauseDuration());
@@ -176,6 +189,19 @@ void Run()
         {
             var part = looks.ToArray().Where(l => l.Clock > b && Stopwatch.GetElapsedTime(b, l.Clock).TotalSeconds < 2).Select(l => (Ms: Stopwatch.GetElapsedTime(b, l.Clock).TotalMilliseconds, l.Sum)).ToList();
             Console.WriteLine($"back: something to see after {part.FirstOrDefault(l => l.Sum != 0).Ms:0} ms, then black again at {string.Join(", ", part.SkipWhile(l => l.Sum == 0).Where(l => l.Sum == 0).Select(l => $"{l.Ms:0}"))}");
+        }
+        foreach (var s in starts)
+        {
+            string Part(double a, double b)
+            {
+                var c = came.Select(x => Stopwatch.GetElapsedTime(s, x).TotalMilliseconds).Where(x => x >= a && x < b).ToList();
+                var seen = looks.ToArray().Select(l => (Ms: Stopwatch.GetElapsedTime(s, l.Clock).TotalMilliseconds, l.Sum)).Where(l => l.Ms >= a && l.Ms < b).ToList();
+                var other = seen.Zip(seen.Skip(1), (x, y) => (y.Ms, New: x.Sum != y.Sum)).Where(x => x.New).Select(x => x.Ms).ToList();
+                static string Of(List<double> l) { var g = l.Zip(l.Skip(1), (x, y) => y - x).ToList(); return $"{l.Count} (over 20 ms {g.Count(x => x > 20)}, worst {g.DefaultIfEmpty().Max():0})"; }
+                return $"page {Of(c)}, seen {Of(other)}";
+            }
+            Console.WriteLine($"after a rest: first second {Part(0, 1000)}; second {Part(1000, 2000)}; third {Part(2000, 3000)}");
+            foreach (var b in busies.Where(b => Stopwatch.GetElapsedTime(s, b.At).TotalMilliseconds is > -50 and < 1000)) Console.WriteLine($"    {b.Ms:0} ms at {Stopwatch.GetElapsedTime(s, b.At).TotalMilliseconds:0}: {b.What}");
         }
         Console.WriteLine($"still hidden: {Cloaked(source.Handle)}");
         var gaps = beats.Zip(beats.Skip(1), (a, b) => b - a).Order().ToList();

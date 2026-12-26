@@ -202,7 +202,7 @@ public sealed class PlexItem
         _ when Catalog is { } c => c.Note,
         "episode" => $"S{ParentIndex} · E{Index} · {Title}",
         "season" => Title,
-        "web" or "person" or "door" => Tagline ?? "",
+        "web" or "person" or "door" or "playlist" or "collection" => Tagline ?? "",
         "clip" => Subtype switch { "trailer" => "Trailer", "behindTheScenes" => "Behind the scenes", "deletedScene" => "Deleted scene", "interview" => "Interview", "featurette" => "Featurette", _ => "Extra" },
         "show" when LeafCount is > 0 => $"{LeafCount} episodes",
         _ => Year?.ToString() ?? "",

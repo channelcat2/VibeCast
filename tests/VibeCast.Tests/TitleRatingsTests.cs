@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text;
+using System.Text.Json;
 using VibeCast.Core;
 using Xunit;
 
@@ -149,8 +150,8 @@ public class NetflixRatingsTests(HeadlessEdge edge) : NetflixScreenTestsShared(e
             for (const v of a.data.unifiedEntities) Object.assign(v, { latestYear: 2020 + v.videoId % 10, runtimeSec: 6000 }, v.videoId === 50 ? { numSeasonsLabel: '2 Seasons' } : {});
             return new Response(JSON.stringify(a));
         };
-        window.inside = s => [...document.querySelectorAll('*')].find(e => e.shadowRoot?.querySelector('.stage'))?.shadowRoot.querySelector(s);
-        """;
+        """ + Inside;
+    private const string Inside = "window.inside = s => [...document.querySelectorAll('*')].find(e => e.shadowRoot?.querySelector('.stage'))?.shadowRoot.querySelector(s);";
 
     [Fact]
     public async Task RatingsAreShownWhenTheyAreWanted()
@@ -187,6 +188,31 @@ public class NetflixRatingsTests(HeadlessEdge edge) : NetflixScreenTestsShared(e
         await page.Wait("inside('.card.on .rated')?.textContent === '58%'");
         await page.Evaluate("window.__vibecastRatings = 'tmdb'; __vibecastTv.ratings()");
         await page.Wait("inside('.rows').querySelectorAll('.rated').length === 2");
+
+        // Only the selected title shows its own. It goes along with the selection, and leaves with it.
+        const string Seen = "[...inside('.rows').querySelectorAll('.rated')].filter(e => getComputedStyle(e).visibility === 'visible' && +getComputedStyle(e).opacity > .99).map(e => e.textContent + !!e.closest('.card.on')).join()";
+        await page.Wait($"{Seen} === '8.1true'");
+        await page.Evaluate("__vibecastTv.rated('2', [['TMDB', '6.6', 'clapper', 'tmdb']])");
+        await page.Wait("inside('.rows').querySelectorAll('.rated').length === 3");
+        Assert.Equal("\"8.1true\"", await page.Evaluate(Seen));
+        var spot = JsonDocument.Parse(await page.Evaluate("(r => [r.left + r.width / 2, r.top + 30].map(Math.round))([...inside('.rows').querySelectorAll('.card')].find(c => c.querySelector('.rated')?.textContent === '6.6').querySelector('.pic').getBoundingClientRect())")).RootElement;
+        foreach (var by in new[] { 0, 12, 24 }) await page.Move(spot[0].GetInt32() + by, spot[1].GetInt32() + by);
+        await page.Wait($"{Seen} === '6.6true'");
+        Assert.Empty(page.Errors);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task WhatWasWatchedHasNone(bool begun)
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        const string Again = "let site; Object.defineProperty(window, 'netflix', { get: () => site, set(v) { site = v; v.reactContext.models.graphql.data['Page:1']['sections({\"first\":8})'].edges[1].node.displayString = 'Watch It Again'; } });";
+        await using var page = await OpenNetflixFilm("/browse", end.Token, "window.__vibecastRatings = 'imdb';" + Inside + (begun ? Begun : Again));
+        await page.Until(d => IsOpen(d, "home") && Filled(d) >= 2, "the screen with its rows");
+        await page.Evaluate("['1', '2', '50'].forEach(i => __vibecastTv.rated(i, [['IMDb', '8.4', 'star', 'imdb']]))");
+        await page.Wait("!!inside('.card.on .rated')"); // The first row has them.
+        Assert.Equal("[true,0,0]", await page.Evaluate("(r => [r.querySelectorAll('.card').length > 0, r.querySelectorAll('.rated').length, r.querySelectorAll('.rateable').length])(inside('.rows').querySelectorAll('.row')[1])"));
         Assert.Empty(page.Errors);
     }
 

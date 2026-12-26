@@ -484,6 +484,9 @@ internal sealed class Finder(MainWindow window) : IGuide
         return all;
     }
 
+    /// <summary>All games there are, each with the app it is in.</summary>
+    internal IReadOnlyList<(PluginApp App, AppGame Game, Pick Pick)> Playable() => [.. AllGames().Select(g => (g.App, g.Game, OfGame(g.App, g.Game)))];
+
     private List<Pick> Games(string words, int most) =>
         [.. AllGames().Select(g => (g.App, g.Game, Fits: GameWords.Fits(words, g.Game.Title, $"{g.Game.Detail} {g.Game.Genre}", g.Game.About))).Where(g => g.Fits > 0).OrderByDescending(g => g.Fits).ThenBy(g => g.Game.Title).Take(most).Select(g => OfGame(g.App, g.Game))];
 

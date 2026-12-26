@@ -1247,7 +1247,7 @@
     p.getBoundingClientRect();
     all.getBoundingClientRect();
     all.classList.remove('away');
-    put({ transition: `transform .55s cubic-bezier(.3, .7, .1, 1), clip-path .55s cubic-bezier(.3, .7, .1, 1), opacity ${lid ? '.12s 1.24s' : '.3s .5s'}`,
+    put({ transition: `transform .55s cubic-bezier(.3, .7, .1, 1), clip-path .55s cubic-bezier(.3, .7, .1, 1), opacity ${lid ? '.12s 1.24s' : '.3s .55s'}`,
       transform: `translate(${vibecastBeside() + left + r.offset + r.index * step - s * x}px, ${r.y + head - s * y}px) scale(${s})`, 'clip-path': `inset(${y}px ${x}px round ${16 / s}px)`, opacity: '0' });
     // It has landed. Its last picture stands still while the card's own one comes in over it, from the edges to the middle.
     const landed = lid && setTimeout(() => {

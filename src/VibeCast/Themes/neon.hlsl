@@ -1,85 +1,94 @@
-// An endless drive along the sea into a sunset of the eighties. The road is real perspective, and moves. The car, the palms, lamps and signs, and the far shore with its
-// city were built and lit by this same sunset ahead of time, see tools/Rooms.
-Texture2D<float4> Far : register(t1);   // The far shore, and how solid it is.
-Texture2D<float4> Side : register(t2);  // What stands along the road: three palms and a lamp, and below them three signs.
-Texture2D<float4> Small : register(t3); // The same, a quarter as large, for what is far away.
-Texture2D<float4> Car : register(t4);
+// An endless drive along the sea into a sunset of the eighties. The sky, the ground, the sea and the wet road are made here. What stands and drives there are models that
+// were built and lit by this same evening ahead of time, see tools/Rooms/road.py; ThemeRoad.cs draws them and RoadTrip.cs knows where they are.
+Texture2D<float4> Far : register(t1);    // The far shore, and how solid it is.
+Texture2D<float4> Walls : register(t2);  // The light on all models.
+Texture2D<float4> Mirror : register(t3); // All models upside down, as the wet road shows them.
+Texture2DMS<float4> Many : register(t4);
+Texture2D<float4> Whole : register(t4);
+Texture2D<float4> Scene : register(t5);
+SamplerState Slanted : register(s2);
+struct Corner_ { float3 at; uint n, uv, c, m; };
+struct Placed { float4 x, y, z, more; };
+StructuredBuffer<Corner_> Corners : register(t10);
+StructuredBuffer<Placed> All : register(t11);
+cbuffer Trip : register(b2) { float4 Car, Eye_, Way, Count_; float4 Lights[80]; float4 Cars[8]; }; // See RoadTrip.Scene.
+cbuffer Each : register(b3) { uint First, Base_; float Upside, More_; float4 Part; };
 
-static const float Sky = 0.555, High = 1.15, Lens = 0.92; // The horizon, how high the camera is over the road in metres, and how much it brings near.
-static const float Road = 4.2, Speed = 17;                // Half as wide as the road is, and how fast we go.
+static const float Sky = 0.545, Lens = 0.92; // The horizon, and how much the lens brings near.
+static const float Speed = 17, Kerb = 4.55;  // How fast we go, and half as wide as the road is.
 static float Px;
 
-float3 light(float3 e) { return (exp2(e * 9.00282) - 1) / 64; } // log2(1 + 64 * 8), as in kit.py.
+float3 light(float3 e) { return (exp2(e * 9.00282) - 1) / 64; } // log2(1 + 64 * 8), as in roadpack.py.
+
 // The road winds in two long waves, one within the other. All that turns comes from here: the road ahead, what stands along it, and which way we look.
 static const float2 Winds = float2(0.115, 0.205), Sways = float2(0.088, 0.028), Waves = Winds / Speed; // How fast we pass each wave, how far it turns us, and how long it is.
 static float2 Now_, Next_; static float Head, Aim; // Where we are in the waves, which way the road leads here, and where on the screen what is far away stands.
 void steer(float t) { float2 w = Winds * t + float2(0, 2); Now_ = sin(w); Next_ = cos(w); Head = dot(Sways, Next_); Aim = -Head * Lens; }
-/// How far the road has turned away at that distance, and how much more it does with each metre. It leads to the far shore in the end, so both turn as one.
-float2 winding(float z) { float2 s, c; sincos(Waves * z, s, c); return float2(dot(Sways / Waves, Now_ * c + Next_ * s - Now_) - Head * z, dot(Sways, Next_ * c - Now_ * s) - Head); }
-float bend(float z) { return winding(z).x; }
+/// How far the road has turned away at that distance. It leads to the far shore in the end, so both turn as one.
+float bend(float z) { float2 s, c; sincos(Waves * z, s, c); return dot(Sways / Waves, Now_ * c + Next_ * s - Now_) - Head * z; }
 
 // ---- The sky ----
 
-static const float2 Sun_ = float2(0, 0.372); static const float Big = 0.200;
+static const float2 Sun_ = float2(0, 0.388); static const float Big = 0.150;
 
 float3 dusk(float up)
 {
-    float3 c = lerp(float3(1.30, 0.36, 0.30), float3(0.86, 0.10, 0.40), smoothstep(0.0, 0.15, up)); c = lerp(c, float3(0.30, 0.040, 0.40), smoothstep(0.10, 0.42, up));
-    c = lerp(c, float3(0.062, 0.018, 0.20), smoothstep(0.34, 0.76, up)); return lerp(c, float3(0.010, 0.008, 0.052), smoothstep(0.66, 1.12, up));
+    float3 c = lerp(float3(1.25, 0.42, 0.22), float3(0.74, 0.17, 0.26), smoothstep(0.0, 0.14, up)); c = lerp(c, float3(0.22, 0.062, 0.25), smoothstep(0.09, 0.38, up));
+    c = lerp(c, float3(0.050, 0.030, 0.13), smoothstep(0.30, 0.68, up)); return lerp(c, float3(0.010, 0.012, 0.045), smoothstep(0.58, 1.05, up));
 }
+/// The air before what is far away, at that place of the screen.
+float3 haze(float x) { return lerp(float3(0.20, 0.060, 0.19), float3(0.88, 0.27, 0.22), exp(-x * x * 2.6)); }
+float air(float z) { return exp(-max(z - 10, 0) * 0.0036); }
 
 /// Clouds in long banks: how thick, and how much of the light from below gets there.
 float2 bank(float2 p, float t)
 {
-    float2 q = float2(p.x * 1.15 + t * 0.0022, (p.y - Sky) * 6.5); q.y *= 1 + 0.6 * (Sky - p.y); float fold = clouds(q * float2(1.1, 0.8) + 3, 3); q += fold * float2(0.9, 0.35);
-    float a = clouds(q, 5), b = clouds(q + float2(-p.x * 0.10, 0.20), 4); return float2(smoothstep(0.42, 0.70, a), saturate(0.5 + (a - b) * 4.5));
+    float2 q = float2(p.x * 1.05 + t * 0.0016, (p.y - Sky) * 6.0); q.y *= 1 + 0.6 * (Sky - p.y); float fold = clouds(q * float2(1.1, 0.8) + 3, 4); q += fold * float2(1.0, 0.45);
+    float a = clouds(q, 6), b = clouds(q + float2(-p.x * 0.10, 0.16), 5); return float2(smoothstep(0.44, 0.62, a), saturate(0.42 + (a - b) * 5.5));
 }
 
 float3 heaven(float2 p, float t)
 {
-    float up = (Sky - p.y) / Sky; float3 c = dusk(up);
-    c += (stars(p * 46, 0.30, t) * 0.50 + stars(p * 19 + 5, 0.10, t) * 0.85 + falling(p, t, Px)) * smoothstep(0.32, 0.80, up);
-    // The sun: yellow above and pink below, and bars that run down over it.
-    float2 s = p - Sun_; float r = length(s), y = (s.y + Big) / (2 * Big), one = 11.0 / (2 * Big) * Px;
-    float run = (y - 0.40) * 11.0 - t * 0.09, f = frac(run), wide = lerp(0.05, 0.60, saturate((y - 0.40) / 0.60)), bars = y > 0.40 ? saturate((f - wide) / (one * 1.5) + 0.5) + saturate(0.5 - f / (one * 1.5)) : 1;
-    float3 sun = lerp(float3(2.05, 1.22, 0.25), float3(1.75, 0.10, 0.36), smoothstep(0.02, 0.92, y)); sun *= 1 + 0.25 * smoothstep(0.75, 1.0, r / Big);
-    float2 e = s * float2(0.80, 1.25); float halo = max(length(e) - Big, 0);
-    c += float3(1.0, 0.24, 0.34) * (exp(-max(r - Big, 0) * 16) * 0.50 + exp(-max(r - Big, 0) * 5) * 0.30) + float3(0.95, 0.16, 0.42) * exp(-halo * 2.3) * 0.20;
-    c = lerp(c, sun, inside(r - Big, Px) * saturate(bars));
+    float up = (Sky - p.y) / Sky, side = exp(-p.x * p.x * 1.1); float3 c = dusk(up) * lerp(0.55, 1, side);
+    c += (stars(p * 74, 0.22, t) * 0.34 + stars(p * 40 + 5, 0.07, t) * 0.60 + falling(p, t, Px)) * smoothstep(0.36, 0.85, up);
+    // The sun, large and low, redder where it goes into the haze, with thin layers of cloud across it.
+    float2 s = p - Sun_; float r = length(s), y = (s.y + Big) / (2 * Big);
+    float3 sun = lerp(float3(4.6, 2.75, 0.95), float3(3.3, 0.62, 0.34), smoothstep(0.05, 0.95, y)) * (1 - 0.18 * smoothstep(0.6, 1.0, r / Big));
+    float layers = 0; [unroll] for (int i = 0; i < 4; i++) { float at = 0.46 + i * 0.145, w = 0.016 + i * 0.011; layers = max(layers, smoothstep(w, w * 0.35, abs(y - at - 0.020 * (noise(float2(p.x * 9 + i * 7, t * 0.02 + i)) - 0.5)))); }
+    float e = max(r - Big, 0); c += float3(1.35, 0.42, 0.26) * (exp(-e * 15) * 0.60 + exp(-e * 4.6) * 0.34) + float3(0.95, 0.20, 0.36) * exp(-e * 2.0) * 0.16;
+    c = lerp(c, sun, inside(r - Big, Px * 1.5) * (1 - layers * 0.72));
     // Banks of clouds before it, lit from below and with bright edges near the sun.
-    float2 k = bank(p, t); float band = smoothstep(0.015, 0.10, up) * smoothstep(0.80, 0.34, up), near = exp(-r * r * 5);
-    float3 body = lerp(float3(0.135, 0.022, 0.19), float3(1.15, 0.26, 0.34), k.y * (0.45 + 0.55 * near)) + float3(1.3, 0.62, 0.30) * near * pow(k.y, 3) * 0.55; c = lerp(c, body, k.x * band * lerp(0.90, 0.55, near));
+    float2 k = bank(p, t); float band = smoothstep(0.015, 0.12, up) * smoothstep(0.95, 0.40, up), near = exp(-r * r * 4.5);
+    float3 body = lerp(float3(0.050, 0.022, 0.085), float3(1.15, 0.31, 0.27), k.y * (0.22 + 0.78 * near)) + float3(2.1, 1.05, 0.45) * near * pow(k.y, 3) * 0.70;
+    c = lerp(c, body, k.x * band * lerp(0.90, 0.62, near));
     return c;
 }
 /// The same as water and wet tar show it: drawn out downwards.
 float3 mirrored(float2 p, float t)
 {
-    float up = max((Sky - p.y) / Sky, 0); float3 c = dusk(up) * 0.8; float y = saturate((p.y - Sun_.y + Big) / (2 * Big)), x = p.x - Aim;
-    return c + lerp(float3(2.0, 0.85, 0.34), float3(1.7, 0.20, 0.45), y) * exp(-x * x * 34) * smoothstep(0.02, 0.10, p.y) * 0.95 + float3(1.0, 0.22, 0.36) * exp(-x * x * 5) * 0.20;
+    float up = max((Sky - p.y) / Sky, 0), x = p.x - Aim, y = saturate((p.y - Sun_.y + Big) / (2 * Big)); float3 c = dusk(up) * lerp(0.45, 0.95, exp(-x * x * 1.1));
+    return c + lerp(float3(4.0, 2.2, 0.75), float3(3.0, 0.62, 0.34), y) * exp(-x * x * 62) * smoothstep(0.10, 0.24, p.y) + float3(1.1, 0.34, 0.26) * exp(-x * x * 7) * 0.28;
 }
-
-// ---- What stands there ----
-
-/// Looks into the picture of what stands along the road. The field is where it starts, and how large it is, in parts of the picture; u goes from 0 to 1 in it.
-float4 standing(float4 field, float2 u, float across)
+/// What is around the car, as its paint shows it. d is a direction: right, up, ahead.
+float3 around(float3 d, float cover)
 {
-    if (any(u < 0.002) || any(u > 0.998)) return 0;
-    float2 at = field.xy + u * field.zw; float dots = across * field.z * 3072; // So many dots of the picture lie in a pixel.
-    float2 o = 0.25 * across * float2(field.z, field.z * 3072 / 2048); float4 c = 0;
-    [branch] if (dots < 2.2) c = Side.SampleLevel(Clamp, at + float2(o.x, o.y * 0.4), 0) + Side.SampleLevel(Clamp, at + float2(-o.x, -o.y * 0.4), 0) + Side.SampleLevel(Clamp, at + float2(-o.x * 0.4, o.y), 0) + Side.SampleLevel(Clamp, at + float2(o.x * 0.4, -o.y), 0);
-    else c = Small.SampleLevel(Clamp, at + float2(o.x, o.y * 0.4), 0) + Small.SampleLevel(Clamp, at + float2(-o.x, -o.y * 0.4), 0) + Small.SampleLevel(Clamp, at + float2(-o.x * 0.4, o.y), 0) + Small.SampleLevel(Clamp, at + float2(o.x * 0.4, -o.y), 0);
-    c *= 0.25; return float4(light(c.rgb), smoothstep(0.03, 0.97, c.a));
+    float az = atan2(d.x, d.z), ahead = exp(-(az - Head * -1) * (az + Head) * 0.75), up = max(d.y, 0);
+    float3 c = dusk(up * 1.15) * lerp(0.26, 0.95, ahead); float2 s = float2(az + Head, d.y - 0.17); c += float3(4.2, 1.9, 0.8) * exp(-dot(s, s) * 26) + float3(1.1, 0.34, 0.26) * exp(-dot(s, s) * 4) * 0.5;
+    c = lerp(c, float3(0.10, 0.070, 0.075), cover);
+    // Houses and trees at the sides, dark, with lights that run by.
+    float along = Way.x * 0.045 - d.z / max(abs(d.x), 0.12) * 0.35, high = 0.10 + 0.30 * noise(float2(along * 1.7, d.x > 0 ? 3 : 9)) * (d.x > 0 ? 0.45 : 1), wall = smoothstep(high + 0.05, high - 0.05, d.y) * smoothstep(0.25, 0.6, abs(d.x));
+    c = lerp(c, float3(0.045, 0.022, 0.055) + (d.x > 0 ? float3(0.30, 0.10, 0.12) : float3(0.75, 0.30, 0.42) * smoothstep(0.45, 0.8, noise(float2(along * 6, d.y * 9)))) * 0.8, wall);
+    return lerp(c, float3(0.030, 0.020, 0.036) + 0.10 * mirrored(float2(d.x * 0.6, Sky), 0) * ahead, smoothstep(0.02, -0.10, d.y));
 }
+/// How much a roof over the road keeps the sky away at that distance.
+float covered(float z) { return smoothstep(Way.z - 3, Way.z + 3, z) * smoothstep(Way.w + 3, Way.w - 3, z); }
 
-/// The car at q, in metres, with the road at 0: its light, and how solid it is.
-float4 car(float2 q) { float2 u = float2(0.4940 + 0.3112 * q.x, 0.7630 - 0.5190 * q.y); if (any(u < 0.01) || any(u > 0.99)) return 0; float4 c = Car.SampleLevel(Clamp, u, 0); return float4(light(c.rgb), smoothstep(0.04, 0.96, c.a)); }
+// ---- The ground ----
 
 float4 Show(Point v) : SV_Target
 {
     float t = Time.x; Px = Size.w; float2 p = place(v.uv); steer(t); float2 away = float2(p.x - Aim, p.y); // Where we look at what is far away.
-    float gone = t * Speed, under = p.y - Sky; float3 c;
-
-    // ---- Sky, and the far shore ----
+    float under = p.y - Sky; float3 c;
     if (under <= 0.0005)
     {
         c = heaven(away, t);
@@ -87,131 +96,174 @@ float4 Show(Point v) : SV_Target
         u.x = 1 - abs(1 - abs(u.x)); // Beyond its ends the picture goes on as in a mirror.
         if (all(u > 0) && all(u < 1))
         {
-            float2 o = float2(Px / (0.30 * Lens) * 0.62 * 576 / 3072, Px / (0.30 * Lens) * 0.62) * 0.25;
-            float4 f = (Far.SampleLevel(Clamp, u + float2(o.x, o.y * 0.4), 0) + Far.SampleLevel(Clamp, u + float2(-o.x, -o.y * 0.4), 0) + Far.SampleLevel(Clamp, u + float2(-o.x * 0.4, o.y), 0) + Far.SampleLevel(Clamp, u + float2(o.x * 0.4, -o.y), 0)) * 0.25;
-            float3 l = light(f.rgb); float edge = smoothstep(0, 0.02, u.y), city = smoothstep(0.32, 0.22, abs(u.x - 0.5));
-            // Windows go on and off, and the lines of the hills glow more and less. Nothing runs sideways there: only the road turns them.
-            l *= lerp(0.55 + 0.9 * smoothstep(0.35, 0.75, noise(float2(u.x * 90, u.y * 30 + t * 0.10))), 0.65 + 0.7 * smoothstep(0.30, 0.70, noise(float2(floor(u.x * 1100), floor(u.y * 190) + t * 0.12))), city);
-            float haze = exp(-(Sky - p.y) * 15); c = lerp(c, l * lerp(0.80, 1.0, city) + dusk(0.02) * haze * lerp(0.22, 0.42, city) + float3(0.030, 0.006, 0.055), f.a * edge);
+            float4 f = Far.SampleLevel(Clamp, u, 0); float3 l = light(f.rgb); float edge = smoothstep(0, 0.02, u.y);
+            l *= 0.72 + 0.56 * smoothstep(0.30, 0.70, noise(float2(floor(u.x * 1100), floor(u.y * 190) + t * 0.12))); // Windows go on and off.
+            float mist = exp(-(Sky - p.y) * 17); c = lerp(c, lerp(l, haze(away.x) * 0.75, 0.16 + 0.62 * mist), f.a * edge);
         }
+        return float4(c, 1);
+    }
+    // How far away the ground is there, and how far to the side.
+    float High = Eye_.y, z = High / max(under, 1e-4) * Lens, x = p.x * z / Lens - bend(z) + Eye_.x, wx = z * Px / Lens, wz = z * z / (High * Lens) * Px, along = Way.x + z, side = abs(x), fog = air(z);
+    float mile = Way.y + z; mile = mile > 2048 ? mile - 2048 : mile; float cover = covered(z);
+    float bay = smoothstep(940, 960, mile) * smoothstep(1452, 1440, mile), marina = smoothstep(1452, 1475, mile) * smoothstep(1735, 1705, mile);
+    float fine = saturate(1.3 - wz * 1.4), grain = lerp(0.5, noise(float2(x * 60, along * 13)) * 0.4 + noise(float2(x * 31, along * 6)) * 0.35 + noise(float2(x * 11, along * 4)) * 0.25, fine), broad = clouds(float2(x * 0.42, along * 0.13), 4);
+    float3 tar; float wet = 0, rough = 0.5, bright = 1; float3 own = 0;
+
+    [branch] if (side < Kerb)
+    {
+        // ---- The road, wet from the rain before ----
+        wet = smoothstep(0.36, 0.60, broad + 0.09 * smoothstep(3.4, 4.4, side));
+        tar = lerp(float3(0.030, 0.028, 0.034), float3(0.085, 0.080, 0.090), grain) * lerp(1, 0.45, wet); float lane = abs(side - 1.85);
+        tar *= 1 - 0.30 * exp(-pow((lane - 0.80) * 2.8, 2)); tar *= 1 - 0.18 * exp(-lane * lane * 5); // Darker where tyres run, and where oil drips.
+        float seam = min(abs(noise(float2(x * 1.9, along * 0.55)) - 0.5) + abs(noise(float2(x * 5.1, along * 2.3)) - 0.5) * 0.22, 1); tar *= 1 - 0.65 * smoothstep(0.016, 0.004, seam) * fine * (1 - wet);
+        float2 mend = float2(floor(along / 23), x > 0 ? 1 : 2); if (hash(mend) > 0.55) { float2 q = float2(frac(along / 23) * 23 - 11, side - 1.9); float d = box(q, float2(3 + 4 * hash(mend + 7), 1.1)); tar = lerp(tar, tar * 0.62, smoothstep(0.05, -0.05, d)); }
+        rough = lerp(0.80, 0.06, wet); rough = lerp(rough, 0.5, 0.3 * grain);
+        // Lines, worn by all who drive over them.
+        float dash = smoothstep(0.0, 0.03 + wz / 9, frac(along / 9)) * smoothstep(0.40, 0.37 - min(wz / 9, 0.3), frac(along / 9)), worn = lerp(1, 0.86 + 0.24 * grain - 0.60 * smoothstep(0.56, 0.72, clouds(float2(x * 9, along * 2.1), 4)), fine);
+        float mid = inside(abs(x) - 0.065, max(wx, 1e-4)) * saturate(0.13 / wx) * lerp(dash, 0.40, saturate(wz / 6)), rim = inside(abs(side - 3.80) - 0.060, max(wx, 1e-4)) * saturate(0.12 / wx);
+        tar = lerp(tar, float3(0.62, 0.60, 0.56) * lerp(1, 0.6, wet), saturate(mid + rim) * worn * 0.88);
+        float2 stud = float2(x, (frac(along / 9 + 0.32) - 0.5) * 9); own += float3(1.3, 0.75, 0.25) * exp(-dot(stud * float2(1, 0.5), stud * float2(1, 0.5)) / (0.0016 + wx * wx * 0.9)) * 0.8; // Studs that throw our light back.
+    }
+    else if (x < 0 || side < 7.6)
+    {
+        // ---- Pavement and what is behind it ----
+        float walk = smoothstep(7.62, 7.58, side) * (1 - bay * step(x, 0)); float2 slab = float2((side - Kerb) / 1.0, along / 1.5), g = abs(frac(slab) - 0.5); float joint = max(smoothstep(0.5 - 0.02 - wx, 0.5, g.x), smoothstep(0.5 - 0.013 - wz / 1.5, 0.5, g.y)) * saturate(1.2 - wz);
+        float3 stone = lerp(0.12, 0.21, grain) * float3(1, 0.94, 0.95) * (0.85 + 0.3 * hash(floor(slab))) * (1 - 0.55 * joint);
+        float3 lot = lerp(0.055, 0.105, grain) * float3(1, 0.96, 1.02); float park = smoothstep(0.06 + wz, 0.0, abs(frac(along / 2.9) - 0.5) * 2.9) * smoothstep(7.9, 8.0, side) * smoothstep(11.8, 11.7, side) * saturate(1.1 - wz * 0.6); lot = lerp(lot, 0.45, park * 0.7);
+        float3 sand = lerp(float3(0.17, 0.125, 0.09), float3(0.36, 0.27, 0.20), grain * 0.5 + broad * 0.5) * 0.8, green = lerp(float3(0.018, 0.034, 0.016), float3(0.05, 0.085, 0.03), noise(float2(x * 9, along * 4)) * fine + 0.5 * (1 - fine)); sand = lerp(sand, green, smoothstep(0.42, 0.56, clouds(float2(x * 0.21, along * 0.11) + 5, 4)));
+        float town = 1 - bay; tar = lerp(sand, lot, town * smoothstep(34, 26, side)); tar = lerp(tar, stone, walk); wet = lerp(0.06, 0.30 * smoothstep(0.42, 0.62, broad), town); rough = 0.6;
+        float edge = side - Kerb; if (edge < 0.16) { tar = lerp(0.16, 0.30, grain); bright = lerp(0.55, 1, smoothstep(0.03, 0.10, edge)); wet = 0.12; } // The kerb: its face lies in the dark.
     }
     else
     {
-        // ---- The ground: how far away it is there, and how far to the side ----
-        float z = High / max(under, 1e-4) * Lens, x = p.x * z / Lens - bend(z), wx = z * Px / Lens, wz = z * z / (High * Lens) * Px, along = z + gone, side = abs(x), fog = exp(-z * 0.0115), far = saturate(fog * 1.7);
-        float3 back = 0;
-        [branch] if (x > 0)
+        // ---- A beach, and the sea with the sky in its waves ----
+        float shore = lerp(23, 10.5, marina) + (0.9 * noise(float2(along * 0.11, 3)) + 0.7 * sin(t * 0.6 + along * 0.05)) * (1 - marina), sea = smoothstep(shore, shore + 0.5, side);
+        float ripple = noise(float2(x * 1.3, along * 0.9)) * 0.5 + noise(float2(x * 4 + 0.6 * sin(along), along * 1.4)) * 0.3 * fine; tar = lerp(float3(0.20, 0.145, 0.105), float3(0.40, 0.30, 0.22), grain * 0.35 + ripple) * lerp(1, 0.42, smoothstep(shore - 3.2, shore - 0.6, side));
+        wet = 0.75 * smoothstep(shore - 3.0, shore - 0.4, side); rough = 0.15;
+        [branch] if (sea > 0)
         {
-            // At the right a beach, and the sea with the sky in its waves.
-            float shore = 12.2 + 0.9 * noise(float2(along * 0.11, 3)) + 0.5 * sin(t * 0.7 + along * 0.05), sea = smoothstep(shore, shore + 0.5, side);
-            float grain = noise(float2(x * 7, along * 5)) * 0.5 + noise(float2(x * 1.3, along * 0.9)) * 0.5; c = lerp(float3(0.060, 0.024, 0.075), float3(0.155, 0.058, 0.125), grain) * (0.75 + 0.5 * smoothstep(shore - 3, shore, side)) + float3(0.10, 0.014, 0.05) * exp(-abs(side - 6) * 0.5);
-            c = lerp(c, mirrored(float2(p.x, Sky - under * 0.7), t) * 0.22, smoothstep(shore - 1.4, shore, side) * 0.8); // Wet sand.
-            float s1 = noise(float2(x * 0.42, along * 0.10 * 6 + t * 0.9 + gone * -0.0)), s2 = noise(float2(x * 1.7 + t * 0.6, along * 2.1 - t * 0.8)), wave = (s1 - 0.5) + 0.55 * (s2 - 0.5) * saturate(1.2 - wz * 0.4);
-            float3 water = mirrored(float2(p.x + wave * 0.05, Sky - under * 0.75 - abs(wave) * 0.10 * saturate(under * 10) - 0.002), t) * lerp(0.30, 0.85, exp(-under * 5)) + float3(0.004, 0.020, 0.042);
-            water += float3(1.6, 0.62, 0.42) * smoothstep(0.24, 0.48, wave) * exp(-away.x * away.x * 3.2) * 0.75 + float3(0.35, 0.10, 0.30) * smoothstep(0.18, 0.40, wave) * 0.25; c = lerp(c, water, sea);
-            float foam = exp(-pow((side - shore - 0.25) * 2.0, 2)) * smoothstep(0.30, 0.70, noise(float2(x * 3, along * 1.3))) + 0.6 * exp(-pow((side - shore - 2.6 - sin(t * 0.5 + along * 0.08)) * 1.6, 2)) * smoothstep(0.45, 0.75, noise(float2(x * 2, along * 0.9 + 9))); c += float3(0.60, 0.42, 0.75) * foam * 0.55 * fog;
+            float s1 = noise(float2(x * 0.36, along * 0.55 + t * 0.7)), s2 = noise(float2(x * 1.5 + t * 0.6, along * 1.9 - t * 0.7)), s3 = clouds(float2(x * 0.06 + t * 0.05, along * 0.16), 3), wave = (s1 - 0.5) * 0.8 + 0.5 * (s2 - 0.5) * saturate(1.2 - wz * 0.4) + (s3 - 0.45);
+            float3 water = mirrored(float2(p.x + wave * 0.05, Sky - under * 0.75 - abs(wave) * 0.12 * saturate(under * 10) - 0.002), t) * lerp(0.22, 0.75, exp(-under * 6)) + float3(0.004, 0.018, 0.034);
+            water += float3(3.4, 1.7, 0.75) * smoothstep(0.20, 0.52, wave + 0.10 * exp(-away.x * away.x * 30)) * exp(-away.x * away.x * 7) * 0.9;
+            float4 m = Mirror.SampleLevel(Clamp, v.uv + float2(wave * 0.012, abs(wave) * 0.03), 2.5); water = lerp(water, m.rgb / max(m.a, 0.01), m.a * 0.55);
+            float foam = exp(-pow((side - shore - 0.25) * 2.0, 2)) * smoothstep(0.30, 0.70, noise(float2(x * 3, along * 1.3))) + 0.6 * exp(-pow((side - shore - 2.6 - sin(t * 0.5 + along * 0.08)) * 1.6, 2)) * smoothstep(0.45, 0.75, noise(float2(x * 2, along * 0.9 + 9)));
+            water += float3(0.50, 0.32, 0.36) * foam * 0.8 * (1 - marina); own = lerp(own, water, sea); tar *= 1 - sea; wet *= 1 - sea;
         }
-        else
-        {
-            // At the left the land, over which a net of light lies as far as the hills.
-            float2 g = float2(x / 2.4, along / 2.4), e = 0.5 - abs(frac(g) - 0.5), w = float2(wx, wz) / 2.4; float2 l = float2(smoothstep(w.x * 1.3 + 0.010, w.x * 0.2 + 0.003, e.x) * saturate(0.09 / w.x), smoothstep(w.y * 1.3 + 0.010, w.y * 0.2 + 0.003, e.y) * saturate(0.09 / w.y));
-            float2 h = exp(-e * 11); float3 tone = lerp(float3(1.0, 0.09, 0.62), float3(0.32, 0.16, 1.0), smoothstep(6, 50, side)); float pulse = 0.75 + 0.5 * exp(-pow(frac((z - t * 9) / 90) * 9 - 1, 2));
-            c = float3(0.014, 0.006, 0.040) + float3(0.040, 0.008, 0.060) * noise(float2(x * 0.7, along * 0.7)); c += tone * (max(l.x, l.y) * 0.95 + (h.x + h.y) * 0.060) * pulse * smoothstep(Road + 0.6, Road + 2.2, side) * fog;
-        }
-        // ---- The road, wet from the rain before ----
-        float road = smoothstep(Road + 0.35 + wx, Road + 0.35 - wx, side);
-        [branch] if (road > 0)
-        {
-            float fine = saturate(1.3 - wz * 1.4), grain = lerp(0.5, noise(float2(x * 34, along * 26)) * 0.6 + noise(float2(x * 13, along * 9)) * 0.4, fine), patch_ = clouds(float2(x * 0.42, along * 0.13), 4), wet = smoothstep(0.42, 0.62, patch_);
-            float3 tar = lerp(float3(0.011, 0.008, 0.022), float3(0.050, 0.032, 0.066), grain) * lerp(1.15, 0.45, wet); tar *= 1 - 0.30 * exp(-pow((abs(side - 1.9) - 0.75) * 2.6, 2)); // Darker where tyres run.
-            float crack = abs(noise(float2(x * 1.9, along * 0.55)) - 0.5) + abs(noise(float2(x * 5.1, along * 2.3)) - 0.5) * 0.22; tar *= 1 - 0.6 * smoothstep(0.018, 0.004, crack) * fine * (1 - wet);
-            float shake = (grain - 0.5) * lerp(0.085, 0.010, wet) + 0.006 * (noise(float2(x * 2.2, along * 1.1 + t)) - 0.5); back = mirrored(float2(p.x + shake, Sky - under * 0.86 - abs(shake) * 0.5), t);
-            tar += back * lerp(0.045, 0.40, wet) * lerp(0.30, 1.0, exp(-under * 4.5));
-            float line_ = 0;
-            { float dash = smoothstep(0.0, 0.03 + wz / 9, frac(along / 9)) * smoothstep(0.40, 0.37 - min(wz / 9, 0.3), frac(along / 9)); float mid = inside(abs(x) - 0.075, max(wx, 1e-4)) * saturate(0.16 / wx) * lerp(dash, 0.40, saturate(wz / 6)); float rim = inside(abs(side - Road + 0.28) - 0.060, max(wx, 1e-4)) * saturate(0.13 / wx); float worn = lerp(1, 0.78 + 0.30 * noise(float2(x * 90, along * 60)) - 0.25 * smoothstep(0.60, 0.75, clouds(float2(x * 9, along * 2.1), 4)), fine); tar = lerp(tar, float3(0.72, 0.50, 0.44), mid * worn * 0.9); tar = lerp(tar, float3(0.62, 0.52, 0.66), rim * worn * 0.85); }
-            // Studs between the lanes that throw our light back.
-            float2 stud = float2(x, (frac(along / 9 + 0.32) - 0.5) * 9); tar += float3(1.3, 0.60, 0.20) * exp(-dot(stud * float2(1, 0.5), stud * float2(1, 0.5)) / (0.0030 + wx * wx * 1.2)) * 0.9 * fog;
-            tar += float3(0.36, 0.32, 0.42) * exp(-pow(x * 0.36, 2)) * exp(-pow((z - 5.2) * 0.34, 2)) * 0.050; // Our own lamps.
-            c = lerp(c, tar, road);
-        }
-        // A strip of light in the kerb at the left, and what it throws on the road.
-        if (x < 0) { float k = side - Road - 0.45; c = lerp(c, float3(0.030, 0.014, 0.050), inside(abs(k) - 0.12, wx)); c += float3(0.08, 0.80, 1.0) * (inside(abs(k + 0.10) - 0.022, max(wx, 1e-4)) * saturate(0.05 / wx) * 2.2 + exp(-abs(k + 0.10) * 7) * 0.22 + exp(-abs(k + 0.10) * 1.5) * 0.050) * fog; }
-        c = lerp(lerp(float3(1.05, 0.24, 0.34), dusk(0.0), 0.5) * (0.65 + 0.5 * exp(-away.x * away.x * 3)), c, far * smoothstep(0, 0.010, under));
     }
-    c += float3(1.0, 0.30, 0.36) * exp(-abs(p.y - Sky) * 48) * 0.42 * exp(-away.x * away.x * 1.3); // Haze over the water.
-
-    // ---- What comes past, the farthest first ----
-    const float each = 13; const int many = 13; float off = frac(gone / each), number = floor(gone / each);
-    [loop] for (int i = many; i >= 0; i--)
+    // ---- The light that falls there ----
+    float open = 1 - 0.93 * cover; float3 e = float3(0.32, 0.135, 0.27) * open + float3(0.42, 0.16, 0.10) * exp(-away.x * away.x * 5) * smoothstep(4, 60, z) * open + 0.012;
+    [loop] for (int i = 0; i < (int)Count_.x; i++) { float3 d = float3(Lights[i * 2].x - x, Lights[i * 2].y, Lights[i * 2].z - z); float q = dot(d, d) + 0.6; e += Lights[i * 2 + 1].rgb * d.y / (q * sqrt(q)) * 2.6; }
+    // Our own lamps on the road ahead: two beams that lie on the ground from the front of the car on.
+    float ahead = z - 8.4; if (ahead > 0) { float beams = 0; [unroll] for (int b = -1; b <= 1; b += 2) { float w = 0.45 + ahead * 0.13, q = (x - Car.x - b * 0.62 - Car.z * 0.6 * ahead * 0.3) / w; beams += exp(-q * q) / (1 + ahead * 0.12); } e += float3(1.0, 0.86, 0.66) * beams * smoothstep(0, 2.5, ahead) * exp(-ahead * 0.035) * 1.5; own *= 1 + beams; }
+    // Under each car it is dark, most of all where it comes close to the road.
+    float shade = 1; [loop] for (int j = 0; j < (int)Count_.y; j++) { float2 q = float2(x, z) - Cars[j].xy; float d = box(q, Cars[j].zw - 0.25) - 0.25; shade *= 1 - 0.93 * smoothstep(0.42, -0.30, d); float d1 = box(q + float2(0, 0.9), Cars[j].zw) - 0.1; shade *= 1 - 0.28 * smoothstep(1.3, -0.6, d1); }
+    e *= shade * bright; c = tar * e;
+    // ---- What the wet ground mirrors ----
+    [branch] if (wet > 0.01 || side < Kerb)
     {
-        float z0 = (i + 1 - off) * each;
-        [unroll] for (int s = 0; s < 2; s++)
-        {
-            float n = number + i, id = fmod(n, 510); float2 r = hash2(float2(id, s + 3)); int kind = (int)fmod(id + s * 3, 6); float way = s ? 1 : -1; // Lamps, palms, and now and then a sign at the left.
-            bool lamp = kind % 2 == 0, sign_ = !s && kind == 3; float z = z0 - (lamp ? 0 : 5 * r.x); if (z < 1.6) continue;
-            float k = Lens / z, px = Px / k, fog = exp(-z * 0.0115), here = smoothstep(1.6, 3.6, z) * smoothstep((many + 1) * each, (many - 3) * each, z);
-            float2 q = float2(p.x / k - bend(z), High - (p.y - Sky) / k); if (q.y < -4 || q.y > 14) continue; // In metres there, up is more.
-            float4 f; float3 air = lerp(dusk(0.02) * 0.62, 0, saturate(fog * 1.55)), tone = s ? float3(1.0, 0.16, 0.52) : float3(0.12, 0.72, 1.0);
-            if (lamp)
-            {
-                float2 a = float2((q.x - way * 6.3) * way, q.y); f = standing(float4(0.75, 0, 0.25, 0.5), float2((a.x + 1.3) / 6.0 + 0.5, 1 - (a.y + 0.2) / 8.0), px / 6.0);
-                c = lerp(c, f.rgb * lerp(1, tone * 1.5, 0.7) + air, f.a * here);
-                float2 b = float2(abs(a.x + 2.55) - 0.45, a.y - 6.53); b.x = max(b.x, 0); float d = length(b); c += tone * (exp(-d * 4.5) * 0.55 + exp(-d * 1.15) * 0.085) * here * lerp(0.6, 1, fog); c += tone * 0.030 * smoothstep(6.5, 0, a.y) * step(a.y, 6.5) * step(0, a.y) * exp(-pow((a.x + 2.55) / (0.5 + (6.5 - a.y) * 0.34), 2) * 1.6) * here * fog; // The light that falls from it.
-                if (under > 0) { float2 g = float2(a.x + 2.55, a.y * z * 0.55); c += tone * (0.16 * exp(-dot(g, g) * 0.16) + 0.20 * exp(-g.x * g.x * 5) * exp(a.y * 0.9) * step(a.y, 0.1) * (0.5 + 0.8 * noise(float2(q.x * 7, a.y * 9 + gone * 0.7)))) * here * fog; }
-            }
-            else if (sign_)
-            {
-                int w = (int)fmod(floor((number + i) / 6), 3); float2 a = float2(q.x + 11.0, q.y); f = standing(float4(w / 3.0, 0.5, 1 / 3.0, 0.5), float2((a.x - (w == 0 ? 0.2 : 0)) / 7.0 + 0.5, 1 - a.y / 7.0), px / 7.0);
-                float hum = 0.90 + 0.10 * step(0.10, noise(float2(t * 6, id))); c = lerp(c, f.rgb * hum * 1.5 + air, f.a * here); float3 shine = w == 0 ? float3(1.0, 0.14, 0.45) : w == 1 ? float3(0.45, 0.45, 0.80) : float3(1.0, 0.30, 0.32);
-                float d = max(box(a - float2(0, 4.6), float2(1.7, 0.8)), 0); c += shine * (exp(-d * 1.8) * 0.16 + exp(-d * 0.55) * 0.045) * here * fog; if (under > 0) c += shine * 0.16 * exp(-pow(a.x * 0.45, 2)) * exp(a.y * 0.9) * step(a.y, 0) * here * fog;
-            }
-            else
-            {
-                int w = (int)(r.y * 2.99); float grown = 0.86 + 0.34 * r.x, mid = w == 0 ? 0.45 : w == 1 ? -0.30 : 0.75, flip = r.x > 0.5 ? 1 : -1; float2 a = float2((q.x - way * (8.0 + 1.6 * r.y)) * flip, q.y) / grown;
-                a.x += 0.012 * sin(t * 0.9 + id) * a.y * a.y * 0.10; f = standing(float4(w * 0.25, 0, 0.25, 0.5), float2((a.x - mid) / 9.0 + 0.5, 1 - a.y / 12.0), px / grown / 9.0);
-                c = lerp(c, f.rgb * 1.3 + tone * f.rgb * 1.4 + air, f.a * here); if (under > 0) c *= 1 - 0.35 * exp(-a.x * a.x * 6) * exp(-a.y * a.y * 40) * here;
-            }
-        }
+        float cosine = High / sqrt(High * High + z * z + x * x), f = lerp(0.03, 1, pow(1 - cosine, 5)); f = max(f, 0.10) * lerp(0.16, 0.92, wet);
+        float2 bumps = (float2(noise(float2(x * 7, along * 3.1)), noise(float2(x * 5 + 40, along * 2.3))) - 0.5) * lerp(1.0, 0.35, wet) + (grain - 0.5) * lerp(0.9, 0.12, wet) * fine;
+        float stretch = lerp(0.055, 0.012, wet), blur = lerp(3.6, 1.0, wet) + (1 - fine) * 0.6; float2 at = v.uv + bumps * float2(0.010, 0.030) * lerp(0.4, 1, saturate(under * 5)); float4 m = 0; float all_ = 0;
+        [unroll] for (int k = -2; k <= 2; k++) { float w = 3 - abs(k); m += Mirror.SampleLevel(Clamp, at + float2(0, k * stretch * saturate(under * 6)), blur) * w; all_ += w; } m /= all_;
+        float3 above = mirrored(float2(p.x + bumps.x * 0.05, Sky - under * 0.86 - abs(bumps.y) * 0.05), t) * open + float3(0.12, 0.080, 0.055) * cover;
+        c += (above * (1 - m.a) * lerp(0.55, 1, shade) + m.rgb) * f;
     }
+    c += own * lerp(1, shade, 0.6);
+    c = lerp(haze(away.x), c, fog); c += haze(away.x) * exp(-under * 60) * 0.25 * (1 - cover);
+    return float4(c, 1);
+}
 
-    // ---- The rail at the right: a band of steel on posts, exactly where the eye meets it ----
-    [branch] if (under > 0)
+// ---- The models ----
+
+struct Seen { float4 at : SV_Position; float3 p : TEXCOORD0; float3 n : TEXCOORD1; float2 uv : TEXCOORD2; float3 own : TEXCOORD3; float up : SV_ClipDistance0; nointerpolation float4 c : COLOR0; nointerpolation float4 m : COLOR1; nointerpolation float4 more : COLOR2; float3 shade : COLOR3; };
+
+Seen Stand(uint i : SV_VertexID, uint k : SV_InstanceID)
+{
+    steer(Time.x); Corner_ q = Corners[First + i]; Placed o = All[Base_ + k]; Seen s;
+    float3 n = float3((int3(q.n << 24, q.n << 16, q.n << 8)) >> 24) / 127.0; float4 h = float4(q.at, 1);
+    float3 p = float3(dot(o.x, h), dot(o.y, h), dot(o.z, h)); s.n = float3(dot(o.x.xyz, n), dot(o.y.xyz, n), dot(o.z.xyz, n)); s.own = q.at;
+    s.c = float4(q.c & 255, (q.c >> 8) & 255, (q.c >> 16) & 255, 0) / 255; s.c.rgb *= s.c.rgb; s.c.a = (q.n >> 24) & 255; s.m = float4(q.m & 255, (q.m >> 8) & 255, (q.m >> 16) & 255, (q.m >> 24) * 255.0) / 255; s.shade = s.m.w > 1.5 && s.m.w < 2.5 ? s.c.rgb * 2 : s.m.zzz;
+    s.uv = float2(q.uv & 65535, q.uv >> 16) / 65535; s.more = o.more; s.p = p; s.up = p.y + 0.02;
+    float3 e = float3(p.x + bend(p.z) - Eye_.x, (Upside > 0.5 ? -p.y : p.y) - Eye_.y, p.z);
+    s.at = float4(Lens * e.x * 2 * Size.y * Size.z, (1 - 2 * Sky) * e.z + 2 * Lens * e.y, 0.3, e.z);
+    return s;
+}
+
+/// The face of a wheel at q, which is 1 at its edge, as an eye sees it that is open for a moment: where spokes were in that time.
+float spokes(float2 q, out float relief)
+{
+    float r = length(q), a = atan2(q.y, q.x), one = 2 * PI / 5, x = (frac(a / one + 0.5) - 0.5) * one, w = lerp(0.40, 0.235, smoothstep(0.2, 1, r)), go = 0.62; // So far it turns meanwhile.
+    float part = max(0, min(w, x + go / 2) - max(-w, x - go / 2)) / go, slot = max(0, min(0.05, x + go / 2) - max(-0.05, x - go / 2)) / go * smoothstep(0.35, 0.5, r) * smoothstep(0.92, 0.8, r); relief = part;
+    return lerp(1, saturate(part - slot * 1.4), smoothstep(0.24, 0.34, r) * smoothstep(1.0, 0.93, r));
+}
+
+float4 Look(Seen s) : SV_Target
+{
+    steer(Time.x); float here = s.more.x; if (here <= 0) discard; int kind = (int)(s.m.w + 0.5); float3 c, p = s.p; float cover = covered(p.z);
+    if (kind == 0) c = light(Walls.Sample(Slanted, s.uv).rgb) * 1.25;
+    else if (kind == 1) { c = s.c.rgb * 48; if (s.c.a > 0.5) c *= 0.62 + 1.9 * Car.y; }
+    else if (kind == 2)
     {
-        const float X = 5.55; float z = bend(160) > 0 ? 0 : 160; float2 b; [unroll] for (int k = 0; k < 5; k++) { b = winding(z); z = clamp(z - (X + b.x - p.x * z / Lens) / min(b.y - p.x / Lens, -0.002), 0, 400); } // From the side where the nearest place is met first.
-        b = winding(z);
-        float y = High - under * z / Lens, px = z * Px / Lens; [branch] if (y > -0.05 && y < 0.95 && z < 160 && z > 0.5 && abs(X + b.x - p.x * z / Lens) < 0.15)
-        {
-            float along = z + gone, wide = px / max(p.x / Lens - b.y, 0.01), fog = exp(-z * 0.0115), post = smoothstep(0.075 + wide, 0.075, abs(frac(along / 3) - 0.5) * 3) * saturate(0.15 / wide) * step(y, 0.74) * step(0, y), band = inside(abs(y - 0.62) - 0.155, px), wave = sin((y - 0.465) / 0.31 * 4 * PI + 1.57);
-            float3 steel = lerp(float3(0.035, 0.020, 0.060), float3(0.34, 0.10, 0.22), 0.5 + 0.5 * wave) + float3(1.2, 0.42, 0.40) * pow(saturate(wave), 6) * 0.35 + float3(0.9, 0.28, 0.40) * exp(-abs(y - 0.775) * 70) * 0.6; steel *= 0.8 + 0.3 * noise(float2(along * 0.6, y * 9));
-            // The colours of the lamps run along it as we go by.
-            float run = abs(frac((along) / (2 * each)) - 0.5) * 2 * each; steel += float3(1.0, 0.16, 0.52) * exp(-pow(run * 0.30, 2)) * 0.22 * (0.6 + 0.4 * wave);
-            float3 air = lerp(dusk(0.0) * 0.55, 0, saturate(fog * 1.6)); c = lerp(c, float3(0.020, 0.012, 0.034) + air, post * 0.95); c = lerp(c, steel * saturate(fog * 1.4) + air, band);
-            float2 eye = float2((frac(along / 6) - 0.5) * 6, y - 0.62); c += float3(1.3, 0.50, 0.12) * exp(-(eye.x * eye.x * 9 + eye.y * eye.y * 900) / (1 + px * px * 900)) * 0.8 * fog;
-        }
+        // Leaves and stems: the lamps of the street reach them too.
+        c = s.shade * 1.9 * (0.55 + 0.9 * noise(float2(s.own.x * 3 + s.own.y * 2.3, s.own.z * 6))); float3 n = normalize(s.n); [loop] for (int i = 0; i < (int)min(Count_.x, 16); i++) { float3 d = Lights[i * 2].xyz - p; float q = dot(d, d) + 2; c += Lights[i * 2 + 1].rgb * float3(0.10, 0.13, 0.06) * (0.35 + 0.65 * abs(dot(n, d)) / sqrt(q)) / q; }
     }
-
-    // ---- The car goes on before us, and wanders a little in its lane ----
+    else
     {
-        const float z = 6.3; float k = Lens / z; float2 q = float2(p.x / k - bend(z) - 0.95 - 0.32 * sin(t * 0.16), High - (p.y - Sky) / k); q.y -= 0.005 * sin(t * 8.3) * sin(t * 1.3);
-        [branch] if (abs(q.x) < 4 && q.y < 2.6 && q.y > -2.2)
+        float3 e = float3(Eye_.x - p.x, Eye_.y - p.y, -p.z), n = normalize(s.n); e = normalize(e); if (dot(n, e) < 0) n = -n;
+        float3 base = s.c.rgb; float rough = s.m.x, metal = s.m.y, open = s.shade.x, special = s.c.a, coat = 0;
+        if (special == 1) { uint w = (uint)s.more.z; if (w > 0) base = rgb(w); coat = 1; }
+        if (special == 4)
         {
-            // Its shadow, the light under it, and its lamps in the wet road.
-            float2 g = float2(q.x / 1.02, (q.y + 0.015) / 0.13); float ground = smoothstep(0.02, -0.08, q.y); c *= 1 - 0.90 * smoothstep(1.25, 0.55, length(g)) * smoothstep(0.35, 0.1, q.y);
-            float d = max(box(q - float2(0, 0.02), float2(0.74, 0.01)), 0); c += float3(0.05, 0.60, 1.0) * (exp(-d * 6.5) * 0.42 + exp(-d * 2.2) * 0.075) * smoothstep(0.25, 0.0, q.y);
-            if (q.y < 0.05)
-            {
-                // Its lamps, drawn out into broken columns, and the dark of its body between them and us.
-                float rough = noise(float2(q.x * 5, q.y * 2.2 + gone * 0.5)), fine = noise(float2(q.x * 13, q.y * 11 + gone * 1.7)), x = abs(q.x + (fine - 0.5) * 0.10), soft = 0.05 + 0.10 * -q.y;
-                float in_ = smoothstep(0.20 - soft, 0.20 + soft, x) * smoothstep(0.82 + soft, 0.82 - soft, x); c *= 1 - 0.45 * smoothstep(1.05, 0.75, abs(q.x)) * exp(q.y * 1.4) * ground;
-                c += float3(1.0, 0.045, 0.060) * in_ * ground * (0.62 * exp(-pow((q.y + 0.46) / 0.30, 2)) + 0.22 * exp(q.y * 1.5)) * (0.25 + 1.0 * smoothstep(0.25, 0.75, rough)) * (0.7 + 0.6 * fine);
-            }
-            float4 f = car(q); c = lerp(c, f.rgb * 1.35, f.a); float2 l = float2(max(abs(abs(q.x) - 0.515) - 0.30, 0), max(abs(q.y - 0.56) - 0.07, 0)); float a = length(l); c += float3(1.0, 0.040, 0.050) * (exp(-a * 13) * 0.16 + exp(-a * 3.2) * 0.060) * (1 - 0.6 * f.a);
+            // Spokes, and behind them the brake with its clamp, which stands still.
+            float2 q = s.own.yz / 0.207; float relief, on = spokes(q, relief), r = length(q), a = atan2(q.y, q.x) + s.more.y; float2 fixed_ = float2(cos(a), sin(a)) * r;
+            float3 disc = lerp(float3(0.012, 0.012, 0.014), float3(0.16, 0.155, 0.16) * (0.8 + 0.2 * sin(r * 160)), smoothstep(0.80, 0.78, r) * smoothstep(0.30, 0.34, r)); disc = lerp(disc, float3(0.55, 0.035, 0.03), smoothstep(0.24, 0.20, abs(fixed_.y + 0.05)) * smoothstep(0.40, 0.46, -fixed_.x * (s.own.x < 0 ? 1 : -1)) * smoothstep(0.90, 0.86, r));
+            float bolts = smoothstep(0.035, 0.02, abs(r - 0.17)) * 0.35, cap = smoothstep(0.115, 0.10, r); base = lerp(disc, float3(0.80, 0.80, 0.84) * (1 - bolts) * lerp(1, 0.25, cap), on); metal = on * 0.55; rough = lerp(0.6, 0.30, on); open = lerp(0.40, 1, on);
+            n = normalize(n + float3(0, 1, 0) * q.y * 0.10 * on);
         }
+        // Light from the sky, from the road, and from every lamp that is near.
+        float3 up = lerp(float3(0.10, 0.045, 0.080), float3(0.22, 0.105, 0.24), n.y * 0.5 + 0.5) + float3(0.55, 0.20, 0.12) * saturate(n.z * 0.8 + 0.1) * exp(-Head * Head * 8); up *= 1 - 0.85 * cover;
+        float3 round = up * open, shine = 0, view = reflect(-e, n); float tight = lerp(900, 14, sqrt(rough));
+        [loop] for (int i = 0; i < (int)Count_.x; i++)
+        {
+            float3 d = Lights[i * 2].xyz - p; float q = dot(d, d) + 0.5; d /= sqrt(q); float3 l = Lights[i * 2 + 1].rgb; round += l * (saturate(dot(n, d)) * 0.8 + 0.05) / q * open;
+            float h = saturate(dot(view, d)); shine += l * pow(h, tight * 0.22) * (tight * 0.22 + 2) * 0.010 / (1 + q * 0.03) * open;
+        }
+        float f0 = lerp(0.04, 1, metal), f = 1 - saturate(dot(n, e)); f *= f * f * f * f; float3 tone = lerp(0.04, base, metal), F = tone + (1 - tone) * f * (1 - rough * 0.8);
+        float3 m = around(view, cover) * lerp(1, 0.5, rough) * lerp(0.35, 1, open);
+        c = base * (1 - metal) * round + (m * lerp(1, 0.35, rough) + shine) * F;
+        if (coat > 0) { float g = 0.045 + 0.75 * f; c = c * (1 - g) + (m + shine * 2) * g * lerp(0.4, 1, open); }
+        if (special == 2) c = around(view, cover) * (0.05 + 0.85 * f) + shine * 0.3;
     }
+    float2 q = float2(p.x + bend(p.z) - Eye_.x, 0) / max(p.z, 0.5) * Lens; float fog = air(p.z);
+    c = lerp(haze(q.x - Aim) * lerp(1, 0.72, saturate(p.y / 40)), c, kind == 1 ? sqrt(fog) : fog);
+    return float4(c * here, here);
+}
 
-    // What a lens does with such a sun: a veil over all, and a line of light through it.
-    float2 s = away - Sun_; c += float3(1.0, 0.30, 0.38) * exp(-dot(s, s) * 3.2) * 0.045 + float3(1.0, 0.45, 0.50) * exp(-s.y * s.y * 2600) * exp(-abs(s.x) * 2.4) * 0.050;
-    float2 o = v.uv - 0.5; c *= 1 - 0.80 * dot(o, o); c *= 1 - 0.030 * (0.5 + 0.5 * sin(v.uv.y * min(Size.y, 1080) * PI * 0.5)); // An old screen: fine lines, darker at its edges.
-    c = max(c, 0); c = pow(c, 1.42) * 1.02;
-    return shown(c, v.at.xy);
+// ---- As a camera sees it ----
+
+/// All samples of a pixel become one. Bright ones count less, so that the edge of a neon tube stays smooth.
+float4 Gather(Point v) : SV_Target
+{
+    float3 s = 0; float w = 0; int n = (int)Part.x == 0 ? 4 : (int)Part.x; [loop] for (int i = 0; i < n; i++) { float3 c = max(Many.Load(int2(v.at.xy), i).rgb, 0); float k = 1 / (1 + max(c.r, max(c.g, c.b))); s += c * k; w += k; }
+    return float4(s / w, 1);
+}
+float4 Down(Point v) : SV_Target
+{
+    float3 s = 0; float w = 0; static const float2 at[5] = { float2(0, 0), float2(-1, -1), float2(1, -1), float2(-1, 1), float2(1, 1) };
+    for (int i = 0; i < 5; i++) { float3 c = Scene.SampleLevel(Clamp, v.uv + at[i] * Part.xy, 0).rgb; float k = i == 0 ? 4 : 1; if (Upside < 0.5) { c = max(c - 0.55, 0); k /= 1 + 0.4 * max(c.r, max(c.g, c.b)); } s += c * k; w += k; }
+    return float4(min(s / w, 40), 1);
+}
+float4 Up(Point v) : SV_Target
+{
+    float3 s = 0; for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) s += Scene.SampleLevel(Clamp, v.uv + float2(x, y) * Part.xy, 0).rgb * (2 - abs(x)) * (2 - abs(y));
+    return float4(s / 16 * 0.80, 1);
+}
+float4 Finish(Point v) : SV_Target
+{
+    steer(Time.x); Px = Size.w; float2 p = place(v.uv); float3 c = Whole.SampleLevel(Clamp, v.uv, 0).rgb + Scene.SampleLevel(Clamp, v.uv, 0).rgb * 0.085;
+    float2 s = p - Sun_ - float2(Aim, 0); c += float3(1.0, 0.36, 0.28) * exp(-dot(s, s) * 3.0) * 0.035 * (1 - Car.w); // What a lens does with such a sun.
+    float2 o = v.uv - 0.5; c *= 1 - 0.75 * dot(o, o);
+    // Like film: soft where it is bright, deep where it is dark, and colours that stay.
+    c = max(c * 0.86, 0); c = c * (c * 2.2 + 0.06) / (c * (c * 1.62 + 0.86) + 0.25); float g = dot(c, float3(0.25, 0.62, 0.13)); c = max(lerp(g, c, 1.08), 0);
+    return shown(c * 1.18, v.at.xy);
 }

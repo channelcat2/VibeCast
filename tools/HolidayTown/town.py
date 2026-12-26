@@ -377,6 +377,7 @@ def materials():
 # ---- Houses ----
 
 chimneys, bulbs = [], [[], [], [], []]
+rooms, ropes = [], []  # Where windows are, and what hangs across the street, for life.py.
 
 
 def string(points, every=0.42, wire=None, at=None, drop=0.09, one=None):
@@ -477,6 +478,7 @@ def leaves(s, c, size, mat, r, at=None):
 
 def window(s, x, z, w, h, y, at, kind, shutter=None, arch=False):
     """In a wall that looks to -y."""
+    rooms.append((str(kind), at(np.array([(x - w / 2, y, z), (x + w / 2, y, z), (x + w / 2, y, z + h), (x - w / 2, y, z + h)], float))))
     s.box((x - w / 2, y - 0.02, z), (x + w / 2, y + 0.02, z + h), kind, at)
     f = 0.075
     for a, b in (((x - w / 2 - f, z - f), (x - w / 2, z + h + f)), ((x + w / 2, z - f), (x + w / 2 + f, z + h + f)), ((x - w / 2, z + h), (x + w / 2, z + h + f)), ((x - w / 2, z - f), (x + w / 2, z))):
@@ -1272,6 +1274,7 @@ def town():
     up = lambda x, y, z: (x, y, float(ground(x, y)) + z)
     for a, b, sag in ((up(-13.4, 62.4, 5.6), up(3.4, 60.2, 6.0), 1.2), (up(-11, 70.5, 6.2), up(3.4, 69, 6.0), 1.0), (up(3.4, 60.2, 6.0), up(3.4, 69, 6.0), 0.6), (up(3.4, 69, 6.0), up(13.0, 78.8, 7.2), 1.1), (up(21.8, 57.0, 6.0), up(22.2, 69.4, 6.2), 0.9), (up(-4.4, 80, 7.0), up(5.0, 81.3, 5.2), 0.8)):
         line = hang(a, b, sag)
+        ropes.append(line)
         if has("strings"):
             string(line, 0.42, s)
         if has("bunting"):
@@ -1447,6 +1450,13 @@ def main():
     dial, sun, power = sky()
     camera()
     (work / f"{day}.json").write_text(json.dumps({"chimneys": [seen(c) for c in chimneys], "clock": [seen(c) for c in clock[0]], "star": seen((TREE[0], TREE[1], float(ground(*TREE)) + 16.35))}))
+    if "life" in only:  # What life.py needs, and nothing is rendered.
+        gx, gy = np.meshgrid(np.arange(-40, 41), np.arange(34, 108))
+        fx, fy = np.meshgrid(np.arange(-260, 261, 2), np.arange(150, 330, 2))
+        np.savez(work / f"{day}-life.npz", near=ground(gx, gy), far=ground(fx, fy))
+        (work / f"{day}-life.json").write_text(json.dumps({"rooms": [(k, [seen(c) for c in q]) for k, q in rooms], "ropes": [[seen(c) for c in l] for l in ropes]}))
+        say("done")
+        return
     s.render.engine = "CYCLES"
     p = bpy.context.preferences.addons["cycles"].preferences
     p.compute_device_type = "OPTIX"

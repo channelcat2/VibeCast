@@ -56,6 +56,7 @@ internal sealed class BottleScene : AimScene, IDisposable
         (Frame.Low, Frame.High) = (new(0.010f, 0.016f, 0.024f), new(0.030f, 0.075f, 0.085f));
     }
     private static float X(int stack) => (stack - 1) * 1.62f;
+    public override (int Left, int Of)? Tries => (_left, Balls);
     public override IEnumerable<(Nav Key, string Does)> Hints => Over || _left == 0 ? [] : [(Nav.Right, "Aim"), (Nav.Select, _left == 1 ? "Throw the last ball" : $"Throw, {_left} left")];
 
     public override bool OnNav(Nav key)

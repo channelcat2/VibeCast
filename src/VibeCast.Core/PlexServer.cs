@@ -19,7 +19,7 @@ public sealed record LibraryView(string Sort = "titleSort", bool Unwatched = fal
 }
 
 /// <summary>One Plex Media Server.</summary>
-public sealed class PlexServer(HttpClient http, string clientId, string baseUri, string token)
+public sealed partial class PlexServer(HttpClient http, string clientId, string baseUri, string token)
 {
     private readonly string _session = Guid.NewGuid().ToString("N");
     public string BaseUri { get; } = baseUri.TrimEnd('/');

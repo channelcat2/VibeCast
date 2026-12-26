@@ -81,7 +81,7 @@ function vibecastProgress(at, length, done) {
 }
 /**
  * The ratings of a title, each a small picture of who gave it and the number: a single one at the end of the line with the name on a card, from whom the
- * settings say, and all of them in the line of facts on a page. Never over a picture. The pictures come from RatingIcon.cs.
+ * settings say, only while that card is selected, and all of them in the line of facts on a page. Never over a picture. The pictures come from RatingIcon.cs.
  */
 const vibecastRatedLooks = `
   .rates { display: inline-flex; align-items: center; gap: .85em; font-weight: 700; line-height: 1; white-space: nowrap; color: #fff; font-variant-numeric: tabular-nums }
@@ -89,19 +89,21 @@ const vibecastRatedLooks = `
   .rates svg { width: 1.3em; height: 1.3em; overflow: visible; stroke: none }
   .rates em { font-style: normal }
   .rates small { margin-left: .06em; font-size: .72em; font-weight: 600; opacity: .8 }
-  .rated { position: absolute; right: 2px; top: 0; height: 26px; font-size: 17px }
-  .card.on .rated { height: 32px; font-size: 21px }
-  .rateable .title { padding-right: 4.2em } /* Also before the rating is known, so that nothing moves when it comes. */
-  .rateless .rateable .title { padding-right: 0 }
-  .look-manga .rateable .title { padding-right: 0 }
-  .look-manga .rated, .look-manga .card.on .rated { position: static; flex: none; height: auto; align-self: center; font-size: 15px; color: #111 }
+  .rated { position: absolute; right: 2px; top: 0; height: 32px; font-size: 21px; opacity: 0; visibility: hidden; transition: opacity .14s, visibility .14s }
+  .card.on .rated { opacity: 1; visibility: visible; transition: opacity .28s .08s, visibility 0s }
+  @starting-style { .card.on .rated { opacity: 0 } } /* One that is only found while its title is selected fades in too. */
+  .card.on.rateable .title { padding-right: 4.2em } /* Also before the rating is known, so that nothing moves when it comes. */
+  .rateless .card.on.rateable .title { padding-right: 0 }
+  .look-manga .card.on.rateable .title { padding-right: 0 }
+  .look-manga .rated { display: none }
+  .look-manga .card.on .rated { display: inline-flex; position: static; flex: none; height: auto; align-self: center; font-size: 15px; color: #111 }
   .facts .rates { margin-right: 1.1em; font-size: 1.35em; vertical-align: -.3em }
   :is(.look-poster, .look-manga) .facts .rates { height: 1.75em; padding: 0 .7em 0 .5em; border-radius: 1em; background: #0b0d10 } /* The line of facts is bright there. */
   .facts .rates:has(+ :empty) { margin-right: 0 }
   .hero .top { display: flex; align-items: center; gap: 28px }
   .hero .top b { min-width: 0 }
   .hero .top .rates { order: 1; flex: none; font-size: 25px }
-  .rateless .rates { display: none }`;
+  .rateless .rates, .rateless .card.on .rated { display: none }`;
 /** @param scores Who rates, how, and the name of the picture, such as ['IMDb', '8.4', 'star', 'imdb']. The last is the source as the settings call it. */
 function vibecastRates(scores, cls = 'rates') {
   const box = document.createElement('div');

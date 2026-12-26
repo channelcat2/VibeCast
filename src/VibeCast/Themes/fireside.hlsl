@@ -7,10 +7,12 @@ Texture2D<float4> BulbLit : register(t3);  // Light of the small lamps,
 Texture2D<float4> DayLit : register(t4);   // and of the window, if the sky were white.
 Texture2D<float4> Flames : register(t5);   // 192 moments of the fire, three in each of 8 by 8 fields.
 Texture2D<float4> View : register(t6);     // Outside: how light falls, how much snow lies there (trees below a half, ground above it), and how far away it is.
+Texture2D<float4> Cat : register(t7);      // The cat, once for each of the four lights: all of it, its head in 32 poses and its tail in 24.
 
 // Where things are in the pictures, written by finish.py.
 static const float4 FireBox = float4(0.24996, 0.60231, 0.36837, 0.79259), Pane = float4(0.59536, 0.20342, 0.85481, 0.54601), Mouth = float4(0.30051, 0.68619, 0.087495, 0.061743);
-static const float2 Candle[4] = { float2(0.12649, 0.37758), float2(0.14858, 0.40019), float2(0.43477, 0.39212), float2(0.46009, 0.36626) }, CupAt = float2(0.8398, 0.64568), CatAt = float2(0.73644, 0.67243);
+static const float2 Candle[4] = { float2(0.12649, 0.37758), float2(0.14858, 0.40019), float2(0.43477, 0.39212), float2(0.46009, 0.36626) }, CupAt = float2(0.8398, 0.64568);
+static const float4 CatBox = float4(0.672135, 0.619444, 0.116667, 0.0888889);
 
 float3 light(float3 e) { return (exp2(e * 9.00282) - 1) / 64; } // log2(1 + 64 * 8), as in kit.py.
 
@@ -58,6 +60,54 @@ float3 outside(float2 u, float t, float px)
     return c;
 }
 
+// ---- The cat ----
+
+struct Sleeper { float2 at; float inside, ear, turned, tail; int pose; };
+
+/// What the cat does at this moment. It breathes, and now and then an ear twitches, the end of its tail rises, or it lays its head down the other way.
+/// Time is cut into pieces, and chance says for each whether something happens in it, when and how much, so that it never repeats.
+Sleeper sleeper(float2 at, float t)
+{
+    Sleeper s; s.at = (at - CatBox.xy) / CatBox.zw * float2(448, 192); s.inside = 0; s.ear = s.turned = s.tail = 0; s.pose = 0;
+    float2 e = min(s.at, float2(448, 192) - s.at); s.inside = min(smoothstep(1, 14, min(e.x, e.y)), smoothstep(1, 90, s.at.x)); if (s.inside <= 0) return s;
+    // The head: each piece of time has a side that it lies on.
+    float n = floor(t / 53), r = hash1(n + 3.7), u = t - n * 53 - 6 - 40 * r, way = u / (2.0 + 1.2 * hash1(n + 8.1)); way = saturate(way); way = way * way * way * (way * (way * 6 - 15) + 10);
+    s.turned = lerp(step(0.5, hash1(n - 1 + 0.31)), step(0.5, hash1(n + 0.31)), way);
+    // An ear, once or twice, quickly back and slower to the front.
+    float n1 = floor(t / 11), a = t - n1 * 11 - 1 - 8 * hash1(n1 + 5.3), twice = step(0.55, hash1(n1 + 6.7)); float2 j = float2(a, a - 0.34); j = smoothstep(0, 0.07, j) * smoothstep(0.30, 0.09, j);
+    s.ear = max(j.x, j.y * 0.8 * twice) * (0.45 + 0.55 * hash1(n1 + 9.9)) * step(hash1(n1 + 2.2), 0.55) * saturate(1 - 30 * min(s.turned, 1 - s.turned)); s.pose = (s.turned > 0.5 ? 2 : 0) + (hash1(n1 + 4.4) > 0.5 ? 1 : 0);
+    // The end of the tail, and sometimes once more after it.
+    float n2 = floor(t / 29), b = t - n2 * 29 - 1 - 22 * hash1(n2 + 1.9), again = step(0.45, hash1(n2 + 7.3)), slow = 0.75 + 0.7 * hash1(n2 + 3.1); float2 k = float2(b, b - 1.05 * slow) / slow; k = smoothstep(0, 0.45, k) * smoothstep(1.55, 0.50, k);
+    s.tail = max(k.x, k.y * 0.55 * again) * (0.35 + 0.65 * hash1(n2 + 6.1)) * step(hash1(n2 + 4.9), 0.62);
+    // Breath: in, a bit slower out, and a rest. Its side rises most, and its head a little.
+    float p = frac(t / 3.7 + 0.35 * noise(float2(t * 0.05, 17))), breath = smoothstep(0, 0.42, p) * smoothstep(0.95, 0.42, p) * (0.75 + 0.5 * noise(float2(t * 0.08, 31)));
+    float2 q = (s.at - float2(286, 100)) / float2(105, 62), h = (s.at - float2(171, 108)) / float2(42, 40); float side = exp(-dot(q, q) * 1.1), low = smoothstep(176, 120, s.at.y);
+    s.at += breath * low * (float2(-q.x * 0.9, 2.9) * side + float2(0, 0.7) * exp(-dot(h, h))); return s;
+}
+
+/// One field of the picture of the cat: 0 is the whole cat, then come its heads and its tails.
+float3 field(int light_, int i, float2 u)
+{
+    float2 at = float2(light_ % 2, light_ / 2) * float2(1024, 1184), size = i == 0 ? float2(448, 192) : i < 33 ? float2(128, 128) : float2(192, 96);
+    if (i > 32) at += float2((i - 33) % 5 * 192, 704 + (i - 33) / 5 * 96); else if (i > 0) at += float2((i - 1) % 8 * 128, 192 + (i - 1) / 8 * 128);
+    return light(Cat.SampleLevel(Clamp, (at + clamp(u, 0.5, size - 0.5)) / float2(2048, 2368), 0).rgb);
+}
+float edge(float2 u, float2 size) { float2 e = min(u, size - u); return smoothstep(1, 9, min(e.x, e.y)); }
+
+/// The light on the cat and around it, instead of that on the empty room.
+float3 asleep(Sleeper s, int light_, float3 room)
+{
+    if (s.inside <= 0) return room;
+    float3 c = field(light_, 0, s.at); float2 h = s.at - float2(110, 50), l = s.at - float2(242, 90); float on = edge(h, float2(128, 128)), end = edge(l, float2(192, 96));
+    [branch] if (on > 0 && s.ear + s.turned > 0)
+    {
+        float k = s.ear > 0 ? s.ear * 5 : s.turned * 11; int i = min((int)k, s.ear > 0 ? 4 : 10), first = 13 + s.pose * 5; // Before the first of a twitch comes the head as it lies.
+        float3 a = s.ear > 0 ? field(light_, i == 0 ? (s.turned > 0.5 ? 12 : 1) : first + i - 1, h) : field(light_, 1 + i, h), b = field(light_, s.ear > 0 ? first + i : 2 + i, h); c = lerp(c, lerp(a, b, k - i), on);
+    }
+    [branch] if (end > 0 && s.tail > 0) { float k = s.tail * 23; int i = min((int)k, 22); c = lerp(c, lerp(field(light_, 33 + i, l), field(light_, 34 + i, l), k - i), end); }
+    return lerp(room, c, s.inside);
+}
+
 // ---- The fire ----
 
 float moment(float2 u, float n)
@@ -76,8 +126,7 @@ float4 Show(Point v) : SV_Target
     float wide = Size.x * Size.w; float2 q = float2(p.x * 9 / 16, p.y - 0.5) / 1.03 * (wide > 16.0 / 9 ? 16.0 / 9 / wide : 1) + 0.5;
     float2 look = float2(sin(t * 0.071) + 0.3 * sin(t * 0.17 + 1), 0.45 * sin(t * 0.057 + 2)), at = q; [unroll] for (int n = 0; n < 2; n++) at = q + look * float2(0.0100, 0.0080) * (FireLit.SampleLevel(Clamp, at, 0).a - 0.40);
     float2 still = at; float px = Size.w / 1.03;
-    // The cat breathes.
-    float2 b = (at - CatAt) * float2(16.0 / 9, 1); at.y += 0.0012 * sin(t * 1.25) * exp(-dot(b, b) * 900) * smoothstep(0.045, -0.02, b.y);
+    Sleeper cat = sleeper(at, t);
     // Hot air bends what is behind it.
     float2 f = (at - FireBox.xy) / (FireBox.zw - FireBox.xy); float over = smoothstep(-0.10, 0.25, f.x) * smoothstep(1.10, 0.75, f.x) * smoothstep(-0.25, 0.1, f.y) * smoothstep(0.85, 0.6, f.y);
     at += over * 0.0011 * float2(noise(float2(f.x * 9, f.y * 7 + t * 3.1)) - 0.5, noise(float2(f.x * 9 + 40, f.y * 7 + t * 3.1)) - 0.5);
@@ -86,12 +135,12 @@ float4 Show(Point v) : SV_Target
     // It burns stronger and weaker, and its light comes from a bit to the left and a bit to the right.
     float flick = 0.74 + 0.30 * noise(float2(t * 2.1, 3)) + 0.16 * noise(float2(t * 6.3, 7)) + 0.07 * noise(float2(t * 15, 11)), sway = (noise(float2(t * 2.7, 21)) - 0.5) * 0.30;
     float2 mouth = (still - Mouth.xy) / Mouth.zw; float in_ = mouth.y < 0 ? smoothstep(1.012, 0.988, length(mouth)) : smoothstep(1.006, 0.994, abs(mouth.x)) * smoothstep(3.6, 3.3, mouth.y);
-    float3 c = light(fire.rgb) * flick * (1 + sway * clamp((at.x - 0.31) * 4, -1, 1)) * lerp(2.3, 1.6, day); c /= 1 + 0.45 * max(c.r, c.g); float lum = c.g;
+    float3 c = asleep(cat, 0, light(fire.rgb)) * flick * (1 + sway * clamp((at.x - 0.31) * 4, -1, 1)) * lerp(2.3, 1.6, day); c /= 1 + 0.45 * max(c.r, c.g); float lum = c.g;
     c *= lerp(1, float3(0.42, 0.30, 0.24) * lerp(0.35, 1.25, exp(-dot(mouth - float2(0, 1.5), mouth - float2(0, 1.5)) * 0.35)), in_ * smoothstep(3.1, 1.9, mouth.y)); // Behind the flames it is black of soot.
-    c += light(lamps.rgb) * float3(1.0, 0.94, 0.84) * lerp(1.7, 1.1, day) * (0.985 + 0.03 * noise(float2(t * 1.3, 5)));
+    c += asleep(cat, 1, light(lamps.rgb)) * float3(1.0, 0.94, 0.84) * lerp(1.7, 1.1, day) * (0.985 + 0.03 * noise(float2(t * 1.3, 5)));
     // Small lamps, each with a light of its own that comes and goes slowly.
-    float own = noise(float2(at.x * 46 + 5, at.y * 30 + t * 0.35)); float3 bulbs = light(BulbLit.SampleLevel(Clamp, at, 0).rgb); bulbs *= float3(1.0, 0.90, 0.72) / (1 + 0.30 * max(bulbs.r, bulbs.g)); c += bulbs * (0.60 + 0.75 * smoothstep(0.25, 0.75, own)) * lerp(1.05, 0.60, day);
-    float dusk = exp(-pow(max(abs(Sun.w - 1), 0) / 7, 2)); float3 sun = light(DayLit.SampleLevel(Clamp, at, 0).rgb); sun /= 1 + 2.6 * day * sun.g; c += sun * lerp(lerp(float3(0.055, 0.095, 0.235), float3(3.6, 3.7, 3.8), day), float3(1.1, 0.62, 0.52), dusk * 0.6);
+    float own = noise(float2(at.x * 46 + 5, at.y * 30 + t * 0.35)); float3 bulbs = asleep(cat, 2, light(BulbLit.SampleLevel(Clamp, at, 0).rgb)); bulbs *= float3(1.0, 0.90, 0.72) / (1 + 0.30 * max(bulbs.r, bulbs.g)); c += bulbs * (0.60 + 0.75 * smoothstep(0.25, 0.75, own)) * lerp(1.05, 0.60, day);
+    float dusk = exp(-pow(max(abs(Sun.w - 1), 0) / 7, 2)); float3 sun = asleep(cat, 3, light(DayLit.SampleLevel(Clamp, at, 0).rgb)); sun /= 1 + 2.6 * day * sun.g; c += sun * lerp(lerp(float3(0.055, 0.095, 0.235), float3(3.6, 3.7, 3.8), day), float3(1.1, 0.62, 0.52), dusk * 0.6);
 
     // The window. The room shows in its glass a little, and ice grows from the corners when it is cold.
     [branch] if (lamps.a > 0.01)
