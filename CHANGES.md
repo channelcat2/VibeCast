@@ -6,6 +6,7 @@ The app shows this list when a new version is ready, after an update, and under 
 - Arcade is a real room now, with neon, a claw machine, pinball and six games that play by themselves
 - Neon drive is drawn anew: a car, palms, signs and a city lit by the sunset, and a wet road that mirrors them
 - Fireside is drawn anew, with a fire that burns like a real one and a forest behind the window
+- YouTube: a video no longer jumps back a moment when it goes from its preview to the full screen
 
 ## 0.1.244
 - Crunchyroll: OK skips the intro at any time while it plays, without opening the controls
