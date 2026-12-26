@@ -21,11 +21,12 @@ cbuffer Frame : register(b0)
     float4 RoomAt[8];   // The machines in the room, and half how wide they are.
     float4 RoomGlow[8];
 };
-cbuffer Draw : register(b1) { uint First; uint Layers; float Reach; uint Free; };
+cbuffer Draw : register(b1) { uint First; uint Layers; float Reach; uint Free; float4 BendsFrom; };
 cbuffer Panel : register(b2) { float4 Where, From, Tint, Shape; float4 Screen; };
 
 struct Thing { float4 X, Y, Z, Half, Colour, More; }; // Its place; half its size and its rounding; its colour and paint; its picture, how much it shines, and two more.
 StructuredBuffer<Thing> Things : register(t0);
+StructuredBuffer<float4> Bends : register(t7);
 Texture2D<float> Above : register(t1);
 Texture2DArray Covers : register(t2);
 Texture2DArray Signs : register(t3);
@@ -216,9 +217,58 @@ Solid PlaceThing(float3 at : POSITION, float3 way : NORMAL, uint colour : COLOR,
     return o;
 }
 
-float4 PlaceAbove(float3 at : POSITION, float3 way : NORMAL, uint colour : COLOR, uint i : SV_InstanceID) : SV_Position
+// ---- Toys give way ----
+
+/// A toy is some pieces that are sewn together, each with its own place, and it is flat where something presses on it and wider around that.
+/// Half.y is how many pieces hang on its body, Half.z how many places are pressed, More.z where all that begins in Bends, or -1.
+/// Returns how much it is pressed here.
+float Bend(Thing t, uint bone, inout float3 at, inout float3 way)
+{
+    if (t.More.z < 0) return 0;
+    uint from = (uint)(BendsFrom.x + t.More.z + 0.5), pieces = (uint)(t.Half.y + 0.5), presses = (uint)(t.Half.z + 0.5);
+    float3 p = at, n = way;
+    float3 moved = 0, turned = 0;
+    [unroll] for (uint k = 0; k < 2; k++)
+    {
+        uint b = k == 0 ? bone & 255 : bone >> 8 & 255;
+        float w = (bone >> 16 & 255) / 255.0;
+        if (k == 0) w = 1 - w;
+        if (w <= 0) continue;
+        if (b == 0) { moved += p * w; turned += n * w; continue; }
+        uint r = from + (b - 1) * 3;
+        float4 x = Bends[r], y = Bends[r + 1], z = Bends[r + 2];
+        moved += float3(dot(x, float4(p, 1)), dot(y, float4(p, 1)), dot(z, float4(p, 1))) * w;
+        turned += float3(dot(x.xyz, n), dot(y.xyz, n), dot(z.xyz, n)) * w;
+    }
+    at = moved;
+    way = normalize(turned);
+    float pressed = 0;
+    for (uint i = 0; i < presses; i++)
+    {
+        // A place, how wide it is flat there, the way out of the toy, and how deep it is.
+        float4 a = Bends[from + pieces * 3 + i * 2], b = Bends[from + pieces * 3 + i * 2 + 1];
+        float3 o = at - a.xyz;
+        float x = dot(o, b.xyz), wide = a.w, deep = b.w;
+        float3 aside = o - b.xyz * x;
+        float l = length(aside), soft = max(deep * 0.6, 0.006);
+        float w = (1 - smoothstep(wide * 0.85, wide * 1.7, l)) * (1 - smoothstep(deep * 2.5 + 0.03, deep * 4 + 0.07, x));
+        float over = max(x + soft, 0);
+        float flat1 = x < soft ? x - over * over / (4 * soft) : 0;
+        at += b.xyz * (flat1 - x) * w;
+        float gone = saturate((x + soft) / (2 * soft)) * w;
+        way = normalize(lerp(way, b.xyz, gone * 0.85));
+        // What is pressed away goes somewhere.
+        float ring = (l - wide * 1.05) / (wide * 0.55), near1 = x / (wide * 0.9);
+        at += aside / max(l, 1e-4) * deep * 0.42 * exp(-ring * ring - near1 * near1);
+        pressed = max(pressed, gone);
+    }
+    return pressed;
+}
+
+float4 PlaceAbove(float3 at : POSITION, float3 way : NORMAL, uint colour : COLOR, uint bone : BLENDINDICES, uint i : SV_InstanceID) : SV_Position
 {
     Thing t = Things[First + i];
+    if (Reach > 2.5) Bend(t, bone, at, way);
     float3 p = Moved(t, Stretch(t, at, way));
     if (Layers == 99) p.y = min(p.y, t.Y.w); // Light goes through the upper half of a capsule.
     float2 uv = Over(p);
@@ -368,18 +418,20 @@ float4 ShowThing(Solid i, bool front : SV_IsFrontFace) : SV_Target
 
 // ---- Toys ----
 
-struct Soft { float4 At : SV_Position; float3 P : TEXCOORD0; float3 N : TEXCOORD1; float3 Own : TEXCOORD2; float3 OwnN : TEXCOORD6; float High : TEXCOORD3; nointerpolation uint Id : TEXCOORD4; float4 Colour : TEXCOORD5; };
+struct Soft { float4 At : SV_Position; float3 P : TEXCOORD0; float3 N : TEXCOORD1; float3 Own : TEXCOORD2; float3 OwnN : TEXCOORD6; float High : TEXCOORD3; nointerpolation uint Id : TEXCOORD4; float4 Colour : TEXCOORD5; float Seam : TEXCOORD7; };
 
-Soft PlaceToy(float3 at : POSITION, float3 way : NORMAL, uint colour : COLOR, uint i : SV_InstanceID)
+Soft PlaceToy(float3 at : POSITION, float3 way : NORMAL, uint colour : COLOR, uint bone : BLENDINDICES, uint i : SV_InstanceID)
 {
     uint layers = max(Layers, 1);
     Thing t = Things[First + i / layers];
     float h = Layers == 0 ? 0 : (i % layers + 1) / (float)layers;
     Soft o;
     o.Colour = float4(colour >> 16 & 255, colour >> 8 & 255, colour & 255, colour >> 24) / 255.0;
-    float len = 0.030 * t.Half.x * o.Colour.a * h;
     o.Own = at;
     o.OwnN = way;
+    o.Seam = (bone >> 16 & 255) / 127.0;
+    float pressed = Bend(t, bone, at, way);
+    float len = 0.030 * t.Half.x * o.Colour.a * h * (1 - 0.75 * pressed);
     o.N = Turned(t, way);
     o.P = Moved(t, at * t.Half.x) + (o.N + float3(0, -0.35 * h, 0)) * len;
     o.At = mul(ViewProj, float4(o.P, 1));
@@ -416,6 +468,8 @@ float4 ShowToy(Soft i) : SV_Target
             if (alpha < 0.06) discard;
         }
         float root = lerp(0.50, 1.08, Layers == 0 ? 0.35 : i.High);
+        // Where two pieces are sewn together the pile lies in a fold.
+        root *= 1 - 0.34 * i.Seam * i.Seam * i.Seam;
         s.Colour *= root * (0.86 + 0.20 * r) * (0.90 + 0.18 * curl);
         s.Rough = 0.9;
         s.Fuzz = 1;

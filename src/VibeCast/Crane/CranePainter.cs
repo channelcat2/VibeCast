@@ -53,15 +53,17 @@ internal struct CranePanelValues { public Vector4 Where, From, Tint, Shape, Scre
 internal sealed class CraneShapes
 {
     public readonly List<CraneShape> Blocks = [], Rods = [], Plates = [], Cups = [], Domes = [], Panes = [], Sparks = [];
+    /// <summary>How toys are bent and pressed in, see Bend in crane.hlsl. A toy says in More.Z where its part begins, or -1 for one that is as it was sewn.</summary>
+    public readonly List<Vector4> Bends = [];
     public readonly List<CraneShape>[] Toys = [.. ToyModel.All.Select(_ => new List<CraneShape>())], Dolls = [.. ToyModel.All.Select(_ => new List<CraneShape>())];
-    public void Clear() { foreach (var l in new[] { Blocks, Rods, Plates, Cups, Domes, Panes, Sparks }.Concat(Toys).Concat(Dolls)) l.Clear(); }
+    public void Clear() { foreach (var l in new[] { Blocks, Rods, Plates, Cups, Domes, Panes, Sparks }.Concat(Toys).Concat(Dolls)) l.Clear(); Bends.Clear(); }
 }
 
 /// <summary>Draws crane machines, on a window of its own or into a picture. Belongs to one thread.</summary>
 internal sealed unsafe class CranePainter : IDisposable
 {
     public const int CoverWide = 512, CoverHigh = 768, CoverLevels = 8, Covers = 48, SignWide = 1024, SignHigh = 256, SignLevels = 7, Signs = 9;
-    private const int Most = 6144, Samples = 4, Glows = 5, Above = 1536;
+    private const int Most = 6144, MostBends = 16384, Samples = 4, Glows = 5, Above = 1536;
     /// <summary>Where the programs are read from, and kept when they are made.</summary>
     public static Func<string> Source { get; set; } = () => { using var s = typeof(CranePainter).Assembly.GetManifestResourceStream("crane.hlsl")!; return new StreamReader(s).ReadToEnd(); };
     public static string? Kept { get; set; }
@@ -79,8 +81,8 @@ internal sealed unsafe class CranePainter : IDisposable
     private readonly Dictionary<string, ID3D11VertexShader> _place = [];
     private readonly Dictionary<string, ID3D11PixelShader> _show = [];
     private readonly ID3D11InputLayout _layout;
-    private readonly ID3D11Buffer _frame, _draw, _panel, _things;
-    private readonly ID3D11ShaderResourceView _thingsView, _aboveView, _coversView, _signsView;
+    private readonly ID3D11Buffer _frame, _draw, _panel, _things, _bends;
+    private readonly ID3D11ShaderResourceView _thingsView, _bendsView, _aboveView, _coversView, _signsView;
     private readonly ID3D11SamplerState _smooth, _fine, _under;
     private readonly ID3D11RasterizerState _solid, _flat, _over;
     private readonly ID3D11DepthStencilState _deep, _see, _no, _down;
@@ -131,11 +133,13 @@ internal sealed unsafe class CranePainter : IDisposable
         var codes = place.Select(n => (n, "vs_5_0")).Concat(show.Select(n => (n, "ps_5_0"))).AsParallel().ToDictionary(e => e.n, e => Shaders.Made("crane", source, e.n, e.Item2, Kept));
         foreach (var n in place) _place[n] = _device.CreateVertexShader(codes[n]);
         foreach (var n in show) _show[n] = _device.CreatePixelShader(codes[n]);
-        _layout = _device.CreateInputLayout([new InputElementDescription("POSITION", 0, Format.R32G32B32_Float, 0, 0), new InputElementDescription("NORMAL", 0, Format.R32G32B32_Float, 12, 0), new InputElementDescription("COLOR", 0, Format.R32_UInt, 24, 0)], codes["PlaceThing"]);
+        _layout = _device.CreateInputLayout([new InputElementDescription("POSITION", 0, Format.R32G32B32_Float, 0, 0), new InputElementDescription("NORMAL", 0, Format.R32G32B32_Float, 12, 0), new InputElementDescription("COLOR", 0, Format.R32_UInt, 24, 0), new InputElementDescription("BLENDINDICES", 0, Format.R32_UInt, 28, 0)], codes["PlaceToy"]);
         ID3D11Buffer Constants(int size) => _device.CreateBuffer(new BufferDescription((uint)size, BindFlags.ConstantBuffer, ResourceUsage.Dynamic, CpuAccessFlags.Write));
-        (_frame, _draw, _panel) = (Constants(sizeof(CraneFrameValues)), Constants(16), Constants(sizeof(CranePanelValues)));
+        (_frame, _draw, _panel) = (Constants(sizeof(CraneFrameValues)), Constants(32), Constants(sizeof(CranePanelValues)));
         _things = _device.CreateBuffer(new BufferDescription((uint)(Most * sizeof(CraneShape)), BindFlags.ShaderResource, ResourceUsage.Dynamic, CpuAccessFlags.Write, ResourceOptionFlags.BufferStructured, (uint)sizeof(CraneShape)));
         _thingsView = _device.CreateShaderResourceView(_things);
+        _bends = _device.CreateBuffer(new BufferDescription(MostBends * 16, BindFlags.ShaderResource, ResourceUsage.Dynamic, CpuAccessFlags.Write, ResourceOptionFlags.BufferStructured, 16));
+        _bendsView = _device.CreateShaderResourceView(_bends);
         _smooth = _device.CreateSamplerState(new SamplerDescription(Filter.MinMagMipLinear, TextureAddressMode.Clamp));
         _fine = _device.CreateSamplerState(new SamplerDescription(Filter.Anisotropic, TextureAddressMode.Clamp, 0, 8));
         _under = _device.CreateSamplerState(new SamplerDescription(Filter.ComparisonMinMagMipLinear, TextureAddressMode.Clamp, 0, 1, ComparisonFunction.LessEqual));
@@ -273,6 +277,7 @@ internal sealed unsafe class CranePainter : IDisposable
         _context.VSSetConstantBuffers(0, [_frame, _draw, _panel]);
         _context.PSSetConstantBuffers(0, [_frame, _draw, _panel]);
         _context.VSSetShaderResource(0, _thingsView);
+        _context.VSSetShaderResource(7, _bendsView);
         _context.PSSetShaderResources(0, [_thingsView, _aboveView, _coversView, _signsView]);
         _context.PSSetSamplers(0, [_smooth, _fine, _under]);
         _context.OMSetRenderTargets(_sceneTarget!, _depthView);
@@ -317,10 +322,10 @@ internal sealed unsafe class CranePainter : IDisposable
         return (_used - n, n);
     }
 
-    private void Draw(Mesh mesh, (int First, int Count) what, int reach, int layers = 0, bool free = false)
+    private void Draw(Mesh mesh, (int First, int Count) what, int reach, int layers = 0, bool free = false, int bends = 0)
     {
         if (what.Count == 0) return;
-        Write(_draw, ((uint)what.First, (uint)layers, (float)reach, free ? 1u : 0u));
+        Write(_draw, ((uint)what.First, (uint)layers, (float)reach, free ? 1u : 0u, new Vector4(bends, 0, 0, 0)));
         _context.IASetVertexBuffer(0, mesh.Points, (uint)sizeof(CraneVertex));
         _context.IASetIndexBuffer(mesh.Corners, Format.R32_UInt, 0);
         _context.DrawIndexedInstanced((uint)mesh.Count, (uint)(what.Count * Math.Max(1, layers == 99 ? 1 : layers)), 0, 0, 0);
@@ -338,6 +343,15 @@ internal sealed unsafe class CranePainter : IDisposable
         _used = 0;
         var sets = new[] { inside, outside }.Select(s => (Blocks: Put(s.Blocks), Rods: Put(s.Rods), Plates: Put(s.Plates), Cups: Put(s.Cups), Domes: Put(s.Domes), Panes: Put(s.Panes), Sparks: Put(s.Sparks), Toys: s.Toys.Select(Put).ToArray(), Dolls: s.Dolls.Select(Put).ToArray())).ToArray();
         _context.Unmap(_things);
+        var bent = Math.Min(inside.Bends.Count, MostBends);
+        if (inside.Bends.Count + outside.Bends.Count > 0)
+        {
+            var more = _context.Map(_bends, MapMode.WriteDiscard);
+            CollectionsMarshal.AsSpan(inside.Bends)[..bent].CopyTo(new Span<Vector4>((Vector4*)more.DataPointer, bent));
+            var rest = Math.Min(outside.Bends.Count, MostBends - bent);
+            CollectionsMarshal.AsSpan(outside.Bends)[..rest].CopyTo(new Span<Vector4>((Vector4*)more.DataPointer + bent, rest));
+            _context.Unmap(_bends);
+        }
         var ins = sets[0];
 
         // From above.
@@ -360,7 +374,7 @@ internal sealed unsafe class CranePainter : IDisposable
         _context.OMSetDepthStencilState(_deep);
         for (var k = 0; k < 2; k++)
         {
-            var (s, free) = (sets[k], k == 1);
+            var (s, free, from) = (sets[k], k == 1, k == 1 ? bent : 0);
             _context.RSSetState(_solid);
             _context.VSSetShader(_place["PlaceThing"]);
             _context.PSSetShader(_show["ShowThing"]);
@@ -373,10 +387,10 @@ internal sealed unsafe class CranePainter : IDisposable
             _context.RSSetState(_solid);
             _context.VSSetShader(_place["PlaceToy"]);
             _context.PSSetShader(_show["ShowToy"]);
-            for (var i = 0; i < _toys.Length; i++) { Draw(_toys[i].Fine, s.Toys[i], 3, free: free); Draw(_toys[i].Rough, s.Dolls[i], 3, free: free); }
+            for (var i = 0; i < _toys.Length; i++) { Draw(_toys[i].Fine, s.Toys[i], 3, free: free, bends: from); Draw(_toys[i].Rough, s.Dolls[i], 3, free: free); }
             if (layers == 0) continue;
             _context.OMSetBlendState(_hair);
-            for (var i = 0; i < _toys.Length; i++) Draw(_toys[i].Rough, s.Toys[i], 3, layers, free);
+            for (var i = 0; i < _toys.Length; i++) Draw(_toys[i].Rough, s.Toys[i], 3, layers, free, from);
             _context.OMSetBlendState(null);
         }
 
@@ -392,7 +406,7 @@ internal sealed unsafe class CranePainter : IDisposable
             Draw(_rod, s.Domes, 1, free: free);
             Draw(_block, s.Panes, 0, free: free);
             if (s.Sparks.Count == 0) continue;
-            Write(_draw, ((uint)s.Sparks.First, 0u, 0f, 0u));
+            Write(_draw, ((uint)s.Sparks.First, 0u, 0f, 0u, default(Vector4)));
             _context.RSSetState(_flat);
             _context.OMSetBlendState(_add);
             _context.IASetInputLayout(null);
@@ -487,7 +501,7 @@ internal sealed unsafe class CranePainter : IDisposable
         Let();
         foreach (var c in _clocks) { c.Whole.Dispose(); c.From.Dispose(); c.To.Dispose(); }
         foreach (var t in _toys) { t.Fine.Dispose(); t.Rough.Dispose(); }
-        foreach (var o in new IDisposable?[] { _block, _rod, _plate, _thingsView, _things, _frame, _draw, _panel, _aboveView, _aboveTarget, _above, _coversView, _covers, _signsView, _signs, _smooth, _fine, _under, _solid, _flat, _over, _deep, _see, _no, _down, _add, _mix, _hair, _layout, _target, _own }.Concat(_place.Values).Concat(_show.Values)) o?.Dispose();
+        foreach (var o in new IDisposable?[] { _block, _rod, _plate, _thingsView, _things, _bendsView, _bends, _frame, _draw, _panel, _aboveView, _aboveTarget, _above, _coversView, _covers, _signsView, _signs, _smooth, _fine, _under, _solid, _flat, _over, _deep, _see, _no, _down, _add, _mix, _hair, _layout, _target, _own }.Concat(_place.Values).Concat(_show.Values)) o?.Dispose();
         _context.ClearState();
         _context.Flush();
         if (_free != 0) CloseHandle(_free);

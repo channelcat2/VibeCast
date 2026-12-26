@@ -262,7 +262,7 @@ internal sealed class CraneScene(nint window, IReadOnlyList<CraneKind> kinds, IR
         // A flat box stands up, with its picture to the front.
         var lies = thing.Toy is null && thing.Form == CraneForm.Box ? h.Y < h.Z && h.Y < h.X ? Quaternion.CreateFromAxisAngle(Vector3.UnitX, MathF.PI / 2) : Quaternion.Identity : Quaternion.Identity;
         var spin = Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.Sin(_shownFor * 1.7f) * 0.45f + (1 - Math.Min(1, _shownFor * 1.6f)) * 5);
-        stand.Show(_front, thing, at, Quaternion.Normalize(face * spin * lies), size);
+        stand.Show(_front, thing, at, Quaternion.Normalize(face * spin * lies), size, 0, _shownFor * 2);
     }
     private readonly CraneShapes _front = new(), _none = new();
 

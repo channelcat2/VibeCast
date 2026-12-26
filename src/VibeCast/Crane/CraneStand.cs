@@ -128,6 +128,7 @@ internal sealed class CraneStand(CraneGame game, float x, int number)
             var (at, turn) = Where(s, ahead);
             foreach (var p in s.Parts) if (p.Paint != 0) Add(p, at, turn);
         }
+        Presses();
         foreach (var thing in game.Things) if (thing.In && thing != hidden && thing.Body.At.Y > -0.75f * Unit) Add(thing, ahead);
         if (game is TakoyakiGame) Inside.Plates.Add(CraneShape.Of(TakoyakiGame.Plate, Quaternion.Identity, new(1), 0, White, Plate));
         // From the back to the front, for what one looks through.
@@ -156,15 +157,96 @@ internal sealed class CraneStand(CraneGame game, float x, int number)
     private void Add(CraneThing thing, float ahead)
     {
         var (at, turn) = Where(thing.Body, ahead);
+        if (thing.Toy is not null) { Soft(thing, at - Vector3.Transform(thing.Body.Middle, turn), turn, ahead); return; }
         Show(Inside, thing, at - Vector3.Transform(thing.Body.Middle, turn), turn, 1);
         if (thing.Toy is null && thing.Form == CraneForm.Box) foreach (var p in thing.Body.Parts) if (p.Paint != 0) Add(p, at, turn);
     }
 
-    /// <summary>A prize or a ball, at any size.</summary>
-    /// <param name="at">Where the space of its parts begins, not the middle of its weight.</param>
-    public void Show(CraneShapes to, CraneThing thing, Vector3 at, Quaternion turn, float size, float shine = 0)
+    // ---- Soft toys ----
+
+    private readonly record struct Press(Vector3 At, Vector3 Out, float Wide, float Deep);
+    private readonly Dictionary<CraneThing, List<Press>> _presses = [];
+    private const int MostPresses = 12;
+
+    /// <summary>Finds where toys are pressed in just now.</summary>
+    private void Presses()
     {
-        if (thing.Toy is { } toy) { to.Toys[Array.IndexOf(ToyModel.All, toy)].Add(CraneShape.Of(at, turn, new(thing.High * size, 0, 0), 0, White, 0, -1, shine)); return; }
+        foreach (var l in _presses.Values) l.Clear();
+        game.World.Pressed((a, b, pa, pb, at, n, deep) =>
+        {
+            // How wide it is flat follows from how round both are there.
+            static float Round(Part p) => p.Kind == PartKind.Rod ? 1 / p.Radius : 0;
+            var wide = MathF.Sqrt(2 * deep / Math.Max(Round(pa) + Round(pb), 1f)) * 1.15f + 0.002f;
+            var both = pa.Soft > 0 && pb.Soft > 0;
+            void On(Solid s, Part p, Vector3 way)
+            {
+                if (p.Soft <= 0 || s.Tag is not CraneThing { Toy: not null } t) return;
+                if (!_presses.TryGetValue(t, out var list)) _presses[t] = list = [];
+                list.Add(new(both ? at : at - way * deep * 0.5f, way, wide, both ? deep * 0.5f : deep));
+            }
+            On(a, pa, n);
+            On(b, pb, -n);
+        });
+        foreach (var l in _presses.Values) if (l.Count > MostPresses) { l.Sort((x, y) => y.Deep.CompareTo(x.Deep)); l.RemoveRange(MostPresses, l.Count - MostPresses); }
+    }
+
+    private void Soft(CraneThing thing, Vector3 at, Quaternion turn, float ahead)
+    {
+        var (toy, back, high) = (thing.Toy!, Quaternion.Conjugate(turn), thing.High);
+        var from = Inside.Bends.Count;
+        for (var i = 1; i < thing.Limbs.Count; i++)
+        {
+            var s = thing.Limbs[i];
+            var (a, q) = Where(s, ahead);
+            a -= Vector3.Transform(s.Middle, q);
+            Bone(Inside.Bends, Vector3.Transform(a - at, back) / high, back * q);
+        }
+        var many = 0;
+        // Pressed in is it where it is now, so what moves on meanwhile takes the place along.
+        var (was, wasTurn) = (thing.Body.Origin, Quaternion.Conjugate(thing.Body.Turn));
+        if (_presses.TryGetValue(thing, out var presses))
+            foreach (var p in presses)
+            {
+                Inside.Bends.Add(new(Vector3.Transform(p.At - was, wasTurn) / high, p.Wide / high));
+                Inside.Bends.Add(new(Vector3.Transform(p.Out, wasTurn), p.Deep / high));
+                many++;
+            }
+        Inside.Toys[Array.IndexOf(ToyModel.All, toy)].Add(CraneShape.Of(at, turn, new(high, thing.Limbs.Count - 1, many), 0, White, 0) with { More = new(-1, 0, from, 0) });
+    }
+
+    private static void Bone(List<Vector4> to, Vector3 at, Quaternion turn)
+    {
+        var m = Matrix4x4.CreateFromQuaternion(turn);
+        to.Add(new(m.M11, m.M21, m.M31, at.X));
+        to.Add(new(m.M12, m.M22, m.M32, at.Y));
+        to.Add(new(m.M13, m.M23, m.M33, at.Z));
+    }
+
+    /// <summary>A toy that somebody holds: its head and ears nod a little after it.</summary>
+    private static int Nods(CraneShapes to, ToyModel toy, float swing)
+    {
+        var from = to.Bends.Count;
+        Span<(Vector3 At, Quaternion Turn)> all = stackalloc (Vector3, Quaternion)[toy.Bones];
+        all[0] = (default, Quaternion.Identity);
+        for (var i = 1; i < toy.Bones; i++)
+        {
+            var seam = toy.Seams[i - 1];
+            var limp = 4 / seam.Hertz;
+            var q = Quaternion.CreateFromYawPitchRoll(MathF.Sin(swing * 1.3f + i) * 0.03f * limp, (MathF.Sin(swing * 2.1f + i * 1.7f) * 0.06f + 0.05f) * limp, MathF.Sin(swing * 1.7f + i * 2.3f) * 0.07f * limp);
+            var (at, turn) = all[seam.To];
+            // Around its seam.
+            all[i] = (at + Vector3.Transform(seam.At - Vector3.Transform(seam.At, q), turn), turn * q);
+            Bone(to.Bends, all[i].At, all[i].Turn);
+        }
+        return from;
+    }
+
+    /// <summary>A prize or a ball, at any size.</summary>
+    /// <param name="swing">A toy nods with this time, or lies still.</param>
+    /// <param name="at">Where the space of its parts begins, not the middle of its weight.</param>
+    public void Show(CraneShapes to, CraneThing thing, Vector3 at, Quaternion turn, float size, float shine = 0, float? swing = null)
+    {
+        if (thing.Toy is { } toy) { to.Toys[Array.IndexOf(ToyModel.All, toy)].Add(CraneShape.Of(at, turn, new(thing.High * size, toy.Bones - 1, 0), 0, White, 0) with { More = new(-1, shine, swing is { } t ? Nods(to, toy, t) : -1, 0) }); return; }
         var colour = CraneShape.Lin(thing.Colour);
         if (thing.Form == CraneForm.Capsule)
         {
@@ -174,7 +256,7 @@ internal sealed class CraneStand(CraneGame game, float x, int number)
             to.Domes.Add(CraneShape.Of(at, turn, default, r, Vector3.Lerp(White, colour, 0.5f), Dome));
             // In it is the toy itself, or a small card with the picture.
             if (CoverOf(prize) is >= 0 and var card && prize.Form != CraneForm.Plush && ToyModel.All.All(t => t.Id != prize.Id)) to.Blocks.Add(CraneShape.Of(at + Vector3.Transform(new(0, r * 0.18f, 0), turn), turn, new Vector3(0.40f, 0.60f, 0.045f) * r, r * 0.02f, White, Cover, card));
-            else { var i = Array.IndexOf(ToyModel.All, Small(prize)); to.Dolls[i].Add(CraneShape.Of(at + Vector3.Transform(new(0, r * 0.08f, 0), turn), turn, new(r * 1.42f, 0, 0), 0, White, 0)); }
+            else { var i = Array.IndexOf(ToyModel.All, Small(prize)); to.Dolls[i].Add(CraneShape.Of(at + Vector3.Transform(new(0, r * 0.08f, 0), turn), turn, new(r * 1.42f, 0, 0), 0, White, 0) with { More = new(-1, 0, -1, 0) }); }
             return;
         }
         if (thing.Prize is null)

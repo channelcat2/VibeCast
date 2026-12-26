@@ -90,7 +90,7 @@ internal static class CraneWords
                     Place = new(0, 0, 0, 1), RayX = new(right * lens, 0), RayY = new(up * lens, 0), RayZ = new(ahead, 0),
                 };
                 var shapes = new CraneShapes();
-                shapes.Toys[i].Add(CraneShape.Of(Vector3.Zero, Quaternion.Identity, new(1, 0, 0), 0, Vector3.One, 0));
+                shapes.Toys[i].Add(CraneShape.Of(Vector3.Zero, Quaternion.Identity, new(1, 0, 0), 0, Vector3.One, 0) with { More = new(-1, 0, -1, 0) });
                 p.Begin(frame, new Vector3(back * 40));
                 p.Machine(frame, new(), shapes, 18);
                 p.End([], 1, true);
