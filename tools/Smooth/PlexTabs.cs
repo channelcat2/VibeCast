@@ -124,10 +124,11 @@ internal static class PlexTabs
             var clock = new Stopwatch();
             var (page, screen) = (new List<double>(), new List<double>());
             var busy = new List<string>();
+            var motion = new VibeCast.Core.Motion();
             var (began, last, over) = (0L, TimeSpan.Zero, false);
             Dispatcher.CurrentDispatcher.Hooks.OperationStarted += (_, _) => began = Stopwatch.GetTimestamp();
             Dispatcher.CurrentDispatcher.Hooks.OperationCompleted += (_, e) => { if (Stopwatch.GetElapsedTime(began).TotalMilliseconds is > 8 and var ms) busy.Add($"{ms:0} ms at {clock.Elapsed.TotalMilliseconds - ms:0}: {WayHome.Name(e.Operation)}"); };
-            CompositionTarget.Rendering += (_, e) => { var t = ((RenderingEventArgs)e).RenderingTime; if (t == last) return; last = t; page.Add(clock.Elapsed.TotalMilliseconds); };
+            CompositionTarget.Rendering += (_, e) => { var t = ((RenderingEventArgs)e).RenderingTime; if (t == last) return; last = t; page.Add(clock.Elapsed.TotalMilliseconds); motion.Add(clock.Elapsed.TotalMilliseconds, FirstMove.Moves); };
             var clocks = new List<(double At, int Mhz)>();
             new Thread(() => { while (!Volatile.Read(ref over)) { lock (screen) clocks.Add((clock.Elapsed.TotalMilliseconds, CardClock.Now)); Thread.Sleep(50); } }) { IsBackground = true }.Start();
             new Thread(() => { while (!Volatile.Read(ref over) && DwmFlush() >= 0) lock (screen) screen.Add(clock.Elapsed.TotalMilliseconds); }) { IsBackground = true }.Start();
@@ -150,7 +151,7 @@ internal static class PlexTabs
                 }
                 await Task.Delay(TimeSpan.FromSeconds(rested ? rest : 0.6));
                 var (stood, loaded, playing, mhz) = (GC.GetTotalPauseDuration(), ImageLoader.Loaded, engine?.Small.IsPlaying == true, CardClock.Now);
-                page.Clear(); busy.Clear();
+                page.Clear(); busy.Clear(); motion = new();
                 clock.Restart();
                 lock (screen) { screen.Clear(); clocks.Clear(); }
                 if (playing)
@@ -165,6 +166,7 @@ internal static class PlexTabs
                 if (turn > 0) Console.WriteLine($"{(rested ? $"after {rest:0} s{(playing ? ", film ends" : "")}" : "right away")}: page {Of(page, 0, 1000)} then {Of(page, 1000, 2000)}; Windows {Of(shown, 0, 1000)} then {Of(shown, 1000, 2000)}; card {mhz} then {CardClock.Now} MHz, .NET {(GC.GetTotalPauseDuration() - stood).TotalMilliseconds:0} ms, {ImageLoader.Loaded - loaded} pictures");
                 List<(double At, int Mhz)> speeds; lock (screen) speeds = [.. clocks];
                 if (turn > 0) Console.WriteLine("    each 200 ms, pictures of the page at MHz: " + string.Join(", ", Enumerable.Range(0, 12).Select(i => $"{page.Count(x => x >= i * 200 && x < i * 200 + 200)} at {speeds.Where(x => x.At >= i * 200 && x.At < i * 200 + 200).Select(x => x.Mhz).DefaultIfEmpty().Min()}")));
+                if (turn > 0) Console.WriteLine($"    {motion}");
                 if (turn > 0) foreach (var b in busy) Console.WriteLine("    " + b);
                 if (playing && stopping != "as-is") { await Task.Run(engine!.Small.Stop); }
             }
