@@ -3,6 +3,7 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Arcade: no dark strips on the floor and the cabinets any more while you walk to the crane machines
 
 ## 0.1.269
 - Arcade: the crane machines stand in the arcade behind the home page now, and you walk up to them without a cut
