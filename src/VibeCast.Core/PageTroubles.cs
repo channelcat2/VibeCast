@@ -33,7 +33,7 @@ public static partial class PageTroubles
     public static PageTrouble Of(string error, int status, InternetNow internet, bool signIn)
     {
         if (internet == InternetNow.Gone && status == 0 || error == "Disconnected") return PageTrouble.NoInternet;
-        if (internet == InternetNow.WantsSignIn || error == "ValidProxyAuthenticationRequired") return PageTrouble.NetworkSignIn;
+        if (internet == InternetNow.WantsSignIn && status == 0 || error == "ValidProxyAuthenticationRequired") return PageTrouble.NetworkSignIn;
         if (error.Contains("Certificate", StringComparison.Ordinal)) return PageTrouble.Certificate;
         if (signIn) return PageTrouble.SignInPage;
         if (status is 401 or 403 or 429) return PageTrouble.Refused;

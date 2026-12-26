@@ -201,6 +201,8 @@ public class AppScreenTests(HeadlessEdge edge) : IClassFixture<HeadlessEdge>
         var told = await page.Evaluate("told.filter(m => m.vibecast === 'trouble').map(m => m.what)");
         Assert.Contains("Error: No answer from (address) today", told);
         Assert.DoesNotContain("secret", told);
+        // Nothing answers at all, so VibeCast's own screen has to say why.
+        await page.Wait("told.some(m => m.vibecast === 'empty')");
     }
 
     /// <summary>The chosen card holds a title. The rows load side by side, so another one can be there before it, and until then OK has nothing to play.</summary>
