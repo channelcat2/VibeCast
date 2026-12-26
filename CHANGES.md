@@ -3,6 +3,7 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Northern lights: the trees are true spruces now, with snow on their boughs, light from the sky and a little wind
 
 ## 0.1.254
 - Play for it, Discover and Arcade: Back from a YouTube video or another app returns to them, as you left them, not to Plex
