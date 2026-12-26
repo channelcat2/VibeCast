@@ -888,7 +888,7 @@ public sealed partial class MainWindow : Window, IShell
 
     private IEnumerable<MenuItem> SoundItems()
     {
-        yield return new("Live preview", () => { _playback.Resume(); _playback.OpenMenu(true); }) { Icon = MenuIcons.Play, Help = "Try sound modes during playback. Left and Right change the mode. It takes a second or two to apply." };
+        if (!InCommercials) yield return new("Live preview", () => { _playback.Resume(); _playback.OpenMenu(true); }) { Icon = MenuIcons.Play, Help = "Try sound modes during playback. Left and Right change the mode. It takes a second or two to apply." };
         foreach (var item in SoundMenu.Build(() => Settings.FilmSound, c => { _playback.SetSound(c); SaveSoon(); }, "Plays the original sound. Dolby and DTS are sent unchanged.")) yield return item;
         if (Settings.Passthrough) yield return _playback.ModesForDolby;
     }
@@ -909,6 +909,9 @@ public sealed partial class MainWindow : Window, IShell
         if (_escape.IsOpen) _escape.Refresh();
     }
 
+    /// <summary>The program of the channel stands still behind commercials, which have neither its filter nor its sound mode. So there is nothing to preview.</summary>
+    private bool InCommercials => _playback.Active && Tv.Resting;
+
     internal string FilterNow() => FilterFor is { } w && Settings.VideoFilters.Find(w) is var (reach, choice) ? $"{reach} {FilterMenu.Describe(Plugins.Filters, choice)} {w}" : "unknown";
 
     private MenuItem FilterItem(IReadOnlyList<VideoFilter> filters, string help) => new("Filter", () => { })
@@ -916,6 +919,7 @@ public sealed partial class MainWindow : Window, IShell
         Icon = FilterMenu.Icon, Value = () => FilterChosen.Filter is null ? "Off" : FilterProblem ?? FilterMenu.Describe(filters, FilterChosen), Help = help,
         Sub = () => FilterMenu.Build(filters, () => FilterChosen, SetFilter)
             .Prepend(new("Live preview", TryFilters) { Icon = MenuIcons.Play, Help = "Try filters during playback. Up and Down change the filter, Left and Right the preset." })
+            .Skip(InCommercials ? 1 : 0)
             .Concat(ReachItems(filters)),
     };
 
@@ -981,9 +985,9 @@ public sealed partial class MainWindow : Window, IShell
     }
 
     /// <summary>Goes through the filters while the film or video plays. It ends with the video, as what is chosen is only for that one.</summary>
-    private void TryFilters()
+    internal void TryFilters()
     {
-        if (FilterFor is not { } w) return;
+        if (FilterFor is not { } w || InCommercials) return;
         var film = _playback.Active;
         if (film)
         {
@@ -996,7 +1000,7 @@ public sealed partial class MainWindow : Window, IShell
 
         bool Still()
         {
-            if (film) return _playback.Active && _playback.Watched == w;
+            if (film) return _playback.Active && _playback.Watched == w && !InCommercials;
             _ = LookFilter();
             return FilterFor == w && !_home.Covering;
         }

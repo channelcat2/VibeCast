@@ -1315,8 +1315,8 @@ public sealed class Playback
         else if (!Refuses()) { SetPaused(!_paused); if (_paused) _window.Together.Suggest(); }
     }
 
-    /// <summary>Goes on, where the person here decides about that.</summary>
-    public void Resume() { if (Fixed?.Invoke() != true) SetPaused(false); }
+    /// <summary>Goes on, where the person here decides about that. Not under commercials, for it would be heard with them.</summary>
+    public void Resume() { if (Fixed?.Invoke() != true && Tv?.Resting != true) SetPaused(false); }
 
     public bool Paused => _paused;
 

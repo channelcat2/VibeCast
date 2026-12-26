@@ -901,7 +901,7 @@ internal static class Dev
                         else w.SetWebFilters(new() { Filter = arg.Split(',')[0] is { Length: > 0 } wanted ? wanted : null, Preset = arg.Split(',').ElementAtOrDefault(1) });
                         Out($"webfilter {arg}");
                         break;
-                    case "trying": Out(w.Trying.Describe()); break;
+                    case "trying": if (arg == "filters") { w.TryFilters(); await Task.Delay(200); } Out(w.Trying.Describe()); break; // trying:filters opens the live preview of them.
                     case "connect": if (w.Plugins.Downloads is { } source) w.Open(source.Connect()); await Task.Delay(300); break;
                     case "digits": foreach (var c in arg.Replace("+", "")) { if (!w.Tv.OnText(c.ToString())) w.Page?.OnText(c.ToString()); await Task.Delay(40); } break;
                     case "quit": _other?.Close(); w.Close(); return;
