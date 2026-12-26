@@ -869,8 +869,7 @@ internal static class Dev
                         break;
                     }
                     case "filter": // filter:crt,trinitron
-                        w.Settings.FilmFilter = new() { Filter = arg.Split(',')[0] is { Length: > 0 } chosen ? chosen : null, Preset = arg.Split(',').ElementAtOrDefault(1) };
-                        w.Playback.UseFilter();
+                        w.SetFilter(new() { Filter = arg.Split(',')[0] is { Length: > 0 } chosen ? chosen : null, Preset = arg.Split(',').ElementAtOrDefault(1) });
                         Out($"filtered {w.Playback.Filtered}");
                         break;
                     case "sound": // sound:cinema,1,night for a mode, clearer voices and the night. sound: alone says what is on.
@@ -885,8 +884,13 @@ internal static class Dev
                     case "ways": Out((w.Page as ShowScreen)?.Ways ?? "ways: no series"); break; // The arrows of the page of a series.
                     case "ratings": (w.Settings.Ratings, w.Settings.RatingSource) = (arg != "off", arg == "off" ? "imdb" : arg); w.SettingsChanged(); await Task.Delay(100); break; // ratings:imdb shows only those.
                     case "titles": w.Settings.TitleTheme = arg; w.SettingsChanged(); await Task.Delay(100); break; // titles:manga is the theme of the pages of series and films.
-                    case "webfilter": // webfilter:crt,trinitron
-                        w.SetWebFilter(new() { Filter = arg.Split(',')[0] is { Length: > 0 } wanted ? wanted : null, Preset = arg.Split(',').ElementAtOrDefault(1) });
+                    case "filterreach": // filterreach:series says for how much the filter of the film or video is. filterreach: alone tells it, and reset takes it away.
+                        if (arg == "reset") w.ResetFilter(); else if (arg.Length > 0) w.ReachFilter(Enum.Parse<FilterReach>(arg, true));
+                        Out($"filter reach {w.FilterNow()}");
+                        break;
+                    case "webfilter": // webfilter:crt,trinitron is for all of these apps. A third word, such as video, sets it for what is playing.
+                        if (arg.Split(',').Length > 2) { await w.LookFilter(); w.SetFilter(new() { Filter = arg.Split(',')[0], Preset = arg.Split(',')[1] }); }
+                        else w.SetWebFilters(new() { Filter = arg.Split(',')[0] is { Length: > 0 } wanted ? wanted : null, Preset = arg.Split(',').ElementAtOrDefault(1) });
                         Out($"webfilter {arg}");
                         break;
                     case "trying": Out(w.Trying.Describe()); break;

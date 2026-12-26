@@ -3,6 +3,9 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Video filters: a filter now applies only to the video you're watching, and is remembered for it
+- Video filters: Applies to, in the filter menu, uses it for the whole series, the channel or the app. Off works for one episode too
+- Video filters: the filter you had for all videos is now set for the app, and Reset filter removes it
 
 ## 0.1.264
 - Play for it: videos and games you win always open, also with a large library of retro games

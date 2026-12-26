@@ -614,14 +614,18 @@ public sealed class Playback
         _filter.Made = p.Size(0, ref w, ref h) && w > 0 && h > 0 ? ((int)w, (int)Math.Round(h * (_cropped ? _bars.Height : 1))) : default;
     }
 
+    /// <summary>The film or episode, and its series, as this Plex server calls them.</summary>
+    internal Watched Watched => new("plex", _item is { RatingKey.Length: > 0 } i ? $"{_settings.ServerId}/{i.RatingKey}" : null, _item is { Type: "episode", GrandparentRatingKey: { Length: > 0 } show } ? $"{_settings.ServerId}/{show}" : null);
+
     /// <summary>Puts the chosen filter on the film, or takes it off. Shows at once, also while the film is paused.</summary>
     public void UseFilter()
     {
         if (_filter is null) return;
         TellSize();
-        var filter = _window.Plugins.Filters.FirstOrDefault(f => f.Id == _settings.FilmFilter.Filter);
+        var choice = _settings.VideoFilters.Find(Watched).Choice;
+        var filter = _window.Plugins.Filters.FirstOrDefault(f => f.Id == choice.Filter);
         _filter.HdrFilm = _choice?.Hdr is HdrKind.Hdr10 or HdrKind.Hlg or HdrKind.DolbyVision;
-        try { _filter.Use(filter, filter?.Values(_settings.FilmFilter)); }
+        try { _filter.Use(filter, filter?.Values(choice)); }
         catch (Exception e) { _window.FilterFailed(filter!, e); }
     }
 

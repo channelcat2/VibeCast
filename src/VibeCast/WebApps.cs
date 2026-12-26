@@ -815,7 +815,7 @@ public sealed class WebHost : Grid
 #endif
         if (OnlyFilm) await core.AddScriptToExecuteOnDocumentCreatedAsync(AppScripts.OnlyFilm);
         await AddSubtitles(core, app.Id);
-        if (_filter is not null && CanFilter(app)) await AddFilter(view, core);
+        if (HasFilters?.Invoke(app) == true) await AddFilter(view, core);
         _themed[app.Id] = await core.AddScriptToExecuteOnDocumentCreatedAsync(ThemeScript);
         // With one sign-in for several people, the service is told apart who of its own profiles each of them is. See vibecastWatcher in common.js.
         if (Viewer() is { } who && who.Browser(app.Id) is null)
@@ -879,24 +879,45 @@ public sealed class WebHost : Grid
 
     // ---- A filter over the video, see filter.js ----
 
-    private static readonly string FilterScript = Read("filter.js");
-    /// <summary>The script in each page that has one, as its browser knows it. Without a filter there is none, and nothing of this runs.</summary>
+    private static readonly string WhichScript = Read("which.js"), FilterScript = WhichScript + "\n" + Read("filter.js");
+    /// <summary>The script in each page that has one, as its browser knows it. While none of the app's videos has a filter there is none, and nothing of this runs.</summary>
     private readonly System.Runtime.CompilerServices.ConditionalWeakTable<WebView2, string> _filtered = [];
-    private (VideoFilter Filter, IReadOnlyDictionary<string, double> Values)? _filter;
+    private int _filterTurn;
     private bool _filtering;
+    /// <summary>Whether any video of an app may have a filter, and which one a video has. Null for none.</summary>
+    internal Func<WebApp, bool>? HasFilters;
+    internal Func<Watched, (VideoFilter Filter, IReadOnlyDictionary<string, double> Values)?>? FilterOf;
 
     /// <summary>Whether the app's videos can have one. The others protect theirs, so that no program may read their pictures.</summary>
-    internal static bool CanFilter(WebApp app) => app.Id is "youtube" or "twitch" or "instagram";
+    internal static bool CanFilter(WebApp app) => VideoFilters.Online.Contains(app.Id);
     /// <summary>Why the video in front has no filter although one is chosen: "protected", or that the browser can't. Null when nothing is wrong.</summary>
     internal string? FilterProblem => App is { } a && _filterProblem.TryGetValue(a.Id, out var why) ? why : null;
     private readonly Dictionary<string, string> _filterProblem = [];
-    /// <summary>The filter could not say what to draw. It is off already.</summary>
+    /// <summary>The filter could not say what to draw. The video is seen without it already.</summary>
     internal event Action<VideoFilter, Exception>? FilterFailed;
 
-    /// <summary>Puts a filter on the videos of apps, or takes it off. At once, also while a video is paused.</summary>
-    internal async void UseFilter(VideoFilter? filter, IReadOnlyDictionary<string, double>? values)
+    /// <summary>Which video the page in front plays, as far as it says. Asks only the page, never the service. Null when it doesn't answer.</summary>
+    internal async Task<Watched?> WatchedNow()
     {
-        _filter = filter is null || values is null ? null : (filter, values);
+        if (App is not { } app || Core is not { } core) return null;
+        try
+        {
+            var said = JsonSerializer.Deserialize<JsonElement>(await core.ExecuteScriptAsync($"{WhichScript}\nwindow.__vibecastWhich()"));
+            return App == app && said.ValueKind == JsonValueKind.Object ? WatchedOf(app, said) : null;
+        }
+        catch (Exception e) when (e is InvalidOperationException or JsonException or System.Runtime.InteropServices.COMException or ObjectDisposedException) { return null; }
+    }
+
+    private static Watched WatchedOf(WebApp app, JsonElement o)
+    {
+        return Watched.FromPage(app.Id, Text("video"), Text("series"));
+        string? Text(string name) => o.ValueKind == JsonValueKind.Object && o.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+    }
+
+    /// <summary>The filters were changed. Each page asks again for the one of its video. At once, also while a video is paused.</summary>
+    internal async void UseFilters()
+    {
+        _filterTurn++;
         _filterProblem.Clear();
         if (_filtering) return; // Goes on with this one.
         _filtering = true;
@@ -904,12 +925,12 @@ public sealed class WebHost : Grid
         {
             while (true)
             {
-                var now = _filter;
-                foreach (var view in _views.Where(v => WebApp.All.Any(a => a.Id == v.Key && CanFilter(a))).Select(v => v.Value).Concat(_small is { } s && CanFilter(s.App) ? [s.View] : []).Distinct().ToList())
+                var now = _filterTurn;
+                foreach (var (app, view) in WebApp.All.Where(a => CanFilter(a) && _views.ContainsKey(a.Id)).Select(a => (a, _views[a.Id])).Concat(_small is { } s && CanFilter(s.App) ? [(s.App, s.View)] : []).DistinctBy(v => v.Item2).ToList())
                     try
                     {
                         if (view.CoreWebView2 is not { } core) continue;
-                        if (now is not null)
+                        if (HasFilters?.Invoke(app) == true)
                         {
                             if (!_filtered.TryGetValue(view, out _)) await AddFilter(view, core);
                             await core.ExecuteScriptAsync($"{FilterScript}\nwindow.__vibecastFilter?.again();");
@@ -922,7 +943,7 @@ public sealed class WebHost : Grid
                         }
                     }
                     catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException or ObjectDisposedException) { Debug.WriteLine(e); }
-                if (Equals(_filter, now)) break; // Else it was changed again meanwhile.
+                if (_filterTurn == now) break; // Else it was changed again meanwhile.
             }
         }
         finally { _filtering = false; }
@@ -943,8 +964,9 @@ public sealed class WebHost : Grid
             return;
         }
         if (said.TryGetProperty("works", out _)) { _filterProblem.Remove(app.Id); return; }
-        if (_filter is not { } now || Numbers("size", 2) is not [var w, var h] || Numbers("video", 2) is not [var vw, var vh] || Numbers("from", 4) is not { } from || Numbers("to", 4) is not { } to
+        if (Numbers("size", 2) is not [var w, var h] || Numbers("video", 2) is not [var vw, var vh] || Numbers("from", 4) is not { } from || Numbers("to", 4) is not { } to
             || w < 1 || h < 1 || vw < 1 || vh < 1 || from[2] < 1 || from[3] < 1 || to[2] < 1 || to[3] < 1 || !said.TryGetProperty("turn", out var t) || !t.TryGetInt32(out var turn)) return;
+        if (FilterOf?.Invoke(said.TryGetProperty("of", out var of) ? WatchedOf(app, of) : new(app.Id, null, null)) is not { } now) { _filterProblem.Remove(app.Id); await Rest(); return; }
         string script;
         try
         {
@@ -955,17 +977,23 @@ public sealed class WebHost : Grid
                 From = FrameColour.Sdr, To = FrameColour.Sdr, WhiteNits = 203, PeakNits = 203,
                 TooSlow = said.TryGetProperty("slow", out var s) && s.TryGetInt32(out var often) ? Math.Clamp(often, 0, 10) : 0,
             };
-            if (now.Filter.ForWeb(frame, now.Values) is not { } web) { _filterProblem[app.Id] = "films only"; await view.CoreWebView2.ExecuteScriptAsync("window.__vibecastFilter?.rest();"); return; }
+            if (now.Filter.ForWeb(frame, now.Values) is not { } web) { _filterProblem[app.Id] = "films only"; await Rest(); return; }
             script = $"window.__vibecastFilter?.use({JsonSerializer.Serialize(new { turn, size = new[] { (int)w, (int)h }, shaders = web.Shaders, layers = web.Layers, turns = web.Turns, timeAt = web.TimeAt, numberAt = web.NumberAt }, Web)});";
         }
         catch (Exception e) when (e is not (InvalidOperationException or System.Runtime.InteropServices.COMException or ObjectDisposedException))
         {
-            UseFilter(null, null);
             FilterFailed?.Invoke(now.Filter, e);
+            await Rest();
             return;
         }
-        try { if (view.CoreWebView2 is { } core) await core.ExecuteScriptAsync(script); }
-        catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException or ObjectDisposedException) { Debug.WriteLine(e); }
+        await Tell(script);
+
+        Task Rest() => Tell("window.__vibecastFilter?.rest();");
+        async Task Tell(string what)
+        {
+            try { if (view.CoreWebView2 is { } core) await core.ExecuteScriptAsync(what); }
+            catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException or ObjectDisposedException) { Debug.WriteLine(e); }
+        }
 
         float[]? Numbers(string name, int count) => said.TryGetProperty(name, out var a) && a.ValueKind == JsonValueKind.Array && a.GetArrayLength() == count
             && a.EnumerateArray().All(n => n.ValueKind == JsonValueKind.Number && n.GetDouble() is >= 0 and <= 16384) ? [.. a.EnumerateArray().Select(n => (float)n.GetDouble())] : null;
