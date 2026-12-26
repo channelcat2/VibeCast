@@ -59,7 +59,7 @@ if (Test-Path $file) { Remove-Item $file }
 Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
 $files = [ordered]@{}
 Get-ChildItem $bin.FullName -Recurse -File | Where-Object { $_.Name -notmatch '\.(pdb|runtimeconfig\.json)$' } | ForEach-Object { $files[$_.FullName.Substring($bin.FullName.Length + 1).Replace('\', '/')] = $_.FullName }
-foreach ($f in 'LICENSE', 'README.md') { if (Test-Path "$dir\$f") { $files[$f] = "$dir\$f" } }
+foreach ($f in 'LICENSE', 'NOTICES.md', 'README.md') { if (Test-Path "$dir\$f") { $files[$f] = "$dir\$f" } }
 $sums = @{}
 foreach ($f in $files.Keys) { $sums[$f] = (Get-FileHash $files[$f] -Algorithm SHA256).Hash }
 # Most of it, such as the emulators, is the same as last time. Then it is taken over as it was packed, from a copy that all worktrees share.
