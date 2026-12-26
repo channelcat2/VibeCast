@@ -15,11 +15,14 @@ public sealed class OverlayWindow : Window
     private readonly ScaleTransform _scale = new(1, 1);
     private readonly Window _main;
 
-    public OverlayWindow(Window owner, FrameworkElement content)
+    /// <param name="glass">Windows puts it together with what is under it, which is much faster while something moves in it. Clicks don't fall through where nothing
+    /// is, and it needs a graphics card.</param>
+    public OverlayWindow(Window owner, FrameworkElement content, bool glass = false)
     {
+        Glass = glass;
         _main = owner;
         WindowStyle = WindowStyle.None;
-        AllowsTransparency = true;
+        AllowsTransparency = !glass;
         Background = Brushes.Transparent;
         ShowInTaskbar = false;
         ShowActivated = false;
@@ -31,8 +34,11 @@ public sealed class OverlayWindow : Window
         {
             var h = new WindowInteropHelper(this).Handle;
             SetWindowLongPtrW(h, -20, GetWindowLongPtrW(h, -20) | 0x08000000 | 0x80);
+            if (glass) Glasslike.Make(HwndSource.FromHwnd(h));
         };
     }
+
+    internal bool Glass { get; }
 
     /// <summary>Place and size in screen units. The scale matches the main window's.</summary>
     public void ShowAt(Point topLeft, double width, double height, double scale)
@@ -52,11 +58,22 @@ public sealed class OverlayWindow : Window
         if (Content is UIElement content)
         {
             content.BeginAnimation(OpacityProperty, null);
-            content.Opacity = 0; // Its first picture is an empty one.
-            Ui.Animate(content, OpacityProperty, 1, 220, 0, AppearAfter);
+            content.Opacity = Glass ? 1 : 0; // Its first picture is an empty one.
+            if (!Glass) Ui.Animate(content, OpacityProperty, 1, 220, 0, AppearAfter);
             AppearAfter = 0;
         }
+        if (!Glass) { Show(); return; }
+        // Windows shows it once WPF has drawn something, so that nothing black flashes up.
+        var (window, pictures, turn) = (new WindowInteropHelper(this).EnsureHandle(), 0, _turn);
+        Glasslike.Hide(window, true);
         Show();
+        CompositionTarget.Rendering += Drawn;
+        void Drawn(object? s, EventArgs e)
+        {
+            if (++pictures < 3 && turn == _turn) return;
+            CompositionTarget.Rendering -= Drawn;
+            Glasslike.Hide(window, false);
+        }
     }
 
     private int _turn;
@@ -76,6 +93,12 @@ public sealed class OverlayWindow : Window
         _leaving = false;
         Hide();
     }
+
+    /// <summary>Gives its content back, for another window.</summary>
+    internal void Release() { if (Content is Grid all) all.Children.Clear(); }
+
+    /// <summary>Off the screen without waiting for anything, so that no click lands on it. It is still shown as far as WPF knows, and comes back at once.</summary>
+    internal void Park() => Left = -32000;
 
     /// <summary>How long it waits, in milliseconds, before it fades in the next time it is shown.</summary>
     public int AppearAfter { get; set; }

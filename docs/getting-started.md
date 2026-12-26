@@ -91,13 +91,13 @@ A film or series opens a page with its scores, reviews, cast, trailer and every 
 
 One menu leads everywhere. Press **Menu** on a remote, which is Input on a Chromecast remote, Start on a controller, or hold Esc on a keyboard. With the mouse, choose your icon at the top of the home page, or the round button at the right edge that shows when you move the mouse.
 
-A bar comes up at the bottom, with what belongs to it right above. Left and Right go along the bar, Up goes into the card, OK chooses, and Back closes it.
+A bar comes up at the bottom, with what belongs to it right above. Left and Right go along the bar, Up goes into the card, OK chooses, and Back closes it. Films, series and videos go on while it is open. Games pause.
 
 - **Home** goes to the home page. Above it are your apps. The app you leave is paused and keeps its place.
 - **Party** is your own character. Invite friends here, see what is next, and send emojis. See [Watch together](server.md#watch-together).
-- **What is on** has the name of the film, game or app you are in, with its subtitles, audio and settings. On the home page it is what you can continue.
+- **What is on** has the name of the film, game or app you are in, with **Pause**, its subtitles, audio and settings. On the home page it is what you can continue.
 - **Search** looks for films, series and videos.
-- **Settings** has the theme, volume, [profiles](profiles.md), all settings and exit.
+- **Settings** has the volume, [Update VibeCast](install.md), the theme, [profiles](profiles.md), all settings and exit. Go to the volume and press Left or Right, or OK to mute. A small sign on **Settings** says that an update is ready.
 
 ## Settings worth a look
 

@@ -11,6 +11,12 @@ The app shows this list when a new version is ready, after an update, and under 
 - Play for it: with friends, everyone puts a pack on the table, and a light picks who takes the shot
 - Play for it: asking for videos finds what you asked for, and the Assistant checks that it fits
 
+## 0.1.259
+- Quick menu: a new look, with more color and movement, the picture of what is on and how far it is, and centered icons
+- Quick menu: it moves much more smoothly, above all on 4K screens
+- Quick menu: films and videos go on while it is open, and Pause is the first button. Games still pause
+- Quick menu: the volume and Update VibeCast are under Settings now, one press away
+
 ## 0.1.258
 - Arcade: the button takes you into the arcade behind the home page, up to the machines, and Home brings you back the same way
 - Arcade: the machines have running lights, mascots, coin doors and painted cabinets, and the toys are soft and flop about
