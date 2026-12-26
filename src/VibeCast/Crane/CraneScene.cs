@@ -40,6 +40,8 @@ internal sealed class CraneScene(nint window, IReadOnlyList<CraneKind> kinds, IR
     /// <summary>There are more or fewer balls to drop.</summary>
     public event Action? Counts;
     public int? Tries { get; init; }
+    /// <summary>What it all sounds like.</summary>
+    public ArcadeSound? Sound { get; init; }
     /// <summary>How many balls or candies are left in this try, on a machine that has such.</summary>
     public int? Drops { get; private set; }
     private int _tried;
@@ -52,15 +54,15 @@ internal sealed class CraneScene(nint window, IReadOnlyList<CraneKind> kinds, IR
 
     public bool Visible { set { _visible = value; _wake.Set(); } }
     /// <summary>Goes to this machine in the row.</summary>
-    public void Go(int number) => Order(() => _at = number);
+    public void Go(int number) => Order(() => { if (number != _at) Sound?.Foley?.Walk(Math.Sign(number - _at), false); _at = number; });
     /// <summary>Steps up to the machine, or back.</summary>
-    public void Play(bool on) => Order(() => { _plays = on; _aimed = null; if (!on) _sideTo = 0; });
+    public void Play(bool on) => Order(() => { if (on != _plays) Sound?.Foley?.Walk(0, on); _plays = on; _aimed = null; if (!on) _sideTo = 0; });
     /// <summary>The button.</summary>
     public void Press() => Order(() => { if (_shown is not null) _skip = true; else { _press = true; _pushed = 0.16f; } });
     /// <summary>Looks from the side, or from the front again.</summary>
     public void Side() => Order(() => _sideTo = _sideTo > 0.5f ? 0 : 1);
     /// <summary>Somebody of the staff puts the prizes back.</summary>
-    public void Tidy() => Order(() => { if (Stand is { Game.Stage: CraneStage.Ready } s) { s.Game.Tidy(); Toys.Crane("home"); } });
+    public void Tidy() => Order(() => { if (Stand is { Game.Stage: CraneStage.Ready } s) { s.Game.Tidy(); Sound?.Foley?.Helped(); } });
     /// <summary>How the machines are set. Counts from the next try on.</summary>
     public CraneRules Rules { init => _rules = value; }
     public void Set(CraneRules rules, bool ring) => Order(() => { (_rules, _ring) = (rules, ring); foreach (var s in _stands) if (s is not null) s.Game.Rules = rules; });
@@ -190,9 +192,10 @@ internal sealed class CraneScene(nint window, IReadOnlyList<CraneKind> kinds, IR
             var go = mine ? Steering(s.Game) : default;
             if (i == _at) _lean = s.Game.Stage is CraneStage.Steering or CraneStage.Ready ? go : default;
             for (var k = 0; k < steps; k++) { var was = s.Game.Stage; s.Game.Step(new(go, mine && _press)); if (mine) { _press = false; if (was == CraneStage.Ready && s.Game.Stage != was) { _over = false; Began?.Invoke(); } } }
-            if (i == _at) Listen(s, t); else s.Game.Events.Clear();
+            if (i == _at) Listen(s); else s.Game.Events.Clear();
         }
         if (steps > 0 && _locked) _press = false;
+        Hear(t);
         Show(t);
         if (_ends > 0 && _shown is null && _won.Count == 0 && (_ends -= t) <= 0) Finished?.Invoke();
         var game = Stand?.Game;
@@ -205,59 +208,33 @@ internal sealed class CraneScene(nint window, IReadOnlyList<CraneKind> kinds, IR
         Ease(ref _side, _plays ? _sideTo : 0, 6, t);
         Ease(ref _aimSeen, _ring && _plays && game?.Stage is CraneStage.Steering or CraneStage.Dropping ? 1 : 0, 9, t);
         int? left = _plays && game?.Left is <= 10 and var l ? (int)Math.Ceiling(l) : null;
-        if (left != _left) { _left = left; Hurry?.Invoke(left); if (left is not null) Toys.Crane("tick", 0.5, 0.25f); }
+        if (left != _left) { _left = left; Hurry?.Invoke(left); if (left is { } few) Sound?.Foley?.Ticks(few); }
         for (var i = 0; i < _seen.Length; i++) _seen[i] = Math.Clamp(_seen[i] + (_seenTo[i] > _seen[i] ? t / 0.22f : -t / 0.16f), 0, 1);
     }
     private int? _left;
     private static void Ease(ref float x, float to, float quick, float t) => x += (to - x) * (1 - MathF.Exp(-quick * t));
 
-    /// <summary>What happened in the machine is heard, and what was won is celebrated.</summary>
-    private void Listen(CraneStand stand, float t)
+    /// <summary>What happened in the machine lights it up, and what was won is celebrated.</summary>
+    private void Listen(CraneStand stand)
     {
-        var g = stand.Game;
-        var loud = _plays ? 1f : 0;
-        double Side(Vector3 at) => 0.5 + at.X / g.Size.X * 0.6;
-        _heard += t;
-        _quiet = Math.Min(4, _quiet + t * 16);
-        foreach (var e in g.Events)
+        foreach (var e in stand.Game.Events)
             switch (e.Note)
             {
-                case CraneNote.Start: Toys.Crane("start", 0.5, 0.35f * loud); break;
-                case CraneNote.Drop: Toys.Crane("press", 0.6, 0.4f * loud); Toys.Crane("drop", Side(e.At), 0.28f * loud); break;
-                case CraneNote.Grab: Toys.Crane("grab", Side(e.At), 0.40f * loud); break;
-                case CraneNote.Open: Toys.Crane("open", Side(e.At), 0.36f * loud); break;
-                case CraneNote.Home: Toys.Crane("home", Side(e.At), 0.22f * loud); break;
-                case CraneNote.Special when g is TakoyakiGame: Toys.Crane(e.Hard > 1.5f ? "gold" : "blue", Side(e.At), 0.5f * loud); if (e.Hard > 1.5f) _flash = 0.6f; break;
-                case CraneNote.Special: Toys.Crane($"candy-{Random.Shared.Next(3) + 1}", Side(e.At), 0.16f * loud, 0.05); break;
-                case CraneNote.Hit when _plays && _quiet >= 1:
-                    var what = e.Thing switch { null => "metal", { Toy: not null } => "soft", { Form: CraneForm.Capsule, Prize: null } => g is TakoyakiGame ? "ball" : "candy", { Form: CraneForm.Capsule } => "plastic", { Prize: null } => "candy", _ => "box" };
-                    // Slow ones can't be heard, and what trembles or rolls is heard once and not all the time.
-                    if (e.Hard < (what == "soft" ? 0.35f : 0.22f)) break;
-                    if (e.Thing is { } it)
-                    {
-                        if (_hits.TryGetValue(it, out var before) && _heard - before.At < 0.28 && e.Hard < before.Hard * 1.8f) break;
-                        if (_hits.Count > 400) _hits.Clear();
-                        _hits[it] = (_heard, e.Hard);
-                    }
-                    else { if (_heard - _metal < 0.25) break; _metal = _heard; }
-                    _quiet--;
-                    Toys.Crane(what == "metal" ? what : $"{what}-{Random.Shared.Next(3) + 1}", Side(e.At), Math.Min(0.5f, MathF.Pow(e.Hard, 1.3f) * (what switch { "soft" => 0.34f, "metal" => 0.10f, _ => 0.20f })) * loud, 0.04);
-                    break;
+                case CraneNote.Special when stand.Game is TakoyakiGame && e.Hard > 1.5f: _flash = 0.6f; break;
                 case CraneNote.Won:
                     _won.Enqueue(e.Thing!);
-                    if (g is DropGame) { Toys.Crane("gold", 0.5, 0.5f * loud); _flash = 0.7f; }
+                    if (stand.Game is DropGame) _flash = 0.7f;
                     break;
             }
-        g.Events.Clear();
-        // Motors: the carriage, and the winch.
-        var fast = g.CarriageSpeed.Length() / 0.26f;
-        Toys.Hum("loop-motor", _plays ? Math.Min(0.16f, fast * 0.16f) : 0, 0.75 + 0.35 * Math.Min(1.2, fast));
-        Toys.Hum("loop-winch", _plays && g.Stage is CraneStage.Dropping or CraneStage.Lifting && g is not DropGame ? 0.13f : 0, g.Stage == CraneStage.Dropping ? 0.92 : 1.12);
     }
-    /// <summary>How many more knocks there may be in this moment.</summary>
-    private float _quiet = 4;
-    private double _heard, _metal;
-    private readonly Dictionary<CraneThing, (double At, float Hard)> _hits = [];
+
+    /// <summary>All of it is heard from where one stands. On the way from the home page the hall comes nearer, and on the way back it stays behind.</summary>
+    private void Hear(float t)
+    {
+        if (_eye != default && Sound is { } sound)
+            sound.Follow(new(t, ArcadeEar.Of(_eye, _to), Stand is { } s ? new(s.Game, new(s.X, s.Floor, 0), s.Scale) : null, kinds[_at], _plays, _lean, _pushed > 0, 1 - Softer(_way)));
+        Stand?.Game.Events.Clear();
+    }
 
     private void Show(float t)
     {
@@ -267,7 +244,7 @@ internal sealed class CraneScene(nint window, IReadOnlyList<CraneKind> kinds, IR
             _shown = _won.Dequeue();
             (_shownFor, _skip, _flash) = (0, false, 1);
             Burst(_shown.Prize!.Rarity);
-            Toys.Crane(_shown.Prize.Rarity >= CraneRarity.Epic ? "jackpot" : "win", 0.5, 0.55f, 0);
+            Sound?.Foley?.Shows(_shown.Prize.Rarity);
             Shows?.Invoke(_shown.Prize);
         }
         if (_shown is not null)
@@ -356,7 +333,7 @@ internal sealed class CraneScene(nint window, IReadOnlyList<CraneKind> kinds, IR
                 if (_end) return;
                 var game = CraneGame.Of(kinds[i], prizes, pictured);
                 (game.Help, game.Rules) = (help, _rules);
-                game.Played += got => { _over = true; if (++_tried == Tries) (_locked, _ends) = (true, 1.2f); if (got.Count == 0) Toys.Crane("miss", 0.5, 0.35f, 0); Played?.Invoke(got); };
+                game.Played += got => { _over = true; if (++_tried == Tries) (_locked, _ends) = (true, 1.2f); if (got.Count == 0) Sound?.Foley?.Missed(); Played?.Invoke(got); };
                 var stand = new CraneStand(game, i * CraneCamera.Apart, i) { CoverOf = p => _slots.TryGetValue(p.Id, out var s) && _covers[s] is not null ? s : -1, ToneOf = p => _slots.TryGetValue(p.Id, out var s) && _tones[s] is { } tone ? tone : new(0.03f) };
                 Order(() => _stands[i] = stand);
             }));
@@ -372,7 +349,6 @@ internal sealed class CraneScene(nint window, IReadOnlyList<CraneKind> kinds, IR
         catch (Exception e) when (!Debugger.IsAttached) { log($"the cranes stopped: {e}"); if (!_end) Broken?.Invoke(); }
         finally
         {
-            foreach (var h in new[] { "loop-motor", "loop-winch" }) Toys.Hum(h, 0);
             foreach (var s in _sheets) s?.Dispose();
             try { _painter?.Dispose(); } catch (SharpGen.Runtime.SharpGenException) { }
         }
@@ -390,7 +366,7 @@ internal sealed class CraneScene(nint window, IReadOnlyList<CraneKind> kinds, IR
             while (_orders.TryDequeue(out var o)) o();
             if (!_visible || Stand is null)
             {
-                if (!rests && opened) { _painter!.Rest(); rests = true; foreach (var h in new[] { "loop-motor", "loop-winch" }) Toys.Hum(h, 0); }
+                if (!rests && opened) { _painter!.Rest(); rests = true; Sound?.Hush(); }
                 _wake.WaitOne(200);
                 last = Now();
                 continue;

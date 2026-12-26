@@ -51,6 +51,10 @@ The side view shows how far back the claw is. In Bridge Walk, Ring Pull and Tumb
 
 **Ask staff for help** in the menu puts the prizes back into place and makes the machine a little easier. The menu also turns the music and the sounds of the arcade off.
 
+## Sound
+
+Each machine has its own tune, jingles and motor sounds. What you hear comes from where it happens: the claw from inside the glass, a prize from the chute below, the other machines and players from around the room. On headphones or stereo speakers you hear left and right, and with 5.1 or 7.1 set in Windows the room is all around you.
+
 ## Your toys
 
 There are 13 toys, from common to legendary. The ones you win stand on your shelf: press Up in the row of machines. With [profiles](profiles.html), everybody has a shelf of their own.

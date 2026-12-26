@@ -19,6 +19,8 @@ The app shows this list when a new version is ready, after an update, and under 
 - On websites, the on-screen keyboard also has the keys for an email, web address, number or search
 - Search: titles that fit what you typed so far are beside the keys, one press away
 - Netflix: more titles have their rating, such as Lupin, and Rogue Heroes under its longer name
+- Arcade: rich new sounds for motors, claws, prizes, coins and buttons, and a tune and jingles for each machine
+- Arcade: sounds come from where they happen, with glass, echo and other players around you, also in surround
 
 ## 0.1.264
 - Play for it: videos and games you win always open, also with a large library of retro games
