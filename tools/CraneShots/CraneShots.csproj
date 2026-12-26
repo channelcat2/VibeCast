@@ -15,6 +15,8 @@
     <Compile Include="..\..\src\VibeCast\Crane\CraneCamera.cs" />
     <Compile Include="..\..\src\VibeCast\Store\StorePanel.cs" />
     <Compile Include="..\..\src\VibeCast\Store\StoreBlocks.cs" />
+    <Compile Include="..\..\src\VibeCast\Store\StorePictures.cs" />
+    <Compile Include="..\..\src\VibeCast\Store\StoreWords.cs" />
     <Compile Include="..\..\src\VibeCast\Painted.cs" />
     <Compile Include="..\..\src\VibeCast\Shaders.cs" />
     <ProjectReference Include="..\..\src\VibeCast.Core\VibeCast.Core.csproj" />

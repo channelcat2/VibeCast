@@ -108,13 +108,14 @@ public class PhysicsTests
         Assert.True(b.At.Y < -0.5f);
     }
 
-    [Fact]
-    public void A_heap_of_soft_things_lies_still_and_nothing_sinks()
+    [Theory, InlineData(4), InlineData(5), InlineData(6), InlineData(7), InlineData(8), InlineData(9)]
+    public void A_heap_of_soft_things_lies_still_and_nothing_sinks(int seed)
     {
         var s = new Physical();
-        s.Add(new Solid([Part.Block(new(0, -0.05f, 0), new(0.3f, 0.05f, 0.3f)), Part.Block(new(-0.35f, 0.5f, 0), new(0.05f, 0.5f, 0.4f)), Part.Block(new(0.35f, 0.5f, 0), new(0.05f, 0.5f, 0.4f)),
-            Part.Block(new(0, 0.5f, -0.35f), new(0.4f, 0.5f, 0.05f)), Part.Block(new(0, 0.5f, 0.35f), new(0.4f, 0.5f, 0.05f))], true));
-        var r = new Random(4);
+        // Walls as high as the toys fall from, or some bounce out over them.
+        s.Add(new Solid([Part.Block(new(0, -0.05f, 0), new(0.3f, 0.05f, 0.3f)), Part.Block(new(-0.35f, 3, 0), new(0.05f, 3, 0.4f)), Part.Block(new(0.35f, 3, 0), new(0.05f, 3, 0.4f)),
+            Part.Block(new(0, 3, -0.35f), new(0.4f, 3, 0.05f)), Part.Block(new(0, 3, 0.35f), new(0.4f, 3, 0.05f))], true));
+        var r = new Random(seed);
         var all = new List<Solid>();
         for (var i = 0; i < 40; i++)
         {

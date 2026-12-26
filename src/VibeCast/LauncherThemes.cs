@@ -216,6 +216,88 @@ public sealed partial class Launcher
         Touch();
     }
 
+    // ---- The arcade ----
+
+    /// <summary>Where the machine with the claw stands in the picture: the page flies past it.</summary>
+    private static readonly Point Claw = new(0.80, 0.50);
+    /// <summary>The page is still out of sight, after one came back out of the arcade.</summary>
+    private bool _returns;
+
+    /// <summary>The page flies past the camera, and only the arcade is left. False when that is not what is behind the page.</summary>
+    internal bool GiveWay()
+    {
+        if (Covering || !IsVisible || _sheet is not null || !_themed || _theme.Theme.Id != "arcade" || ThemeView.Broken) return false;
+        PutDown();
+        IsHitTestVisible = false;
+        _touched = DateTime.UtcNow;
+        _sheetTurn++;
+        (_theme.FreeTakes, _theme.Free) = (0.5, 1);
+        Drift(false);
+        RunTheme();
+        AsOne(true);
+        _stage.RenderTransformOrigin = Claw;
+        foreach (var p in new[] { ScaleTransform.ScaleXProperty, ScaleTransform.ScaleYProperty }) Move(_depth, p, 1.9, 620, ease: Off);
+        Move(_stage, OpacityProperty, 0, 400, 130, ease: Off);
+        foreach (var s in new[] { _themeShade, _shade }) Move(s, OpacityProperty, 0, 500);
+        return true;
+    }
+
+    /// <summary>What the theme shows now. It stands still from here on, so that whatever takes over shows the same.</summary>
+    internal System.Windows.Media.Imaging.BitmapSource? Stand()
+    {
+        _theme.Held = true;
+        try { return _theme.Drawn(); }
+        catch (Exception e) when (e is System.Runtime.InteropServices.COMException or InvalidOperationException) { VlcEngine.Log("theme: no picture of it: " + e.Message); return null; }
+    }
+
+    /// <summary>Whether one could come back into the picture behind the page.</summary>
+    internal bool CanTakeBack => _sheet is null && Kept.Theme == "arcade" && _theme.Theme.Id == "arcade" && !ThemeView.Broken;
+
+    /// <summary>Shows only the arcade again, under whatever lies over it, and says how it looks.</summary>
+    internal async Task<System.Windows.Media.Imaging.BitmapSource?> TakeBack()
+    {
+        Return();
+        Vanish();
+        (_theme.FreeTakes, _theme.Free) = (0.01, 1);
+        RunTheme();
+        for (var i = 0; i < 150 && _theme.Fresh && IsVisible; i++) await Task.Delay(10);
+        if (_theme.Fresh || !IsVisible) return null;
+        await Task.Delay(120); // What was dimmed under the page is bright again.
+        return Stand();
+    }
+    private void Vanish()
+    {
+        AsOne(true);
+        foreach (var e in new UIElement[] { _stage, _themeShade, _shade, _sheetShade }) { e.BeginAnimation(OpacityProperty, null); e.Opacity = 0; }
+    }
+
+    /// <summary>One has come back: the page follows, the way it went.</summary>
+    internal void Follows()
+    {
+        Vanish();
+        (_returns, IsHitTestVisible) = (true, true);
+    }
+
+    private async void FlyIn()
+    {
+        _returns = false;
+        var turn = ++_sheetTurn;
+        _theme.Held = false;
+        (_theme.FreeTakes, _theme.Free) = (1.0, 0);
+        FocusLeft();
+        ShadeTheme();
+        Uncover();
+        _stage.Visibility = Visibility.Visible;
+        AsOne(true);
+        _stage.RenderTransformOrigin = Claw;
+        foreach (var p in new[] { ScaleTransform.ScaleXProperty, ScaleTransform.ScaleYProperty }) Move(_depth, p, 1, 700, 0, 1.7, Lands);
+        Move(_stage, OpacityProperty, 1, 380, 40, 0);
+        await Task.Delay(760);
+        if (turn != _sheetTurn) return;
+        _stage.RenderTransformOrigin = new(0.5, 0.5);
+        Settled();
+    }
+
     /// <summary>Pictures of the themes that were only looked at are some hundred megabytes, which .NET would keep for a long time. The page does not wait for this.</summary>
     private static async Task TidyThemes()
     {

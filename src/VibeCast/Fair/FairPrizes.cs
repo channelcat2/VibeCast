@@ -117,12 +117,14 @@ internal sealed class FairPrizes(MainWindow window, Finds finds, Taste taste)
     {
         var f = finds[title];
         var genres = f.Atlas is { } a ? Enumerable.Range(0, finds.Atlas.Genres.Length).Where(g => (a.Genres >> g & 1) != 0).OrderByDescending(g => g == a.Main).Take(2).Select(g => finds.Atlas.Genres[g]) : [];
+        var line = new[] { !f.Series && f.Atlas is { Minutes: > 0 } m ? Ui.Duration(m.Minutes * 60000L) : "" }.Concat(genres).Where(s => s.Length > 0).ToList();
         if (!_pictures.TryGetValue(title, out var picture))
             _pictures[title] = picture = new(async ct => await _posters.LoadAsync(title, true, ct) is { } p ? FairArt.Poster(p) : await _posters.LoadAsync(title, false, ct) is { } small ? FairArt.Poster(small) : null);
         return new()
         {
             Key = $"title:{title}", Name = f.Found?.Title ?? f.Name, Title = title, Rarity = rarity, Colour = f.Colour, Why = why, Picture = picture, Poster = ct => _posters.LoadAsync(title, true, ct),
-            Detail = string.Join("   ·   ", new[] { f.Series ? "Series" : "Film", f.Year > 0 ? f.Year.ToString() : "", !f.Series && f.Atlas is { Minutes: > 0 } m ? Ui.Duration(m.Minutes * 60000L) : "" }.Concat(genres).Where(s => s.Length > 0)),
+            Detail = string.Join("   ·   ", new[] { f.Series ? "Series" : "Film", f.Year > 0 ? f.Year.ToString() : "" }.Concat(line).Where(s => s.Length > 0)),
+            Kind = f.Series ? CraneKindOf.Series : CraneKindOf.Film, Year = f.Year > 0 ? f.Year : null, Story = f.Found?.Overview ?? "", Line = string.Join(" · ", line),
         };
     }
 
@@ -131,6 +133,6 @@ internal sealed class FairPrizes(MainWindow window, Finds finds, Taste taste)
         var r = new Random(v.Title.Sum(c => c));
         Vector3 colour = new(0.35f + r.NextSingle() * 0.5f, 0.15f + r.NextSingle() * 0.35f, 0.25f + r.NextSingle() * 0.5f);
         async Task<BitmapSource?> Load(CancellationToken ct) => v.Picture is null ? null : await v.Picture(480, ct);
-        return new() { Key = $"video:{v.Id}", Name = v.Title, Video = v, Rarity = rarity, Colour = colour, Detail = string.Join("   ·   ", new[] { "Video", v.Detail }.Where(s => s.Length > 0)), Poster = Load, Picture = new(async ct => await FairArt.Video(await Load(ct), v.Title, v.Detail, colour, ct)) };
+        return new() { Key = $"video:{v.Id}", Name = v.Title, Video = v, Rarity = rarity, Colour = colour, Kind = CraneKindOf.Video, Year = v.Year, Story = v.About, Line = v.Detail, Detail = string.Join("   ·   ", new[] { "Video", v.Detail }.Where(s => s.Length > 0)), Poster = Load, Picture = new(async ct => await FairArt.Video(await Load(ct), v.Title, v.Detail, colour, ct)) };
     }
 }

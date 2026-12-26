@@ -134,6 +134,86 @@ public class CranePrizeTests
     }
 }
 
+/// <summary>What the menu of the machines sets.</summary>
+public class CraneRulesTests
+{
+    /// <summary>Plays with <see cref="CraneBot"/>'s aim until something is won, and says how many prizes were in the machine before and after.</summary>
+    private static (int Before, int After, CraneGame Game) Won(bool refill)
+    {
+        var g = CraneGame.Of(CraneKind.Classic, [], false, 3);
+        g.Rules = new(CraneGrip.Strong, Refill: refill);
+        int Inside() => g.Things.Count(t => t is { Prize: not null, Won: false });
+        var before = Inside();
+        var won = 0;
+        g.Played += got => won += got.Count;
+        for (var tries = 0; tries < 12 && won == 0; tries++)
+        {
+            var target = g.Things.Where(t => t is { Prize: not null, Won: false }).OrderByDescending(t => t.Body.At.Y).ElementAt(tries % 4);
+            for (var i = 0; i < 120 * 6; i++)
+            {
+                var way = new Vector2(target.Body.At.X - g.Carriage.X, target.Body.At.Z - g.Carriage.Z);
+                if (way.Length() < 0.006f) break;
+                g.Step(new(way / Math.Max(way.Length(), 0.05f), false));
+            }
+            g.Step(new(default, true));
+            for (var i = 0; i < 120 * 60 && g.Stage != CraneStage.Ready; i++) g.Step(default);
+        }
+        Assert.True(won > 0, "Nothing won in twelve tries with a strong claw.");
+        for (var i = 0; i < 240; i++) g.Step(default);
+        return (before, Inside(), g);
+    }
+
+    [Fact]
+    public void Nothing_is_refilled_until_one_leaves()
+    {
+        var (before, after, g) = Won(false);
+        Assert.True(after < before, $"{before} before, {after} after");
+        g.Restock();
+        for (var i = 0; i < 120 * 60 && g.Things.Count(t => t is { Prize: not null, Won: false }) < before; i++) g.Step(default);
+        Assert.Equal(before, g.Things.Count(t => t is { Prize: not null, Won: false }));
+    }
+
+    [Fact]
+    public void A_strong_claw_wins_more_than_a_real_one()
+    {
+        int With(CraneGrip grip) => new[] { 1, 2, 3 }.Sum(seed => CraneBot.Play(CraneKind.Classic, 6, 0.35f, 0.004f, seed, false, null, new(grip, 18)).Wins);
+        var (strong, real) = (With(CraneGrip.Strong), With(CraneGrip.Real));
+        Assert.True(strong > real, $"{strong} with a strong claw, {real} with a real one");
+    }
+}
+
+/// <summary>The cases of films.</summary>
+public class CraneCaseTests
+{
+    private static CranePrize Film(int year, string? detail = null) => new("a", "A film") { Kind = CraneKindOf.Film, Year = year, Detail = detail };
+
+    [Fact]
+    public void Old_films_come_on_tape_and_newer_ones_on_disc()
+    {
+        var old = CraneCase.Of(Film(1984))!.Value;
+        Assert.Equal((int)StoreMedium.Vhs, old.Print);
+        Assert.NotEqual((int)StoreMedium.Vhs, CraneCase.Of(Film(2004))!.Value.Print);
+        Assert.NotEqual((int)StoreMedium.Vhs, CraneCase.Of(Film(0))!.Value.Print);
+        Assert.Null(CraneCase.Of(new("bear", "Bear")));
+    }
+
+    public static TheoryData<float, float, float> Halves => new() { { 0.07f, 0.1f, 0.014f }, { 0.1f, 0.07f, 0.014f }, { 0.014f, 0.1f, 0.07f }, { 0.014f, 0.07f, 0.1f }, { 0.07f, 0.014f, 0.1f }, { 0.1f, 0.014f, 0.07f } };
+
+    /// <summary>However a box lies, its front is on its widest side and its height along the longest.</summary>
+    [Theory, MemberData(nameof(Halves))]
+    public void A_case_lies_as_the_box_did(float x, float y, float z)
+    {
+        var box = new Vector3(x, y, z);
+        var half = CraneCase.Of(Film(2004))!.Value.In(box);
+        var (turn, size) = (CraneCase.Front(half), new[] { half.X, half.Y, half.Z });
+        float Along(Vector3 own) { var d = Vector3.Abs(Vector3.Transform(own, turn)); return Vector3.Dot(d, half); }
+        Assert.Equal(1, turn.Length(), 0.001f);
+        Assert.Equal(size.Max(), Along(Vector3.UnitY), 0.0001f);
+        Assert.Equal(size.Min(), Along(Vector3.UnitZ), 0.0001f);
+        Assert.Equal(0.1f, size.Max(), 0.0001f);
+    }
+}
+
 public class CraneSoundTests
 {
     [Fact]

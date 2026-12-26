@@ -4,6 +4,35 @@ The app shows this list when a new version is ready, after an update, and under 
 
 ## Next
 
+## 0.1.259
+- Quick menu: a new look, with more color and movement, the picture of what is on and how far it is, and centered icons
+- Quick menu: it moves much more smoothly, above all on 4K screens
+- Quick menu: films and videos go on while it is open, and Pause is the first button. Games still pause
+- Quick menu: the volume and Update VibeCast are under Settings now, one press away
+
+## 0.1.258
+- Arcade: the button takes you into the arcade behind the home page, up to the machines, and Home brings you back the same way
+- Arcade: the machines have running lights, mascots, coin doors and painted cabinets, and the toys are soft and flop about
+- Arcade: claws grip like real ones, firmly only now and then. The menu sets how strong, and brings back the landing marker
+- Arcade: a machine is no longer refilled while you play, and falling toys and boxes sound cleaner
+- Play for it: in the crane games films are VHS, DVD, Blu-ray or 4K cases by their age, and easier to grab
+- Northern lights: the trees are true spruces now, with snow on their boughs, light from the sky and a little wind
+
+## 0.1.257
+- Video store: you walk through it now. Up and Down walk, Left and Right turn to a shelf, and OK takes the box in front of you
+- Video store: boxes look like the real ones, as VHS, DVD, Blu-ray or 4K depending on the year of the film
+- Video store: a film you choose goes into its player in a viewing room first. OK skips that, and the menu turns it off
+- Video store in a party: everybody sits down in the viewing room together and sees the film go in
+
+## 0.1.256
+- Continue watching: Plex titles have the Plex icon, like those of the other services, and no title in the row shows a rating
+
+## 0.1.255
+- Pixel quest: gems only go when the fox touches them, and blobs only when it lands on them
+
+## 0.1.254
+- Play for it, Discover and Arcade: Back from a YouTube video or another app returns to them, as you left them, not to Plex
+
 ## 0.1.253
 - YouTube, Twitch and Instagram: videos can have a filter now, such as a picture tube. Press Menu during one and choose Filter
 - This needs version 1.3 of the Video filters plugin. HDR videos play in SDR while a filter is on

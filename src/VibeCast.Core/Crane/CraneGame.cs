@@ -15,6 +15,21 @@ public readonly record struct CraneEvent(CraneNote Note, Vector3 At, float Hard 
 /// <param name="Press">The button, once.</param>
 public readonly record struct CraneInput(Vector2 Go, bool Press);
 
+/// <summary>How a claw holds on.</summary>
+public enum CraneGrip
+{
+    /// <summary>As in a real arcade: it closes firmly, then lets up on the way. Only now and then it holds on all the way.</summary>
+    Real,
+    /// <summary>It always holds a little, and more after each try that wins nothing.</summary>
+    Kind,
+    Strong,
+}
+
+/// <summary>What the owner of a real machine sets behind its door.</summary>
+/// <param name="Once">With <see cref="CraneGrip.Real"/>: the claw holds on all the way about once in so many tries.</param>
+/// <param name="Refill">Each prize that was won is replaced at once. Otherwise only when somebody leaves, or when nothing is left.</param>
+public sealed record CraneRules(CraneGrip Grip = CraneGrip.Kind, int Once = 6, bool Refill = false);
+
 /// <summary>Something loose in the machine: a prize, or what it is played with.</summary>
 public sealed class CraneThing(Solid body, CranePrize? prize)
 {
@@ -23,6 +38,8 @@ public sealed class CraneThing(Solid body, CranePrize? prize)
     /// <summary>The soft toy it is, how high it is, or null for a box or a capsule.</summary>
     public ToyModel? Toy { get; init; }
     public float High { get; init; }
+    /// <summary>What it lies in, when that is known.</summary>
+    public CraneCase? Case { get; init; }
     /// <summary>Half the size of a box. A capsule has its radius in all three.</summary>
     public Vector3 Half { get; init; }
     public CraneForm Form { get; init; }
@@ -30,6 +47,12 @@ public sealed class CraneThing(Solid body, CranePrize? prize)
     public bool Won { get; internal set; }
     /// <summary>It is in the machine, and not waiting outside for its turn.</summary>
     public bool In => !body.Away;
+    /// <summary>The pieces of a soft toy, the body first. Anything else is all of one piece.</summary>
+    public IReadOnlyList<Solid> Limbs { get; init; } = [body];
+    /// <summary>Puts all of it somewhere, at rest.</summary>
+    public void Put(Vector3 at, Quaternion turn) { foreach (var s in Limbs) s.Put(at, turn); }
+    /// <summary>Gives all of it a push.</summary>
+    public void Toss(Vector3 speed, Vector3 spin = default) { foreach (var s in Limbs) { s.Wake(); s.Speed += speed + Vector3.Cross(spin, s.At - body.At); s.Spin += spin; } }
 }
 
 /// <summary>
@@ -66,7 +89,19 @@ public abstract class CraneGame
     /// <summary>How kind the machine is, from 0 to 1, and how many tries in a row have won nothing.</summary>
     public float Help { get; set; } = 0.35f;
     public int Misses { get; private set; }
-    protected float Luck => Math.Clamp(Help + Misses * 0.09f, 0, 1);
+    protected float Luck => Rules.Grip switch { CraneGrip.Real => 0.35f, CraneGrip.Strong => 1, _ => Math.Clamp(Help + Misses * 0.09f, 0, 1) };
+    /// <summary>Can be changed at any time, and counts from the next try on.</summary>
+    public CraneRules Rules { get; set; } = new();
+    /// <summary>In this try the claw holds on all the way. Nobody is told.</summary>
+    protected bool Holds { get; private set; }
+    private int _weak;
+    private bool _helped;
+    private void Decide()
+    {
+        // As the counter in such a machine does it: by chance, but it never lets anybody wait for much longer than it should.
+        Holds = _helped || Chance.NextSingle() * Rules.Once < 1 || _weak + 1 >= Rules.Once * 1.6f;
+        (_weak, _helped) = (Holds ? 0 : _weak + 1, false);
+    }
 
     protected Random Chance { get; }
     protected IReadOnlyList<CranePrize> Prizes { get; }
@@ -92,7 +127,7 @@ public abstract class CraneGame
 
     protected CraneGame(IReadOnlyList<CranePrize> prizes, bool pictured, int seed)
     {
-        Prizes = prizes.Count > 0 ? prizes : [.. ToyModel.All.Select(t => new CranePrize(t.Id, t.Name) { Rarity = t.Rarity, Form = CraneForm.Plush })];
+        Prizes = prizes.Count > 0 ? prizes : [.. ToyModel.All.Select(t => new CranePrize(t.Id, t.Name) { Rarity = t.Rarity })];
         (Pictured, Chance) = (pictured, new Random(seed));
         // In no order, so that a heap looks different each time.
         _bag = [.. Prizes.OrderBy(_ => Chance.Next())];
@@ -118,27 +153,45 @@ public abstract class CraneGame
     /// <summary>Puts everything in and lets it come to rest. Takes a moment, so not on the thread of the pages.</summary>
     protected abstract void Fill();
     /// <summary>Somebody of the staff comes and puts the prizes back to where they were.</summary>
-    public void Tidy() { foreach (var t in Things) if (!t.Won) t.Body.Wake(); Misses++; Again(); Events.Add(new(CraneNote.Refill, default)); }
+    public void Tidy() { foreach (var t in Things) if (!t.Won) t.Body.Wake(); Misses++; _helped = true; Again(); Events.Add(new(CraneNote.Refill, default)); }
+    /// <summary>Somebody leaves the machine: what was won is replaced for the next one.</summary>
+    public void Restock() => _restocks = true;
+    private bool _restocks;
+    /// <summary>What was won may be replaced now. Not while somebody plays, unless nothing is left.</summary>
+    protected bool Refills { get { if (!Things.Any(t => t is { Prize: not null, Won: false } && Reaches(t))) _restocks = true; return Rules.Refill || _restocks; } }
+    /// <summary>The arm can get to it.</summary>
+    protected virtual bool Reaches(CraneThing t) => true;
+    /// <summary>All of it is there again.</summary>
+    protected void Full() => _restocks = false;
+    protected void Remove(CraneThing t) { foreach (var s in t.Limbs) World.Remove(s); Things.Remove(t); }
     protected virtual void Again() { }
 
     // ---- What there is to win ----
 
     private readonly List<CranePrize> _bag;
     protected CranePrize Next() => _bag[_next++ % _bag.Count];
-    protected CraneForm FormOf(CranePrize p, CraneForm usual) => p.Form != CraneForm.Auto ? p.Form : Pictured ? CraneForm.Box : usual;
+    protected CraneForm FormOf(CranePrize p, CraneForm usual) => p.Form != CraneForm.Auto ? p.Form : Pictured || p.Kind != CraneKindOf.None ? CraneForm.Box : usual;
     protected static float SizeOf(CranePrize p) => p.Size switch { CraneSize.Small => 0.88f, CraneSize.Large => 1.12f, _ => 1f };
     public static uint ColourOf(CraneRarity r) => r switch { CraneRarity.Uncommon => 0x3FBF5F, CraneRarity.Rare => 0x2F8CFF, CraneRarity.Epic => 0xA24BFF, CraneRarity.Legendary => 0xFFB01F, _ => 0xD9DEE6 };
 
     protected CraneThing Toy(CranePrize p, float high)
     {
         var toy = ToyModel.All.FirstOrDefault(t => t.Id == p.Id) ?? ToyModel.All[(int)((uint)Hash(p.Id) % (uint)ToyModel.All.Length)];
-        return Put(new(World.Add(new Solid(toy.Parts(high)) { Drag = 0.25f, SpinDrag = 1.2f }), p) { Toy = toy, High = high, Form = CraneForm.Plush });
+        // Its head, arms and ears are pieces of their own, sewn on. They don't mind each other.
+        var family = 100 + _toys++;
+        Solid[] limbs = [.. Enumerable.Range(0, toy.Bones).Select(b => World.Add(new Solid(toy.Parts(high, b)) { Drag = b == 0 ? 0.25f : 0.5f, SpinDrag = b == 0 ? 1.4f : 3, Family = family }))];
+        foreach (var s in limbs) s.Put(default, Quaternion.Identity);
+        foreach (var (i, s) in toy.Seams.Index()) World.Add(new Seam(limbs[s.To], limbs[i + 1], s.At * high, s.Hertz * MathF.Sqrt(0.185f / high)));
+        return Put(new(limbs[0], p) { Toy = toy, High = high, Form = CraneForm.Plush, Limbs = limbs });
     }
     protected CraneThing Box(CranePrize p, Vector3 half, float density = 170, float friction = 0.42f, IEnumerable<Part>? more = null) =>
-        Put(new(World.Add(new Solid([Part.Block(Vector3.Zero, half).Of(friction, 0.08f, density: density), .. more ?? []]) { Drag = 0.1f, SpinDrag = 0.5f }), p) { Half = half, Form = CraneForm.Box, Colour = ColourOf(p.Rarity) });
+        Put(new(World.Add(new Solid([Part.Block(Vector3.Zero, half).Of(friction, 0.08f, density: density), .. more ?? []]) { Drag = 0.1f, SpinDrag = 0.5f }), p) { Half = half, Form = CraneForm.Box, Colour = ColourOf(p.Rarity), Case = CraneCase.Of(p) });
+    /// <summary>Half the size of what lies where a plain box of that half would.</summary>
+    protected static Vector3 Sized(CranePrize p, Vector3 half) => CraneCase.Of(p)?.In(half) ?? half;
     protected CraneThing Capsule(CranePrize? p, float radius, uint colour, float density = 160, float bounce = 0.30f, float roll = 0.0012f) =>
         Put(new(World.Add(new Solid([Part.Ball(Vector3.Zero, radius).Of(0.40f, bounce, roll: roll, density: density)]) { Drag = 0.1f, SpinDrag = 0.5f }), p) { Half = new(radius), Form = CraneForm.Capsule, Colour = colour });
-    private CraneThing Put(CraneThing t) { t.Body.Tag = t; Things.Add(t); return t; }
+    private CraneThing Put(CraneThing t) { foreach (var s in t.Limbs) s.Tag = t; Things.Add(t); return t; }
+    private int _toys;
     private static int Hash(string s) { var h = 17; foreach (var c in s) h = h * 31 + c; return h; }
 
     protected Quaternion Any() => Quaternion.CreateFromYawPitchRoll(Chance.NextSingle() * 6.28f, Chance.NextSingle() * 6.28f, Chance.NextSingle() * 6.28f);
@@ -177,6 +230,7 @@ public abstract class CraneGame
                 if (input.Go != default || press)
                 {
                     _got.Clear();
+                    Decide();
                     Release(true);
                     Turn(CraneStage.Steering);
                     Events.Add(new(CraneNote.Start, Carriage));

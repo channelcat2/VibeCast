@@ -18,6 +18,9 @@ public abstract class Link
 {
     /// <summary>It holds nothing for now.</summary>
     public bool Loose;
+    /// <summary>It drives nothing, so what it joins may sleep.</summary>
+    internal virtual bool Calm => false;
+    internal bool Rests;
     internal abstract void Begin(float h);
     internal abstract void Warm();
     /// <param name="firm">Also moves what is out of place. The second time in each part of a step it only stops.</param>
@@ -151,6 +154,75 @@ public sealed class Hinge : Link
             _j += j;
             Give(_a, _ra, -j);
             Give(_b, _rb, j);
+        }
+    }
+}
+
+/// <summary>
+/// Where two pieces of something soft are sewn together, such as the head and the body of a toy. They stay together there, and bend like a spring that the
+/// stuffing makes: the further, the harder.
+/// </summary>
+/// <param name="hertz">How quickly it swings back. The lower, the limper.</param>
+public sealed class Seam(Solid a, Solid b, Vector3 at, float hertz, float calm = 0.35f, float far = 0.75f) : Link
+{
+    private readonly Vector3 _pa = Vector3.Transform(at - a.At, Quaternion.Conjugate(a.Turn)), _pb = Vector3.Transform(at - b.At, Quaternion.Conjugate(b.Turn));
+    private readonly Quaternion _between = Quaternion.Conjugate(a.Turn) * b.Turn;
+    private Vector3 _ra, _rb, _off, _j, _t, _tilt, _m0, _m1, _m2, _k0, _k1, _k2;
+    private float _firm;
+    internal override bool Calm => true;
+    internal override (Solid A, Solid? B) Both => (a, b);
+
+    internal override void Begin(float h)
+    {
+        (_ra, _rb) = (Vector3.Transform(_pa, a.Turn), Vector3.Transform(_pb, b.Turn));
+        _off = b.At + _rb - a.At - _ra;
+        _tilt = Left(Quaternion.Normalize(b.Turn * Quaternion.Conjugate(a.Turn * _between)));
+        var bent = _tilt.Length() / far;
+        _firm = hertz * MathF.Sqrt(1 + bent * bent * bent * bent * 3);
+        Span<Vector3> k = stackalloc Vector3[3];
+        for (var i = 0; i < 3; i++)
+        {
+            var e = i == 0 ? Vector3.UnitX : i == 1 ? Vector3.UnitY : Vector3.UnitZ;
+            k[i] = e * (a.InvMass + b.InvMass) + Vector3.Cross(a.Turned0(Vector3.Cross(_ra, e)), _ra) + Vector3.Cross(b.Turned0(Vector3.Cross(_rb, e)), _rb);
+        }
+        var (c0, c1, c2) = (Vector3.Cross(k[1], k[2]), Vector3.Cross(k[2], k[0]), Vector3.Cross(k[0], k[1]));
+        var det = 1 / Vector3.Dot(k[0], c0);
+        (_m0, _m1, _m2) = (c0 * det, c1 * det, c2 * det);
+        // A thin ear turns far more easily around its length than across it, so this has to be the whole matrix.
+        var (w0, w1, w2) = (a.W0 + b.W0, a.W1 + b.W1, a.W2 + b.W2);
+        (_k0, _k1, _k2) = (Vector3.Cross(w1, w2), Vector3.Cross(w2, w0), Vector3.Cross(w0, w1));
+        var by = 1 / Vector3.Dot(w0, _k0);
+        (_k0, _k1, _k2) = (_k0 * by, _k1 * by, _k2 * by);
+    }
+
+    internal override void Warm()
+    {
+        Give(a, _ra, -_j);
+        Give(b, _rb, _j);
+        a.Spin -= a.Turned0(_t);
+        b.Spin += b.Turned0(_t);
+    }
+
+    internal override void Solve(float h, bool firm)
+    {
+        {
+            // The spring, the same both times.
+            var s = new Hold(_firm, calm, h);
+            var v = b.Spin - a.Spin + s.Rate * (_tilt + b.Turned - a.Turned);
+            var d = -s.Much * (_k0 * v.X + _k1 * v.Y + _k2 * v.Z) - s.Less * _t;
+            _t += d;
+            a.Spin -= a.Turned0(d);
+            b.Spin += b.Turned0(d);
+        }
+        {
+            var s = new Hold(90, 2, h);
+            var (much, less, rate) = firm ? (s.Much, s.Less, s.Rate) : (1f, 0f, 0f);
+            var off = _off + b.Moved + Vector3.Cross(b.Turned, _rb) - a.Moved - Vector3.Cross(a.Turned, _ra);
+            var v = b.Speed + Vector3.Cross(b.Spin, _rb) - a.Speed - Vector3.Cross(a.Spin, _ra) + rate * off;
+            var j = -much * (_m0 * v.X + _m1 * v.Y + _m2 * v.Z) - less * _j;
+            _j += j;
+            Give(a, _ra, -j);
+            Give(b, _rb, j);
         }
     }
 }

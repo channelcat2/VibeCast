@@ -299,15 +299,16 @@ internal static class Dev
                     case "fair": Out(w.Page is FairScreen fair ? fair.Try(arg) : "fair: not open"); break; // fair:hub, fair:packs, fair:darts and so on go there at once.
                     case "anime": Out(w.Page switch { AnimeScreen all => all.Describe(), AnimeTitleScreen one => one.Describe(), _ => "anime: not open" }); break;
                     case "arcade":
-                        // arcade tells about the crane machines, arcade:row.png keeps what is seen, arcade:open opens them, arcade:hold,left and arcade:free,left steer,
+                        // arcade tells about the crane machines, arcade:row.png keeps what is seen, arcade:open opens them, arcade:setup,Classic one with films, arcade:hold,left and arcade:free,left steer,
                         // arcade:point,0.1,-0.2 and arcade:click,0.1,-0.2 are the mouse, and with arcade:give something is won.
                         var cranes = w.Page as CranePage;
                         if (arg == "open") w.ChooseArcade();
-                        else if (arg == "setup")
+                        else if (arg.StartsWith("way,")) cranes?.Scene_?.Stands(float.Parse(arg[4..], System.Globalization.CultureInfo.InvariantCulture));
+                        else if (arg.StartsWith("setup"))
                         {
                             // One machine as somebody else fills it, with invented films.
-                            var won = Enumerable.Range(0, 12).Select(i => new CranePrize($"film{i}", $"The film number {i + 1}") { Rarity = (CraneRarity)(i % 5), About = "2026" }).ToList();
-                            w.Open(new CraneScreen(w, new(CraneKind.Bridge, won) { Tries = 2, Player = () => "Dana", Played = g => Out($"crane played: {g.Count}"), Won = p => Out($"crane won: {p.Id}"), Ended = () => Out("crane ended") }));
+                            var won = Enumerable.Range(0, 12).Select(i => new CranePrize($"film{i}", $"The film number {i + 1}") { Rarity = (CraneRarity)(i % 5), About = "2026", Kind = i % 4 == 3 ? CraneKindOf.Series : CraneKindOf.Film, Year = 1980 + i * 4, Detail = "Drama · 1 h 48 min", Story = "Somebody finds a letter that has not been written yet, and sets out to meet the one who will send it." }).ToList();
+                            w.Open(new CraneScreen(w, new(arg.Length > 6 ? Enum.Parse<CraneKind>(arg[6..]) : CraneKind.Bridge, won) { Tries = 2, Player = () => "Dana", Played = g => Out($"crane played: {g.Count}"), Won = p => Out($"crane won: {p.Id}"), Ended = () => Out("crane ended") }));
                         }
                         else if (arg.EndsWith(".png") && cranes?.Photo() is { } picture)
                         {
@@ -511,6 +512,8 @@ internal static class Dev
                     case "words": w.Together.Talk.OnText(arg); break; // Into the messages, when they are open.
                     case "clip": // clip:aqz-KE-bpKQ opens that video of YouTube.
                         w.SwitchTo(WebApp.All.First(a => a.Id == "youtube"), new VibeCast.Core.WebPlace("youtube", arg, arg, "", null, 0, 0, 0)); await Task.Delay(300); break;
+                    case "prize": // prize:youtube,aqz-KE-bpKQ plays that as if it had been chosen on the page in front.
+                        w.Watch(new VibeCast.Core.WebPlace(arg.Split(',')[0], arg.Split(',')[1], "Prize", "", null, 0, 0, 0)); await Task.Delay(300); break;
                     case "react": w.React(); break;
                     case "gun": w.Together.Send(VibeCast.Core.Reaction.Gun); break; // Into the air.
                     case "emoji": w.Together.Send(arg); break;
@@ -932,7 +935,7 @@ internal static class Dev
         var dip = w.PointAt(double.Parse(a[1]) * w.ViewSize.Width, double.Parse(a[2]) * w.ViewSize.Height);
         var dpi = VisualTreeHelper.GetDpi(w).DpiScaleX;
         var p = new Pixel { X = (int)(dip.X * dpi), Y = (int)(dip.Y * dpi) };
-        var h = w.Playback.Overlays.Concat(w.Escape.Shade.IsVisible ? [w.Escape.Shade] : []).Concat(w.Escape.Window.IsVisible ? [w.Escape.Window] : []).Concat(new Window[] { w.Together.Quick.Window, w.Together.Talk.Window, w.Together.Corner.Frame, w.Together.Tab.Window, w.Together.Card.Window, w.Together.Polls.Window, w.Together.Note.Window }.Where(o => o.IsVisible)).Select(o => new WindowInteropHelper(o).Handle).Append(new WindowInteropHelper(w).Handle)
+        var h = w.Playback.Overlays.Concat(w.Escape.Window.IsVisible ? [w.Escape.Window] : []).Concat(new Window[] { w.Together.Quick.Window, w.Together.Talk.Window, w.Together.Corner.Frame, w.Together.Tab.Window, w.Together.Card.Window, w.Together.Polls.Window, w.Together.Note.Window }.Where(o => o.IsVisible)).Select(o => new WindowInteropHelper(o).Handle).Append(new WindowInteropHelper(w).Handle)
             .First(o => GetWindowRect(o, out var r) && p.X >= r.L && p.X < r.R && p.Y >= r.T && p.Y < r.B);
         if (w.Together.Aim.Touch is not 0 and var aims) h = aims; // It has the mouse, whatever is on.
         else if (w.Together.Touch.Has(p.X, p.Y) && w.Playback.Overlays.Append(w).Any(o => new WindowInteropHelper(o).Handle == h)) h = w.Together.Touch.Handle; // The film has nothing over them.
@@ -1049,7 +1052,7 @@ internal static class Dev
 
     private static RenderTargetBitmap Whole(MainWindow w)
     {
-        var all = new Window[] { w }.Concat(w.Playback.Overlays).Concat(w.Escape.Shade.IsVisible ? [w.Escape.Shade] : []).Concat(w.Escape.Window.IsVisible ? [w.Escape.Window] : []).Concat(w.WebKeyboard.IsOpen ? [w.WebKeyboard.Window] : []).Concat(w.Voice.IsOpen ? [w.Voice.Window] : []).Concat(w.VolumeView.IsOpen ? [w.VolumeView.Window] : []).Concat(new[] { w.Together.Corner.Window, w.Together.Corner.Frame, w.Together.Faces.Window, w.Together.Across.Window, w.Together.Quick.Window, w.Together.Aim.Hint, w.Together.Tab.Window, w.Together.Bar.Window, w.Together.Card.Window, w.Together.Polls.Window }.Where(o => o.IsVisible)).Concat(w.Together.Talk.IsOpen ? [w.Together.Talk.Window] : []).Concat(w.Together.Note.IsOpen ? [w.Together.Note.Window] : []).Concat(w.Trying.IsOpen ? [w.Trying.Window] : []).Concat(w.Over is { IsOpen: true, Apart: true } ? [w.Over.Window] : []).Concat(w.PadHints.Window.IsVisible ? [w.PadHints.Window] : []).Concat(w.Saver.Window is { } saver ? [saver] : []).ToList();
+        var all = new Window[] { w }.Concat(w.Playback.Overlays).Concat(w.Escape.Window.IsVisible ? [w.Escape.Window] : []).Concat(w.WebKeyboard.IsOpen ? [w.WebKeyboard.Window] : []).Concat(w.Voice.IsOpen ? [w.Voice.Window] : []).Concat(w.VolumeView.IsOpen ? [w.VolumeView.Window] : []).Concat(new[] { w.Together.Corner.Window, w.Together.Corner.Frame, w.Together.Faces.Window, w.Together.Across.Window, w.Together.Quick.Window, w.Together.Aim.Hint, w.Together.Tab.Window, w.Together.Bar.Window, w.Together.Card.Window, w.Together.Polls.Window }.Where(o => o.IsVisible)).Concat(w.Together.Talk.IsOpen ? [w.Together.Talk.Window] : []).Concat(w.Together.Note.IsOpen ? [w.Together.Note.Window] : []).Concat(w.Trying.IsOpen ? [w.Trying.Window] : []).Concat(w.Over is { IsOpen: true, Apart: true } ? [w.Over.Window] : []).Concat(w.PadHints.Window.IsVisible ? [w.PadHints.Window] : []).Concat(w.Saver.Window is { } saver ? [saver] : []).ToList();
         var dv = new DrawingVisual();
         var dpi = VisualTreeHelper.GetDpi(w).DpiScaleX;
         using (var dc = dv.RenderOpen())
@@ -1120,7 +1123,7 @@ internal static class Dev
     {
         var dpi = VisualTreeHelper.GetDpi(win).DpiScaleX;
         var (cx, cy) = ((int)(win.ActualWidth * dpi), (int)(win.ActualHeight * dpi));
-        if (win.AllowsTransparency || Environment.GetEnvironmentVariable("VIBECAST_WPFSHOT") == "1") // The second while the screen sleeps, when Windows draws no window.
+        if (win.AllowsTransparency || win is OverlayWindow { Glass: true } || Environment.GetEnvironmentVariable("VIBECAST_WPFSHOT") == "1") // The second while the screen sleeps, when Windows draws no window.
         {
             var r = new RenderTargetBitmap(cx, cy, 96 * dpi, 96 * dpi, PixelFormats.Pbgra32);
             r.Render(win);
