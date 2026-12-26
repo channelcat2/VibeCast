@@ -280,7 +280,7 @@ public sealed class Preview(MainWindow window, VideoHost host)
     {
         Stop();
         var turn = _turn;
-        if (!window.Settings.Previews) return;
+        if (window is not { Settings.Previews: true }) return; // tools/Smooth has no window.
         await Task.Delay(WaitMs);
         if (!Wanted()) return;
         try

@@ -56,7 +56,15 @@ public sealed partial class MainWindow : Window, IShell
     private List<News> _brought = []; // What the update that was just put in brought, until it has been shown.
     private readonly System.Windows.Threading.DispatcherTimer _noticeTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     private string? _noticed;
-    private long _lastInput;
+    private long _lastInput
+    {
+        get;
+        set
+        {
+            field = value;
+            if (!_closing) FirstMove.Press((_atHome || PagesVisible) && !_web.Active && !InGame && !_opening.Arriving && !Saver.On, () => $"on the screen: {Taker}{(ThemeView.Moving ? ", a theme moved" : "")}{(Preview.Playing ? ", a preview played" : "")}");
+        }
+    }
     private bool _restart;
     private CancellationTokenSource _connecting = new();
 
