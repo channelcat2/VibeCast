@@ -12,7 +12,7 @@ public sealed class OnScreenKeyboard
     private readonly OverlayWindow _overlay;
     private readonly StackPanel _rows = new();
     private readonly KeyRows _places = new();
-    private readonly TextBlock _title = Ui.Label("", 22, Ui.Dim).Margin(6, 0, 0, 14);
+    private readonly TextBlock _title = Ui.Label("", 22, Theming.Dim).Margin(6, 0, 0, 14);
     private readonly Border _panel;
     private int _row, _column;
     private bool _shift, _symbols;
@@ -33,9 +33,10 @@ public sealed class OnScreenKeyboard
     public OnScreenKeyboard(MainWindow window, WebHost web)
     {
         (_window, _web) = (window, web);
-        _panel = new Border
+        _panel = new LookBorder
         {
-            Background = Ui.Background, BorderBrush = Ui.PanelHigh, BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(18),
+            Touched = true,
+            Background = Theming.Ground, BorderBrush = Theming.Frame, BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(18),
             Padding = new Thickness(26, 20, 18, 12), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top,
             Child = Ui.Stack(_title, _rows),
         };

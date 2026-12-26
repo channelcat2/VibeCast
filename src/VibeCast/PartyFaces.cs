@@ -104,7 +104,7 @@ public sealed class PartyFaces
             if (seat is null || !Same(seat.Who, p) || seat.Silent != Silent(p) || seat.Placed != place is not null || seat.Staged != Staged(p))
             {
                 if (seat is not null) { Drop(seat); _faces.Children.Remove(seat.Icon); _seats.Remove(seat); }
-                var icon = new Border { CornerRadius = new CornerRadius(Face), Padding = new Thickness(3), Background = Ui.Background, Child = Staged(p) ? null : Faces.Of(p, Face - 6), RenderTransformOrigin = new Point(0.5, 0.5) };
+                var icon = new LookBorder { CornerRadius = new CornerRadius(Face), Padding = new Thickness(3), Background = Ui.Background, Child = Staged(p) ? null : Faces.Of(p, Face - 6), RenderTransformOrigin = new Point(0.5, 0.5) };
                 _seats.Add(seat = new() { Who = p, Icon = icon, Placed = place is not null, Staged = Staged(p), Silent = Silent(p) });
                 if (seat.Placed || seat.Staged) icon.Visibility = Visibility.Hidden;
                 if (!seat.Placed && !seat.Staged)
@@ -248,9 +248,9 @@ public sealed class PartyFaces
         var words = Emoji.Words(text, 25, maxWidth: 420); // To be read from across the room.
         (words.MaxHeight, words.TextTrimming) = (108, TextTrimming.CharacterEllipsis);
         var pop = new ScaleTransform(0.4, 0.4);
-        var bubble = seat.Bubble = new Border
+        var bubble = seat.Bubble = new LookBorder
         {
-            Background = Ui.Background, BorderBrush = Ui.PanelHigh, BorderThickness = new Thickness(2), CornerRadius = _right ? new CornerRadius(22, 22, 6, 22) : new CornerRadius(22, 22, 22, 6), Padding = new Thickness(18, 8, 20, 11),
+            Background = Theming.Ground, BorderBrush = Theming.Frame, BorderThickness = new Thickness(2), CornerRadius = _right ? new CornerRadius(22, 22, 6, 22) : new CornerRadius(22, 22, 22, 6), Padding = new Thickness(18, 8, 20, 11),
             Child = Ui.Stack(Ui.Label(name, 18, new SolidColorBrush(Faces.Tone(seat.Who.Colour)), true), words), RenderTransformOrigin = new Point(_right ? 1 : 0, 1), RenderTransform = pop,
         };
         if (seat.Staged)

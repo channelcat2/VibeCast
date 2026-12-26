@@ -45,7 +45,7 @@ public sealed class QuickSay
     private readonly StackPanel _last = new(), _lines = new(), _top, _all;
     private readonly Border _card, _write;
     private readonly TextBlock _typed = Ui.Label("", 21, maxWidth: Inner - 30);
-    private readonly Path _tail = new() { Data = Geometry.Parse("M0 0H28L14 14Z"), Fill = Low, HorizontalAlignment = HorizontalAlignment.Left };
+    private readonly Path _tail = new() { Data = Geometry.Parse("M0 0H28L14 14Z"), Fill = Theming.Foot, HorizontalAlignment = HorizontalAlignment.Left };
     private readonly ScaleTransform _grow = new(1, 1);
     private readonly Halo _halo = new();
     private readonly Glow _glow = new();
@@ -54,7 +54,7 @@ public sealed class QuickSay
     private readonly DispatcherTimer _leave = new();
 
     // Its parts from top to bottom. Each is only made anew when something about it changes.
-    private readonly TextBlock _title = Ui.Label("", 19, bold: true, maxWidth: 220), _whom = Ui.Label("", 19, Ui.Accent, true, 140);
+    private readonly TextBlock _title = Ui.Label("", 19, bold: true, maxWidth: 220), _whom = Ui.Label("", 19, Theming.Accent, true, 140);
     private readonly StackPanel _who = new(), _sent = new(), _grid = new(), _tabs = new(), _foot = new();
     private readonly StackPanel _dots = new() { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Height = 18, Background = Brushes.Transparent };
     private readonly Dictionary<Panel, List<List<Spot>>> _made = [];
@@ -104,8 +104,7 @@ public sealed class QuickSay
     /// <summary>It is at the right edge, not at one's own character.</summary>
     internal bool Beside => _beside;
 
-    private static readonly Brush High = Tint(0xFF, 0x23, 0x27, 0x32), Low = Tint(0xFF, 0x10, 0x12, 0x17), Soft = Tint(0x12, 0xFF, 0xFF, 0xFF), Chosen = Tint(0x24, 0xFF, 0xFF, 0xFF);
-    private static readonly Brush Back = Falling(((SolidColorBrush)High).Color, ((SolidColorBrush)Low).Color), Edge = Falling(Color.FromArgb(0x48, 0xFF, 0xFF, 0xFF), Color.FromArgb(0x14, 0xFF, 0xFF, 0xFF));
+    private static readonly Brush Soft = Tint(0x12, 0xFF, 0xFF, 0xFF), Chosen = Tint(0x24, 0xFF, 0xFF, 0xFF);
     private static SolidColorBrush Tint(byte a, byte r, byte g, byte b) { var s = new SolidColorBrush(Color.FromArgb(a, r, g, b)); s.Freeze(); return s; }
     private static LinearGradientBrush Falling(Color from, Color to) { var b = new LinearGradientBrush(from, to, 90); b.Freeze(); return b; }
 
@@ -115,9 +114,9 @@ public sealed class QuickSay
         _top = Ui.Stack(_title, _whom.Margin(8, 0, 0, 0));
         (_top.Orientation, _top.HorizontalAlignment, _top.Height) = (Orientation.Horizontal, HorizontalAlignment.Center, 28);
         foreach (var words in new[] { _title, _whom }) words.TextWrapping = TextWrapping.NoWrap;
-        _write = new Border { CornerRadius = new CornerRadius(16), Padding = new Thickness(14, 8, 14, 10), MinHeight = Line, Child = _typed, Background = Soft };
+        _write = new LookBorder { CornerRadius = new CornerRadius(16), Padding = new Thickness(14, 8, 14, 10), MinHeight = Line, Child = _typed, Background = Soft };
         _body = new Grid { Width = Inner, Children = { new Grid { Children = { _glow }, Margin = new Thickness(-Pad), ClipToBounds = true }, _lines, _halo, _over } };
-        _card = new Border { Width = Wide, Background = Back, BorderBrush = Edge, BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(28), Padding = new Thickness(Pad), Child = _body };
+        _card = new LookBorder { Width = Wide, Background = Theming.Raised, BorderBrush = Theming.Edge, BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(28), Padding = new Thickness(Pad), Child = _body };
         _all = Ui.Stack(_last, _card, _tail.Margin(0, -2, 0, 0));
         (_all.VerticalAlignment, _all.HorizontalAlignment, _all.RenderTransform) = (VerticalAlignment.Bottom, HorizontalAlignment.Left, _grow);
         _overlay = new OverlayWindow(window, new Grid { Children = { _all }, Margin = new Thickness(Room) });
@@ -285,11 +284,11 @@ public sealed class QuickSay
         Row(_who, all.Skip(_whoFrom).Take(Across).Select(p =>
         {
             FrameworkElement face = p is null
-                ? new Border { Width = size, Height = size, CornerRadius = new CornerRadius(size), Background = Chosen, Child = MenuIcons.Draw(MenuIcons.People, 24, Ui.Text, 2) }
+                ? new LookBorder { Width = size, Height = size, CornerRadius = new CornerRadius(size), Background = Chosen, Child = MenuIcons.Draw(MenuIcons.People, 24, Ui.Text, 2) }
                 : Faces.Icon(Avatar.IdOf(p.Avatar, p.Face), p.Colour, size);
             if (face is Border { Child: FrameworkElement sign } && p is null) (sign.HorizontalAlignment, sign.VerticalAlignment) = (HorizontalAlignment.Center, VerticalAlignment.Center);
             var here = p?.Id == _to;
-            var round = new Border { Width = size + 8, Height = size + 8, CornerRadius = new CornerRadius(size), BorderThickness = new Thickness(3), BorderBrush = here ? Ui.Accent : Brushes.Transparent, Child = face, Opacity = here || _to is null ? 1 : 0.55 };
+            var round = new LookBorder { Width = size + 8, Height = size + 8, CornerRadius = new CornerRadius(size), BorderThickness = new Thickness(3), BorderBrush = here ? Theming.Accent : Brushes.Transparent, Child = face, Opacity = here || _to is null ? 1 : 0.55 };
             return Make(Person + p?.Id, p?.Name ?? "Everyone", round, Inner / Across, size + 14, () => For(p?.Id), 24);
         }), 0);
     }
@@ -311,8 +310,8 @@ public sealed class QuickSay
     {
         Clear(_sent);
         if (_together.LastSent.Take(Across).ToList() is not { Count: > 0 } last) return;
-        _sent.Children.Add(Ui.Label("Recent", 15, Ui.Dim).Margin(8, 2, 0, 1));
-        var line = new Border { Background = Soft, CornerRadius = new CornerRadius(20), Child = new StackPanel(), Margin = new Thickness(0, 0, 0, 6) };
+        _sent.Children.Add(Ui.Label("Recent", 15, Theming.Dim).Margin(8, 2, 0, 1));
+        var line = new LookBorder { Background = Soft, CornerRadius = new CornerRadius(20), Child = new StackPanel(), Margin = new Thickness(0, 0, 0, 6) };
         _sent.Children.Add(line);
         Row((Panel)line.Child, last.Select(e => One(Sent + e, _together.TitleOf(e), e, () => React(e), EmojiHigh - 3)), 0, _sent);
     }
@@ -338,7 +337,7 @@ public sealed class QuickSay
             var on = i == _group;
             var sign = Emoji.Draw(g.Sign, 26);
             (sign.HorizontalAlignment, sign.VerticalAlignment, sign.Opacity) = (HorizontalAlignment.Center, VerticalAlignment.Center, on ? 1 : 0.45);
-            var bar = new Border { Width = 22, Height = 3, CornerRadius = new CornerRadius(2), Background = on ? Ui.Accent : Brushes.Transparent, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 2) };
+            var bar = new LookBorder { Width = 22, Height = 3, CornerRadius = new CornerRadius(2), Background = on ? Theming.Accent : Brushes.Transparent, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 2) };
             return Make(Tab + g.Name, g.Name, new Grid { Children = { sign, bar } }, Inner / (Doing + 1), 42, () => Turn(i), 16) with { On = () => Turn(i) };
         }), 4);
     }
@@ -352,7 +351,7 @@ public sealed class QuickSay
             if (key is not null) line.Children.Add(key.Margin(9, 0, 0, 0));
             foreach (FrameworkElement e in line.Children) e.VerticalAlignment = VerticalAlignment.Center;
             (line.Orientation, line.HorizontalAlignment, line.VerticalAlignment) = (Orientation.Horizontal, HorizontalAlignment.Center, VerticalAlignment.Center);
-            return new Border { Background = Soft, CornerRadius = new CornerRadius(16), Margin = new Thickness(3), Child = line };
+            return new LookBorder { Background = Soft, CornerRadius = new CornerRadius(16), Margin = new Thickness(3), Child = line };
         }
         const double wide = Inner / 3;
         Row(_foot,
@@ -365,7 +364,7 @@ public sealed class QuickSay
     /// <summary>The button that leads to the party menu from anywhere in here.</summary>
     private static FrameworkElement? Shortcut() => InHand.With switch
     {
-        Hand.Controller => PadGlyph.Draw(InHand.Pad, 26, PadButton.View), Hand.Remote => Ui.Label(InHand.Holds ? "Input" : "Menu", 16, Ui.Dim, true), _ => null,
+        Hand.Controller => PadGlyph.Draw(InHand.Pad, 26, PadButton.View), Hand.Remote => Ui.Label(InHand.Holds ? "Input" : "Menu", 16, Theming.Dim, true), _ => null,
     };
 
     /// <summary>The ready messages, and a line of one's own.</summary>
@@ -382,7 +381,7 @@ public sealed class QuickSay
     {
         var words = Ui.Label(text, 19, colour);
         (words.HorizontalAlignment, words.VerticalAlignment, words.TextWrapping) = (HorizontalAlignment.Center, VerticalAlignment.Center, TextWrapping.NoWrap);
-        return new Border { Background = Soft, CornerRadius = new CornerRadius(16), Margin = new Thickness(3), Child = words };
+        return new LookBorder { Background = Soft, CornerRadius = new CornerRadius(16), Margin = new Thickness(3), Child = words };
     }
 
     /// <summary>Something else comes up in its place.</summary>
@@ -412,7 +411,7 @@ public sealed class QuickSay
     {
         foreach (var p in new[] { _tabs, _grid, _foot }) Clear(p);
         Row(_tabs, new[] { (WearOn.Head, "Hats"), (WearOn.Body, "Outfits"), (WearOn.Face, "Face") }.Select(t =>
-            Make(Tab + t.Item1, t.Item2, Plain(t.Item2, t.Item1 == _place ? Ui.Accent : null), Inner / 3, Line, () => { if (_place != t.Item1) Wardrobe(t.Item1); _at = (0, (int)t.Item1); Paint(); }, 18)), 0);
+            Make(Tab + t.Item1, t.Item2, Plain(t.Item2, t.Item1 == _place ? Theming.Accent : null), Inner / 3, Line, () => { if (_place != t.Item1) Wardrobe(t.Item1); _at = (0, (int)t.Item1); Paint(); }, 18)), 0);
         var (look, colour) = (_together.Clothed ?? "", _together.Who(_together.Me)?.Colour ?? 0);
         var who = Avatar.IdOf(look, _together.Who(_together.Me)?.Face ?? "");
         var worn = VibeCast.Core.Wardrobe.On(look, _place)?.Id;
@@ -438,7 +437,7 @@ public sealed class QuickSay
         for (var i = 0; i < Pages; i++)
         {
             var page = i;
-            var dot = new Border { Background = Brushes.Transparent, Padding = new Thickness(5, 5, 5, 5), Cursor = Cursors.Hand, Child = new Ellipse { Width = 8, Height = 8, Fill = i == _page ? Ui.Text : Ui.PanelHigh } };
+            var dot = new LookBorder { Background = Brushes.Transparent, Padding = new Thickness(5, 5, 5, 5), Cursor = Cursors.Hand, Child = new Ellipse { Width = 8, Height = 8, Fill = i == _page ? Ui.Text : Theming.PanelHigh } };
             dot.MouseLeftButtonUp += (_, e) => { e.Handled = true; Stay(Rest); Turn(page); };
             _dots.Children.Add(dot);
         }
@@ -465,7 +464,7 @@ public sealed class QuickSay
 
     private Spot Make(string id, string name, FrameworkElement what, double wide, double high, Action act, double round, string? emoji = null)
     {
-        var ring = new Border { Child = what, Width = wide, Height = high, CornerRadius = new CornerRadius(round), Background = Brushes.Transparent, Cursor = Cursors.Hand };
+        var ring = new LookBorder { Child = what, Width = wide, Height = high, CornerRadius = new CornerRadius(round), Background = Brushes.Transparent, Cursor = Cursors.Hand };
         var spot = new Spot(ring, id, name, act, emoji);
         (what.RenderTransformOrigin, what.RenderTransform) = (new Point(0.5, 0.5), new TransformGroup { Children = { spot.Sway, spot.Size } });
         // A copy with something else about it is another one, so it is looked up by its place on the screen.
@@ -491,7 +490,7 @@ public sealed class QuickSay
             var words = Emoji.Words(m.Text, 20, maxWidth: Wide - 40);
             (words.MaxHeight, words.TextTrimming) = (56, TextTrimming.CharacterEllipsis);
             var tone = new SolidColorBrush(Faces.Tone(_together.Who(m.From)?.Colour ?? 0));
-            var bubble = new Border { Background = Low, BorderBrush = Edge, BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(18), Padding = new Thickness(14, 5, 16, 8), Margin = new Thickness(0, 0, 0, 6), HorizontalAlignment = HorizontalAlignment.Left, MaxWidth = Wide, Cursor = Cursors.Hand, Child = Ui.Stack(Ui.Label(_together.Name(m.From), 16, tone, true), words) };
+            var bubble = new LookBorder { Background = Theming.Foot, BorderBrush = Theming.Edge, BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(18), Padding = new Thickness(14, 5, 16, 8), Margin = new Thickness(0, 0, 0, 6), HorizontalAlignment = HorizontalAlignment.Left, MaxWidth = Wide, Cursor = Cursors.Hand, Child = Ui.Stack(Ui.Label(_together.Name(m.From), 16, tone, true), words) };
             bubble.MouseLeftButtonUp += (_, e) => { e.Handled = true; Write(); };
             _last.Children.Add(bubble);
         }
@@ -500,7 +499,7 @@ public sealed class QuickSay
     private void Words()
     {
         if (_text.Length > 0) WordPad.Write(_typed, _text, "");
-        else { _typed.Inlines.Clear(); _typed.Foreground = Ui.Dim; _typed.Text = InHand.With is Hand.Keyboard or Hand.Mouse ? "Type a message" : "Write a message"; }
+        else { _typed.Inlines.Clear(); _typed.Foreground = Theming.Dim; _typed.Text = InHand.With is Hand.Keyboard or Hand.Mouse ? "Type a message" : "Write a message"; }
     }
 
     // ---- What it does ----

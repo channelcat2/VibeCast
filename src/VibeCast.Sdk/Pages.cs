@@ -47,7 +47,7 @@ public sealed class MessageScreen : Screen
         var s = Ui.Stack(t);
         if (detail is not null)
         {
-            var d = Ui.Label(detail, 24, Ui.Dim, maxWidth: 1000).Margin(0, 14, 0, 0);
+            var d = Ui.Label(detail, 24, Theming.Dim, maxWidth: 1000).Margin(0, 14, 0, 0);
             d.HorizontalAlignment = HorizontalAlignment.Center;
             d.TextAlignment = TextAlignment.Center;
             s.Children.Add(d);
@@ -67,7 +67,7 @@ public sealed class MessageScreen : Screen
 public sealed class PinScreen : Screen
 {
     private readonly int _length;
-    private readonly TextBlock _dots = Ui.Label("", 90, Ui.Accent, true), _status = Ui.Label("", 24, Ui.Dim);
+    private readonly TextBlock _dots = Ui.Label("", 90, Theming.Accent, true), _status = Ui.Label("", 24, Theming.Dim);
     private readonly ChipRow _keys = new() { Margin = new Thickness(0, 24, 0, 18), Active = true, HorizontalAlignment = HorizontalAlignment.Center };
     private readonly Func<string, Task<string?>> _enter;
     private string _pin = "";
@@ -111,7 +111,7 @@ public sealed class PinScreen : Screen
     private void Paint()
     {
         _dots.Inlines.Clear();
-        for (var i = 0; i < _length; i++) _dots.Inlines.Add(new System.Windows.Documents.Run("● ") { Foreground = i < _pin.Length ? Ui.Accent : Ui.PanelHigh });
+        for (var i = 0; i < _length; i++) _dots.Inlines.Add(new System.Windows.Documents.Run("● ") { Foreground = i < _pin.Length ? Theming.Accent : Theming.PanelHigh });
     }
     public override bool OnNav(Nav key) => _keys.OnNav(key);
 }

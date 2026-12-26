@@ -412,7 +412,7 @@ internal sealed class ThemeView : FrameworkElement
 #endif
 
     /// <summary>South of the equator the seasons are the other way round. Only the settings of Windows are asked.</summary>
-    private static bool South => RegionInfo.CurrentRegion.TwoLetterISORegionName is "AU" or "NZ" or "ZA" or "AR" or "CL" or "UY" or "PY" or "BR" or "PE" or "BO" or "NA" or "BW" or "ZW" or "MZ" or "MG";
+    internal static bool South => RegionInfo.CurrentRegion.TwoLetterISORegionName is "AU" or "NZ" or "ZA" or "AR" or "CL" or "UY" or "PY" or "BR" or "PE" or "BO" or "NA" or "BW" or "ZW" or "MZ" or "MG";
 
     /// <summary>It could not be drawn. Comes on the thread of the page.</summary>
     private void Trouble(Worker from, string trouble)

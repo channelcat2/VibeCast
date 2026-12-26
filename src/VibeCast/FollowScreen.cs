@@ -16,7 +16,7 @@ internal sealed class FollowScreen : Screen
     private readonly Together _together;
     private readonly Image _back = new() { Stretch = Stretch.UniformToFill, Opacity = 0, IsHitTestVisible = false };
     private readonly Grid _stage = new() { Width = Wide, Height = Tall, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, Side, 0) };
-    private readonly Border _face = new() { Width = 64, Height = 64, VerticalAlignment = VerticalAlignment.Center };
+    private readonly LookBorder _face = new() { Width = 64, Height = 64, VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBlock _who = Ui.Label("", 27, Ui.Dim, maxWidth: Words - 90), _title = Ui.Label("", 62, bold: true, maxWidth: Words), _detail = Ui.Label("", 27, Ui.Dim, maxWidth: Words), _note = Ui.Label("", 22, Ui.Dim, maxWidth: Words);
     private readonly ChipRow _do = new() { Active = true, HorizontalAlignment = HorizontalAlignment.Left };
     private CancellationTokenSource _turn = new();
@@ -178,9 +178,9 @@ internal sealed class FollowBar
     public FollowBar(MainWindow window, Together together)
     {
         (_window, _together) = (window, together);
-        _overlay = new OverlayWindow(window, new Border
+        _overlay = new OverlayWindow(window, new LookBorder
         {
-            Background = Ui.Background, BorderBrush = Ui.PanelHigh, BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(High / 2), Padding = new Thickness(8, 0, 8, 0), Child = _all,
+            Background = Theming.Ground, BorderBrush = Theming.Frame, BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(High / 2), Padding = new Thickness(8, 0, 8, 0), Child = _all,
         });
     }
 
@@ -198,7 +198,7 @@ internal sealed class FollowBar
     {
         _shown = now;
         _all.Children.Clear();
-        _all.Children.Add(new Border { Width = 44, Height = 44, Child = Faces.Of(host, 44), VerticalAlignment = VerticalAlignment.Center });
+        _all.Children.Add(new LookBorder { Width = 44, Height = 44, Child = Faces.Of(host, 44), VerticalAlignment = VerticalAlignment.Center });
         void Word(string text, Brush ink, double before)
         {
             var t = Ui.Label(text, 21, ink, true).Margin(before, 0, 0, 0);
@@ -208,7 +208,7 @@ internal sealed class FollowBar
         Word(_together.Locked ? $"Locked to {host.Name}" : $"Following {host.Name}", Ui.Text, 12);
         void Button(string label, Action does)
         {
-            var b = new Border { Background = Ui.PanelHigh, CornerRadius = new CornerRadius(19), Height = 38, Padding = new Thickness(16, 0, 16, 0), Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, Cursor = Cursors.Hand };
+            var b = new LookBorder { Background = Ui.PanelHigh, CornerRadius = new CornerRadius(19), Height = 38, Padding = new Thickness(16, 0, 16, 0), Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, Cursor = Cursors.Hand };
             var t = Ui.Label(label, 19, Ui.Text, true);
             (t.TextWrapping, t.VerticalAlignment, b.Child) = (TextWrapping.NoWrap, VerticalAlignment.Center, t);
             b.MouseLeftButtonUp += (_, e) => { e.Handled = true; does(); };

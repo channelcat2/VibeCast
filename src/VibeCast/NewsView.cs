@@ -24,7 +24,7 @@ internal sealed class NewsView : Grid
     private readonly bool _heads;
     private readonly StackPanel _list = new() { Margin = new Thickness(0, 0, 0, 60) };
     private readonly ScrollViewer _scroll;
-    private readonly Rectangle _thumb = new() { Width = 5, RadiusX = 2.5, RadiusY = 2.5, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Fill = Ui.Dim, Opacity = 0.5 };
+    private readonly Rectangle _thumb = new() { Width = 5, RadiusX = 2.5, RadiusY = 2.5, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Fill = Theming.Dim, Opacity = 0.5 };
     private readonly TranslateTransform _thumbMove = new();
     private double _goal;
 
@@ -64,12 +64,12 @@ internal sealed class NewsView : Grid
     internal double At => _goal;
 
     /// <summary>The keys go here.</summary>
-    public bool Active { set { _thumb.Fill = value ? Ui.Accent : Ui.Dim; _thumb.Opacity = value ? 1 : 0.5; } }
+    public bool Active { set { _thumb.Fill = value ? Theming.Accent : Theming.Dim; _thumb.Opacity = value ? 1 : 0.5; } }
 
     /// <summary>One change with its dot, as the update card shows it too.</summary>
     public static Grid Line(string text, double size, double width = double.NaN)
     {
-        var dot = new Ellipse { Width = 8, Height = 8, Fill = Ui.Accent, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
+        var dot = new Ellipse { Width = 8, Height = 8, Fill = Theming.Accent, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
         var line = new Grid { Children = { dot.Margin(2, size * 0.58, 0, 0), Ui.Label(text, size).Margin(24, 0, 0, 0) } };
         if (!double.IsNaN(width)) (line.Width, line.HorizontalAlignment) = (width, HorizontalAlignment.Left);
         return line;
@@ -79,9 +79,9 @@ internal sealed class NewsView : Grid
     public static StackPanel Head(News n, double size, string? more = null)
     {
         var line = new StackPanel { Orientation = Orientation.Horizontal };
-        line.Children.Add(MenuIcons.Draw(n.Icon, size * 1.1, Ui.Accent).Margin(0, 2, size * 0.45, 0));
+        line.Children.Add(MenuIcons.Draw(n.Icon, size * 1.1, Theming.Accent).Margin(0, 2, size * 0.45, 0));
         line.Children.Add(Ui.Label(n.Name, size, bold: true));
-        var range = Ui.Label(n.Range + (more is null ? "" : "   ·   " + more), size * 0.76, Ui.Dim);
+        var range = Ui.Label(n.Range + (more is null ? "" : "   ·   " + more), size * 0.76, Theming.Dim);
         range.VerticalAlignment = VerticalAlignment.Bottom;
         line.Children.Add(range.Margin(size * 0.6, 0, 0, size * 0.08));
         return line;
@@ -98,12 +98,12 @@ internal sealed class NewsView : Grid
                 var number = v.Number?.ToString() ?? "Not released yet";
                 var here = number == n.Has;
                 var head = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, _size * 0.95, 0, _size * 0.25) };
-                head.Children.Add(Ui.Label(number, _size * 1.1, here ? Ui.Accent : _heads ? Ui.Dim : null, true));
-                if (here) head.Children.Add(Ui.Label("installed", _size * 0.88, Ui.Dim).Margin(16, _size * 0.2, 0, 0));
+                head.Children.Add(Ui.Label(number, _size * 1.1, here ? Theming.Accent : _heads ? Theming.Dim : null, true));
+                if (here) head.Children.Add(Ui.Label("installed", _size * 0.88, Theming.Dim).Margin(16, _size * 0.2, 0, 0));
                 _list.Children.Add(head);
                 foreach (var item in v.Items) _list.Children.Add(Line(item, _size).Margin(0, _size * 0.2, 0, _size * 0.2));
             }
-            if (n.Versions.Count == 0) _list.Children.Add(Ui.Label("No release notes for this version.", _size, Ui.Dim).Margin(0, _size * 0.6, 0, 0));
+            if (n.Versions.Count == 0) _list.Children.Add(Ui.Label("No release notes for this version.", _size, Theming.Dim).Margin(0, _size * 0.6, 0, 0));
         }
         Said = string.Join(" | ", all.Select(n => $"{n.Name} {n.Range}: {string.Join(" ", n.Versions.Select(v => v.Number?.ToString() ?? "Next"))}"));
         if (!toTop) return;

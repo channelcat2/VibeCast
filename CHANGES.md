@@ -3,6 +3,9 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- The menus take on the look of your home page theme, from the bar at the bottom to Settings, dialogs and the keyboard
+- Pixel quest has pixel corners and grass, Neon drive neon tubes, Paper valley paper hills, and Holiday town a garland
+- The Classic theme keeps the menus as they were, and each profile has the look of its own theme
 
 ## 0.1.273
 - Play for it: tickets you make are kept, and show only with the source they were made for, such as Retro games or YouTube

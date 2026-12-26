@@ -25,7 +25,7 @@ public sealed partial class MainWindow
     /// <summary>The first quick menu took much longer than all others, so it is made once before anybody asks for it, while the home page rests.</summary>
     private async void WarmBar()
     {
-        Compiled.Ahead([typeof(QuickBar), typeof(BarMoves), typeof(Plate), typeof(Gleam), typeof(SliderLine), typeof(NowHero), typeof(BarCard), typeof(BarSpot), typeof(BarSection), typeof(BarPace),
+        Compiled.Ahead([typeof(QuickBar), typeof(BarMoves), typeof(Plate), typeof(Gleam), typeof(Theming), typeof(LookShape), typeof(LookBorder), typeof(LookPaint), typeof(MenuLook), typeof(MenuLooks), typeof(SliderLine), typeof(NowHero), typeof(BarCard), typeof(BarSpot), typeof(BarSection), typeof(BarPace),
             typeof(PopupMenu), typeof(Outside), typeof(MenuList), typeof(MenuItem), typeof(MenuIcons), typeof(OverlayWindow), typeof(Together)],
             (typeof(MainWindow), [nameof(OpenEscape), nameof(OpenBar), nameof(Sections), nameof(Begin), nameof(Find), nameof(SearchCard), nameof(AppsCard), nameof(Logo), nameof(MenuApps), nameof(SettingsItems), nameof(UpdateItems),
                 nameof(ViewerItems), nameof(EndItems), nameof(Now), nameof(FilmSection), nameof(FilmItems), nameof(FilmCard), nameof(WebSection), nameof(WebItems), nameof(PageSection), nameof(PageItems), nameof(Going), nameof(PlayItem),
@@ -45,7 +45,7 @@ public sealed partial class MainWindow
             new("Audio", () => { }) { Icon = MenuIcons.Sound, Value = () => "English" }, new("Stop", () => { }) { Icon = MenuIcons.Exit },
         ]))
         {
-            Untitled = true, Body = () => new NowHero(() => new("Film", "0:01 of 1:00", Progress: 0.1), Ui.PanelHigh, null), BodyKey = "film",
+            Untitled = true, Body = () => new NowHero(() => new("Film", "0:01 of 1:00", Progress: 0.1), Theming.PanelHigh, null), BodyKey = "film",
         }),
         new("other", "Other", MenuIcons.Home, () => new("Other", "", [new BarSpot(new("Other", () => { }) { Icon = MenuIcons.Home }, SpotKind.Button)])),
     ];
@@ -97,7 +97,7 @@ public sealed partial class MainWindow
         for (var i = 0; i < apps.Count; i++) if (apps[i].Item.Current && _web.App is not null) apps[i] = apps[i] with { Item = wrap(new(apps[i].Item.Label, () => { })) };
         var lines = apps.Count <= InLine ? [apps] : apps.Chunk(Math.Min(InLine, (apps.Count + 1) / 2)).Take(2).Select(l => l.ToList()).ToList();
         if (apps.Count > 2 * InLine)
-            lines[1][^1] = new(new("More apps", () => { }) { Icon = BarCard.Dots, Sub = () => apps.Skip(2 * InLine - 1).Select(a => a.Item) }, SpotKind.Face) { Draw = () => MenuIcons.Draw(BarCard.Dots, 60, Ui.Dim) };
+            lines[1][^1] = new(new("More apps", () => { }) { Icon = BarCard.Dots, Sub = () => apps.Skip(2 * InLine - 1).Select(a => a.Item) }, SpotKind.Face) { Draw = () => MenuIcons.Draw(BarCard.Dots, 60, Theming.Dim) };
         return new("Apps", Together.With && Shows is false && !InGame && !Together.Kept ? "What the party watches goes on in the corner." : "", [.. lines]);
     }
 
@@ -128,7 +128,7 @@ public sealed partial class MainWindow
         var title = FilmCard()?.Title ?? "Film";
         return new(title, "", BarCard.Tiles(() => PlayItem.Concat(FilmItems(false)), "Play", "Pause", "Return to live", "Guide", "Subtitles", "Audio", "Filter", "Sound mode", "Next episode", "Details", "Stop"))
         {
-            Untitled = true, Body = () => new NowHero(FilmCard, Ui.PanelHigh, null), BodyKey = $"{_playback.Item?.RatingKey}",
+            Untitled = true, Body = () => new NowHero(FilmCard, Theming.PanelHigh, null), BodyKey = $"{_playback.Item?.RatingKey}",
         };
     });
 
@@ -183,11 +183,11 @@ public sealed partial class MainWindow
         var clip = new RectangleGeometry(new Rect(0, 0, wide, high), 14, 14);
         clip.Freeze();
         var picture = new Image { Stretch = Stretch.UniformToFill, Opacity = 0, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-        var all = new Grid { Width = wide, Height = high, Clip = clip, Background = Ui.PanelHigh, Children = { picture } };
+        var all = new Grid { Width = wide, Height = high, Clip = clip, Background = Theming.PanelHigh, Children = { picture } };
         if (item.Progress > 0)
         {
             all.Children.Add(new Border { Height = 6, Background = new SolidColorBrush(Color.FromArgb(0x99, 0, 0, 0)), VerticalAlignment = VerticalAlignment.Bottom });
-            all.Children.Add(new Border { Height = 6, Width = wide * Math.Clamp(item.Progress, 0, 1), Background = Ui.Accent, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom });
+            all.Children.Add(new Border { Height = 6, Width = wide * Math.Clamp(item.Progress, 0, 1), Background = Theming.Accent, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom });
         }
         Load();
         return all;

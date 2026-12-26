@@ -256,6 +256,7 @@ public sealed partial class MainWindow : Window, IShell
         _noticeTimer.IsEnabled = Updates.Ready || _brought.Count > 0;
         _noticeTimer.Tick += (_, _) => OfferUpdate();
         _escape = new PopupMenu(this);
+        Theming.Over = () => _playback.Active || InGame || _web.App is not null || _escape.Abroad;
         _escape.Gone += () => { _updating = false; _playback.MakeRoom(false); }; // It goes on arriving, and the card offers it.
         Updates.Changed += () => _escape.Refresh();
         _keyboard = new OnScreenKeyboard(this, _web);

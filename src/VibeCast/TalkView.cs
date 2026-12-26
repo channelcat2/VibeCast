@@ -14,7 +14,7 @@ public sealed class TalkView
     private readonly Together _together;
     private readonly ServerLink _link;
     private readonly OverlayWindow _overlay;
-    private readonly TextBlock _title = Ui.Label("", 34, bold: true), _hint = Ui.Label("", 20, Ui.Dim);
+    private readonly TextBlock _title = Ui.Label("", 34, bold: true), _hint = Ui.Label("", 20, Theming.Dim);
     private readonly StackPanel _lines = new() { VerticalAlignment = VerticalAlignment.Bottom };
     private readonly WordPad _pad;
     private List<Message> _all = [];
@@ -42,8 +42,8 @@ public sealed class TalkView
         DockPanel.SetDock(foot, Dock.Bottom);
         body.Children.Add(_title);
         body.Children.Add(foot);
-        body.Children.Add(new Border { ClipToBounds = true, Margin = new Thickness(0, 18, 0, 22), Child = new Grid { Children = { _lines } } });
-        _overlay = new OverlayWindow(window, new Border { Background = Ui.Background, BorderBrush = Ui.PanelHigh, BorderThickness = new Thickness(2, 0, 0, 0), Padding = new Thickness(44, 44, 44, 30), Child = body });
+        body.Children.Add(new LookBorder { ClipToBounds = true, Margin = new Thickness(0, 18, 0, 22), Child = new Grid { Children = { _lines } } });
+        _overlay = new OverlayWindow(window, new LookBorder { Background = Theming.Ground, BorderBrush = Theming.Frame, BorderThickness = new Thickness(2, 0, 0, 0), Padding = new Thickness(44, 44, 44, 30), Child = body });
         InHand.Changed += Hint;
     }
 
@@ -112,7 +112,7 @@ public sealed class TalkView
         _lines.Children.Clear();
         Lines(_lines, _all.TakeLast(Most), _together, _link.Me?.Id, 620);
         if (problem is { Length: > 0 }) _lines.Children.Add(Ui.Label(problem, 22, Ui.Danger).Margin(0, 14, 0, 0));
-        else if (problem is null && _all.Count == 0) _lines.Children.Add(Ui.Label("No messages yet.", 22, Ui.Dim));
+        else if (problem is null && _all.Count == 0) _lines.Children.Add(Ui.Label("No messages yet.", 22, Theming.Dim));
     }
 
     /// <summary>Messages as bubbles, one's own at the right.</summary>
@@ -128,13 +128,13 @@ public sealed class TalkView
                 var when = DateTimeOffset.FromUnixTimeMilliseconds(m.Time).LocalDateTime;
                 var head = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = mine ? HorizontalAlignment.Right : HorizontalAlignment.Left, Margin = new Thickness(0, 14, 0, 4) };
                 if (!mine && together.Who(m.From) is { } p) head.Children.Add(Faces.Of(p, 36));
-                head.Children.Add(Ui.Label($"{together.Name(m.From)}, {(when.Date == day ? $"{when:t}" : $"{when:d}")}", 18, Ui.Dim).Margin(mine ? 0 : 10, 5, 0, 0));
+                head.Children.Add(Ui.Label($"{together.Name(m.From)}, {(when.Date == day ? $"{when:t}" : $"{when:d}")}", 18, Theming.Dim).Margin(mine ? 0 : 10, 5, 0, 0));
                 into.Children.Add(head);
             }
             last = m.From;
-            into.Children.Add(new Border
+            into.Children.Add(new LookBorder
             {
-                Background = mine ? Ui.PanelHigh : Ui.Panel, CornerRadius = new CornerRadius(18), Padding = new Thickness(20, 9, 20, 11), Margin = new Thickness(0, 0, 0, 6),
+                Background = mine ? Theming.PanelHigh : Theming.Panel, CornerRadius = new CornerRadius(18), Padding = new Thickness(20, 9, 20, 11), Margin = new Thickness(0, 0, 0, 6),
                 HorizontalAlignment = mine ? HorizontalAlignment.Right : HorizontalAlignment.Left, Child = Emoji.Words(m.Text, 24, maxWidth: wide),
             });
         }

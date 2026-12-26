@@ -13,8 +13,8 @@ public sealed class RemotesScreen : Screen
     private readonly IShell _shell;
     private readonly MenuList _list = new(62, 24) { Active = false, HorizontalAlignment = HorizontalAlignment.Left };
     private readonly RemoteDrawing _drawing = new();
-    private readonly TextBlock _title = Ui.Label("", 30, bold: true), _help = Ui.Label("", 22, Ui.Dim);
-    private readonly Border _detail = new() { CornerRadius = new CornerRadius(26), Background = Ui.Panel, Padding = new Thickness(34, 30, 34, 30), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
+    private readonly TextBlock _title = Ui.Label("", 30, bold: true), _help = Ui.Label("", 22, Theming.Dim);
+    private readonly LookBorder _detail = new() { CornerRadius = new CornerRadius(26), Background = Theming.Panel, Padding = new Thickness(34, 30, 34, 30), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
     private readonly DispatcherTimer _tryEnds = new() { Interval = TimeSpan.FromSeconds(45) };
     private readonly HashSet<RemoteButton> _tried = [];
     private readonly DispatcherTimer _learnEnds = new() { Interval = TimeSpan.FromSeconds(30) };
@@ -419,7 +419,7 @@ public sealed class RemoteDrawing : Viewbox
     private readonly Dictionary<RemoteButton, Shape> _keys = [];
     private readonly HashSet<RemoteButton> _down = [], _seen = [];
     private RemoteButton[] _shown = [];
-    private readonly Ellipse _loud = new() { Width = 46, Height = 46, Stroke = Ui.Accent, StrokeThickness = 4, Opacity = 0 };
+    private readonly Ellipse _loud = new() { Width = 46, Height = 46, Stroke = Theming.Accent, StrokeThickness = 4, Opacity = 0 };
 
     public RemoteDrawing()
     {
@@ -509,8 +509,8 @@ public sealed class RemoteDrawing : Viewbox
     {
         foreach (var (b, s) in _keys)
         {
-            s.Fill = _down.Contains(b) || _shown.Contains(b) ? Ui.Accent : b == RemoteButton.Ok ? Body : Key;
-            (s.Stroke, s.StrokeThickness) = (_seen.Contains(b) ? Ui.Accent : null, 3); // Worked before.
+            s.Fill = _down.Contains(b) || _shown.Contains(b) ? Theming.Accent : b == RemoteButton.Ok ? Body : Key;
+            (s.Stroke, s.StrokeThickness) = (_seen.Contains(b) ? Theming.Accent : null, 3); // Worked before.
         }
     }
 }

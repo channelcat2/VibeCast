@@ -14,8 +14,8 @@ public sealed class ReceiversScreen : Screen, ITakesSpeech
     SpokenBox? ITakesSpeech.Box => Padding ? _pad.Box : null;
     private readonly IShell _shell;
     private readonly MenuList _list = new(62, 24) { Active = false, HorizontalAlignment = HorizontalAlignment.Left };
-    private readonly TextBlock _title = Ui.Label("", 30, bold: true), _level = Ui.Label("", 64, Ui.Accent, true), _help = Ui.Label("", 22, Ui.Dim);
-    private readonly Border _detail = new() { CornerRadius = new CornerRadius(26), Background = Ui.Panel, Padding = new Thickness(34, 30, 34, 34), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
+    private readonly TextBlock _title = Ui.Label("", 30, bold: true), _level = Ui.Label("", 64, Theming.Accent, true), _help = Ui.Label("", 22, Theming.Dim);
+    private readonly LookBorder _detail = new() { CornerRadius = new CornerRadius(26), Background = Theming.Panel, Padding = new Thickness(34, 30, 34, 34), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
     private readonly Dictionary<MenuItem, ReceiverInfo> _ofItem = new(ReferenceEqualityComparer.Instance);
     private readonly List<ReceiverInfo> _found = [];
     private readonly AddressPad _pad;
@@ -263,7 +263,7 @@ public sealed class ReceiversScreen : Screen, ITakesSpeech
 /// <summary>Enters a network address with the arrows, or with the digits of a keyboard.</summary>
 public sealed class AddressPad : StackPanel
 {
-    private readonly TextBlock _typed = Ui.Label("", 64, Ui.Accent, true), _status = Ui.Label("", 24, Ui.Dim);
+    private readonly TextBlock _typed = Ui.Label("", 64, Theming.Accent, true), _status = Ui.Label("", 24, Theming.Dim);
     private readonly ChipRow _digits = new(), _ends = new();
     private readonly Func<string, Task<string?>> _enter;
     private string _address = "";
