@@ -356,25 +356,25 @@ internal sealed class FairPrizes(MainWindow window, Finds finds, Taste taste)
     /// <summary>The one that another VibeCast means, or null when this one doesn't know it.</summary>
     public Prize? OfCode(string code, Rarity rarity) => code.Length > 0 && finds.Atlas.OfPlex(code) is >= 0 and var i ? OfTitle(i, rarity) : null;
 
-    private static Prize OfGame(PlayPrize g, Rarity rarity, string reason)
+    private Prize OfGame(PlayPrize g, Rarity rarity, string reason)
     {
         var r = new Random(g.Game.Title.Sum(c => c));
         Vector3 colour = new(0.10f + r.NextSingle() * 0.3f, 0.20f + r.NextSingle() * 0.4f, 0.35f + r.NextSingle() * 0.5f);
         async Task<BitmapSource?> Load(CancellationToken ct) => g.Game.Picture is null ? null : await g.Game.Picture(480, ct);
         return new()
         {
-            Key = $"game:{g.App}:{g.Game.Id}", Name = g.Game.Title, Video = g.Pick, Rarity = rarity, Colour = colour, Reason = reason, App = g.App, Poster = Load, Box = async ct => await Load(ct) is { } box ? FairArt.Jpeg(box) : null,
+            Key = $"game:{g.App}:{g.Game.Id}", Name = g.Game.Title, Video = g.Pick, Start = window.Guide.Starts(g.Pick), Rarity = rarity, Colour = colour, Reason = reason, App = g.App, Poster = Load, Box = async ct => await Load(ct) is { } box ? FairArt.Jpeg(box) : null,
             Kind = CraneKindOf.Game, Year = g.Game.Year, Story = g.Game.About, Line = g.Game.Detail,
             Detail = string.Join("   ·   ", new[] { "Game", g.Game.Detail, g.Game.Year?.ToString() ?? "", g.Game.Genre }.Where(s => s.Length > 0)),
             Picture = new(async ct => await FairArt.Game(await Load(ct), g.Game.Title, g.Game.Detail, colour, ct)),
         };
     }
 
-    private static Prize OfVideo(Pick v, Rarity rarity, string reason)
+    private Prize OfVideo(Pick v, Rarity rarity, string reason)
     {
         var r = new Random(v.Title.Sum(c => c));
         Vector3 colour = new(0.35f + r.NextSingle() * 0.5f, 0.15f + r.NextSingle() * 0.35f, 0.25f + r.NextSingle() * 0.5f);
         async Task<BitmapSource?> Load(CancellationToken ct) => v.Picture is null ? null : await v.Picture(480, ct);
-        return new() { Key = $"video:{v.Id}", Name = v.Title, Video = v, Rarity = rarity, Colour = colour, Kind = CraneKindOf.Video, Year = v.Year, Story = v.About, Line = v.Detail, Reason = reason, App = PrizeSources.YouTube, Detail = string.Join("   ·   ", new[] { "Video", v.Detail }.Where(s => s.Length > 0)), Poster = Load, Picture = new(async ct => await FairArt.Video(await Load(ct), v.Title, v.Detail, colour, ct)) };
+        return new() { Key = $"video:{v.Id}", Name = v.Title, Video = v, Start = window.Guide.Starts(v), Rarity = rarity, Colour = colour, Kind = CraneKindOf.Video, Year = v.Year, Story = v.About, Line = v.Detail, Reason = reason, App = PrizeSources.YouTube, Detail = string.Join("   ·   ", new[] { "Video", v.Detail }.Where(s => s.Length > 0)), Poster = Load, Picture = new(async ct => await FairArt.Video(await Load(ct), v.Title, v.Detail, colour, ct)) };
     }
 }
