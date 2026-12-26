@@ -29,6 +29,10 @@ internal sealed class Prize
     public int? Year { get; init; }
     /// <summary>What it is about. Empty when that isn't known here.</summary>
     public string Story { get; init; } = "";
+    /// <summary>Whom to thank for the story.</summary>
+    public string Credit { get; init; } = "";
+    /// <summary>What others think of it. It may have to be looked up, so it is asked for only while somebody looks at this one.</summary>
+    public Func<CancellationToken, Task<string?>>? Rating { get; init; }
     /// <summary>Such as "2 h 5 min · Crime · Drama", for the back of its case.</summary>
     public string Line { get; init; } = "";
     public Rarity Rarity { get; set; }

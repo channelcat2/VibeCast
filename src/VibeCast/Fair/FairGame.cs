@@ -18,12 +18,12 @@ internal sealed record FairGame(string Id, string Name, string About, string Mar
 
     public static readonly FairGame[] All =
     [
+        new("packs", "Rip a pack", "Tear a card pack open and turn the cards. Five prizes, from common to legendary.", CardShape, (PrizeOdds.PackSize, CardShape, "card", "cards"), 1, 0, null),
         new("crane", "Crane games", "Choose one of the real machines, then grab what you can.", ArcadeScreen.Shape, (FairCranes.Most, ArcadeScreen.Shape, "try", "tries"), 5, 24, null),
         new("darts", "Balloon darts", "Pop a balloon to win what is on it. The rare ones never hold still.", "M12 2.500a6 6.800 0 0 1 1.200 13.500l.8 1.500h-4l.8-1.500A6 6.800 0 0 1 12 2.500zM11.400 18.200h1.200V22h-1.200z", (3, DartShape, "dart", "darts"), 6, 15, p => new DartScene(p)),
         new("bottles", "Bottle toss", "Knock down a stack to win what hangs above it.", "M10.200 2h3.600v5l2 3.200V21a1 1 0 0 1-1 1H9.200a1 1 0 0 1-1-1V10.200l2-3.200z", (5, BallShape, "ball", "balls"), 3, 3, p => new BottleScene(p)),
         new("wheel", "Prize wheel", "Press when the lamps are full, and let it spin.", "M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20zM12.900 4.500v5.300l4.600-2.700a8 8 0 0 0-4.600-2.600zM6.500 7.100l4.600 2.700V4.500a8 8 0 0 0-4.600 2.600zM5.600 15.300l4.600-2.700-4.600-2.700a8 8 0 0 0 0 5.400zM11.100 19.500v-5.300l-4.600 2.700a8 8 0 0 0 4.600 2.600zM17.500 16.900l-4.600-2.700v5.300a8 8 0 0 0 4.600-2.600zM18.400 9.900l-4.600 2.700 4.600 2.700a8 8 0 0 0 0-5.400z", (1, SpinShape, "spin", "spins"), 4, 12, p => new WheelScene(p)),
         new("drop", "Prize drop", "Let the discs fall through the pegs onto a prize.", "M12 2.500a2.500 2.500 0 1 1 0 5 2.500 2.500 0 0 1 0-5zM6 9.500a1.400 1.400 0 1 1 0 2.800 1.400 1.400 0 0 1 0-2.800zM18 9.500a1.400 1.400 0 1 1 0 2.800 1.400 1.400 0 0 1 0-2.800zM12 12a1.400 1.400 0 1 1 0 2.800A1.400 1.400 0 0 1 12 12zM3 16.500h2V20h3.500v-3.500h2V20h3v-3.500h2V20H19v-3.500h2V22H3z", (3, DiscShape, "disc", "discs"), 4, 9, p => new DropScene(p)),
         new("striker", "High striker", "Hit in the green and ring the bell for the best prize.", "M12 1.500a2.600 2.600 0 0 1 2.600 2.600H9.400A2.600 2.600 0 0 1 12 1.500zM10.600 5.200h2.800v12h-2.800zM7 18.400h10V22H7z", (3, HammerShape, "swing", "swings"), 4, 6, p => new StrikerScene(p)),
-        new("packs", "Rip a pack", "Tear a card pack open and turn the cards. Five prizes, from common to legendary.", CardShape, (PrizeOdds.PackSize, CardShape, "card", "cards"), 1, 0, null),
     ];
 }

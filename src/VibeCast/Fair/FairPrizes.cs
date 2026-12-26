@@ -257,7 +257,7 @@ internal sealed class FairPrizes(MainWindow window, Finds finds, Taste taste)
         _gamesAt = Environment.TickCount64;
         _games = [.. window.Guide.Playable().Select(g => new PlayPrize(g.App.Id, g.App.Look.Name, g.Game, g.Pick))];
 #if DEBUG
-        if (_games.Count == 0 && Pretends) _games = [.. MadeUpGames.All.Select((g, i) => new PlayPrize("retro", "Retro games", new($"made{i}", g.Name, () => null!) { Detail = g.On, Year = g.Year, Genre = g.Genre, Played = i % 3 == 0 ? DateTime.UtcNow.AddDays(-i * 9) : null }, new($"made{i}", PickKind.Game, g.Name) { Detail = g.On, Year = g.Year }))];
+        if (_games.Count == 0 && Pretends) _games = [.. MadeUpGames.All.Select((g, i) => new PlayPrize("retro", "Retro games", new($"made{i}", g.Name, () => null!) { Detail = g.On, Year = g.Year, Genre = g.Genre, Players = i % 5 == 0 ? null : 1 + i % 4, Credit = "Wikipedia, CC BY-SA 4.0", About = i % 7 == 3 ? "" : $"{g.Name} is a {g.Year} {g.Genre.ToLowerInvariant()} game that nobody has made. The player looks for a way through {6 + i % 5} strange towns, talks to everybody who lives there, and finds out who has turned off all the lamps. Each town has its own weather, and the way back is never the same.", Rating = async ct => { await Task.Delay(300, ct); return i % 3 == 0 ? null : $"{6 + i % 4}/10 in a made-up magazine  ·  On Wikipedia in {i % 30 + 2} languages"; }, Played = i % 3 == 0 ? DateTime.UtcNow.AddDays(-i * 9) : null }, new($"made{i}", PickKind.Game, g.Name) { Detail = g.On, Year = g.Year }))];
 #endif
         return _games;
     }
@@ -379,8 +379,8 @@ internal sealed class FairPrizes(MainWindow window, Finds finds, Taste taste)
         return new()
         {
             Key = $"game:{g.App}:{g.Game.Id}", Name = g.Game.Title, Video = g.Pick, Start = window.Guide.Starts(g.Pick), Rarity = rarity, Colour = colour, Reason = reason, App = g.App, Poster = Load, Box = async ct => await Load(ct) is { } box ? FairArt.Jpeg(box) : null,
-            Kind = CraneKindOf.Game, Year = g.Game.Year, Story = g.Game.About, Line = g.Game.Detail,
-            Detail = string.Join("   ·   ", new[] { "Game", g.Game.Detail, g.Game.Year?.ToString() ?? "", g.Game.Genre }.Where(s => s.Length > 0)),
+            Kind = CraneKindOf.Game, Year = g.Game.Year, Story = GameBlurb.Of(g.Game.About), Credit = g.Game.Credit, Rating = g.Game.Rating, Line = g.Game.Detail,
+            Detail = string.Join("   ·   ", new[] { "Game", g.Game.Detail, g.Game.Year?.ToString() ?? "", g.Game.Genre, g.Game.Players switch { null => "", 1 => "1 player", 2 => "1–2 players", var n => $"1–{n} players" } }.Where(s => s.Length > 0)),
             Mark = mark, Picture = Picture(false), Middle = Picture(true),
         };
     }

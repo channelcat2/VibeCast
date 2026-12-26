@@ -6,6 +6,7 @@ namespace VibeCast;
 /// <summary>What was won lies side by side, and one of it is chosen.</summary>
 internal sealed class LineScene : FairScene
 {
+    private readonly bool _told; // One of them has a description, which needs room below.
     private readonly List<(Prize Prize, Follow3 At)> _cards;
     private float[] _hot;
     private int _on;
@@ -22,6 +23,7 @@ internal sealed class LineScene : FairScene
 
     public LineScene(IReadOnlyList<(Prize Prize, Pose3 Seen)> won)
     {
+        _told = won.Any(w => w.Prize.Story.Length > 0);
         Matrix4x4.Invert(Matrix4x4.CreateLookAt(Eye, At, Vector3.UnitY), out var back);
         Matrix4x4.Decompose(back, out _, out var turn, out _);
         _cards = [.. won.Select(w => (w.Prize, new Follow3(new(Vector3.Transform(w.Seen.At, back), Quaternion.Normalize(turn * w.Seen.Turn), w.Seen.Size))))];
@@ -81,7 +83,7 @@ internal sealed class LineScene : FairScene
         var n = _cards.Count;
         var gap = Math.Min(1.34f, 4.9f / Math.Max(1, n - 1));
         var x = (i - (n - 1) / 2f) * gap;
-        return new(x, (n == 1 ? 0.02f : 0.20f) - x * x * 0.012f, -Math.Abs(x) * 0.10f); // One alone stands below the heading.
+        return new(x, (_told ? 0.36f : n == 1 ? 0.02f : 0.20f) - x * x * 0.012f, -Math.Abs(x) * 0.10f); // One alone stands below the heading.
     }
 
     protected override void Move(float dt)
@@ -96,8 +98,8 @@ internal sealed class LineScene : FairScene
             var x = Place(i);
             var wave = MathF.Sin(Time * 1.3f + i * 0.9f);
             // The one in front looks around a little, so that its foil plays.
-            var to = on ? Pose3.Of(x + new Vector3(0, 0.06f + wave * 0.02f, 0.75f), MathF.Sin(Time * 0.9f) * 0.20f, MathF.Cos(Time * 0.7f) * 0.08f, 0, 1.10f)
-                : Pose3.Of(x + new Vector3(0, wave * 0.018f, 0), -x.X * 0.055f, 0, -x.X * 0.010f, 0.92f);
+            var to = on ? Pose3.Of(x + new Vector3(0, 0.06f + wave * 0.02f, 0.75f), MathF.Sin(Time * 0.9f) * 0.20f, MathF.Cos(Time * 0.7f) * 0.08f, 0, _told ? 0.96f : 1.10f)
+                : Pose3.Of(x + new Vector3(0, wave * 0.018f, 0), -x.X * 0.055f, 0, -x.X * 0.010f, _told ? 0.84f : 0.92f);
             at.Go(to, dt, 1.7f, 0.74f);
             _cards[i] = (p, at);
             Halo(p, at.Now, 0.35f + 0.65f * _hot[i]);

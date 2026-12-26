@@ -65,15 +65,15 @@ Scores, reviews and recommendations come from [AniList](https://anilist.co). Adu
 
 | | Tries | |
 | --- | --- | --- |
+| **Rip a pack** | 5 cards | Tear a card pack open, and the cards slide up out of it. Turn them over. One of them is always rare or better. |
 | **Crane games** | 5 tries | Walk along all eight [crane machines](arcade.md) and choose one. Until the first try, Back returns to the row. |
 | **Balloon darts** | 3 darts | Fifteen balloons, each with a prize. The rare ones never hold still. |
 | **Bottle toss** | 5 balls | Knock down a stack to win what hangs above it. |
 | **Prize wheel** | 1 spin | Press when the lamps are full, and let it spin. |
 | **Prize drop** | 3 discs | Drop them through the pegs, and win what they land on. |
 | **High striker** | 3 swings | Hit in the green to ring the bell. |
-| **Rip a pack** | 5 cards | Tear a card pack open and turn the cards. One of them is always rare or better. |
 
-**3. Choose your prize.** Each prize shows the icon of the app it plays in, and a retro game shows its console. A film that can be in several apps has no icon. A film or series opens its page with **Where to watch**, a video plays, and a game starts. Back returns to your prizes. **Winnings** keeps what you won until VibeCast closes.
+**3. Choose your prize.** Each prize shows the icon of the app it plays in, and a retro game shows its console. A film that can be in several apps has no icon. Below a retro game is what you do in it, its year, its kind and how many can play. Where they are known, you also see the score of a magazine and in how many languages Wikipedia has an article about it. The more there are, the better known it is. A film or series opens its page with **Where to watch**, a video plays, and a game starts. Back returns to your prizes. **Winnings** keeps what you won until VibeCast closes.
 
 The arrows aim and OK throws, or use the stick of a controller or the mouse. The line at the bottom says what the buttons do.
 
