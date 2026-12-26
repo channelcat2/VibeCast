@@ -1,0 +1,24 @@
+# The rooms of Fireside and Arcade, and the road of Neon drive
+
+What these themes show was built and lit ahead of time, as Holiday town is. The graphics card at home only puts a few pictures together and moves what is alive: flames, games on the screens, lamps, weather and the road. Everything is made here, from numbers: there are no models or pictures from anybody else. The games and their names are invented.
+
+It needs Python with Blender as a module (`pip install bpy`), and numpy, scipy, Pillow, opencv-python and OpenEXR. The words on signs use the fonts Archivo Black, Anton, Fira Sans, Montserrat, Caladea and DejaVu Sans, found by `fc-match`: only their pictures are kept. Give each step a `<work>` folder of its own. A small width, such as 960, is enough to look at something. `PART=0.5,1,0,0.5` in front of a step renders only that part of the picture.
+
+**Fireside**
+
+1. `gcc -O3 -march=native -ffast-math -fopenmp fire.c -o fire -lm`, then `./fire <work>/fire.raw 45 240`. This simulates the fire: gas that rises, burns away and swirls between three logs. It takes about five minutes.
+2. `python finish.py fire <work>/fire.raw ../../src/VibeCast/Themes` puts 192 moments of it into one picture.
+3. `python cabin.py <work> 2560 40` builds the room and renders its light, one group at a time: fire, lamps, small lamps, window. Then `python finish.py cabin <work> ../../src/VibeCast/Themes`.
+4. `python outside.py <work> ../../src/VibeCast/Themes 1100 20` makes the forest behind the window.
+
+**Arcade**
+
+1. `python art.py <art>` draws the signs, sides, posters and the carpet.
+2. `python arcade.py <work> <art> 2560 28`, then `python finish.py arcade <work> ../../src/VibeCast/Themes`.
+
+**Neon drive**
+
+1. `python drive.py <work> car 40`, and the same for `palm0 palm1 palm2 lamp sign0 sign1 sign2 far`.
+2. `python finish.py drive <work> ../../src/VibeCast/Themes`.
+
+`finish.py` prints where things are in the pictures: copy that into `fireside.hlsl` or `arcade.hlsl` when something in the room or the camera moves. `ThemePictures.cs` lists the pictures of each theme. `tools/ThemeShots` draws the result.

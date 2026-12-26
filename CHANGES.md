@@ -3,6 +3,9 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Arcade is a real room now, with neon, a claw machine, pinball and six games that play by themselves
+- Neon drive is drawn anew: a car, palms, signs and a city lit by the sunset, and a wet road that mirrors them
+- Fireside is drawn anew, with a fire that burns like a real one and a forest behind the window
 
 ## 0.1.244
 - Crunchyroll: OK skips the intro at any time while it plays, without opening the controls

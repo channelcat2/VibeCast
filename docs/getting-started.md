@@ -32,10 +32,10 @@ Hold OK on an app or a title of a row. On a keyboard, hold Enter. It is Y or △
 | **Northern lights** | Curtains of light over a still lake, with a cabin at its shore | |
 | **Paper valley** | A valley cut out of paper | Time of day, seasons and the moon |
 | **Holiday town** | A small town in the mountains that decorates, in 3D | Nine holidays, and the seasons in between |
-| **Fireside** | A cabin with a fire, a sleeping cat and a window | Time of day, and the weather of the season |
+| **Fireside** | A cabin with a fire of logs, a sleeping cat and a window, in 3D | Time of day, and the weather of the season |
 | **Pixel quest** | A game from the nineties that plays itself | Time of day and the moon |
-| **Neon drive** | An endless road into a sunset of the eighties | |
-| **Arcade** | A walk through an arcade after closing time, in 3D | |
+| **Neon drive** | An endless road along the sea into a sunset of the eighties, in 3D | |
+| **Arcade** | An arcade in the evening whose machines play by themselves, in 3D | |
 | **Lighthouse** | Open sea, in 3D | Time of day and the moon |
 | **Mountain lake** | A lake among hills, windmills and mountains, in 3D | Weather, time of day, seasons and the moon |
 | **Airplanes** | The aircraft around you right now, above clouds, mountains and sea in 3D | Flights, weather and time of day |
