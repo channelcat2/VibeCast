@@ -35,7 +35,7 @@ public sealed record WebApp(string Id, string Name, string Home, string Search, 
 /// Shows the services in Edge's engine (WebView2), which has the copy protection support they need, so their own players run.
 /// VLC cannot play protected streams. Each service keeps its page while another one is on screen, but is paused and suspended.
 /// </summary>
-public sealed class WebHost : Grid
+public sealed partial class WebHost : Grid
 {
     /// <summary>Pages are laid out for a screen this high, so text is readable from a sofa.</summary>
     private const double PageHeight = 900;
@@ -106,7 +106,7 @@ public sealed class WebHost : Grid
     internal WebView2? View => App is { } a && _views.TryGetValue(a.Id, out var v) ? v : null;
     private CoreWebView2? Core => View?.CoreWebView2;
     /// <summary>What the page calls itself.</summary>
-    public string? PageTitle => Core?.DocumentTitle;
+    public string? PageTitle => InTrouble ? null : Core?.DocumentTitle;
 
     private static string Read(string name)
     {
@@ -120,7 +120,13 @@ public sealed class WebHost : Grid
         return _environment = CoreWebView2Environment.CreateAsync(null, Path.Combine(Settings.Folder, "Web"), new CoreWebView2EnvironmentOptions
         {
             // Opening a video with a remote is not a "click" to the browser, so let it start with sound.
-            AdditionalBrowserArguments = "--autoplay-policy=no-user-gesture-required",
+            AdditionalBrowserArguments = "--autoplay-policy=no-user-gesture-required"
+                // It would load a page that failed again by itself after 1, 5 and 30 seconds. How often a service is asked is decided in WebApps.Trouble.cs.
+                + " --disable-auto-reload"
+#if DEBUG
+                + " " + System.Environment.GetEnvironmentVariable("VIBECAST_BROWSER") // For checks, such as one that leads every site to a stand-in.
+#endif
+            ,
         });
     }
 
@@ -332,7 +338,7 @@ public sealed class WebHost : Grid
             """;
         await Task.WhenAny(Drawn(app), Task.Delay(8000));
         var loads = false;
-        for (var since = Stopwatch.StartNew(); since.ElapsedMilliseconds < (loads ? 60_000 : 8000) && App == app; await Task.Delay(80))
+        for (var since = Stopwatch.StartNew(); since.ElapsedMilliseconds < (loads ? 60_000 : 8000) && App == app && !InTrouble; await Task.Delay(80))
         {
             try
             {
@@ -372,7 +378,7 @@ public sealed class WebHost : Grid
         set
         {
             _away = value;
-            foreach (FrameworkElement v in Children) if (v != _small?.View) v.Margin = Margin_;
+            foreach (FrameworkElement v in Children) if (v != _small?.View && v != _trouble) v.Margin = Margin_;
             Back();
         }
     }
@@ -616,6 +622,8 @@ public sealed class WebHost : Grid
     /// <summary>Shows a service that was opened aside.</summary>
     public void Reveal()
     {
+        if (_broken is { Arrives: false } broken) { if (!broken.Seen) Present(broken, null, true); return; }
+        if (App is { } app && _trips.GetValueOrDefault(app.Id) is { Error: true } && !OnlyFilm) { _cloaked = true; return; } // What is wrong is just being looked at.
         _aside = false;
         Away = false;
     }
@@ -625,6 +633,7 @@ public sealed class WebHost : Grid
     /// </summary>
     public async Task Filled()
     {
+        if (_broken is { Arrives: false }) return;
         const string waiting = """
             (() => {
               const seen = e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth; };
@@ -643,7 +652,7 @@ public sealed class WebHost : Grid
     }
 
     /// <summary>What the page of a service opened aside looks like now, or null if it has nothing to show in time.</summary>
-    public async Task<ImageSource?> Picture() => View is { } v && await Capture(v) is { } p ? await Decode(p) : null;
+    public async Task<ImageSource?> Picture() => !InTrouble && View is { } v && await Capture(v) is { } p ? await Decode(p) : null;
 
     /// <summary>What a service looked like when it was last left, or null if that no longer fits. A suspended page has not changed since.</summary>
     public async Task<ImageSource?> LastPicture(WebApp app) =>
@@ -740,9 +749,9 @@ public sealed class WebHost : Grid
             else await Begin(view, login);
             if (App != app) { Discard(view); return; } // Left before it started.
             await SetUp(view, app);
-            view.CoreWebView2.DOMContentLoaded += (_, _) => { if (_drawn.TryGetValue(app.Id, out var d)) d.TrySetResult(); };
+            Follow(view, app, view.CoreWebView2);
             view.CoreWebView2.Navigate(url ?? was ?? app.Home);
-            _ = Time(view, app, clock, url is null || url == app.Home);
+            if (!InTrouble) _ = Time(view, app, clock, url is null || url == app.Home);
             if (App == app) FocusPage();
             else Suspend(view);
         }
@@ -762,6 +771,7 @@ public sealed class WebHost : Grid
         var look = $$"""
             (() => {
               const t = window.__vibecastTv;
+              if (location.protocol === 'chrome-error:' || location.hostname === 'chromewebdata') return 'error';
               if (location.hostname !== '{{new Uri(app.Home).Host}}') return 'elsewhere';
               if (!t) return document.readyState === 'loading' ? 'waits' : 'missing';
               return t.open && JSON.parse(t.describe()).rows.some(r => !r.endsWith(':0')) ? 'ready' : t.open ? 'empty' : 'closed';
@@ -770,12 +780,15 @@ public sealed class WebHost : Grid
         try
         {
             if (_drawn.TryGetValue(app.Id, out var drawn)) await Task.WhenAny(drawn.Task, Task.Delay(20000));
+            if (App == app && InTrouble) { WebLog.Say(app.Name, $"NO PAGE after {Now()}, so VibeCast's own screen says why"); return; }
             if (App != app || _views.GetValueOrDefault(app.Id) != view) { WebLog.Say(app.Name, $"left after {Now()}"); return; }
             var page = drawn?.Task.IsCompleted == true ? $"page after {Now()}" : $"NO PAGE after {Now()}";
             for (var state = ""; ; await Task.Delay(250))
             {
                 if (App != app || _views.GetValueOrDefault(app.Id) != view) { WebLog.Say(app.Name, $"{page}, left after {Now()} ({state})"); return; }
+                if (InTrouble) { WebLog.Say(app.Name, $"{page}, broken after {Now()}"); return; }
                 state = (await view.CoreWebView2.ExecuteScriptAsync(look)).Trim('"');
+                if (state == "error") { WebLog.Say(app.Name, $"NO PAGE after {Now()}, but the browser's error page"); return; }
                 if (state == "missing")
                 {
                     // Run once more, only to hear why it stopped.
@@ -844,10 +857,12 @@ public sealed class WebHost : Grid
         core.ProcessFailed += (_, e) =>
         {
             if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited) Dispatcher.BeginInvoke(() => Crashed(view));
+            else if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessUnresponsive) Dispatcher.BeginInvoke(() => Unresponsive(view, app));
             else if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessExited)
             {
-                WebLog.Say(app.Name, $"the page's process ended ({e.Reason}), so it is loaded again");
-                Dispatcher.BeginInvoke(core.Reload);
+                var often = EndsTooOften(app.Id);
+                WebLog.Say(app.Name, $"the page's process ended ({e.Reason}), {(often ? "again and again" : "so it is loaded again")}");
+                Dispatcher.BeginInvoke(() => { if (often && View == view) Fails(view, app, $"page process ended ({e.Reason})", _trips.GetValueOrDefault(app.Id)?.To, _ => PageTrouble.Crashed); else core.Reload(); });
             }
         };
     }
@@ -1062,9 +1077,9 @@ public sealed class WebHost : Grid
     {
         if (_small?.View == view) { EndSmall(); return; }
         if (_views.FirstOrDefault(p => p.Value == view).Key is not { } id) return;
-        var shown = View == view;
+        var (app, url) = (View == view ? App : null, _trips.GetValueOrDefault(id)?.To);
         Remove(id);
-        if (shown) Failed?.Invoke("The page stopped working.");
+        if (app is not null) Fails(null, app, "browser ended", url, _ => PageTrouble.Crashed);
     }
 
     /// <summary>Removes one browser, unless the same service has a newer one.</summary>
@@ -1081,6 +1096,8 @@ public sealed class WebHost : Grid
         _subtitled.Remove(id);
         _themed.Remove(id);
         _pictures.Remove(id);
+        _trips.Remove(id);
+        _worked.Remove(id);
         if (!_views.Remove(id, out var v)) return;
         Children.Remove(v);
         v.Dispose();
@@ -1234,6 +1251,7 @@ public sealed class WebHost : Grid
     /// <summary>Loads the page again.</summary>
     public async void Reload()
     {
+        if (InTrouble) { Try(true); return; }
         if (App is not { } app || View is not { CoreWebView2: not null } view) return;
         if (!await Answers(view)) Anew(view, app);
         else if (App == app && View == view) { Run("window.__vibecastTv?.forget?.()"); Core?.Reload(); }
@@ -1313,6 +1331,7 @@ public sealed class WebHost : Grid
 
     private void Suspend()
     {
+        if (LeaveTrouble()) return;
         if (SmallInPage) { Detach(); return; }
         if (View is not { } v) return;
         EndDirect();
@@ -1351,7 +1370,7 @@ public sealed class WebHost : Grid
 
     public async void FocusPage()
     {
-        if (_waiting || _aside) return;
+        if (_waiting || _aside || InTrouble) return;
         if (EscapeDown)
         {
             // The Esc that closed a menu is still down. The browser would take its release as leaving full screen.
@@ -1406,7 +1425,7 @@ public sealed class WebHost : Grid
         }
         if (kind.GetString() == "layout")
         {
-            if (app is not null && source is not null && _drawn.TryGetValue(app, out var drawn)) drawn.TrySetResult();
+            if (source is not null && WebApp.All.FirstOrDefault(a => a.Id == app) is { } laid) Came(view, laid, true);
             return;
         }
         if (kind.GetString() == "surround")
@@ -1452,7 +1471,11 @@ public sealed class WebHost : Grid
             case "rate":
                 if (app == "netflix" && source?.StartsWith("https://www.netflix.com/", StringComparison.Ordinal) == true) Rate(view, doc.RootElement);
                 break;
+            case "empty":
+                if (WebApp.All.FirstOrDefault(a => a.Id == app) is { } lost && source?.StartsWith(new Uri(lost.Home).GetLeftPart(UriPartial.Authority) + "/", StringComparison.Ordinal) == true) Empty(view, lost);
+                break;
             case "keyboard":
+                if (InTrouble) break; // It is still out of sight.
                 var label = doc.RootElement.TryGetProperty("label", out var l) && l.ValueKind == JsonValueKind.String ? l.GetString()! : "";
                 var what = doc.RootElement.TryGetProperty("kind", out var k) && k.ValueKind == JsonValueKind.String ? k.GetString()! : "";
                 KeyboardWanted?.Invoke(label.Length > 60 ? label[..60] : label, what);
@@ -1548,6 +1571,7 @@ public sealed class WebHost : Grid
     /// <param name="held">Whether the button is still down, when that is known. A title can have a menu for a button that is held.</param>
     public void OnNav(Nav key, Func<bool>? held = null)
     {
+        if (InTrouble) { if (key == Nav.Back) BackFromTrouble(); else _trouble?.OnNav(key); return; }
         switch (key)
         {
             case Nav.Up: Press("ArrowUp", 0x26); break;
@@ -1709,7 +1733,7 @@ public sealed class WebHost : Grid
     internal void Put(bool paused, long at) => Run(FormattableString.Invariant($"window.__vibecastTv?.put?.({(paused ? "true" : "false")}, {at})"));
 
     /// <summary>Esc: out of the field somebody types in, or else back.</summary>
-    public void OnEscape() => Run("window.__vibecast ? window.__vibecast.escape() : history.back()");
+    public void OnEscape() { if (InTrouble) BackFromTrouble(); else Run("window.__vibecast ? window.__vibecast.escape() : history.back()"); }
 
     /// <summary>Shows the menu of the highlighted title. False when it has none, or nothing is highlighted.</summary>
     internal async Task<bool> TitleMenu()
@@ -1725,6 +1749,7 @@ public sealed class WebHost : Grid
     /// <summary>The shoulders of a controller: through the pages of a list, or back and forth in a film.</summary>
     public async void OnShoulder(bool right)
     {
+        if (InTrouble) return;
         var app = App;
         var film = false;
         try { film = Core is { } c && await c.ExecuteScriptAsync("window.__vibecast?.watching?.()") == "true"; }

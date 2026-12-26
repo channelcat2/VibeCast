@@ -27,7 +27,9 @@ Windows drops them with some Bluetooth adapters. Turn on [Make every button work
 
 ## A streaming service looks wrong
 
-If VibeCast can't load a service, it says so, and OK tries again. If that doesn't help, it shows the service's own website, which works with the remote too. If a page is stuck, go to the home page and open the service again. If it looks wrong, press F5 on a keyboard to reload it, or restart VibeCast. You stay signed in. Services change their pages, so an update may already fix it.
+If a page doesn't load, or breaks later, a screen says what is wrong: whether your internet connection is down, only the service isn't responding, or something else. **Try again** loads the page at once, and **Details** has the error for a report. While that screen is open, VibeCast also tries again by itself, first after 30 seconds and then less and less often.
+
+If the page loads but VibeCast finds no titles on it, OK tries again. If that doesn't help, it shows the service's own website, which works with the remote too. If a page is stuck, go to the home page and open the service again. If it looks wrong, press F5 on a keyboard to reload it, or restart VibeCast. You stay signed in. Services change their pages, so an update may already fix it.
 
 ## VibeCast stopped by itself
 

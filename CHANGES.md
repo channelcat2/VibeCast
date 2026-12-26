@@ -3,6 +3,10 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Streaming apps: when a page doesn't load, a screen says what is wrong and has Try again, Home and Details
+- Streaming apps: that screen tells whether your internet is down or only the service isn't responding
+- Streaming apps: the page is tried again by itself, with growing pauses, and fades in once it loads
+- Streaming apps: a page that crashes or stops responding can be opened again from the same screen
 
 ## 0.1.262
 - Plex: on the page of a film the time left no longer lies under the buttons
