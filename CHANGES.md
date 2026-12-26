@@ -3,8 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
-- Crunchyroll: an episode opened from the home page keeps its logo until it plays, however slow. Its website no longer shows in between
-- Four new themes for the home page: Fireside, a cabin with a fire and a sleeping cat; Pixel quest, a game that plays itself; Neon drive; and Arcade
+- Crunchyroll: an episode opened from the home page keeps its logo until it plays. Its website no longer shows in between
+- Four new themes for the home page: Fireside, Pixel quest, Neon drive and Arcade
 - Holiday town: snow and leaves fall like real ones, and no longer blow faster and faster the longer the theme is on
 - Northern lights, Paper valley, Lighthouse, Mountain lake and Ringed planet are drawn anew, with much more in them
 - A small button for the settings is back at the top of the home page, beside your icon

@@ -2176,7 +2176,7 @@ function vibecastScreen(service) {
       else { pick = clamp(Math.max(pick, across > 0 ? -1 : 0) + across, 0, buttons.length - 1); showWatch('bar'); }
       return true;
     }
-    if (across) { if (!canSeek()) return !!mode; seekBy(across); return true; }
+    if (across) { if (!canSeek()) { if (mode) window.__vibecast?.refuses(); return !!mode; } seekBy(across); return true; }
     if (mode === 'line') {
       if (e.key === 'Enter') { if (!e.repeat) togglePlay(); showWatch('line'); }
       else if (along < 0) { if (!e.repeat) leaveFilm(); } // Up again puts the bar away.
