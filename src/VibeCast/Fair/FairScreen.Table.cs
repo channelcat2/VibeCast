@@ -240,7 +240,7 @@ internal sealed partial class FairScreen
         if (_crane is { } c) doing = c.Playing ? $"{CraneLook.Of(c.Kind).Name}, {c.Left} {(c.Left == 1 ? "try" : "tries")} left" : "Chooses a crane machine";
         if (!InParty) return new(AppId) { Name = Card.Name, Title = Short(doing, 190), Detail = Card.Name };
         static string Safe(string s) => s.Replace('|', '/');
-        var pack = _table.GetValueOrDefault(Me)?.Id ?? "";
+        var pack = Sent(_table.GetValueOrDefault(Me));
         var kept = string.Join(",", _kept.Where(k => k.Who == Me && k.Prize.Code.Length > 0).TakeLast(3).Select(k => $"{k.Prize.Code}:{(int)k.Prize.Rarity}"));
         return new(AppId)
         {
@@ -281,7 +281,10 @@ internal sealed partial class FairScreen
 
     /// <summary>The pack that somebody else means. One they wished for is made here again, of the same words.</summary>
     private PackKind? Pack(string id) => id.Length == 0 ? null : id[0] != '~' ? PackKind.All.Append(PackKind.Mix).FirstOrDefault(k => k.Id == id)
-        : _own.FirstOrDefault(o => o.Id == id) ?? _theirs.GetValueOrDefault(id) ?? (_find is { } f ? _theirs[id] = PackKind.Of(f.Read(id[1..])) : null);
+        : _own.FirstOrDefault(o => o.Id == id) ?? _theirs.GetValueOrDefault(id) ?? (_find is { } f ? _theirs[id] = Theirs(f, id) : null);
+    /// <summary>What the others are told of a ticket. Many sources would leave no room for the words.</summary>
+    private static string Sent(PackKind? k) => k is null ? "" : k.From.Count > 3 ? "~" + k.Wish.Asked : k.Id;
+    private PackKind Theirs(FairPrizes find, string id) { var (asked, from) = PackKind.Asks(id); return PackKind.Of(find.Read(asked), from: from); }
     private readonly Dictionary<string, PackKind> _theirs = [];
 
     private string TableState => $"group {Group} party {InParty}, table [{string.Join(", ", _table.Select(t => $"{NameOf(t.Key)}={t.Value.Name}"))}], shot {_shot} by {(_shooter is { } s ? NameOf(s) : "nobody")} done {_done}, kept [{string.Join(", ", _kept.Select(k => k.Prize.Name))}]";

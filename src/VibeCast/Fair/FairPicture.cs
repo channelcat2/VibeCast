@@ -36,6 +36,10 @@ internal sealed class Prize
     /// <summary>Such as "2 h 5 min · Crime · Drama", for the back of its case.</summary>
     public string Line { get; init; } = "";
     public Rarity Rarity { get; set; }
+    /// <summary>The part of the wish it belongs to, where it comes in what the assistant chose, and what that said about it.</summary>
+    public int Group { get; set; }
+    public int Place { get; set; }
+    public string Note { get; set; } = "";
     public Vector3 Colour { get; init; } = new(0.3f, 0.3f, 0.5f);
     /// <summary>Its number in Discover, or -1 for a video or game.</summary>
     public int Title { get; init; } = -1;

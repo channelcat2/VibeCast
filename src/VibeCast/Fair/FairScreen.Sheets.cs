@@ -93,7 +93,7 @@ internal sealed partial class FairScreen
         if (_find is not { } find) return;
         var there = find.There();
         var before = string.Join(",", find.Sources);
-        OpenSheet("Where should prizes come from?", "Take everything, or pick your own mix.", () => { Changed(before != string.Join(",", find.Sources)); if (_at == At.Home && before != string.Join(",", find.Sources)) Home(); });
+        OpenSheet("Where should prizes come from?", "Take everything, or pick your own mix.", () => { Changed(before != string.Join(",", find.Sources)); if (_at == At.Home && before != string.Join(",", find.Sources)) { if (_pack is { From.Count: > 0 } own && !find.Shows(own)) _pack = null; Home(); } });
         var games = there.Any(t => PrizeSources.IsGame(t.Id));
         List<(string Id, string Name, string Mark, string About)> groups = [(PrizeSources.Video, "All video", MenuIcons.Film, "Films, series and videos, wherever they are.")];
         if (games) { groups.Insert(0, (PrizeSources.Everything, "Everything", FairWay.Ticket, "Films, series, videos and your own games.")); groups.Add((PrizeSources.Games, "All games", MenuIcons.Pad, "Only games you have.")); }
@@ -115,7 +115,7 @@ internal sealed partial class FairScreen
         {
             var from = find.Sources;
             _sheetFoot.Text = from.Any(PrizeSources.Groups.Contains) ? groups.First(g => g.Id == from[0]).About : $"Prizes come from {string.Join(", ", from.Select(NameOfApp))}.";
-            _sheetNote.Text = "This is for all tickets and games. What is on a service comes from JustWatch.";
+            _sheetNote.Text = "A ticket you made keeps its own source, and shows here only with that one. What is on a service comes from JustWatch.";
         }
         static FrameworkElement Mid(FrameworkElement e) { e.HorizontalAlignment = HorizontalAlignment.Center; return e; }
     }

@@ -225,7 +225,7 @@ internal static class FairArt
     }
 
     /// <summary>The front of a ticket, with a stub at its right. It is wide, so it is drawn on its side, see fair.hlsl.</summary>
-    public static Task<byte[]?> Ticket(PackKind kind, CancellationToken ct) => Paint(d =>
+    public static Task<byte[]?> Ticket(PackKind kind, IReadOnlyList<FairMark> marks, CancellationToken ct) => Paint(d =>
     {
         const double wide = H, high = W, stub = wide * 0.7778;
         Color one = Look.Rgb(kind.One), two = Look.Rgb(kind.Two), gold = Color.FromRgb(0xF2, 0xC1, 0x5A), paper = Color.FromRgb(0xFB, 0xEE, 0xD2), ink = Times(Mix(one, Colors.Black, 0.55), 0.9);
@@ -249,6 +249,8 @@ internal static class FairArt
         d.DrawText(Text(words, Heavy, size, new SolidColorBrush(Color.FromArgb(190, 0, 0, 0)), body.Width - 40, 2), new(body.X + 23, body.Bottom - 16 - name.Height + 4));
         d.DrawText(name, new(body.X + 20, body.Bottom - 16 - name.Height));
         d.Pop();
+        // Where its prizes come from.
+        for (var i = 0; i < marks.Count; i++) marks[^(i + 1)].Draw(d, body.Right - 24 - i * 74, body.Y + 22, 88);
         var line = new Pen(new SolidColorBrush(gold), 7);
         d.DrawRoundedRectangle(null, line, body, 16, 16);
         // Where it is torn, and the stub with its number.

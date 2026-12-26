@@ -138,13 +138,16 @@ public static class PrizeOdds
         for (var k = 0; k < order.Length; k++)
         {
             var at = k / (float)order.Length;
-            result[order[k]] = k == 0 ? Rarity.Legendary : Parts.FirstOrDefault(p => at < p.Part) is { Part: > 0 } p ? p.Rarity : Rarity.Common;
+            result[order[k]] = k == 0 ? Rarity.Legendary : At(at);
         }
         return result;
     }
 
+    /// <summary>What is so far down in a selection, from 0 for the best to 1.</summary>
+    internal static Rarity At(float at) => Parts.FirstOrDefault(p => at < p.Part) is { Part: > 0 } p ? p.Rarity : Rarity.Common;
+
     /// <summary>What a place in a pack can hold, from common to legendary. The last card is the one everybody waits for.</summary>
-    private static float[][] Slots(PrizeLuck luck) => luck switch
+    internal static float[][] Slots(PrizeLuck luck) => luck switch
     {
         PrizeLuck.Low => [[1, 0, 0, 0, 0], [0.85f, 0.15f, 0, 0, 0], [0.3f, 0.65f, 0.05f, 0, 0], [0, 0.65f, 0.30f, 0.05f, 0], [0, 0, 0.80f, 0.16f, 0.04f]],
         PrizeLuck.High => [[0.6f, 0.4f, 0, 0, 0], [0.3f, 0.6f, 0.1f, 0, 0], [0, 0.55f, 0.35f, 0.10f, 0], [0, 0, 0.55f, 0.33f, 0.12f], [0, 0, 0.25f, 0.45f, 0.30f]],
@@ -198,21 +201,27 @@ public static class PrizeOdds
 /// <param name="Id">Stays the same.</param>
 /// <param name="One">Its two colours.</param>
 /// <param name="Pattern">Which drawing is on the foil, see fair.hlsl.</param>
-public sealed record PackKind(string Id, string Name, string About, uint One, uint Two, int Pattern, PrizeWish Wish)
+public sealed partial record PackKind(string Id, string Name, string About, uint One, uint Two, int Pattern, PrizeWish Wish)
 {
+    /// <summary>The sources that it was made for, see <see cref="PrizeSources"/>. Prizes come only from there. Empty for those that go with whatever is chosen.</summary>
+    public IReadOnlyList<string> From { get; init; } = [];
+
     /// <summary>In front of the others: a bit of everything.</summary>
     public static PackKind Mix { get; } = new("mix", "Mix for you", "A bit of everything, picked for your taste", 0x7A1FD0, 0xFFB23D, 0, new("Mix for you") { Id = "mix" });
     /// <summary>The empty one that asks what should be in it.</summary>
     public static PackKind Make { get; } = new("make", "Make your own", "Say or type anything you'd like to win", 0x2A2A48, 0xFFFFFF, 7, new("Make your own"));
 
     private static readonly (uint, uint)[] Colours = [(0xE8408F, 0xFFB23D), (0x1B66E0, 0x7CF5D6), (0x7A2BE0, 0xFF7AC6), (0xE05A1B, 0xFFE45C), (0x0E8A6A, 0xB6FF7A), (0xC21E3A, 0x7FB8FF)];
-    /// <summary>One that somebody wished for. The same words always look the same.</summary>
-    public static PackKind Of(PrizeWish wish, string name = "")
+    /// <summary>One that somebody wished for. The same words always look the same, and for other sources they are another ticket.</summary>
+    public static PackKind Of(PrizeWish wish, string name = "", IReadOnlyList<string>? from = null)
     {
         var n = wish.Asked.Aggregate(17u, (h, c) => h * 31 + char.ToLowerInvariant(c)) % 997;
         var (one, two) = Colours[n % (uint)Colours.Length];
-        return new("~" + wish.Asked, name.Length > 0 ? name : wish.Name, $"You asked for “{wish.Asked}”", one, two, wish.Kind == PrizeKind.Game ? 6 : (int)(n / 7 % 6), wish);
+        return new(from is { Count: > 0 } ? $"~{string.Join('+', from)}~{wish.Asked}" : "~" + wish.Asked, name.Length > 0 ? name : wish.Name, $"You asked for “{wish.Asked}”", one, two, wish.Kind == PrizeKind.Game ? 6 : (int)(n / 7 % 6), wish) { From = from ?? [] };
     }
+    /// <summary>The words and the sources in the id of such a one.</summary>
+    public static (string Asked, List<string> From) Asks(string id) => Named().Match(id) is { Success: true } m ? (m.Groups[2].Value, [.. m.Groups[1].Value.Split('+')]) : (id[1..], []);
+    [System.Text.RegularExpressions.GeneratedRegex(@"^~([a-z0-9._-]+(?:\+[a-z0-9._-]+)*)~(.*)$", System.Text.RegularExpressions.RegexOptions.Singleline)] private static partial System.Text.RegularExpressions.Regex Named();
 
     public static IReadOnlyList<PackKind> All { get; } =
     [

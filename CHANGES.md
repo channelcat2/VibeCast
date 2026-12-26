@@ -6,6 +6,12 @@ The app shows this list when a new version is ready, after an update, and under 
 - Cable TV: each TV provider has its own emblem and a TV set of its time, which shows what its channels have
 - Cable TV: choosing a provider goes right into its set, and changing it later comes back out of it
 - Cable TV: icons say what each channel is about, in the guide and when you change channels
+- Play for it: the Assistant decides what is rare by your wish, such as an award-winning short among terrible videos
+
+## 0.1.273
+- Play for it: tickets you make are kept, and show only with the source they were made for, such as Retro games or YouTube
+- Play for it: Down on a ticket you made has Delete ticket, and Undo brings it back
+- Voice: say "never mind" or "cancel" and nothing happens. If you correct yourself, the last thing you said counts
 
 ## 0.1.272
 - Play for it: a ticket in your own words always gets prizes, and says it when nothing fits exactly

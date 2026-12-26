@@ -185,23 +185,21 @@
       "id": "retro",
       "versions": [
         {
-          "version": "1.93.0",
-          "api": 29,
-          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.93.0/retro-1.93.0.zip",
-          "sha256": "cd76dea21a406f852572a9aed90cb613d577a4319da0f60755471bcdd2be4014",
-          "size": 164223462,
+          "version": "1.94.0",
+          "api": 42,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.94.0/retro-1.94.0.zip",
+          "sha256": "ca90d575e2d2c3773770ee19afc8afb200ff748f2cbc7f8bd82d27982813071d",
+          "size": 164229722,
           "requires": {
             "filters": "1.2.2"
           },
           "changes": [
-            "While you play, the box, the manual, the cartridge or disc and your PDF guides come up in 3D over the paused game, as in the game room",
-            "Turn the box, open it, take things out of it and leaf through the manual, with the game darkened behind them",
-            "Games: the quick menu no longer stops for a moment while it opens when the PC is short of memory"
+            "Play for it says what your retro games are about, how many can play, and a rating where one is known"
           ],
           "small": {
-            "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.93.0/retro-1.93.0-update.zip",
-            "sha256": "59e201627bb9f32af128868c6c0ff2aa1b366f291cdb9aa9f6a446032e4c7aff",
-            "size": 20051312,
+            "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.94.0/retro-1.94.0-update.zip",
+            "sha256": "e2b3b1cabe169d52aff452075bbdc761c285570e7ff33a91eca816eba7da869e",
+            "size": 20057572,
             "parts": [
               {
                 "path": "blastem_libretro.dll",
@@ -209,6 +207,34 @@
                 "sha256": "5c759992721d0b228e633b2e17a3caefb8d1e2543767df2d12171d648630e697",
                 "size": 9506816,
                 "packed": 941583
+              },
+              {
+                "path": "bsnes_libretro.dll",
+                "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.77.2/bsnes_libretro.dll.a4f8333c695c.gz",
+                "sha256": "a4f8333c695c7c2939d56097435d2c06233fa7bc6daa5177afb06cb2c85ac74d",
+                "size": 5556224,
+                "packed": 1000474
+              },
+              {
+                "path": "cemu_libretro.dll",
+                "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.68.0/cemu_libretro.dll.11bdfa849bae.gz",
+                "sha256": "11bdfa849baea3bd0706c8531133aa934f3441ceb24ad1500fe086ccd5830c1a",
+                "size": 22610944,
+                "packed": 8530838
+              },
+              {
+                "path": "dolphin_libretro.dll",
+                "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.72.0/dolphin_libretro.dll.28019c75b340.gz",
+                "sha256": "28019c75b340845beb6873544b90d595d72cb0257ee1905182295cb43d2f79f0",
+                "size": 14846976,
+                "packed": 5993652
+              },
+              {
+                "path": "dosbox_pure_libretro.dll",
+                "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.77.3/dosbox_pure_libretro.dll.c3e34e303287.gz",
+                "sha256": "c3e34e30328760adbcb6419342a0ef3416634606f46b4ebcc98f8d4ce2830965",
+                "size": 3124736,
+                "packed": 1557942
               },
               {
                 "path": "flycast_libretro.dll",
@@ -246,11 +272,39 @@
                 "packed": 579859
               },
               {
+                "path": "mupen64plus_next_libretro.dll",
+                "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.86.0/mupen64plus_next_libretro.dll.69c0d41da6c0.gz",
+                "sha256": "69c0d41da6c08270b9dab53bcbf9e6eaf15d53642d3087e8b7c92882211f9df6",
+                "size": 4873728,
+                "packed": 1806817
+              },
+              {
+                "path": "pcsx2_libretro.dll",
+                "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.65.0/pcsx2_libretro.dll.fe9b453ad8aa.gz",
+                "sha256": "fe9b453ad8aa6f733d831e3ca5979b4bf0aaa8c911237f40523ecae3721a2eb4",
+                "size": 14113280,
+                "packed": 4556836
+              },
+              {
                 "path": "pcsx_rearmed_libretro.dll",
                 "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.63.0/pcsx_rearmed_libretro.dll.30e8c8b40144.gz",
                 "sha256": "30e8c8b401444708a74ec7a03f17141f47fdc15e156c46116495675c9f1f3dc4",
                 "size": 7036416,
                 "packed": 837832
+              },
+              {
+                "path": "rpcs3_libretro.dll",
+                "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.67.0/rpcs3_libretro.dll.cc6d61386b0e.gz",
+                "sha256": "cc6d61386b0e6fa3e9ebcc700a6702964eab40894a0cf38048554ec20a74fc8d",
+                "size": 128417280,
+                "packed": 44270698
+              },
+              {
+                "path": "scummvm_libretro.dll",
+                "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.67.0/scummvm_libretro.dll.4ca91d96fb3b.gz",
+                "sha256": "4ca91d96fb3b4af59fe7fe9b427f26296dfe814cae372f0abcb5773e58308fe9",
+                "size": 9119744,
+                "packed": 3823248
               },
               {
                 "path": "SDL3.dll",
@@ -274,70 +328,29 @@
                 "packed": 14207438
               },
               {
-                "path": "pcsx2_libretro.dll",
-                "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.65.0/pcsx2_libretro.dll.fe9b453ad8aa.gz",
-                "sha256": "fe9b453ad8aa6f733d831e3ca5979b4bf0aaa8c911237f40523ecae3721a2eb4",
-                "size": 14113280,
-                "packed": 4556836
-              },
-              {
-                "path": "rpcs3_libretro.dll",
-                "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.67.0/rpcs3_libretro.dll.cc6d61386b0e.gz",
-                "sha256": "cc6d61386b0e6fa3e9ebcc700a6702964eab40894a0cf38048554ec20a74fc8d",
-                "size": 128417280,
-                "packed": 44270698
-              },
-              {
-                "path": "scummvm_libretro.dll",
-                "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.67.0/scummvm_libretro.dll.4ca91d96fb3b.gz",
-                "sha256": "4ca91d96fb3b4af59fe7fe9b427f26296dfe814cae372f0abcb5773e58308fe9",
-                "size": 9119744,
-                "packed": 3823248
-              },
-              {
-                "path": "cemu_libretro.dll",
-                "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.68.0/cemu_libretro.dll.11bdfa849bae.gz",
-                "sha256": "11bdfa849baea3bd0706c8531133aa934f3441ceb24ad1500fe086ccd5830c1a",
-                "size": 22610944,
-                "packed": 8530838
-              },
-              {
                 "path": "xenia_edge_libretro.dll",
                 "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.68.0/xenia_edge_libretro.dll.8f1f6d07dcd3.gz",
                 "sha256": "8f1f6d07dcd3efbdae348671e0defe73140f8899e9fa9c138f998a00b2ba0c8b",
                 "size": 36141056,
                 "packed": 10078773
-              },
-              {
-                "path": "dolphin_libretro.dll",
-                "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.72.0/dolphin_libretro.dll.28019c75b340.gz",
-                "sha256": "28019c75b340845beb6873544b90d595d72cb0257ee1905182295cb43d2f79f0",
-                "size": 14846976,
-                "packed": 5993652
-              },
-              {
-                "path": "bsnes_libretro.dll",
-                "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.77.2/bsnes_libretro.dll.a4f8333c695c.gz",
-                "sha256": "a4f8333c695c7c2939d56097435d2c06233fa7bc6daa5177afb06cb2c85ac74d",
-                "size": 5556224,
-                "packed": 1000474
-              },
-              {
-                "path": "dosbox_pure_libretro.dll",
-                "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.77.3/dosbox_pure_libretro.dll.c3e34e303287.gz",
-                "sha256": "c3e34e30328760adbcb6419342a0ef3416634606f46b4ebcc98f8d4ce2830965",
-                "size": 3124736,
-                "packed": 1557942
-              },
-              {
-                "path": "mupen64plus_next_libretro.dll",
-                "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.86.0/mupen64plus_next_libretro.dll.69c0d41da6c0.gz",
-                "sha256": "69c0d41da6c08270b9dab53bcbf9e6eaf15d53642d3087e8b7c92882211f9df6",
-                "size": 4873728,
-                "packed": 1806817
               }
             ]
           }
+        },
+        {
+          "version": "1.93.0",
+          "api": 29,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.93.0/retro-1.93.0.zip",
+          "sha256": "cd76dea21a406f852572a9aed90cb613d577a4319da0f60755471bcdd2be4014",
+          "size": 164223462,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "While you play, the box, the manual, the cartridge or disc and your PDF guides come up in 3D over the paused game, as in the game room",
+            "Turn the box, open it, take things out of it and leaf through the manual, with the game darkened behind them",
+            "Games: the quick menu no longer stops for a moment while it opens when the PC is short of memory"
+          ]
         },
         {
           "version": "1.92.0",
@@ -2536,20 +2549,20 @@
       "id": "assistant",
       "versions": [
         {
-          "version": "0.12.1",
-          "api": 39,
-          "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.12.1/assistant-0.12.1.zip",
-          "sha256": "3db7a6e494f96c5de088b35e98962d5432f82c66af006dab24f9cadd494c115d",
-          "size": 21716303,
+          "version": "0.13.0",
+          "api": 41,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.13.0/assistant-0.13.0.zip",
+          "sha256": "ea3cc9aa09b3787e7a11ab54f01641fa9ca9e2d5133a8fa6b1dcc6ee9975b3e2",
+          "size": 21716529,
           "requires": {},
           "changes": [
-            "Play for it: tickets in your own words work with a ChatGPT plan again",
-            "When an answer fails, the reason is read aloud if your answers are read aloud"
+            "Play for it: when the assistant can't help with a ticket, the page says why",
+            "If answers are read aloud, VibeCast also reads aloud what went wrong with a voice request"
           ],
           "small": {
-            "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.12.1/assistant-0.12.1-update.zip",
-            "sha256": "0470c01674ad61ed4fdc27b95f241b65aaab1578f31860b0283e7494e551d58e",
-            "size": 1256589,
+            "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.13.0/assistant-0.13.0-update.zip",
+            "sha256": "e7c1638e4c8a9bdc893e765b493c57419021aed6b7a0f61966064f86a85cf914",
+            "size": 1256815,
             "parts": [
               {
                 "path": "Anthropic.dll",
@@ -2588,6 +2601,18 @@
               }
             ]
           }
+        },
+        {
+          "version": "0.12.1",
+          "api": 39,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.12.1/assistant-0.12.1.zip",
+          "sha256": "3db7a6e494f96c5de088b35e98962d5432f82c66af006dab24f9cadd494c115d",
+          "size": 21716303,
+          "requires": {},
+          "changes": [
+            "Play for it: tickets in your own words work with a ChatGPT plan again",
+            "When an answer fails, the reason is read aloud if your answers are read aloud"
+          ]
         },
         {
           "version": "0.12.0",

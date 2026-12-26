@@ -293,8 +293,17 @@ public sealed record Assistant(Func<string, bool> Takes, Action<string, Action?>
     public Func<PlanWish, CancellationToken, Task<WishPlan?>>? Plan { get; init; }
     /// <summary>Looks through what a search found, and gives the places of those that are what was meant, the best first. Null when it can't. Since version 39.</summary>
     public Func<CheckWish, CancellationToken, Task<IReadOnlyList<int>?>>? Check { get; init; }
+    /// <summary>
+    /// Looks through what a search found, leaves out what isn't meant, and puts the rest into the groups of the plan, in each the greatest thrill to win first. Used in
+    /// place of <see cref="Check"/>. Null when it can't. Since version 44.
+    /// </summary>
+    public Func<JudgeWish, CancellationToken, Task<IReadOnlyList<Judged>?>>? Judge { get; init; }
     /// <summary>Reads a sentence of VibeCast aloud, such as why something failed, if the person has answers read aloud. Otherwise does nothing. Since version 41.</summary>
     public Action<string>? Read { get; init; }
+    /// <summary>
+    /// They said "never mind", which VibeCast understands itself. Stops an answer that is being made, and says whether there was one. Since version 43.
+    /// </summary>
+    public Func<bool>? TakeBack { get; init; }
 }
 
 /// <summary>What somebody wants to play for. Since version 39.</summary>
@@ -316,16 +325,43 @@ public sealed record WishPlan
 {
     /// <summary>A short name for it, such as "YouTube Poop classics".</summary>
     public string Name { get; init; } = "";
+    /// <summary>The parts that the wish has, such as mostly this and a little of that. Empty when it is all one. In each group, titles and games are the greatest thrill first. Since version 44.</summary>
+    public IReadOnlyList<WishGroup> Groups { get; init; } = [];
+    /// <summary>The place in <see cref="Groups"/> of each of <see cref="Games"/>, or empty. Since version 44.</summary>
+    public IReadOnlyList<int> GameGroups { get; init; } = [];
     public IReadOnlyList<Suggestion> Titles { get; init; } = [];
     public IReadOnlyList<VideoWish> Searches { get; init; } = [];
     /// <summary>Places in <see cref="PlanWish.Games"/>.</summary>
     public IReadOnlyList<int> Games { get; init; } = [];
     /// <summary>Why there is nothing in it, in a sentence for the person that says what they can do. Null when it isn't known. Since version 41.</summary>
     public string? Wrong { get; init; }
+    /// <summary>They took the wish back while they said it, so nothing is to be done. Since version 43.</summary>
+    public bool TakenBack { get; init; }
 }
 /// <summary>What was found for a wish. Since version 39.</summary>
 /// <param name="Found">Each with its title and channel.</param>
 public sealed record CheckWish(string Words, IReadOnlyList<string> Found);
+/// <summary>One part of a wish. Since version 44.</summary>
+/// <param name="Name">A few words, such as "terrible videos".</param>
+/// <param name="Share">Of what comes out of the packs, from 0 to 1.</param>
+public sealed record WishGroup(string Name, double Share)
+{
+    /// <summary>How rare the commonest of it should be, from 0 for common to 4 for legendary.</summary>
+    public int From { get; init; }
+    /// <summary>How rare the rarest of it should be.</summary>
+    public int To { get; init; } = 4;
+}
+/// <summary>What was found for a wish, to be judged. Since version 44.</summary>
+/// <param name="Found">Each with its title, channel, length, views and age, and how its description begins.</param>
+public sealed record JudgeWish(string Words, IReadOnlyList<string> Found)
+{
+    public IReadOnlyList<WishGroup> Groups { get; init; } = [];
+}
+/// <summary>One that is meant. Since version 44.</summary>
+/// <param name="Place">In <see cref="JudgeWish.Found"/>.</param>
+/// <param name="Group">In <see cref="JudgeWish.Groups"/>, or 0 without any.</param>
+/// <param name="Why">What makes it great, only when that is known. Mostly empty.</param>
+public sealed record Judged(int Place, int Group, string Why = "");
 
 /// <summary>What titles are wanted for. Since version 37.</summary>
 /// <param name="Words">As somebody said it, or the name of what they chose.</param>
@@ -337,4 +373,8 @@ public sealed record SuggestWish(string Words, int Most)
 }
 /// <summary>A title that an assistant names. VibeCast looks it up, and leaves it out when there is no such title. Since version 37.</summary>
 /// <param name="Why">A few words for whoever gets it.</param>
-public sealed record Suggestion(string Title, int? Year, bool Series, string Why);
+public sealed record Suggestion(string Title, int? Year, bool Series, string Why)
+{
+    /// <summary>The place in <see cref="WishPlan.Groups"/>. Since version 44.</summary>
+    public int Group { get; init; }
+}
