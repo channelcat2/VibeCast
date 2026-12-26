@@ -30,7 +30,7 @@ internal sealed partial class FairScreen
     private void KeepOwn()
     {
         if (_own.Count > MostOwn) _own.RemoveRange(MostOwn, _own.Count - MostOwn);
-        _window.Settings.FairTickets = [.. _own.Select(k => new FairTicket(k.Wish.Asked, k.Name, [.. k.From]))];
+        _window.Settings.FairTickets = [.. _own.Select(k => new FairTicket(SpokenChange.Last(k.Wish.Asked), k.Name, [.. k.From]))];
         _window.Settings.Save();
     }
 

@@ -73,10 +73,10 @@ internal sealed partial class FairScreen
         Enter(At.Make, scene);
         Tell((Prize?)null);
         var helps = _window.Settings.FairHelp && find.HasHelper;
-        Head("Making your ticket", helps ? $"The Assistant is finding “{Cut(said)}”…" : $"Looking for “{Cut(said)}”…");
+        Head("Making your ticket", helps ? $"The Assistant is finding “{Cut(SpokenChange.Last(said))}”…" : $"Looking for “{Cut(SpokenChange.Last(said))}”…");
         var filled = await Get(kind);
         if (_closed || go != _go) return;
-        if (filled.How == Helped.TakenBack) { TakeBack(); Head("Okay, never mind", _sub.Text); return; }
+        if (filled.How == Helped.TakenBack) { TakeBack(); Head("Okay, never mind", "Choose a ticket, or say what you feel like."); return; }
         if (filled.All.Count == 0)
         {
             _packs.Remove(kind.Id);
@@ -86,7 +86,7 @@ internal sealed partial class FairScreen
             find.Aloud($"Your ticket couldn't be made. {why}");
             return;
         }
-        var made = PackKind.Of(kind.Wish, filled.Name, FairPrizes.Belongs(kind, filled.All)) with { About = $"“{Cut(said)}”  ·  {Counts(filled.All)}" };
+        var made = PackKind.Of(kind.Wish, filled.Name, FairPrizes.Belongs(kind, filled.All)) with { About = $"“{Cut(SpokenChange.Last(said))}”  ·  {Counts(filled.All)}" };
         _packs.Remove(kind.Id);
         _packs[made.Id] = Task.FromResult(filled);
         AddOwn(made);
