@@ -3,6 +3,9 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Play for it: tickets you make are kept, and show only with the source they were made for, such as Retro games or YouTube
+- Play for it: Down on a ticket you made has Delete ticket, and Undo brings it back
+- Voice: say "never mind" or "cancel" and nothing happens. If you correct yourself, the last thing you said counts
 
 ## 0.1.272
 - Play for it: a ticket in your own words always gets prizes, and says it when nothing fits exactly

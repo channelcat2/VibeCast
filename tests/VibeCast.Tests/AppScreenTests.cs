@@ -2655,6 +2655,7 @@ public class CrunchyrollGuestTests(HeadlessEdge edge) : CrunchyrollScreenTestsSh
         using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         await using var page = await Open("/watch/E22", end.Token);
         await page.Wait("window.film = document.querySelector('video')?.currentTime > 0 && !document.querySelector('video').paused && document.querySelector('video')");
+        await page.Wait("!JSON.parse(__vibecastTv.describe()).load"); // The screen waits until the film moves. One that is made to stand still before that never gets there, and the bar stays.
         await page.Evaluate("Object.defineProperties(film, { duration: { get: () => 1200 }, currentTime: { get: () => 300, set() {} } }), window.fronts = [], chrome.webview.postMessage = m => { if (m.vibecast === 'front') fronts.push(m); }, 0");
         await page.Press("ArrowDown", 40);
         await page.Wait("fronts.at(-1)?.on && fronts.at(-1).shapes.length >= 15");

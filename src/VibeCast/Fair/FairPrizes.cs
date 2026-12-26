@@ -5,13 +5,16 @@ using VibeCast.Core;
 namespace VibeCast;
 
 /// <summary>Whether the assistant took part: it wasn't asked, there is none, it didn't answer, or it did.</summary>
-internal enum Helped { Not, Nobody, Failed, Yes }
+internal enum Helped { Not, Nobody, Failed, Yes, TakenBack }
 
 /// <summary>What is in a ticket.</summary>
 /// <param name="Name">What the assistant calls it, or empty.</param>
 /// <param name="Wrong">With prizes, what is not quite as asked for. Without any, why there are none.</param>
 /// <param name="Said">Why the assistant had nothing, if it said so.</param>
 internal sealed record Filled(List<Prize> All, Helped How, string Name, string? Wrong, string? Said = null);
+
+/// <summary>The assistant understood that they don't want it any more.</summary>
+internal sealed class WishTakenBack : Exception; // No cancelled request, which would count as a network that failed.
 
 /// <summary>Finds what can be won: titles of the map of Discover, what is in the library, videos and games. An assistant can choose too.</summary>
 internal sealed class FairPrizes(MainWindow window, Finds finds, Taste taste)
@@ -25,7 +28,7 @@ internal sealed class FairPrizes(MainWindow window, Finds finds, Taste taste)
     private Task<HashSet<int>>? _mine;
     private PlexServer? _mineOf;
 
-    public PrizeWish Read(string said) => PrizeWish.Read(said, finds.Atlas, n => _names.Value.Find(n, 1) is [var i, ..] ? i : -1);
+    public PrizeWish Read(string said) => PrizeWish.Read(SpokenChange.Last(said), finds.Atlas, n => _names.Value.Find(n, 1) is [var i, ..] ? i : -1) with { Asked = said.Trim() };
 
     /// <summary>The apps and services there are to choose from, with their names.</summary>
     public List<(string Id, string Name)> There()
@@ -39,6 +42,18 @@ internal sealed class FairPrizes(MainWindow window, Finds finds, Taste taste)
     public List<string> Sources => PrizeSources.Of(window.Settings.FairFrom, [.. There().Select(t => t.Id)]);
     public PrizeRule Rule => PrizeRules.Rule(window.Settings.FairRule);
     public PrizeLuck Luck => PrizeRules.Luck(window.Settings.FairLuck);
+
+    /// <summary>A ticket of somebody's own belongs to what is chosen, and its sources are still there.</summary>
+    public bool Shows(PackKind own)
+    {
+        var there = There().Select(t => t.Id).ToHashSet();
+        return own.From.All(f => PrizeSources.Groups.Contains(f) || there.Contains(f)) && PrizeSources.Covers(Sources, own.From);
+    }
+    /// <summary>Where a new ticket belongs, by what was found for it.</summary>
+    public static List<string> Belongs(PackKind kind, List<Prize> all) => PrizeSources.Of(kind.From, kind.Wish.Mine, all.Any(p => p.Title >= 0), all.Any(p => p.Title < 0 && p.Video is not { Kind: PickKind.Game }),
+        all.Where(p => p.Title < 0 && p.Video is { Kind: PickKind.Game }).Select(p => p.App));
+    /// <summary>The signs of the apps of a ticket, for its picture.</summary>
+    public List<FairMark> Marks(PackKind own) => [.. own.From.Where(f => !PrizeSources.Groups.Contains(f)).Take(4).Select(f => MarkOf(f)).OfType<FairMark>()];
 
     /// <summary>The packs that the chosen sources can fill.</summary>
     public List<PackKind> Kinds()
@@ -55,15 +70,16 @@ internal sealed class FairPrizes(MainWindow window, Finds finds, Taste taste)
 
     /// <summary>For somebody's own words there is always something to play for, if there is anything at all, and it is said what it is.</summary>
     /// <param name="help">Asks the assistant what the wish means, and lets it choose. That takes some seconds.</param>
-    public async Task<Filled> FillAsync(PrizeWish wish, int shuffle, bool help, CancellationToken ct)
+    /// <param name="only">The sources of a ticket that has its own. Otherwise it goes with those that are chosen.</param>
+    public async Task<Filled> FillAsync(PrizeWish wish, int shuffle, bool help, IReadOnlyList<string> only, CancellationToken ct)
     {
-        var first = await FitsAsync(wish, shuffle, help, ct);
+        var first = await FitsAsync(wish, shuffle, help, only, ct);
         if (first.All.Count > 0) return first;
         (Filled Of, string Says)? best = null;
         if (wish.Asked.Length > 0)
             foreach (var (looser, says) in wish.Looser())
             {
-                var found = await FitsAsync(looser, shuffle, false, ct);
+                var found = await FitsAsync(looser, shuffle, false, only, ct);
                 if (found.All.Count > (best?.Of.All.Count ?? 0)) best = (found, says);
                 if (found.All.Count >= PrizeOdds.PackSize) break;
             }
@@ -74,9 +90,10 @@ internal sealed class FairPrizes(MainWindow window, Finds finds, Taste taste)
     private const string Nothing = "Nothing was found that fits that.", NoGame = "None of your games fit that.", NotThere = "Nothing where your prizes come from fits that.";
 
     /// <returns>No prizes when nothing fits, with the reason.</returns>
-    private async Task<Filled> FitsAsync(PrizeWish wish, int shuffle, bool help, CancellationToken ct)
+    private async Task<Filled> FitsAsync(PrizeWish wish, int shuffle, bool help, IReadOnlyList<string> its, CancellationToken ct)
     {
-        var (from, rule, there) = (Sources, Rule, There());
+        var (rule, there) = (Rule, There());
+        var from = PrizeSources.Of(its.Count > 0 ? its : window.Settings.FairFrom, [.. there.Select(t => t.Id)]);
         string Of(string id) => there.FirstOrDefault(t => t.Id == id).Name ?? id;
         // Whoever asks for a game or a video gets one, whatever else they have chosen.
         if (wish.Kind == PrizeKind.Game && !PrizeSources.Gives(from, PrizeKind.Game)) from = [PrizeSources.Games];
@@ -338,6 +355,7 @@ internal sealed class FairPrizes(MainWindow window, Finds finds, Taste taste)
             if (helper.Plan is { } ask) plan = await ask(new(words, 30) { Titles = titles, Series = series, Videos = videos, Games = [.. games.Take(400).Select(g => $"{g.Game.Title} · {g.Game.Detail}")] }, ct).WaitAsync(TimeSpan.FromSeconds(45), ct);
             else if (titles && helper.Suggest is { } name) plan = new() { Titles = await name(new(words, 24) { Series = series }, ct).WaitAsync(TimeSpan.FromSeconds(40), ct) ?? [] };
             else return (null, Helped.Nobody, null);
+            if (plan?.TakenBack == true) throw new WishTakenBack();
             var any = plan is not null && plan.Titles.Count + plan.Searches.Count + plan.Games.Count > 0;
             VlcEngine.Log($"fair: the assistant {(any ? $"named {plan!.Titles.Count} titles, {plan.Searches.Count} searches and {plan.Games.Count} games" : "had nothing")}");
             return any ? (plan, Helped.Yes, null) : (null, Helped.Failed, plan?.Wrong);
