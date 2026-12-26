@@ -73,7 +73,7 @@ public sealed partial class MainWindow
             Together.Section(wrap) is { } party ? party with { Tint = Violet } : null,
             now,
             Together.Kept ? null : new("search", "Search", Launcher.Magnifier, () => SearchCard(wrap), wrap(Find)) { Tint = Teal },
-            new("settings", "Settings", MenuIcons.Settings, () => new("Settings", "", Wrapped(BarCard.Tiles(SettingsItems, "All settings", "Theme", "Switch profile", "Add profile", "Edit home page", "Full screen", "Restart to update plugins", "Exit VibeCast", "Update VibeCast", "Restart to update"), wrap), Wrapped(VolumeItem.Select(i => new BarSpot(i, SpotKind.Slider)), wrap)))
+            new("settings", "Settings", MenuIcons.Settings, () => new("Settings", "", Wrapped(BarCard.Tiles(SettingsItems, "All settings", "Theme", "Switch profile", "Add profile", "Edit home page", "Full screen", "Restart to update plugins", "Update VibeCast", "Restart to update", "Exit VibeCast"), wrap), Wrapped(VolumeItem.Select(i => new BarSpot(i, SpotKind.Slider)), wrap)))
             {
                 Tint = Slate, News = Updates.Ready || Updates.Possible && Updates.Newest is not null ? MenuIcons.Update : null,
             },
@@ -117,8 +117,8 @@ public sealed partial class MainWindow
         foreach (var item in ViewerItems()) yield return item;
         if (home && Flight is null) yield return new("Edit home page", ArrangeHome, Then.Open) { Icon = MenuIcons.Rows, Help = "Move, show or hide apps and rows." };
         yield return ModeItem;
-        foreach (var item in EndItems) yield return item;
         foreach (var item in UpdateItems) yield return item;
+        foreach (var item in EndItems) yield return item;
     }
 
     /// <summary>What plays, or the page that is open.</summary>
