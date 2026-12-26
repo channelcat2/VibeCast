@@ -13,7 +13,7 @@ VibeCast names the buttons of what you used last. Pick up a controller and the h
 | OK, Enter, Space | Open | Pause, or skip the intro when that is offered |
 | Hold OK or Enter | More for this title. On the home page, move or hide the app or row | |
 | Esc, Back, Backspace | One step back. While typing, Backspace deletes | Hide the controls, then stop |
-| Menu, or hold Esc | The [quick menu](getting-started.md#the-quick-menu): apps, the party, what is on, search and settings | Pause and open the quick menu, with subtitles and audio |
+| Menu, or hold Esc | The [quick menu](getting-started.md#the-quick-menu): apps, the party, what is on, search and settings | The quick menu, with **Pause**, subtitles and audio. The film goes on |
 | Hold Menu | In a party: [emojis and messages](server.md#reactions). On a keyboard, hold Esc and press 1 to 5 | The same |
 | Channel or Page up/down | One screen | 5 minutes |
 | Rewind, Fast forward | | 1 minute |
@@ -82,7 +82,7 @@ Controllers of Xbox, PlayStation, Switch and most others work by cable or Blueto
 | Left one (X, □) | Deletes while typing | Pause |
 | Shoulders | One screen | 1 minute |
 | Triggers | | 5 minutes |
-| Start or View (Menu, Options, +, Share, −) | The [quick menu](getting-started.md#the-quick-menu). Start is Enter while typing | Pause and open the quick menu |
+| Start or View (Menu, Options, +, Share, −) | The [quick menu](getting-started.md#the-quick-menu). Start is Enter while typing | The quick menu. The film goes on |
 | Hold Start, or press the left stick in | In a party: [emojis and messages](server.md#reactions) | The same |
 | The logo: Xbox, PS or Home | The home page. On the home page, out of the settings and up to the apps | The same. The film keeps its place. In a retro game, the quick menu |
 | The logo, held, or once more on the home page | In a party, back to what it watches or plays | The same, also in a retro game |

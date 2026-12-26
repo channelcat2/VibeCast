@@ -43,7 +43,7 @@ public sealed partial class Together
         {
             yield return new("Play only for me", play, Then.Leave) { Icon = MenuIcons.Person, Help = "The others go on with what they do." };
             if (queued is null && MayAdd) yield return Later();
-            if (MayPut(item)) yield return new("Play with the party", () => { PlayThis(item, from); if (Queued(item) is { } old && (Host || old.By == Me)) Ask(new(PartyDo.Drop, old.Id)); }, Then.Leave) { Icon = MenuIcons.People, Help = "Starts it for you, and everyone else can join with one press." };
+            if (MayPut(item)) yield return new("Play with the party", () => Staged(() => { PlayThis(item, from); if (Queued(item) is { } old && (Host || old.By == Me)) Ask(new(PartyDo.Drop, old.Id)); }), Then.Leave) { Icon = MenuIcons.People, Help = "Starts it for you, and everyone else can join with one press." };
             if (queued is not null && (Host || queued.By == Me)) yield return new("Remove from queue", () => Ask(new(PartyDo.Drop, queued.Id))) { Icon = MenuIcons.Minus };
             yield break;
         }
@@ -56,13 +56,20 @@ public sealed partial class Together
         }
         if (queued is null && MayAdd) yield return Later();
         else if (queued is null && !MayPut(item)) yield return MenuItem.Heading($"Only {Name(Party?.Host ?? "")} can add to the queue");
-        if (MayPut(item)) yield return new("Play now", () => { PlayThis(item, from); if (Queued(item) is { } old && old.By == Me) Ask(new(PartyDo.Drop, old.Id)); }, Then.Leave) { Icon = MenuIcons.Play, Help = "Opens it for everyone in the party." };
+        if (MayPut(item)) yield return new("Play now", () => Staged(() => { PlayThis(item, from); if (Queued(item) is { } old && old.By == Me) Ask(new(PartyDo.Drop, old.Id)); }), Then.Leave) { Icon = MenuIcons.Play, Help = "Opens it for everyone in the party." };
         if (!Held) yield return new("Play only for me", play, Then.Leave) { Icon = MenuIcons.Person, Help = MayPut(item) ? "The others continue with what is on." : $"{Name(Party?.Host ?? "")} picks what plays for everyone." };
         if (queued?.By == Me) yield return new("Remove from queue", () => Ask(new(PartyDo.Drop, queued.Id))) { Icon = MenuIcons.Minus };
         if (Held) yield return new("Cancel", () => { }) { Icon = MenuIcons.Previous };
 
         MenuItem Later() => new("Add to queue", () => Add(item)) { Icon = MenuIcons.Plus, Help = "Plays after everything that is in the queue already." };
     }
+
+    /// <summary>What was chosen in the video store goes into its player before it is on for everybody.</summary>
+    private void Staged(Action go) { if (!_window.Stages(null, Party?.Apart != true, go)) go(); }
+    /// <summary>What the host starts is for everybody.</summary>
+    internal bool ForAll => Host && Party is { Apart: false, Members.Count: > 1 };
+    /// <summary>The time of the server, by which everybody sees the same. Null before it is known.</summary>
+    internal long? Time => _clock.Known ? _clock.At(Environment.TickCount64) : null;
 
     /// <summary>The host has locked the party, so nobody else goes anywhere on their own.</summary>
     private bool Held => !_moving && !_opens && Following && Locked && (Party?.Now is not null || Along);

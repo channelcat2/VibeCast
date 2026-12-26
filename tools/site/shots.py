@@ -112,7 +112,8 @@ def strips(data):
 
 def main():
     pictures.mkdir(parents=True, exist_ok=True)
-    server = subprocess.Popen([next(root.glob("tools/DemoServer/bin/Debug/*/DemoServer.exe")), work / "media", str(PORT)], stdout=subprocess.DEVNULL)
+    server = subprocess.Popen([next(root.glob("tools/DemoServer/bin/Debug/*/DemoServer.exe")), work / "media", str(PORT)], stdout=subprocess.DEVNULL,
+                              env=os.environ | ({"FAKE_NETWORKS": "1"} if sys.argv[2:] == ["providers"] else {}))  # Alone, that one shows channels for every provider.
     try:
         with ThreadPoolExecutor(4) as pool:
             list(pool.map(take, sys.argv[2:] or JOBS))

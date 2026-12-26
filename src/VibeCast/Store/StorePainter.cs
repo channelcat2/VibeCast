@@ -1,6 +1,7 @@
 using System.IO;
 using System.Numerics;
 using System.Runtime.InteropServices;
+using VibeCast.Core;
 using Vortice.Direct3D;
 using Vortice.Direct3D11;
 using Vortice.DXGI;
@@ -17,8 +18,15 @@ internal struct StoreCase
     public Vector4 Slots;
     /// <summary>The colour while there is no picture, and how far the large picture of the held one has come in.</summary>
     public Vector4 Tint;
-    /// <summary>How thick it is, whether it stands in a shelf, how much it is picked, and whether it is in the hand.</summary>
+    /// <summary>One that is free, whether it stands in a shelf, how much it is picked, and whether it is in the hand.</summary>
     public Vector4 More;
+    /// <summary>Half of its size, and how round its edges are.</summary>
+    public Vector4 Half;
+    /// <summary>What kind of box it is, which part of an open one (1 its lid, 2 what lies under it), a number of its own, and how much of the light for reading is on it while it is held.</summary>
+    public Vector4 Kind;
+
+    /// <summary>A whole box of this kind.</summary>
+    public void Form(StoreFormat f, float own) => (Half, Kind) = (new(f.Wide / 2, f.High / 2, f.Deep / 2, f.Round), new((int)f.Medium, 0, own, 0));
 
     public void Put(in Matrix4x4 m)
     {
@@ -29,7 +37,19 @@ internal struct StoreCase
 }
 
 [StructLayout(LayoutKind.Sequential)]
-internal unsafe struct StoreFrameValues { public Matrix4x4 ViewProj; public Vector4 Eye, Size, VolMin, VolInv, Room, Lamps, Mood, Spot; public fixed float Feet[8 * 4]; }
+internal unsafe struct StoreFrameValues { public Matrix4x4 ViewProj; public Vector4 Eye, Size, VolMin, VolInv, Room, Lamps, Mood, Spot, TvAt, TvHalf, TvLight; public fixed float Feet[8 * 4]; }
+
+/// <summary>Something in the picture that moves as a whole: which one, where it is, and what its surfaces are told, see Own in store.hlsl.</summary>
+internal readonly record struct StoreProp(StoreSolid Solid, Matrix4x4 At, Vector4 Own = default);
+
+/// <summary>The screen of a television, and the light that comes from it: its middle, half its size, and its colour. How bright all other lamps are.</summary>
+internal readonly record struct StoreTv(Vector3 At, Vector2 Half, Vector3 Light, float Lamps = 1);
+
+/// <summary>Surfaces that are on the graphics card.</summary>
+internal sealed record StoreSolid(ID3D11Buffer Points, ID3D11Buffer Corners, int Count) : IDisposable { public void Dispose() { Points.Dispose(); Corners.Dispose(); } }
+
+/// <summary>One of the places that can be drawn: the store itself, or the room where films are watched.</summary>
+internal sealed record StorePlaceDrawn(StoreSolid Solid, ID3D11ShaderResourceView[] Light, Vector3 Size, Vector4 Lamps) : IDisposable { public void Dispose() { Solid.Dispose(); foreach (var l in Light) l.Dispose(); } }
 
 /// <summary>Draws the video store on a window of its own. Belongs to one thread.</summary>
 internal sealed unsafe class StorePainter : IDisposable
@@ -44,23 +64,22 @@ internal sealed unsafe class StorePainter : IDisposable
     private readonly IDXGISwapChain3 _chain;
     private readonly nint _free;
     private readonly ID3D11VertexShader _placeWall, _placeCase, _placeGlow, _placeWhole, _placePanel;
-    private readonly ID3D11PixelShader _showWall, _showCase, _showGlow, _showWhole, _showPanel;
+    private readonly ID3D11PixelShader _showWall, _showCase, _showGlow, _showShade, _showWhole, _showPanel;
     private readonly ID3D11InputLayout _layout;
     private readonly ID3D11Buffer _frame, _draw, _panel, _cases;
     private readonly ID3D11ShaderResourceView _casesView;
     private readonly ID3D11SamplerState _smooth, _fine;
     private readonly ID3D11RasterizerState _solid, _flat;
     private readonly ID3D11DepthStencilState _deep, _see, _no;
-    private readonly ID3D11BlendState _add, _over;
+    private readonly ID3D11BlendState _add, _over, _less;
     private readonly ID3D11Texture2D _near, _far, _posters;
     private ID3D11Texture2D? _signs;
     private readonly ID3D11ShaderResourceView _nearView, _farView, _postersView;
     private ID3D11ShaderResourceView? _signsView;
-    private ID3D11Buffer? _wallPoints, _wallCorners;
-    private int _wallCount;
-    private readonly ID3D11Buffer _casePoints, _caseCorners;
-    private readonly int _caseCount;
-    private readonly ID3D11ShaderResourceView?[] _light = new ID3D11ShaderResourceView?[3];
+    private readonly StorePlaceDrawn?[] _places = new StorePlaceDrawn?[2];
+    private readonly StoreSolid _case, _caseFine;
+    private readonly List<StoreSolid> _solids = [];
+    private StoreSheet? _marks, _backdrop;
     private readonly StoreSheet?[] _held = new StoreSheet?[3];
     private StoreFrameValues _values;
     private StoreFigures? _figures;
@@ -105,13 +124,14 @@ internal sealed unsafe class StorePainter : IDisposable
         _showWall = _device.CreatePixelShader(Code("ShowWall", "ps_5_0"));
         _showCase = _device.CreatePixelShader(Code("ShowCase", "ps_5_0"));
         _showGlow = _device.CreatePixelShader(Code("ShowGlow", "ps_5_0"));
+        _showShade = _device.CreatePixelShader(Code("ShowShade", "ps_5_0"));
         _showWhole = _device.CreatePixelShader(Code("ShowWhole", "ps_5_0"));
         _showPanel = _device.CreatePixelShader(Code("ShowPanel", "ps_5_0"));
         _layout = _device.CreateInputLayout([
             new InputElementDescription("POSITION", 0, Format.R32G32B32_Float, 0, 0), new InputElementDescription("NORMAL", 0, Format.R32G32B32_Float, 12, 0),
             new InputElementDescription("TEXCOORD", 0, Format.R32G32_Float, 24, 0), new InputElementDescription("TEXCOORD", 1, Format.R8G8B8A8_UInt, 32, 0)], wall);
         ID3D11Buffer Constants(int size) => _device.CreateBuffer(new BufferDescription((uint)size, BindFlags.ConstantBuffer, ResourceUsage.Dynamic, CpuAccessFlags.Write));
-        (_frame, _draw, _panel) = (Constants(sizeof(StoreFrameValues)), Constants(16), Constants(sizeof(StorePanelValues)));
+        (_frame, _draw, _panel) = (Constants(sizeof(StoreFrameValues)), Constants(sizeof(DrawValues)), Constants(sizeof(StorePanelValues)));
         _cases = _device.CreateBuffer(new BufferDescription((uint)(Most * sizeof(StoreCase)), BindFlags.ShaderResource, ResourceUsage.Dynamic, CpuAccessFlags.Write, ResourceOptionFlags.BufferStructured, (uint)sizeof(StoreCase)));
         _casesView = _device.CreateShaderResourceView(_cases);
         _smooth = _device.CreateSamplerState(new SamplerDescription(Filter.MinMagMipLinear, TextureAddressMode.Clamp));
@@ -123,11 +143,11 @@ internal sealed unsafe class StorePainter : IDisposable
         _no = _device.CreateDepthStencilState(DepthStencilDescription.None);
         _add = _device.CreateBlendState(new BlendDescription(Blend.One, Blend.One));
         _over = _device.CreateBlendState(new BlendDescription(Blend.One, Blend.InverseSourceAlpha));
+        _less = _device.CreateBlendState(new BlendDescription(Blend.Zero, Blend.InverseSourceAlpha));
         ID3D11Texture2D Array(int w, int h, int count, int levels) => _device.CreateTexture2D(new Texture2DDescription(Format.BC1_UNorm_SRgb, (uint)w, (uint)h, (uint)count, (uint)levels, BindFlags.ShaderResource));
         (_near, _far, _posters) = (Array(NearWide, NearHigh, NearSlots, NearLevels), Array(FarWide, FarHigh, FarSlots, FarLevels), Array(PosterWide, PosterHigh, StoreBuilding.Posters, PosterLevels));
         (_nearView, _farView, _postersView) = (_device.CreateShaderResourceView(_near), _device.CreateShaderResourceView(_far), _device.CreateShaderResourceView(_posters));
-        var box = StoreBuilding.Case();
-        (_casePoints, _caseCorners, _caseCount) = (Fixed(CollectionsMarshal.AsSpan(box.Points), BindFlags.VertexBuffer), Fixed(CollectionsMarshal.AsSpan(box.Corners), BindFlags.IndexBuffer), box.Corners.Count);
+        (_case, _caseFine) = (Bring(StoreBuilding.Case(1)), Bring(StoreBuilding.Case(5)));
         for (var i = 0; i < _clocks.Length; i++) _clocks[i] = (_device.CreateQuery(QueryType.TimestampDisjoint), _device.CreateQuery(QueryType.Timestamp), _device.CreateQuery(QueryType.Timestamp), false);
     }
 
@@ -145,26 +165,33 @@ internal sealed unsafe class StorePainter : IDisposable
 
     // ---- What is in the store ----
 
-    public void Take(StoreBuilding building, StoreLight light, int signs)
+    private StoreSolid Bring(StoreMesh m) => new(Fixed(CollectionsMarshal.AsSpan(m.Points), BindFlags.VertexBuffer), Fixed(CollectionsMarshal.AsSpan(m.Corners), BindFlags.IndexBuffer), m.Corners.Count);
+    /// <summary>Something that is drawn as a <see cref="StoreProp"/>. It stays for as long as this painter.</summary>
+    public StoreSolid Solid(StoreMesh m) { var s = Bring(m); _solids.Add(s); return s; }
+
+    /// <summary>Room for so many signs.</summary>
+    public void Signs(int many)
     {
-        _wallPoints?.Dispose(); _wallCorners?.Dispose(); _signsView?.Dispose(); _signs?.Dispose();
-        (_wallPoints, _wallCorners, _wallCount) = (Fixed(CollectionsMarshal.AsSpan(building.Mesh.Points), BindFlags.VertexBuffer), Fixed(CollectionsMarshal.AsSpan(building.Mesh.Corners), BindFlags.IndexBuffer), building.Mesh.Corners.Count);
-        _signs = _device.CreateTexture2D(new Texture2DDescription(Format.BC1_UNorm_SRgb, SignWide, SignHigh, (uint)Math.Max(2, signs), SignLevels, BindFlags.ShaderResource));
+        _signsView?.Dispose(); _signs?.Dispose();
+        _signs = _device.CreateTexture2D(new Texture2DDescription(Format.BC1_UNorm_SRgb, SignWide, SignHigh, (uint)Math.Max(2, many), SignLevels, BindFlags.ShaderResource));
         _signsView = _device.CreateShaderResourceView(_signs);
+    }
+
+    /// <summary>What can be drawn: 0 is the store, 1 the room where films are watched.</summary>
+    public void Take(int which, StoreMesh mesh, StoreLight light, Vector4 lamps)
+    {
+        _places[which]?.Dispose();
+        var views = new ID3D11ShaderResourceView[3];
         for (var i = 0; i < 3; i++)
         {
-            _light[i]?.Dispose();
             var (x, y, z) = light.Count;
             fixed (Half* p = light.Light[i])
             {
                 using var t = _device.CreateTexture3D(new Texture3DDescription(Format.R16G16B16A16_Float, (uint)x, (uint)y, (uint)z, 1, BindFlags.ShaderResource, ResourceUsage.Immutable), [new SubresourceData((nint)p, (uint)x * 8, (uint)(x * y * 8))]);
-                _light[i] = _device.CreateShaderResourceView(t);
+                views[i] = _device.CreateShaderResourceView(t);
             }
         }
-        _values.VolMin = Vector4.Zero;
-        _values.VolInv = new(Vector3.One / light.Size, 0);
-        _values.Room = new(light.Size, 0);
-        _values.Lamps = building.Lamps;
+        _places[which] = new(Bring(mesh), views, light.Size, lamps);
     }
 
     private void Blocks(ID3D11Texture2D to, int slot, byte[][] sizes, int width, int levels)
@@ -175,6 +202,10 @@ internal sealed unsafe class StorePainter : IDisposable
     public void Far(int slot, byte[][] sizes) => Blocks(_far, slot, sizes, FarWide, FarLevels);
     public void Sign(int slot, byte[][] sizes) { if (_signs is not null) Blocks(_signs, slot, sizes, SignWide, SignLevels); }
     public void Poster(int slot, byte[][] sizes) => Blocks(_posters, slot, sizes, PosterWide, PosterLevels);
+
+    /// <summary>What the boxes say about their kind, and the picture behind the menu of a disc.</summary>
+    public void Marks(StoreSheet sheet) { _marks?.Dispose(); _marks = sheet; }
+    public void Backdrop(StoreSheet? sheet) { _backdrop?.Dispose(); _backdrop = sheet; }
 
     /// <summary>The large pictures of the box in the hand: 0 its front, 1 its back, 2 its side.</summary>
     public void Held(int which, StoreSheet? sheet) { _held[which]?.Dispose(); _held[which] = sheet; }
@@ -263,26 +294,57 @@ internal sealed unsafe class StorePainter : IDisposable
     }
     private IReadOnlyList<StoreShown> _people = [];
 
-    /// <param name="cases">All boxes that can be seen. The one in the hand is the last of them.</param>
-    /// <param name="mood">See Mood in store.hlsl.</param>
-    public void Draw(in Matrix4x4 viewProj, Vector3 eye, float time, Vector4 mood, Vector4 spot, ReadOnlySpan<StoreCase> cases, IReadOnlyList<StoreGlow> glows, IReadOnlyList<StorePanel> panels)
+    [StructLayout(LayoutKind.Sequential)] private struct DrawValues { public uint First, A, B, C; public Vector4 X, Y, Z, Own; }
+    private void Aim(uint first, in Matrix4x4 m, Vector4 own = default) =>
+        Write<DrawValues>(_draw, [new() { First = first, X = new(m.M11, m.M21, m.M31, m.M41), Y = new(m.M12, m.M22, m.M32, m.M42), Z = new(m.M13, m.M23, m.M33, m.M43), Own = own }]);
+
+    /// <param name="Cases">All boxes that can be seen, and how many at the end are seen from near.</param>
+    /// <param name="Mood">See Mood in store.hlsl.</param>
+    /// <param name="Place">0 for the store, 1 for the room.</param>
+    internal readonly ref struct Picture
     {
-        if (_wallPoints is null || _sceneTarget is null || _target is null) return;
+        public required Matrix4x4 ViewProj { get; init; }
+        public required Vector3 Eye { get; init; }
+        public required float Time { get; init; }
+        public required Vector4 Mood { get; init; }
+        public required ReadOnlySpan<StoreCase> Cases { get; init; }
+        public required IReadOnlyList<StorePanel> Panels { get; init; }
+        public Vector4 Spot { get; init; }
+        /// <summary>How many of the boxes, at the end, are seen from near.</summary>
+        public int Fine { get; init; }
+        /// <summary>0 for the store, and 1 for the room where films are watched.</summary>
+        public int Place { get; init; }
+        public IReadOnlyList<StoreGlow> Glows { get; init; }
+        public IReadOnlyList<StoreGlow> Shades { get; init; }
+        public IReadOnlyList<StoreProp> Props { get; init; }
+        public StoreTv? Tv { get; init; }
+    }
+
+    public void Draw(in Picture p)
+    {
+        if (_places[p.Place] is not { } place || _sceneTarget is null || _target is null) return;
+        var (glows, shades, props, panels) = (p.Glows ?? [], p.Shades ?? [], p.Props ?? [], p.Panels);
+        var cases = p.Cases;
         ref var clock = ref _clocks[_clock];
         if (clock.Asked && _context.GetData(clock.Whole, AsyncGetDataFlags.None, out QueryDataTimestampDisjoint d) && _context.GetData(clock.From, AsyncGetDataFlags.None, out ulong from) && _context.GetData(clock.To, AsyncGetDataFlags.None, out ulong to) && !d.Disjoint)
             Took = (to - from) * 1000.0 / d.Frequency;
         _context.Begin(clock.Whole);
         _context.End(clock.From);
 
-        _values.ViewProj = Matrix4x4.Transpose(viewProj);
-        (_values.Eye, _values.Mood, _values.Spot) = (new(eye, time), mood, spot);
+        _values.ViewProj = Matrix4x4.Transpose(p.ViewProj);
+        (_values.Eye, _values.Mood, _values.Spot) = (new(p.Eye, p.Time), p.Mood, p.Spot);
+        (_values.VolMin, _values.VolInv, _values.Room, _values.Lamps) = (Vector4.Zero, new(Vector3.One / place.Size, 0), new(place.Size, 0), place.Lamps);
+        var tv = p.Tv ?? new(default, default, default);
+        (_values.TvAt, _values.TvHalf, _values.TvLight) = (new(tv.At, 0), new(tv.Half, 0, tv.Lamps), new(tv.Light, 0));
         _values.Size = new(_size.W, _size.H, 1f / _size.W, 1f / _size.H);
         fixed (StoreFrameValues* v = &_values) Write(_frame, new ReadOnlySpan<StoreFrameValues>(v, 1));
-        var many = Math.Min(cases.Length, Most - glows.Count);
+        var many = Math.Min(cases.Length, Most - glows.Count - shades.Count);
+        var fine = Math.Min(many, p.Fine);
         var map = _context.Map(_cases, MapMode.WriteDiscard);
         var all = new Span<StoreCase>((void*)map.DataPointer, Most);
         cases[^many..].CopyTo(all);
-        for (var i = 0; i < glows.Count; i++) all[many + i] = new() { X = new(glows[i].At, 0), Y = new(glows[i].Right, 0), Z = new(glows[i].Up, 0), Tint = new(glows[i].Colour, 0) };
+        var next = many;
+        foreach (var list in new[] { glows, shades }) foreach (var g in list) all[next++] = new() { X = new(g.At, 0), Y = new(g.Right, 0), Z = new(g.Up, 0), Tint = new(g.Colour, 0) };
         _context.Unmap(_cases);
 
         _context.ClearDepthStencilView(_depthView!, DepthStencilClearFlags.Depth, 0, 0);
@@ -297,33 +359,53 @@ internal sealed unsafe class StorePainter : IDisposable
         _context.VSSetConstantBuffers(0, [_frame, _draw, _panel]);
         _context.PSSetConstantBuffers(0, [_frame, _draw, _panel]);
         _context.VSSetShaderResource(0, _casesView);
-        _context.PSSetShaderResources(0, [_casesView, _light[0]!, _light[1]!, _light[2]!, _nearView, _farView, _signsView!, _postersView, _held[0]?.View!, _held[1]?.View!, _held[2]?.View!]);
+        _context.PSSetShaderResources(0, [_casesView, place.Light[0], place.Light[1], place.Light[2], _nearView, _farView, _signsView!, _postersView, _held[0]?.View!, _held[1]?.View!, _held[2]?.View!]);
+        _context.PSSetShaderResource(13, _marks?.View!);
+        _context.PSSetShaderResource(14, _backdrop?.View!);
         _context.PSSetSamplers(0, [_smooth, _fine]);
 
-        // The boxes first: they cover much of what is behind them.
-        Write<uint>(_draw, [0, 0, 0, 0]);
-        if (many > 0)
+        void Use(StoreSolid solid)
         {
-            _context.VSSetShader(_placeCase);
-            _context.PSSetShader(_showCase);
-            _context.IASetVertexBuffer(0, _casePoints, (uint)sizeof(StoreVertex));
-            _context.IASetIndexBuffer(_caseCorners, Format.R32_UInt, 0);
-            _context.DrawIndexedInstanced((uint)_caseCount, (uint)many, 0, 0, 0);
+            _context.IASetVertexBuffer(0, solid.Points, (uint)sizeof(StoreVertex));
+            _context.IASetIndexBuffer(solid.Corners, Format.R32_UInt, 0);
+        }
+        // The boxes first: they cover much of what is behind them.
+        _context.VSSetShader(_placeCase);
+        _context.PSSetShader(_showCase);
+        foreach (var (solid, begin, count) in new[] { (_caseFine, many - fine, fine), (_case, 0, many - fine) })
+        {
+            if (count == 0) continue;
+            Aim((uint)begin, Matrix4x4.Identity);
+            Use(solid);
+            _context.DrawIndexedInstanced((uint)solid.Count, (uint)count, 0, 0, 0);
         }
         _context.VSSetShader(_placeWall);
         _context.PSSetShader(_showWall);
-        _context.IASetVertexBuffer(0, _wallPoints, (uint)sizeof(StoreVertex));
-        _context.IASetIndexBuffer(_wallCorners, Format.R32_UInt, 0);
-        _context.DrawIndexed((uint)_wallCount, 0, 0);
+        foreach (var o in props)
+        {
+            Aim(0, o.At, o.Own);
+            Use(o.Solid);
+            _context.DrawIndexed((uint)o.Solid.Count, 0, 0);
+        }
+        Aim(0, Matrix4x4.Identity);
+        Use(place.Solid);
+        _context.DrawIndexed((uint)place.Solid.Count, 0, 0);
         if (_people.Count > 0) _figures?.Draw(_people);
 
-        Write<uint>(_draw, [(uint)many, 0, 0, 0]);
         _context.IASetInputLayout(null);
         _context.IASetPrimitiveTopology(PrimitiveTopology.TriangleStrip);
         _context.RSSetState(_flat);
         _context.OMSetDepthStencilState(_see);
-        _context.OMSetBlendState(_add);
         _context.VSSetShader(_placeGlow);
+        if (shades.Count > 0)
+        {
+            Aim((uint)(many + glows.Count), Matrix4x4.Identity);
+            _context.OMSetBlendState(_less);
+            _context.PSSetShader(_showShade);
+            _context.DrawInstanced(4, (uint)shades.Count, 0, 0);
+        }
+        Aim((uint)many, Matrix4x4.Identity);
+        _context.OMSetBlendState(_add);
         _context.PSSetShader(_showGlow);
         if (glows.Count > 0) _context.DrawInstanced(4, (uint)glows.Count, 0, 0);
 
@@ -339,11 +421,11 @@ internal sealed unsafe class StorePainter : IDisposable
         _context.OMSetBlendState(_over);
         _context.VSSetShader(_placePanel);
         _context.PSSetShader(_showPanel);
-        foreach (var p in panels)
+        foreach (var one in panels)
         {
-            if (p.Seen <= 0.002f || p.Shape == 0 && p.Sheet is null) continue;
-            Write<StorePanelValues>(_panel, [new() { Where = p.Where, From = new(0, 0, 1, 1), Tint = new(p.Colour, p.Seen), Shape = new(p.Shape, p.Round, 0, 0) }]);
-            if (p.Sheet is { } sheet) _context.PSSetShaderResource(11, sheet.View);
+            if (one.Seen <= 0.002f || one.Shape == 0 && one.Sheet is null) continue;
+            Write<StorePanelValues>(_panel, [new() { Where = one.Where, From = new(0, 0, 1, 1), Tint = new(one.Colour, one.Seen), Shape = new(one.Shape, one.Round, 0, 0) }]);
+            if (one.Sheet is { } sheet) _context.PSSetShaderResource(11, sheet.View);
             _context.Draw(4, 0);
         }
         _context.PSUnsetShaderResource(12);
@@ -391,8 +473,8 @@ internal sealed unsafe class StorePainter : IDisposable
         foreach (var h in _held) h?.Dispose();
         _figures?.Dispose();
         foreach (var c in _clocks) { c.Whole.Dispose(); c.From.Dispose(); c.To.Dispose(); }
-        foreach (var o in new IDisposable?[] { _light[0], _light[1], _light[2], _wallPoints, _wallCorners, _signsView, _signs, _nearView, _farView, _postersView, _near, _far, _posters, _casePoints, _caseCorners, _casesView, _cases, _frame, _draw, _panel, _smooth, _fine,
-            _solid, _flat, _deep, _see, _no, _add, _over, _layout, _placeWall, _placeCase, _placeGlow, _placeWhole, _placePanel, _showWall, _showCase, _showGlow, _showWhole, _showPanel, _target }) o?.Dispose();
+        foreach (var o in new IDisposable?[] { _places[0], _places[1], _marks, _backdrop, _case, _caseFine, _signsView, _signs, _nearView, _farView, _postersView, _near, _far, _posters, _casesView, _cases, _frame, _draw, _panel, _smooth, _fine,
+            _solid, _flat, _deep, _see, _no, _add, _over, _less, _layout, _placeWall, _placeCase, _placeGlow, _placeWhole, _placePanel, _showWall, _showCase, _showGlow, _showShade, _showWhole, _showPanel, _target }.Concat(_solids)) o?.Dispose();
         _context.ClearState();
         _context.Flush();
         CloseHandle(_free);

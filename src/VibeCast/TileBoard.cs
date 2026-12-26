@@ -20,6 +20,10 @@ public sealed class BoardRow(string? title, TileShape shape, int count, Func<int
     public PlexItem? this[int i] => get(i);
     /// <summary>On a stage: how much further to the right the title in focus is than the first one, so that the one before it stays in sight.</summary>
     public double Peek { get; init; }
+    /// <summary>What one can go on watching, from any service. Each title has the mark of its service, Plex too, and none has a rating.</summary>
+    public bool Going { get; init; }
+    /// <summary>On a stage: the posters stay posters in focus, for what has no wide picture.</summary>
+    public bool Stays { get; init; }
     internal int Column;
     internal double ScrollX;
 }
@@ -120,7 +124,7 @@ public sealed class TileBoard : FrameworkElement
     public int Row => _row;
     public int Column => IsEmpty ? 0 : _rows[_row].Column;
     public PlexItem? Selected => IsEmpty || _rows[_row].Count == 0 ? null : _rows[_row][_rows[_row].Column];
-    private bool Opens(BoardRow r) => _stage && r.Shape == TileShape.Poster;
+    private bool Opens(BoardRow r) => _stage && r.Shape == TileShape.Poster && !r.Stays;
 
     /// <summary>Where the picture in focus is once everything has come to rest.</summary>
     public Rect FocusArea
@@ -560,7 +564,7 @@ public sealed class TileBoard : FrameworkElement
             for (var i = first; i <= last; i++)
             {
                 if (_tiles.ContainsKey(i)) continue;
-                var t = _tiles[i] = new Tile(_board, _row.Shape, _size, _row[i]);
+                var t = _tiles[i] = new Tile(_board, _row.Shape, _size, _row[i], _row.Going, _board.Opens(_row));
                 t.Visual.Offset = new Vector(_board.Inset + i * step, 0);
                 _strip.Children.Add(t.Visual);
                 if (i == _focus) t.SetFocus(true, animate);
@@ -639,17 +643,18 @@ public sealed class TileBoard : FrameworkElement
         private readonly TranslateTransform _aside = new();
         private BitmapSource? _small, _large;
         private bool _movedAside, _focused, _under;
+        private readonly bool _going;
         public ImageSource? Image => _wide is null ? _small : _large ?? _small;
         private readonly CancellationTokenSource _cts = new();
         public PlexItem? Item { get; private set; }
         public ContainerVisual Visual { get; } = new();
 
-        public Tile(TileBoard board, TileShape shape, Size size, PlexItem? item)
+        public Tile(TileBoard board, TileShape shape, Size size, PlexItem? item, bool going, bool opens)
         {
-            (_board, _shape, _size) = (board, shape, size);
+            (_board, _shape, _size, _going) = (board, shape, size, going);
             _scale = new ScaleTransform(1, 1, size.Width / 2, size.Height / 2);
             _picture.Transform = _scale;
-            if (board._stage && shape == TileShape.Poster)
+            if (opens)
             {
                 _window = new RectangleGeometry(new Rect(size), 10, 10);
                 _frame = new RectangleGeometry(Around(new Rect(size)), 13, 13);
@@ -812,7 +817,7 @@ public sealed class TileBoard : FrameworkElement
                     dc.DrawText(letters, new Point((_size.Width - letters.Width) / 2, (_size.Height - letters.Height) / 2));
                 }
                 else if (Item is not null && _shape != TileShape.Story)
-                    dc.DrawText(_board.Format(Item.DisplayTitle, 22, Bold, Ui.Dim, _size.Width - 30, 4), new Point(15, 18));
+                    dc.DrawText(_board.Format(Item.DisplayTitle, 22, Bold, Ui.Dim, _size.Width - 30, 4), new Point(15, _going || Item.Web is not null ? 56 : 18)); // Below the mark of its service.
             }
             else
             {
@@ -841,12 +846,12 @@ public sealed class TileBoard : FrameworkElement
             return print;
         }
 
-        private static void DrawState(DrawingContext dc, PlexItem item, Size size)
+        private void DrawState(DrawingContext dc, PlexItem item, Size size)
         {
-            if (item.Web is { } web)
+            if (item.Web is not null || _going)
             {
-                // Which service it belongs to.
-                var look = AppLook.All.First(l => l.App?.Id == web.App);
+                // Which service it belongs to. Plex is the one without an app.
+                var look = AppLook.All.First(l => l.App?.Id == item.Web?.App);
                 dc.DrawRoundedRectangle(look.Fill(), null, new Rect(12, 12, 46, 34), 8, 8);
                 dc.PushTransform(new MatrixTransform(22.0 / 24, 0, 0, 22.0 / 24, 24, 18));
                 foreach (var (path, opacity) in look.Marks)
@@ -915,7 +920,7 @@ public sealed class TileBoard : FrameworkElement
         /// Returns how much of the line it takes, also for one that is still being looked for: when it comes, nothing moves.</summary>
         private double Rate(DrawingContext dc, PlexItem item, Point right, double size)
         {
-            if (!_focused && !_under) return 0;
+            if (_going || !_focused && !_under) return 0;
             var (score, later) = RatingMarks.One(item);
             if ((score ?? _found) is { } s) return RatingMarks.Draw(dc, s, right, size, t => _board.Format(t, size, Bold, Ui.Text, 200)) + size * 0.6;
             if (!later || _looked) return 0;

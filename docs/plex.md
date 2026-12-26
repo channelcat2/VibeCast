@@ -13,7 +13,7 @@ The ☰ button beside them opens the [quick menu](getting-started.md#the-quick-m
 
 The title in focus shows its artwork behind the page, with a rating, its quality and description. Rows and grids have no ratings: only the title in focus and the one under the mouse show theirs, in the grids of **Films** and **TV Shows** in the column beside them, and a title's own page shows all of them. The ratings have the same icons as in [Discover](discover.md#ratings), and **Ratings** and **Rating source** in **Settings > Apps** apply here too. Rest on it and a little of it plays without sound. Plex is not told about that, so nothing counts as watched. **Settings > Playback > Previews** turns it off.
 
-- **Continue Watching** shows how much is left of each title. OK plays on from there.
+- **Continue Watching** shows how much is left of each title, and no ratings under the pictures. OK plays on from there.
 - Hold OK or Enter, press Y or △ on a controller, or right-click for more: start over, subtitles, audio, marking it watched, and removing it from Continue Watching.
 
 ### In a library
@@ -63,6 +63,22 @@ Press Down to reach the buttons. The one in focus says what it is, and what is o
 Where Plex has found the intro of an episode, a button offers to skip it. Press OK.
 
 At the credits, and in the last seconds, the next episode shows up. OK starts it at once. In the last seconds it counts down, and Back keeps the next episode from starting by itself. **Settings > Playback** can turn that off for good.
+
+## Your server
+
+Open the [quick menu](getting-started.md#the-quick-menu) on a Plex page. The card above **Plex** leads to the parts of your server.
+
+- **Server** has its version, whether an update is available, remote access, Plex Pass, and what it is busy with.
+- **Now playing** shows who is watching what, on which device, and whether it plays directly or is transcoded. Press OK on one to stop it.
+- **People** has everyone you share libraries with, and pending invitations. Choose **Invite someone**, enter their Plex username or email address, and choose the libraries. Nothing is sent before **Send invitation**. Press OK on a person to change their libraries or remove their access, or on an invitation to cancel it.
+- **Libraries** shows how much is in each one. Press OK to scan it for new files or refresh its metadata.
+- **Watch history** is what was watched last, by everyone or one person.
+
+Removing access only stops sharing this server. The person stays your friend on Plex. **Refresh metadata** is also in the menu of a title.
+
+Only the owner of a server can invite, stop, scan and refresh. Everyone else sees the server, its libraries and their own watch history.
+
+**Playlists** has your video playlists and the collections of your libraries. Install updates of Plex Media Server and empty its trash in Plex itself.
 
 ## Who is watching
 

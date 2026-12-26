@@ -16,6 +16,7 @@ public static class Details
             case "season": shell.Open(new ShowScreen(shell, item.ParentRatingKey ?? item.RatingKey, item.ParentTitle ?? item.Title, item.Index)); break;
             case "episode" or "clip": shell.Play(item); break;
             case "person": shell.Open(new PersonScreen(shell, item)); break;
+            case "playlist" or "collection": shell.Open(new PlexListScreen(shell, item)); break;
         }
     }
 }
@@ -23,7 +24,7 @@ public static class Details
 /// <summary>What the pages of films and series share: buttons over rows with the cast, trailers and similar titles.</summary>
 public abstract class TitleScreen : BoardScreen
 {
-    protected const double RowsTop = 556;
+    protected const double RowsTop = 556, WordsTop = 48, ButtonsTop = 484;
     protected readonly ChipRow Buttons = new() { HorizontalAlignment = HorizontalAlignment.Left };
     private readonly ScrollViewer _buttonBox;
     protected List<PlexItem> Related = [];
@@ -141,20 +142,24 @@ public sealed class MovieScreen : TitleScreen
     private readonly WrapPanel _badges = new() { Margin = new Thickness(0, 14, 0, 0) };
     private readonly System.Windows.Shapes.Rectangle _done = new() { Fill = Ui.Accent, RadiusX = 3, RadiusY = 3, HorizontalAlignment = HorizontalAlignment.Left };
     private readonly Grid _bar;
-    private readonly StackPanel _words;
+    private readonly Lines _words;
     private PlexItem _item;
+    /// <summary>What is wrong. It takes no room while nothing is.</summary>
+    private string Note { set => (_note.Text, _note.Visibility) = (value, value.Length > 0 ? Visibility.Visible : Visibility.Collapsed); }
     private bool _shown;
 
-    public MovieScreen(IShell shell, PlexItem item) : base(shell, 0, 484, false)
+    public MovieScreen(IShell shell, PlexItem item) : base(shell, 0, ButtonsTop, false)
     {
         _item = item;
         _summary.MaxHeight = 126;
         _bar = new Grid { Width = 300, Height = 7, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 4, 18, 0), Children = { new System.Windows.Shapes.Rectangle { Fill = Showcase.Glassy, RadiusX = 3, RadiusY = 3 }, _done } };
         var time = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 14, 0, 0), Children = { _bar, _when } };
-        _words = Ui.Stack(_head, _tagline, _meta, _badges, _summary, time, _note).Margin(70, 48, 0, 0);
+        // The buttons have their place whatever is known about a film, so a long description gets shorter. All of it is under About.
+        _words = new Lines(ButtonsTop - WordsTop - 20, _summary, _tagline) { Margin = new Thickness(70, WordsTop, 0, 0) };
+        foreach (var e in new UIElement[] { _head, _tagline, _meta, _badges, _summary, time, _note }) _words.Children.Add(e);
         (_words.HorizontalAlignment, _words.VerticalAlignment) = (HorizontalAlignment.Left, VerticalAlignment.Top);
         Children.Add(_words);
-        Status.Text = "";
+        Status.Text = Note = "";
         FocusRow(Buttons);
         Board.Activated += i => Details.Open(shell, i);
         Paint(false);
@@ -194,7 +199,7 @@ public sealed class MovieScreen : TitleScreen
             Paint(true);
             BuildRows();
         }
-        catch (Exception e) when (Errors.IsNetwork(e)) { _note.Text = "Can't reach the server."; }
+        catch (Exception e) when (Errors.IsNetwork(e)) { Note = "Can't reach the server."; }
     }
 
     private void Paint(bool full)
@@ -213,7 +218,7 @@ public sealed class MovieScreen : TitleScreen
             _badges.Children.Clear();
             var media = MediaChoice.Best(_item);
             foreach (var b in media?.Badges() ?? []) _badges.Children.Add(Ui.Badge(b));
-            _note.Text = media?.Hdr == HdrKind.DolbyVisionOnly
+            Note = media?.Hdr == HdrKind.DolbyVisionOnly
                 ? "This file only has a Dolby Vision (profile 5) picture. VLC can't decode that, so colours will look wrong." : "";
         }
         BuildButtons();
@@ -254,7 +259,7 @@ public sealed class MovieScreen : TitleScreen
             await Shell.Server.SetWatchedAsync(_item, _item.ViewCount == 0);
             OnShown();
         }
-        catch (Exception e) when (Errors.IsNetwork(e)) { _note.Text = "Can't reach the server."; }
+        catch (Exception e) when (Errors.IsNetwork(e)) { Note = "Can't reach the server."; }
     }
 
     public override bool OnNav(Nav key)
@@ -538,16 +543,28 @@ public sealed class ShowScreen : TitleScreen
 }
 
 /// <summary>Everything in the libraries with somebody in it, or by them.</summary>
-public sealed class PersonScreen : BoardScreen
+public sealed class PersonScreen(IShell shell, PlexItem person) : TitlesScreen(shell, person, " in your libraries")
 {
-    private readonly PlexItem _person;
+    protected override async Task<List<PlexItem>> Ask() => Of.RatingKey.Split(':', 2) is [var part, { Length: > 0 } id] ? await Shell.Server.GetByPersonAsync(id, part) : [];
+    protected override string Empty => "Nothing else in your libraries.";
+}
+
+/// <summary>A grid of titles that have something in common, with its name and picture above them.</summary>
+public abstract class TitlesScreen : BoardScreen
+{
+    protected readonly PlexItem Of;
+    private readonly string _where;
     private readonly TextBlock _count = Ui.Label("", 22, Showcase.Soft).Margin(0, 2, 0, 0);
     private List<PlexItem>? _items;
     private int _columns;
 
-    public PersonScreen(IShell shell, PlexItem person) : base(shell, true, 126, 426, false)
+    protected abstract Task<List<PlexItem>> Ask();
+    protected abstract string Empty { get; }
+
+    /// <param name="where">Follows the number of titles.</param>
+    protected TitlesScreen(IShell shell, PlexItem person, string where) : base(shell, true, 126, 426, false)
     {
-        _person = person;
+        (Of, _where) = (person, where);
         var face = new System.Windows.Shapes.Ellipse { Fill = Ui.PanelHigh };
         var letters = Ui.Label(TileBoard.Initials(person.Title), 28, Ui.Dim, true);
         (letters.HorizontalAlignment, letters.VerticalAlignment) = (HorizontalAlignment.Center, VerticalAlignment.Center);
@@ -580,10 +597,9 @@ public sealed class PersonScreen : BoardScreen
     {
         try
         {
-            var (part, id) = _person.RatingKey.Split(':', 2) is [var a, var b] ? (a, b) : ("actor", "");
-            _items = id.Length == 0 ? [] : await Shell.Server.GetByPersonAsync(id, part);
-            _count.Text = _items.Count switch { 0 => "", 1 => "1 title in your libraries", var n => $"{n} titles in your libraries" };
-            Status.Text = _items.Count == 0 ? "Nothing else in your libraries." : "";
+            _items = await Ask();
+            _count.Text = _items.Count switch { 0 => "", 1 => $"1 title{_where}", var n => $"{n} titles{_where}" };
+            Status.Text = _items.Count == 0 ? Empty : "";
             Build(true);
         }
         catch (Exception e) when (Errors.IsNetwork(e)) { if (_items is null) Status.Text = InHand.Say("Can't reach the server. Press Back and try again."); }

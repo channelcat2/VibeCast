@@ -47,4 +47,5 @@ public sealed class LooseString : JsonConverter<string>
 [JsonSerializable(typeof(PlexHome))]
 [JsonSerializable(typeof(List<PlexResource>))]
 [JsonSerializable(typeof(PlexResponse))]
+[JsonSerializable(typeof(ManageResponse))]
 public sealed partial class PlexJson : JsonSerializerContext;

@@ -24,7 +24,7 @@ public abstract class BoardScreen : Screen
         Board.Moved += Follow;
         // A wall has no names under its posters. What is under the mouse is described beside it.
         if (wall is not null) Board.Pointed += i => { if (i is null || i == Board.Selected) Follow(); else Showcase.Show(i, null); };
-        Board.MenuWanted += (item, at) => { if (item.Type is not ("person" or "clip")) TitleMenus.Open(shell, item, Board.TranslatePoint(at, ((MainWindow)Window.GetWindow(this)).Root), Changed); };
+        Board.MenuWanted += (item, at) => { if (item.Type is not ("person" or "clip" or "playlist" or "collection")) TitleMenus.Open(shell, item, Board.TranslatePoint(at, ((MainWindow)Window.GetWindow(this)).Root), Changed); };
     }
 
     /// <summary>Where a silent preview may play, in units of the board.</summary>
@@ -104,7 +104,7 @@ public abstract class BoardScreen : Screen
     public override bool OnNav(Nav key)
     {
         if (key != Nav.Menu || !Board.Active || Board.Selected is not { } item) return Board.OnNav(key);
-        if (item.Type is "person" or "clip") { Details.Open(Shell, item); return true; } // Nothing to choose from there.
+        if (item.Type is "person" or "clip" or "playlist" or "collection") { Details.Open(Shell, item); return true; } // Nothing to choose from there.
         TitleMenus.Open(Shell, item, null, Changed);
         return true;
     }
@@ -158,7 +158,7 @@ public sealed class HomeScreen : BoardScreen
     private void Fill(int row, int column)
     {
         _resume = _hubs.Where(h => h.IsResume).SelectMany(h => h.Metadata!).ToHashSet();
-        Board.SetRows(_hubs.Select(h => new BoardRow(h.Title, h.IsResume ? TileShape.Wide : TileShape.Poster, h.Metadata!.Count, i => h.Metadata[i])).ToList(), row, column);
+        Board.SetRows(_hubs.Select(h => new BoardRow(h.Title, h.IsResume ? TileShape.Wide : TileShape.Poster, h.Metadata!.Count, i => h.Metadata[i]) { Going = h.IsResume }).ToList(), row, column);
     }
 
     internal override void Left(PlexItem film, long at)

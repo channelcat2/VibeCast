@@ -17,7 +17,7 @@ Left and Right choose how you want to find something, and the posters behind sho
 | **More like this** | One title in the middle, and around it others with what they have in common. OK makes one of them the middle, and so on. Up, or typing on a keyboard, searches for a title to start with. |
 | **Anime** | New episodes and seasons, picks that go with what you watched, and what fans say and recommend. See [Anime](#anime). |
 | **Surprise me** | One press, one title. Right gives another. |
-| **Play for it** | Card packs, crane machines and carnival games, and what you win is what you watch. It has its own card on the home page too. See [Play for it](#play-for-it). |
+| **Play for it** | Card packs, crane machines and carnival games, and what you win is what you watch or play. It has its own card on the home page too. See [Play for it](#play-for-it). |
 
 OK on a title opens its page, which says where you can watch it. Play/Pause, P or X on a controller shows more like the title in focus in most of the ways, and **More like this** in the menu does so in all of them. The line at the bottom says what the buttons do.
 
@@ -57,25 +57,41 @@ Scores, reviews and recommendations come from [AniList](https://anilist.co). Adu
 
 ## Play for it
 
-**Play for it** lets a game decide what you watch. Its card is on the home page, right beside Discover. The cards turning at the top are what can be won, from common to legendary. The better known and better rated a title is, the rarer its card.
+**Play for it** lets a game decide what you watch or play. Its card is on the home page, right beside Discover. It takes three steps, which the top of the page shows: a pack, a game and your prize.
 
-The first row is what you play for: a mix for you, films, series, YouTube videos, titles from your own Plex, or something scary, funny or cozy. **Ask for anything…** takes your own words, such as "funny films from the eighties" or "cooking videos". On this page you can also hold the microphone button of your remote and say it.
+**1. Choose a pack.** Each pack holds one kind of prize, such as films, series, something scary or your retro games. **Make a pack** makes one of your own: type what you feel like, such as "heist films from the nineties" or "old YouTube Poop videos", or hold the microphone button of your remote and say it. You get a sealed pack of it.
 
-| | |
-| --- | --- |
-| **Card packs** | Choose a pack, rip it open and turn its five cards. One of them is always rare or better. |
-| **Balloon darts** | Three darts and fifteen balloons, each with a prize. The rare ones never hold still. |
-| **Bottle toss** | Knock down the stacks with five balls to win what hangs above them. |
-| **Crane games** | Five tries at one of the eight [crane machines](arcade.md), with the titles as boxes and capsules. The button below the games chooses the machine, or gives you another one each time. |
-| **Prize wheel** | Press when the lamps are full, and let it spin. |
-| **Prize drop** | Drop three discs through the pegs, and win what they land on. |
-| **High striker** | Hit in the green to ring the bell. |
+**2. Choose a game.** The icons on each game show how many tries you get, and they count down while you play.
 
-The arrows aim and OK throws, or use the stick of a controller or the mouse. The line at the bottom says what the buttons do. After the game, choose one of the cards to watch it: a film or series opens its page with **Where to watch**, and a video plays at once. **Winnings** keeps what you won until VibeCast closes.
+| | Tries | |
+| --- | --- | --- |
+| **Rip the pack** | 5 cards | Tear it open and turn the cards. One of them is always rare or better. |
+| **Crane games** | 5 tries | Walk along all eight [crane machines](arcade.md) and choose one. Until the first try, Back returns to the row. |
+| **Balloon darts** | 3 darts | Fifteen balloons, each with a prize. The rare ones never hold still. |
+| **Bottle toss** | 5 balls | Knock down a stack to win what hangs above it. |
+| **Prize wheel** | 1 spin | Press when the lamps are full, and let it spin. |
+| **Prize drop** | 3 discs | Drop them through the pegs, and win what they land on. |
+| **High striker** | 3 swings | Hit in the green to ring the bell. |
 
-**Players** lets up to six people take turns with the same remote. Everyone keeps one card, and at the end you choose between those or **Spin to decide**. In a [party](server.md), **Let the party vote** asks everyone.
+**3. Choose your prize.** A film or series opens its page with **Where to watch**, a video plays, and a game starts. Back returns to your prizes. **Winnings** keeps what you won until VibeCast closes.
 
-With the [Assistant](assistant.md) set up, it adds titles that fit what you ask for. It gets your words, and what you watched only if you allow that in its settings. **Assistant picks** turns this off. The games work without it.
+The arrows aim and OK throws, or use the stick of a controller or the mouse. The line at the bottom says what the buttons do.
+
+### Where prizes come from
+
+Up from the packs is a button with the icons of the services. Take **Everything**, **All video** or **All games**, or combine Plex, YouTube, single streaming services and your game apps as you like. It applies to the packs and to every game, and VibeCast remembers it.
+
+### What makes a prize rare
+
+The button with the diamonds shows it, with an example for each of the five steps from common to legendary. Choose what counts: **Best for you**, **Most awards**, **Your taste**, **Most famous**, **Hidden gems** or **Newest**. Below, **Hard to get**, **Normal** and **Lucky** set how often rare prizes come. Each prize says why it is as rare as it is. Games have no ratings here, so for them it is mostly luck, their year, or whether you have played them.
+
+### Together
+
+**Players** is for up to six people with the same remote. In a [party](server.md) it is there by itself. Everyone puts a pack on the table, chosen or made. **Take a shot** sends a light around, and whoever it stops at takes any pack from the table and plays for it. They keep one prize for the table. **Choose what to watch** then shows everything that was kept: pick one, press **Spin to decide**, or let the party vote.
+
+### With the Assistant
+
+With the [Assistant](assistant.md) set up, it works out what you mean when you make a pack, writes the searches for YouTube, and checks which videos fit before they become prizes. It gets your words, the titles of the videos that were found and, if games can be won, the names of your games. It gets what you watched only if you allow that in its settings. The page says whether the Assistant picked a pack or only its words were searched for. **Assistant picks** in the menu turns this off.
 
 ## Search in More like this
 
@@ -89,6 +105,6 @@ The title in focus shows one rating beside its name, and its page shows those of
 
 If you watch films and series in Plex, or in the streaming apps of VibeCast, Discover looks at what you watched lately and prefers titles that go with it. This is worked out on your PC, and nothing about it is sent anywhere. (The [Assistant](assistant.md) plugin can be allowed to send what you watched. That is off until you turn it on.) Signing out of a streaming app also deletes what VibeCast remembered from it.
 
-For **Anime**, every VibeCast asks AniList for the same general lists, so AniList doesn't learn what you watched. JustWatch is asked only about a title whose page you open. Posters come from Plex's catalog, so your Plex sign-in is needed for them.
+For **Anime**, every VibeCast asks AniList for the same general lists, so AniList doesn't learn what you watched. JustWatch is asked about a title whose page you open. When you choose single streaming services in **Play for it**, it is also asked what they have that could become a prize. Posters come from Plex's catalog, so your Plex sign-in is needed for them.
 
 The titles and what is known about them come from [Wikidata](https://www.wikidata.org), and are part of VibeCast.

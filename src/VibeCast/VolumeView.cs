@@ -69,7 +69,7 @@ public sealed class VolumeView
             (_was, _latest) = (_latest, OfReceiver());
             if (IsOpen && _ofReceiver) { if (_latest is { } look) Paint(look); else Close(); }
         };
-        own.Turned += (before, now) => { _ofReceiver = false; Show(before, now); };
+        own.Turned += (before, now) => { if (window.Escape.HasVolume) return; _ofReceiver = false; Show(before, now); };
     }
 
     private static System.Windows.Shapes.Path Sign(string data) => MenuIcons.Draw(data, 28, Ui.Text);

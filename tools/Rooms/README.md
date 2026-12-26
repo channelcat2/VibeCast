@@ -1,8 +1,8 @@
 # The rooms of Fireside and Arcade, and the road of Neon drive
 
-What these themes show was built and lit ahead of time, as Holiday town is. The graphics card at home only puts a few pictures together and moves what is alive: flames, games on the screens, lamps, weather and the road. Everything is made here, from numbers: there are no models or pictures from anybody else. The games and their names are invented.
+What these themes show was built and lit ahead of time, as Holiday town is. For the rooms, the graphics card at home only puts a few pictures together and moves what is alive: flames, games on the screens, lamps, weather and the road. Everything is made here, from numbers: there are no models or pictures from anybody else. The games and their names are invented.
 
-It needs Python with Blender as a module (`pip install bpy`), and numpy, scipy, Pillow, opencv-python and OpenEXR. The words on signs use the fonts Archivo Black, Anton, Fira Sans, Montserrat, Caladea and DejaVu Sans, found by `fc-match`: only their pictures are kept. Give each step a `<work>` folder of its own. A small width, such as 960, is enough to look at something. `PART=0.5,1,0,0.5` in front of a step renders only that part of the picture.
+It needs Python with Blender as a module (`pip install bpy`), and numpy, scipy, Pillow, opencv-python, OpenEXR and scikit-image. The words on signs use the fonts Archivo Black, Anton, Fira Sans, Montserrat, Caladea and DejaVu Sans, found by `fc-match`: only their pictures are kept. Give each step a `<work>` folder of its own. A small width, such as 960, is enough to look at something. `PART=0.5,1,0,0.5` in front of a step renders only that part of the picture.
 
 **Fireside**
 
@@ -10,6 +10,7 @@ It needs Python with Blender as a module (`pip install bpy`), and numpy, scipy, 
 2. `python finish.py fire <work>/fire.raw ../../src/VibeCast/Themes` puts 192 moments of it into one picture.
 3. `python cabin.py <work> 2560 40` builds the room and renders its light, one group at a time: fire, lamps, small lamps, window. Then `python finish.py cabin <work> ../../src/VibeCast/Themes`.
 4. `python outside.py <work> ../../src/VibeCast/Themes 1100 20` makes the forest behind the window.
+5. `python cabin.py <work> 3840 300 cat`, then `python finish.py cat <work> ../../src/VibeCast/Themes`, after step 3. This renders the cat (`cat.py`) in 57 poses into one picture: all of it, then its head and its tail as they move. `fireside.hlsl` lays them over the room and decides when something moves. `GPU=OPTIX` in front makes it a matter of minutes. `PICK=0,12` renders only some poses, by their number.
 
 **Arcade**
 
@@ -18,7 +19,12 @@ It needs Python with Blender as a module (`pip install bpy`), and numpy, scipy, 
 
 **Neon drive**
 
-1. `python drive.py <work> car 40`, and the same for `palm0 palm1 palm2 lamp sign0 sign1 sign2 far`.
-2. `python finish.py drive <work> ../../src/VibeCast/Themes`.
+These three run in Blender 5.3 itself (`blender -b --factory-startup -P <file> -- <work>`), and use fonts of Windows for the signs.
+
+1. `road.py -- <work> [names]` builds everything along the road, the cars and the wheels, each as a model with the light of the evening on it. Without names it makes all of them, which takes about three minutes.
+2. `roadfar.py -- <work>` makes the city and the hills far away.
+3. `python roadpack.py <work> ../../src/VibeCast/Themes` puts them into `neon-road.bin`, `neon-walls.jpg` and `neon-far.jpg`.
+
+`RoadTrip.cs` says what stands where along the road and how the car moves, `ThemeRoad.cs` draws it, and `neon.hlsl` makes the sky, the sea and the wet road.
 
 `finish.py` prints where things are in the pictures: copy that into `fireside.hlsl` or `arcade.hlsl` when something in the room or the camera moves. `ThemePictures.cs` lists the pictures of each theme. `tools/ThemeShots` draws the result.

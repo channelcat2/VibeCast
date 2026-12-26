@@ -15,6 +15,7 @@ internal sealed class StrikerScene : GameScene
     private int _step;
 
     public StrikerScene(IReadOnlyList<Prize> prizes) { _levels = [.. prizes.OrderBy(p => p.Rarity).Take(Levels)]; (Frame.Low, Frame.High) = (new(0.022f, 0.010f, 0.016f), new(0.110f, 0.038f, 0.050f)); }
+    public override (int Left, int Of)? Tries => (_left, Swings);
     public override IEnumerable<(Nav Key, string Does)> Hints => Over || _left == 0 ? [] : [(Nav.Select, _left == 1 ? "Hit in the green, last swing" : $"Hit in the green, {_left} left")];
 
     /// <summary>Where the mark is, from -1 to 1. It gets quicker with each swing.</summary>

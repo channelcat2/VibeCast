@@ -7,6 +7,67 @@ The app shows this list when a new version is ready, after an update, and under 
 - Cable TV: channels have a rhythm like real TV, with kids in the morning and films in the evening, and no longer begin everything at the same moments
 - Cable TV: commercials, when you want them. They come from YouTube and fit the channel, its viewers and its time, so Nickelodeon of the 90s has commercials of the 90s. In a party everybody sees the same ones
 
+## 0.1.263
+- Video store: the film first plays on the television in the viewing room, then you move closer until it fills the screen
+- Video store: after a film the tape or disc goes back into its box, and you stand at your shelf again. OK skips it
+- Video store: the Play button on a shelf goes through the viewing room too, and a button held too long no longer skips it
+- Video store: with HDR films, the screen changes over before the viewing room appears, not in the middle of it
+- Netflix: ratings for many more titles, such as Daybreak and Dr. Seuss' The Grinch, and they come by themselves after a hiccup
+- Netflix and Crunchyroll: what you watched is read little by little over days, with far fewer requests to the service
+
+## 0.1.262
+- Plex: on the page of a film the time left no longer lies under the buttons
+- Plex: in a narrow window the time beside the player's buttons gets shorter instead of running into them
+- Quick menu: opening it over a film for the first time after a start is much quicker, and so are its lists
+
+## 0.1.261
+- Plex: the quick menu has a Plex card on its pages, with your server, who is watching, people and playlists
+- Plex: invite friends to your server, choose their libraries, and change or remove their access
+- Plex: see who is watching and how it plays, stop a playback, and look through the watch history
+- Plex: scan libraries for new files, and refresh the metadata of a title or a library
+- Plex: playlists and collections have a page of their own
+- Going home: an app shrinks all the way into its thumbnail without fading, and only there changes into its usual picture
+- Netflix: a title shows its rating only while it is selected, and Continue watching and Watch it again show none
+
+## 0.1.260
+- Play for it: a new page in three clear steps, a pack, a game and your prize, with new icons and animations
+- Play for it: Make a pack turns what you say or type into a sealed pack to rip open
+- Play for it: choose where prizes come from, such as YouTube, Netflix, retro games, all video or all games
+- Play for it: see what makes a prize rare, choose what counts, and set how often rare ones come
+- Play for it: icons show your tries before and during each game, and you choose any of the eight crane machines
+- Play for it: with friends, everyone puts a pack on the table, and a light picks who takes the shot
+- Play for it: asking for videos finds what you asked for, and the Assistant checks that it fits
+- Paper valley: houses and trees stand properly on the hills, and balloons fly high in front of the mountains
+- Paper valley is full of little paper people who walk dogs, fish, picnic and fly kites, and a train crosses the valley
+- Holiday town is alive: people walk about, stand at the stalls and skate on the pond, children play and dogs come along
+- Holiday town: windows go on and off with people behind the curtains, garlands swing, and a cable car goes up the mountain
+- Neon drive looks real now: motels, shops, a pier, a tunnel by the sea, palms and other cars pass by as you drive
+- Neon drive: the car steers, leans and brakes in curves, and its wheels have tires, spokes that blur and brakes
+- Fireside: the cat looks like a real one now, with soft fur. It breathes, twitches an ear and turns its head
+
+## 0.1.259
+- Quick menu: a new look, with more color and movement, the picture of what is on and how far it is, and centered icons
+- Quick menu: it moves much more smoothly, above all on 4K screens
+- Quick menu: films and videos go on while it is open, and Pause is the first button. Games still pause
+- Quick menu: the volume and Update VibeCast are under Settings now, one press away
+
+## 0.1.258
+- Arcade: the button takes you into the arcade behind the home page, up to the machines, and Home brings you back the same way
+- Arcade: the machines have running lights, mascots, coin doors and painted cabinets, and the toys are soft and flop about
+- Arcade: claws grip like real ones, firmly only now and then. The menu sets how strong, and brings back the landing marker
+- Arcade: a machine is no longer refilled while you play, and falling toys and boxes sound cleaner
+- Play for it: in the crane games films are VHS, DVD, Blu-ray or 4K cases by their age, and easier to grab
+- Northern lights: the trees are true spruces now, with snow on their boughs, light from the sky and a little wind
+
+## 0.1.257
+- Video store: you walk through it now. Up and Down walk, Left and Right turn to a shelf, and OK takes the box in front of you
+- Video store: boxes look like the real ones, as VHS, DVD, Blu-ray or 4K depending on the year of the film
+- Video store: a film you choose goes into its player in a viewing room first. OK skips that, and the menu turns it off
+- Video store in a party: everybody sits down in the viewing room together and sees the film go in
+
+## 0.1.256
+- Continue watching: Plex titles have the Plex icon, like those of the other services, and no title in the row shows a rating
+
 ## 0.1.255
 - Pixel quest: gems only go when the fox touches them, and blobs only when it lands on them
 

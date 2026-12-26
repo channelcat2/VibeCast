@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Numerics;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -21,6 +22,7 @@ internal sealed class StorePictures : IDisposable
         public byte[][]? Small;
         public int Near = -1, Far = -1;
         public float NearIn, FarIn;
+        public Vector3? Tone;
         public long NearSeen, FarSeen;
         public volatile bool Busy;
         public int Failed;
@@ -59,6 +61,27 @@ internal sealed class StorePictures : IDisposable
     /// <summary>Its places on the graphics card, and how far it has come in.</summary>
     public (int Near, int Far, float NearIn, float FarIn) Of(int place) { var e = _all[_of[place]]; return (e.Near, e.Far, e.NearIn, e.FarIn); }
 
+    /// <summary>The colour that goes with its picture, see <see cref="ToneOf"/>, when that is known.</summary>
+    public Vector3? Tone(int place) => _all[_of[place]].Tone;
+
+    /// <summary>What a picture has most of, dark enough for light words: the colour for the sides of a box. In linear light.</summary>
+    public static Vector3 ToneOf(byte[] pixels)
+    {
+        var (sum, all) = (Vector3.Zero, 0f);
+        for (var i = 0; i + 3 < pixels.Length; i += 4 * 61)
+        {
+            static float L(byte v) => MathF.Pow(v / 255f, 2.2f);
+            var c = new Vector3(L(pixels[i + 2]), L(pixels[i + 1]), L(pixels[i]));
+            var (most, least) = (Math.Max(c.X, Math.Max(c.Y, c.Z)), Math.Min(c.X, Math.Min(c.Y, c.Z)));
+            var much = 0.04f + (most - least) * (most - least) / (most + 0.02f);
+            (sum, all) = (sum + c * much, all + much);
+        }
+        if (all <= 0) return new(0.02f);
+        sum /= all;
+        var peak = Math.Max(sum.X, Math.Max(sum.Y, sum.Z));
+        return peak < 1e-4f ? new(0.012f) : sum * (Math.Clamp(peak * 0.7f, 0.016f, 0.16f) / peak);
+    }
+
     /// <summary>What can be seen, the nearest first.</summary>
     public void Want(IReadOnlyList<int> places)
     {
@@ -93,6 +116,7 @@ internal sealed class StorePictures : IDisposable
                         var made = e.Of.Poster is { } poster ? await Fetch(poster, StorePainter.NearWide, StorePainter.NearHigh).ConfigureAwait(false) : null;
                         made ??= StoreWords.Cover(e.Of, StorePainter.NearWide, StorePainter.NearHigh);
                         if (made is null) { e.Failed++; continue; }
+                        e.Tone ??= ToneOf(made);
                         var half = StoreBlocks.Half(StoreBlocks.Half(made, StorePainter.NearWide, StorePainter.NearHigh), StorePainter.NearWide / 2, StorePainter.NearHigh / 2);
                         _done.Enqueue((e, StoreBlocks.Pack(made, StorePainter.NearWide, StorePainter.NearHigh, StorePainter.NearLevels), StoreBlocks.Pack(half, StorePainter.FarWide, StorePainter.FarHigh, StorePainter.FarLevels)));
                         Came?.Invoke();

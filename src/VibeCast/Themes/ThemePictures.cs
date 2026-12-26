@@ -7,7 +7,7 @@ using System.Windows.Media.Imaging;
 namespace VibeCast;
 
 /// <summary>
-/// Themes whose light was worked out ahead of time: tools/HolidayTown builds Holiday town and follows the light in it, tools/Rooms does so for Fireside, Neon drive
+/// Themes whose light was worked out ahead of time: tools/HolidayTown builds Holiday town and follows the light in it, tools/NorthernTrees grows the trees of Northern lights, tools/Rooms does so for Fireside, Neon drive
 /// and Arcade, and here come the pictures of that light. The graphics card only puts them together and moves what is alive, so even a slow one has time left.
 /// All of it runs on the thread that draws.
 /// </summary>
@@ -16,13 +16,17 @@ internal sealed unsafe partial class ThemePainter
     /// <summary>The days of Holiday town, by the number of the holiday, or 10 and more for spring, summer, autumn and winter.</summary>
     private static readonly Dictionary<int, string> Dressed = new() { [1] = "newyear", [2] = "lunarnewyear", [3] = "valentines", [4] = "stpatricks", [5] = "easter", [6] = "independence", [7] = "halloween", [8] = "thanksgiving", [9] = "christmas", [10] = "spring", [11] = "summer", [12] = "autumn", [13] = "winter" };
 
+    /// <summary>Where the windows and garlands of Holiday town are, the same on every day.</summary>
+    private const string Rooms = "town-rooms.png";
+
     /// <summary>What a theme with pictures wears, in the order of the pictures its program reads from t1 on. Cover is a picture as large, of which one colour goes into the
     /// fourth number of each dot. Blue comes first in a picture: 0 is blue, 1 green and 2 red.</summary>
     private static readonly Dictionary<string, (string Name, string? Cover, int Colour)[]> Worn = new()
     {
-        ["holidays"] = [("sky", "about", 0), ("warm", "about", 1), ("bulbs", "about", 2), ("marks", null, 0), ("glow", null, 0), ("shine", null, 0)],
-        ["fireside"] = [("fire", "about", 2), ("lamps", "about", 1), ("bulbs", null, 0), ("day", null, 0), ("flames", null, 0), ("view", null, 0)],
-        ["neon"] = [("far", "far-cover", 1), ("side", "side-cover", 1), ("small", "small-cover", 1), ("car", "car-cover", 1)],
+        ["holidays"] = [("sky", "about", 0), ("warm", "about", 1), ("bulbs", "about", 2), ("marks", null, 0), ("glow", null, 0), ("shine", null, 0), (Rooms, null, 0)],
+        ["fireside"] = [("fire", "about", 2), ("lamps", "about", 1), ("bulbs", null, 0), ("day", null, 0), ("flames", null, 0), ("view", null, 0), ("cat", null, 0)],
+        ["neon"] = [("far", "far-cover", 1), ("walls", null, 0)],
+        ["lights"] = [("trees", "cover", 1)],
         ["arcade"] = [("still", "about", 2), ("neon", "about", 1), ("glow", null, 0), ("lampa", null, 0), ("lampb", null, 0)],
     };
 
@@ -79,7 +83,7 @@ internal sealed unsafe partial class ThemePainter
         var all = new (nint Dots, int Width, int Height)[names.Length];
         try
         {
-            Parallel.For(0, names.Length, new ParallelOptions { MaxDegreeOfParallelism = 3 }, i => all[i] = Dots($"{t.Of}-{names[i]}.jpg"));
+            Parallel.For(0, names.Length, new ParallelOptions { MaxDegreeOfParallelism = 3 }, i => all[i] = Dots(names[i] == Rooms ? Rooms : $"{t.Of}-{names[i]}.jpg"));
             for (var i = 0; i < t.Names.Length; i++)
             {
                 var (name, cover, colour) = t.Names[i];
@@ -93,10 +97,17 @@ internal sealed unsafe partial class ThemePainter
                 var (data, w, h) = one;
                 var l = t.Parts[i] = new Layer { Width = w, Height = h };
                 nint made;
+                // What comes nearer from far away needs its light in every size.
+                var sizes = t.Of == "neon";
                 var f = new Filling { Data = data, Line = (uint)w * 4 };
-                var d = new TextureDesc { Width = (uint)w, Height = (uint)h, Mips = 1, Array = 1, Format = Bgra, Samples = 1, Usage = 1, Bind = 8 };
-                Check(((delegate* unmanaged<nint, TextureDesc*, Filling*, nint*, int>)At(_device, 5))(_device, &d, &f, &made)); l.Texture = made;
+                var d = new TextureDesc { Width = (uint)w, Height = (uint)h, Mips = sizes ? 0u : 1, Array = 1, Format = Bgra, Samples = 1, Usage = sizes ? 0u : 1, Bind = sizes ? 0x28u : 8, Misc = sizes ? 1u : 0 };
+                Check(((delegate* unmanaged<nint, TextureDesc*, Filling*, nint*, int>)At(_device, 5))(_device, &d, sizes ? null : &f, &made)); l.Texture = made;
                 Check(((delegate* unmanaged<nint, nint, nint, nint*, int>)At(_device, 7))(_device, l.Texture, 0, &made)); l.View = made;
+                if (sizes)
+                {
+                    ((delegate* unmanaged<nint, nint, uint, nint, void*, uint, uint, void>)At(_context, 48))(_context, l.Texture, 0, 0, (void*)data, (uint)w * 4, 0);
+                    ((delegate* unmanaged<nint, nint, void>)At(_context, 54))(_context, l.View);
+                }
             }
         }
         finally

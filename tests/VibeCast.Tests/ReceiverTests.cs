@@ -175,7 +175,7 @@ public class ReceiverTests
         Assert.Equal("HDMI 1", t.Volume.Kind.Inputs[0].Name);
         it.Volume = 20; // By hand, and VibeCast hasn't heard of it yet.
         t.Turn(1, 3, 128);
-        await t.Until(() => !t.Busy);
+        await t.Until(() => !t.Busy && it.Volume != 20);
         Assert.Equal(23, it.Volume);
         Assert.Equal(steps, it.Texts.Any(m => m == "main/setVolume?volume=up&step=3"));
         t.Mute();
