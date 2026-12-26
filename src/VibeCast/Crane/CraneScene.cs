@@ -384,11 +384,14 @@ internal sealed class CraneScene(nint window, IReadOnlyList<CraneKind> kinds, IR
         }
     }
 
-    private float _scale = 1;
-    private int _slow, _quick, _patience = 90, _layers = 14;
+    /// <summary>What fitted the last time is where the next visit begins.</summary>
+    private static CranePace? _paced;
+    private readonly CranePace _pace = _paced ??= new();
+    private int _changed;
 
     private void Loop(Stopwatch clock)
     {
+        _pace.Again();
         double Now() => clock.Elapsed.TotalSeconds;
         var (last, looked, hz, opened, rests) = (Now(), -10.0, 60.0, false, false);
         while (!_end)
@@ -401,7 +404,7 @@ internal sealed class CraneScene(nint window, IReadOnlyList<CraneKind> kinds, IR
                 last = Now();
                 continue;
             }
-            if (rests) { rests = false; _slow = _quick = 0; }
+            if (rests) { rests = false; _pace.Again(); }
             if (Now() - looked > 3) { looked = Now(); hz = Displays.CurrentHz(Displays.Of(window).Device) is > 1 and var h ? h : 60; }
             _painter!.Wait();
             var now = Now();
@@ -414,15 +417,17 @@ internal sealed class CraneScene(nint window, IReadOnlyList<CraneKind> kinds, IR
             _in = Math.Min(1, _in + t / 0.6f);
             Walk(t);
             Step(t);
-            if (!_painter.Fit(_scale)) { Lost(); continue; }
+            if (!_painter.Fit(_pace.Size)) { Lost(); continue; }
             var moment = Seconds(Stopwatch.GetTimestamp());
             Picture(t, (float)((moment + _timeAhead) % 3600), (float)((moment + _homeAhead) % 36000));
             if (_shoot) { _shoot = false; _photo?.TrySetResult(_painter.Photo()); }
             if (!_painter.Present()) { Lost(); continue; }
             if (_tells && opened) { _tells = false; Covered?.Invoke(); }
-            Fits(_painter.Took * hz / 1000);
+            var from = _pace.Level;
+            if (_pace.Shown(steps / hz, steps > 1, _painter.Took * hz / 1000, !_plays || Stand?.Game.Stage == CraneStage.Ready) && ++_changed <= 40)
+                log(FormattableString.Invariant($"the cranes: {(_pace.Level > from ? "less" : "more")}, {_pace.Size:0.00} of the size with {_pace.Layers} layers, as a picture took {_painter.Took:0.0} ms of {1000 / hz:0.0}, the card at {CardClock.Now} MHz, {Late} of {Drawn} late so far"));
         }
-        log($"the cranes: {Drawn} pictures at {hz:0} Hz, {Late} late, the worst {Worst * 1000:0} ms, the last took {_painter?.Took:0.0} ms at {_scale:0.00} of the size with {_layers} layers");
+        log($"the cranes: {Drawn} pictures at {hz:0} Hz, {Late} late, the worst {Worst * 1000:0} ms, the last took {_painter?.Took:0.0} ms at {_pace.Size:0.00} of the size with {_pace.Layers} layers, the card at {CardClock.Now} MHz");
     }
 
     private void Picture(float t, float now, float there)
@@ -453,7 +458,7 @@ internal sealed class CraneScene(nint window, IReadOnlyList<CraneKind> kinds, IR
             var mine = s == stand;
             // The one in front is brighter, and on the home page that is always the first.
             var bright = float.Lerp(mine ? 1 : 0.85f - 0.30f * _beside, s.Number == 0 ? 1 : 0.85f, s1);
-            var f = s.Frame(view, _eye, right * lens * aspect, up * lens, ahead, now, mine ? _aimSeen * (1 - held) : 0, bright * (1 - 0.55f * held), mine ? _flash : 0, _layers);
+            var f = s.Frame(view, _eye, right * lens * aspect, up * lens, ahead, now, mine ? _aimSeen * (1 - held) : 0, bright * (1 - 0.55f * held), mine ? _flash : 0, _pace.Layers);
             unsafe
             {
                 for (var i = 0; i < Math.Min(8, _stands.Length); i++)
@@ -469,16 +474,16 @@ internal sealed class CraneScene(nint window, IReadOnlyList<CraneKind> kinds, IR
         // Those that can be seen, the farthest first.
         foreach (var s in _stands.OfType<CraneStand>().Where(s => s == stand || Math.Abs(s.X - _eye.X) < 3.2f + _way * 4 && _side < 0.3f).OrderByDescending(s => Math.Abs(s.X - stand.X)))
         {
-            s.Rich = _scale > 0.7f;
+            s.Rich = _pace.Size > 0.7f;
             s.Gather(s == stand ? (float)_behind : 0, s == stand ? _lean : default, s == stand && _pushed > 0, t);
-            painter.Machine(Frame(s), s.Inside, s.Outside, s == stand ? _layers : _layers / 3);
+            painter.Machine(Frame(s), s.Inside, s.Outside, s == stand ? _pace.Layers : _pace.Layers / 3);
         }
         if (_shown is not null || _paper.Count > 0)
         {
             Held(right, up, ahead);
             var f = Frame(stand);
             (f.ViewProj, f.Eye, f.Inside, f.Place, f.GlowA.W, f.Aim) = (view, new(_eye, now), new(3, 3, 3, 0), new(0, 0, 0, 1), 1, default);
-            painter.Machine(f, _none, _front, Math.Max(12, _layers));
+            painter.Machine(f, _none, _front, Math.Max(12, _pace.Layers));
         }
         for (var i = 0; i < _words.Length; i++) if (_sheets[i] is null && _words[i] is { } w) _sheets[i] = painter.Sheet(w);
         painter.End(Panels(wide, high), Soft(_in), lid: Soft(_lid), time: there);
@@ -519,22 +524,10 @@ internal sealed class CraneScene(nint window, IReadOnlyList<CraneKind> kinds, IR
     public long Drawn { get; private set; }
     public long Late { get; private set; }
     public double Worst { get; private set; }
-    public string Describe() => $"cranes: at {_at} {(_plays ? "playing" : "choosing")} {Stand?.Game.Stage} carriage {Stand?.Game.Carriage.X:0.000},{Stand?.Game.Carriage.Z:0.000} side {_side:0.0}, {_stands.Count(s => s is not null)} machines, shown {_shown?.Prize?.Id ?? "nothing"}, {Drawn} pictures, {Late} late, worst {Worst * 1000:0} ms, {_painter?.Took:0.00} ms each at {_scale:0.00} with {_layers} layers";
+    public string Describe() => $"cranes: at {_at} {(_plays ? "playing" : "choosing")} {Stand?.Game.Stage} carriage {Stand?.Game.Carriage.X:0.000},{Stand?.Game.Carriage.Z:0.000} side {_side:0.0}, {_stands.Count(s => s is not null)} machines, shown {_shown?.Prize?.Id ?? "nothing"}, {Drawn} pictures, {Late} late, worst {Worst * 1000:0} ms, {_painter?.Took:0.00} ms each at {_pace.Size:0.00} with {_pace.Layers} layers";
 
     /// <summary>Draws thinner fur and then fewer dots when the graphics card can't keep up, and more again when it can.</summary>
     /// <param name="took">In parts of the time that there is for a picture.</param>
-    private void Fits(double took)
-    {
-        _slow = took > 0.80 ? _slow + 1 : 0;
-        _quick = took < 0.42 ? _quick + 1 : 0;
-        if (_slow > 8)
-        {
-            if (_layers > 8) _layers -= 3; else if (_scale > 0.45f) _scale = Math.Max(0.45f, _scale * 0.84f);
-            (_slow, _quick, _patience) = (-6, 0, Math.Min(_patience * 2, 20000));
-        }
-        else if (_quick > _patience && (_scale < 1 || _layers < 14)) { if (_scale < 1) _scale = Math.Min(1, _scale / 0.84f); else _layers = Math.Min(14, _layers + 3); (_slow, _quick) = (-6, 0); }
-    }
-
     private void Lost()
     {
         log("the graphics card was lost, starting the cranes again");
