@@ -236,6 +236,7 @@ public sealed partial class MainWindow : Window, IShell
         _playback.Left += (film, at) => _leftAt = (film, at);
         Toys.Loud = () => !Settings.PartySounds || _playback.SendsSound ? null : _devSize is null ? 1 : 0; // A check is silent.
         Toys.Free = () => !Settings.CraneSounds || _playback.SendsSound ? null : _devSize is null ? 1 : 0;
+        Toys.InStore = () => !Settings.StoreSounds || _playback.SendsSound ? null : _devSize is null ? 1 : 0;
         Toys.Output = () => _playback.Active ? Settings.AudioDevice : null;
         Sounds.Allowed = () => Settings.Sounds && !_playback.Active && _devSize is null; // Never over a film, which may have the sound output to itself.
         Updates = new Updates(Settings, () => _playback.Active || _playback.Ending || _web.Active || Page is { Busy: true });
@@ -262,7 +263,7 @@ public sealed partial class MainWindow : Window, IShell
         _playback.Stays = Together.Keeps;
         _web.Stays += () => Together.Keeps();
         _playback.Follows = () => Together.HasNext;
-        _web.MayFocus = () => _web.Active && !_home.Covering && !_escape.IsOpen && !Typing && !Together.Quick.IsOpen && !Together.Aim.IsOn && Over is not { IsOpen: true } && Saver is not { On: true };
+        _web.MayFocus = () => _web.Active && !_home.Covering && !_escape.IsOpen && !Typing && !Together.Quick.IsOpen && !Together.Aim.IsOn && Over is not { IsOpen: true } && Trying is not { IsOpen: true } && Saver is not { On: true };
         Speech = new Speech(_http);
         Receivers = new Receivers(Settings) { Resting = () => Aside || Saver!.On };
         Receivers.Changed += () => { HoldVolumeKeys(); _escape.Refresh(); };
@@ -330,7 +331,8 @@ public sealed partial class MainWindow : Window, IShell
 
         Plugins.Added += () => { _home.PluginsChanged(Plugins.Apps); _escape.Refresh(); };
         Plugins.Changed += () => { if (PluginsToTell is not null) _noticeTimer.Start(); };
-        Plugins.FiltersChanged += () => _playback?.UseFilter();
+        Plugins.FiltersChanged += () => { _playback?.UseFilter(); UseWebFilter(); };
+        _web.FilterFailed += FilterFailed;
         // Not when only the settings could not be read, for then this is nobody new.
         if (!Settings.Existed && !Settings.AnyFile && Plugins.Installed.Count == 0) Settings.WelcomeDue = true;
         _home.Doors = DoorApps;
@@ -680,6 +682,14 @@ public sealed partial class MainWindow : Window, IShell
     private IEnumerable<MenuItem> WebItems(WebApp app)
     {
         foreach (var item in WebSettings(app)) yield return item;
+        if (WebHost.CanFilter(app) && Plugins.Filters is { Count: > 0 } filters)
+            yield return new("Filter", () => { })
+            {
+                Icon = FilterMenu.Icon, Value = () => Settings.WebFilter.Filter is null ? "Off" : WebFilterProblem is { } why ? why : FilterMenu.Describe(filters, Settings.WebFilter),
+                Help = "Adds a visual effect to videos in YouTube, Twitch and Instagram. HDR videos play in SDR while a filter is on. When off, the picture is unchanged.",
+                Sub = () => FilterMenu.Build(filters, () => Settings.WebFilter, SetWebFilter)
+                    .Prepend(new("Live preview", () => TryWebFilters(app)) { Icon = MenuIcons.Play, Help = "Try filters during playback. Up and Down change the filter, Left and Right the preset." }),
+            };
         if (Settings.HdrToRestore is not null || Displays.GetHdr(Display.Device) is { Supported: true, On: false })
             yield return new("HDR", SwitchHdr, Then.Stay)
             {
@@ -835,6 +845,38 @@ public sealed partial class MainWindow : Window, IShell
         _filterFailed = null;
         _playback.UseFilter();
         SaveSoon();
+    }
+
+    /// <summary>Why the video in front has no filter although one is chosen, or null.</summary>
+    private string? WebFilterProblem => Settings.WebFilter.Filter is { } chosen && chosen == _filterFailed ? "Not supported on this PC" : _web.FilterProblem switch
+    {
+        null => null,
+        "protected" => "Not available for this video",
+        "films only" => "Only for films and games",
+        _ => "Not supported on this PC",
+    };
+
+    internal void SetWebFilter(FilterChoice c)
+    {
+        Settings.WebFilter = c;
+        _filterFailed = null;
+        UseWebFilter();
+        SaveSoon();
+    }
+
+    /// <summary>Puts the chosen filter on the videos of apps, or takes it off.</summary>
+    private void UseWebFilter()
+    {
+        var filter = Plugins.Filters.FirstOrDefault(f => f.Id == Settings.WebFilter.Filter);
+        _web.UseFilter(filter, filter?.Values(Settings.WebFilter));
+    }
+
+    /// <summary>Goes through the filters while the video plays.</summary>
+    private void TryWebFilters(WebApp app)
+    {
+        if (_web.App != app) return;
+        Keyboard.Focus(this);
+        Trying.Open(new(Plugins.Filters, () => Settings.WebFilter, SetWebFilter), () => _web.App == app && !_home.Covering, () => { if (_web.MayFocus()) _web.FocusPage(); }, f => f is null ? null : WebFilterProblem is { } why ? why + "." : null);
     }
 
     /// <summary>Goes through the filters while the film plays.</summary>
@@ -1550,6 +1592,9 @@ public sealed partial class MainWindow : Window, IShell
         Screen page;
         try { page = app.Open(); }
         catch (Exception e) when (Plugins.Blame(e)) { GoHome(); _home.ShowMessage($"Can't open {app.Look.Name}", e.Message); return; }
+        // The arcade behind the home page has these machines in it, so one only goes up to them.
+        var walks = !crosses && _atHome && page is ArcadeScreen && _home.GiveWay();
+        if (walks) ((ArcadeScreen)page).Out = _home.Stand;
         (_atHome, _homeDepth, _plugin) = (false, _stack.Count, app);
         Sounds.Play(Cue.Open);
         Preview.Stop();
@@ -1566,8 +1611,12 @@ public sealed partial class MainWindow : Window, IShell
             return;
         }
         _plex.UpdateLayout();
-        _ = _home.Cover(app);
-        await FadeInPages();
+        if (walks) await ((ArcadeScreen)page).Entered;
+        else
+        {
+            _ = _home.Cover(app);
+            await FadeInPages();
+        }
         if (turn == _turn) _home.Hide();
     }
 
@@ -2429,7 +2478,7 @@ public sealed partial class MainWindow : Window, IShell
         if (_playback.Active || _starting || _naming) return;
         if (!Together.Asks) { PlayNow(item, null, fromStart, start); return; }
         var at = Chosen;
-        _naming = true;
+        (_naming, _choosing) = (true, item);
         PartyItem? named;
         try { named = await Together.Named(item); }
         finally { _naming = false; }
@@ -2447,6 +2496,8 @@ public sealed partial class MainWindow : Window, IShell
         if (!Together.MayLeave()) return;
         if (_playback.Active || _starting) return;
         if (_smallFilm is not null && !fromStart && start is null && Together.Returns(item)) return;
+        if (air is null && Stages(item, Together.ForAll, () => PlayNow(item, null, fromStart, start))) return;
+        var stage = _stack.Count > 0 && Page is StoreScreen { Opened: true } shop ? shop : null;
         _starting = true;
         if (_smallFilm is not null) Together.Corner.Close(); // There is one player for whole films.
         if (air is null) Together.Picked(Together.Of(item), start ?? (fromStart ? 0 : item.ViewOffset)); // A channel says so itself, for it may have a break.
@@ -2455,6 +2506,14 @@ public sealed partial class MainWindow : Window, IShell
         while (_playback.Ending) await Task.Delay(15);
         if (_playback.Active || _closing) { _starting = false; return; }
         _ = KeepHome();
+        if (stage is not null)
+        {
+            // The television of the viewing room fills the window, and stays until the film has a picture.
+            _starting = false;
+            (_stage, _playback.Behind, _leftAt) = (stage, true, null);
+            await _playback.Play(Server, item, fromStart, null, start);
+            return;
+        }
         Sounds.Stop();
         Toys.Stop();
         var picture = PictureInFocus;
@@ -2487,6 +2546,42 @@ public sealed partial class MainWindow : Window, IShell
         await playing;
     }
 
+    // ---- From the video store ----
+
+    private StoreScreen? _stage;
+    private PlexItem? _choosing;
+
+    /// <summary>When it is the box in the hand in the video store, or an episode of it, it first goes into its player there. False when it can begin at once.</summary>
+    /// <param name="item">Null for what was chosen last.</param>
+    /// <param name="all">Everybody in the store watches along.</param>
+    internal bool Stages(PlexItem? item, bool all, Action go)
+    {
+        if (_atHome || _playback.Active || _stack.OfType<StoreScreen>().FirstOrDefault() is not { } shop || !_stack.TakeWhile(p => p != shop).All(p => p is BoardScreen or MessageScreen)) return false;
+        item ??= _choosing;
+        if (shop.Showing || Page == shop) return shop.Stages(item, all, go);
+        if (!shop.Has(item)) return false;
+        while (Page != shop) _stack.Pop().Close();
+        shop.Visibility = Visibility.Visible;
+        Preview.Stop();
+        shop.OnShown();
+        return shop.Stages(item, all, go);
+    }
+
+    /// <summary>The film has a picture, so the room gets dark, and the film comes out of that.</summary>
+    private async void LeaveStage(StoreScreen stage)
+    {
+        await stage.Darken();
+        if (!_playback.Active) return;
+        _video.Visibility = Visibility.Visible;
+        await Task.Delay(140); // VLC's window is empty for a few frames after it is shown.
+        if (!_playback.Active) return;
+        _ui.Visibility = Visibility.Collapsed;
+        _home.Hide();
+        SettleInPlex();
+        EndStage();
+    }
+    private void EndStage() { var was = _stage; _stage = null; was?.Return(); }
+
     /// <summary>Plays what the party has on, whatever is here now.</summary>
     /// <summary>The id of the Plex server in use, the same for everybody who uses it.</summary>
     internal string? PlexId => Settings.ServerId ?? (Environment.GetEnvironmentVariable("VIBECAST_SERVER") is null || SignsIn ? null : Environment.GetEnvironmentVariable("VIBECAST_SERVER_ID") ?? "dev"); // Two test copies in a party can have different ones.
@@ -2506,6 +2601,7 @@ public sealed partial class MainWindow : Window, IShell
             await _playback.GoOnWith(item, fromStart);
             return;
         }
+        if (Page is StoreScreen { Showing: true } && !_atHome && _crossing == 0) { _escape.Close(); PlayNow(item, fromStart); return; } // They have just seen it go into its player.
         // Over the page it was chosen on, the film opens as it does without a party.
         var here = PageStays && _crossing == 0 && !_home.Covering && key is not null && Wanted(PartyPlaces.Plex, key);
         if (!here && (_web.Active || _plugin is not null || _crossing != 0 || _home.Covering)) { await CrossTo(item, fromStart, still); return; }
@@ -2572,6 +2668,7 @@ public sealed partial class MainWindow : Window, IShell
     private async void ShowFilm()
     {
         const int fade = 380, part = 950, settle = 140; // VLC's window is empty for a few frames after it is shown.
+        if (_stage is { } stage) { LeaveStage(stage); return; }
         if (_home.Covering) // It comes after the video of another app, see CrossTo.
         {
             var last = Hold();
@@ -2878,6 +2975,7 @@ public sealed partial class MainWindow : Window, IShell
     private void OnFinished(string? error)
     {
         if (_closing) return;
+        EndStage();
         if (_filmLeft)
         {
             // The home page is there already, and took the film's place.
@@ -3165,6 +3263,8 @@ public sealed partial class MainWindow : Window, IShell
 
     /// <summary>A film or a game is what lies under the menu.</summary>
     internal bool PictureUnder => _playback.Active || InGame;
+    /// <summary>The same for the video of an app that can have a filter.</summary>
+    internal bool VideoUnder => PictureUnder || _web.App is { } app && WebHost.CanFilter(app);
     /// <summary>A game is played, and nothing but a page or menu of its own lies over it.</summary>
     internal bool InGame => !_atHome && !_playback.Active && !_web.Active && _stack.Any(p => p.Busy);
 

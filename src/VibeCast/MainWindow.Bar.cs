@@ -102,7 +102,7 @@ public sealed partial class MainWindow
         return Now(app.Name, MenuIcons.Screen, () =>
         {
             var title = _web.PageTitle is { Length: > 0 } page && !page.StartsWith(app.Name) ? page : app.Name; // The first page names the service and then praises it.
-            return new(title, title == app.Name ? look.Tagline : app.Name, BarCard.Tiles(() => WebItems(app), "Subtitle appearance", "HDR", "Accounts"));
+            return new(title, title == app.Name ? look.Tagline : app.Name, BarCard.Tiles(() => WebItems(app), "Filter", "Subtitle appearance", "HDR", "Accounts"));
         }) with
         {
             Face = size => InCircle(look.Fill(), look.Mark, size), FaceKey = app.Id,

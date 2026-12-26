@@ -18,6 +18,9 @@ internal abstract class CranePage : Screen
 {
     protected MainWindow Window { get; }
     protected CraneScene? Scene { get; private set; }
+#if DEBUG
+    internal CraneScene? Scene_ => Scene;
+#endif
     /// <summary>The machine in front, and whether one plays it.</summary>
     protected int At { get; private set; }
     protected bool Plays { get; private set; }
@@ -37,6 +40,74 @@ internal abstract class CranePage : Screen
     private bool _over, _opened;
     private double _scale;
     private CranePrize? _shown;
+
+    /// <summary>The picture behind the home page, which the way to the machines leads out of. Null when the page opens as any other.</summary>
+    public Func<BitmapSource?>? Out { get; set; }
+    /// <summary>Done when one stands before the machines, or can't get there.</summary>
+    public Task Entered => _entered.Task;
+    private readonly TaskCompletionSource _entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private bool _returns;
+
+    /// <summary>How near all is in the picture behind the home page.</summary>
+    private static readonly Lazy<Task<StorePainting>> Near = new(() => Task.Run(() =>
+    {
+        using var s = ThemePainter.Picture("arcade-about.jpg");
+        return Dots(BitmapDecoder.Create(s, BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.OnLoad).Frames[0]);
+    }));
+    private static StorePainting Dots(BitmapSource of)
+    {
+        var b = of.Format == PixelFormats.Bgr32 ? of : new FormatConvertedBitmap(of, PixelFormats.Bgr32, null, 0);
+        var all = new byte[b.PixelWidth * b.PixelHeight * 4];
+        b.CopyPixels(all, b.PixelWidth * 4, 0);
+        return new(all, b.PixelWidth, b.PixelHeight);
+    }
+
+    /// <summary>Gives the scene that picture. True once it is on the screen.</summary>
+    private async Task<bool> Before(BitmapSource? picture)
+    {
+        if (picture is null || Scene is not { } scene) return false;
+        var near = await Near.Value;
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        scene.Covered += done.SetResult;
+        scene.Still(Dots(picture), near);
+        await Task.WhenAny(done.Task, Task.Delay(2000));
+        scene.Covered -= done.SetResult;
+        return done.Task.IsCompleted;
+    }
+
+    /// <summary>The window of the machines comes in front, showing just what is seen already. Then one goes to them.</summary>
+    private async Task Enter()
+    {
+        try
+        {
+            if (Scene is not { } scene || Out is not { } @out) return;
+            var there = await Before(@out());
+            if (Closed || _view is null) return;
+            _view.Margin = default;
+            _wide.UpdateLayout();
+            await Task.Delay(there ? 50 : 0); // Windows shows it with one of the next pictures.
+            var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            scene.Arrived += () => done.TrySetResult();
+            scene.Enter();
+            await Task.WhenAny(done.Task, Task.Delay(4000));
+        }
+        finally { Out = null; _entered.TrySetResult(); }
+    }
+
+    /// <summary>Goes back into the picture behind the home page. False when that isn't possible: then nothing has changed.</summary>
+    /// <param name="behind">Lets the home page show it under the window of the machines, and says how it looks.</param>
+    public async Task<bool> Return(Func<Task<BitmapSource?>> behind)
+    {
+        if (_returns || Closed || Out is not null || Scene is not { } scene || _view is null || !IsVisible) return false;
+        _returns = _over = true;
+        _legs.Rest();
+        Sticks();
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        scene.Arrived += () => done.TrySetResult();
+        scene.Return();
+        if (await Before(await behind())) await Task.WhenAny(done.Task, Task.Delay(4000));
+        return true;
+    }
 
     protected CranePage(MainWindow window, IReadOnlyList<CraneKind> kinds, IReadOnlyList<CranePrize> prizes, bool pictured, float help, int at, bool plays)
     {
@@ -62,24 +133,45 @@ internal abstract class CranePage : Screen
 
     // ---- Coming and going ----
 
+    private static string Folder => System.IO.Path.Combine(Settings.Folder, "themes");
+    private static int _ahead;
+    /// <summary>The way to the machines is near, so what takes long is done ahead, once and when nothing else has to be quick.</summary>
+    internal static void Ahead()
+    {
+        if (Interlocked.Exchange(ref _ahead, 1) != 0) return;
+        new Thread(() =>
+        {
+            Thread.Sleep(6000);
+            try { CranePainter.Kept = Folder; CranePainter.Compile(); }
+            catch (Exception e) { PluginManager.Log("arcade", "not made ahead: " + e.Message); } // The page tries it again and says so.
+        }) { IsBackground = true, Name = "Cranes ahead", Priority = ThreadPriority.BelowNormal }.Start();
+    }
+
     private void Open()
     {
         if (Scene is not null || Closed || _opened) return;
         _opened = true;
-        CranePainter.Kept = System.IO.Path.Combine(Settings.Folder, "themes");
+        CranePainter.Kept = Folder;
         Toys.ReadyForArcade();
         _view = new StoreView();
         _view.Moved += (x, y) => { if (Scene is null || _over) return; _view.Hand = !Plays && Scene.Hit(x) >= 0; if (Plays) { Scene.Point(x, y); Window.Used(); } };
         _view.Clicked += OnClick;
         _view.RightClicked += () => Window.Dispatch(Nav.Menu);
         _view.Wheel += d => { if (Plays) Scene?.Side(); else Choose(d > 0 ? -1 : 1); };
+        if (Out is not null)
+        {
+            // It is ready beside the window, and comes in when it shows what is seen there already.
+            (At, _note.Text) = (0, "");
+            _view.Margin = new(ActualWidth, 0, -ActualWidth, 0);
+            _ = Near.Value;
+        }
         _wide.Children.Add(_view);
         _wide.UpdateLayout();
-        var scene = Scene = new CraneScene(_view.Handle, Kinds, _prizes, _pictured, _help, At, Plays, _legs, line => PluginManager.Log("arcade", line)) { Tries = Tries };
+        var scene = Scene = new CraneScene(_view.Handle, Kinds, _prizes, _pictured, _help, At, Plays, _legs, line => PluginManager.Log("arcade", line)) { Tries = Tries, Rules = Rules, Ring = Window.Settings.CraneRing, FromHome = Out is not null };
         // On this thread, and only while the page is there.
         void On(Action a) => Dispatcher.BeginInvoke(() => { if (!Closed) a(); });
-        scene.Opened += () => On(() => _note.Text = "");
-        scene.Broken += () => On(() => { _wide.Children.Clear(); Scene?.Dispose(); (Scene, _view) = (null, null); Say("The machines can't be shown on this graphics card."); });
+        scene.Opened += () => On(() => { _note.Text = ""; if (Out is not null) _ = Enter(); });
+        scene.Broken += () => On(() => { Out = null; _entered.TrySetResult(); _wide.Children.Clear(); Scene?.Dispose(); (Scene, _view) = (null, null); Say("The machines can't be shown on this graphics card."); });
         scene.Began += () => On(() => { Note(null); OnBegan(); Hints(); Score(); });
         scene.Played += got => On(() => { if (got.Count == 0) Note(Missed[Random.Shared.Next(Missed.Length)], 2200); OnPlayed(got); Hints(); Score(); });
         scene.Shows += p => On(() => { _shown = p; Prize(); Hints(); OnShows(p); });
@@ -107,7 +199,7 @@ internal abstract class CranePage : Screen
         try
         {
             var toys = all.Any(p => ToyModel.All.Any(t => t.Id == p.Id)) ? await CraneWords.Portraits : null;
-            await Task.WhenAll(all.Select(async p => { var painted = await CraneWords.Cover(p, toys?.GetValueOrDefault(p.Id)); var sizes = await Task.Run(() => Packed(painted.Pixels)); if (!Closed) scene.Cover(p.Id, sizes); }));
+            await Task.WhenAll(all.Select(async p => { var painted = await CraneWords.Cover(p, toys?.GetValueOrDefault(p.Id)); var sizes = await Task.Run(() => Packed(painted.Pixels)); if (!Closed) scene.Cover(p.Id, sizes); await Wrapped(p, painted.Pixels, false); }));
             using var few = new SemaphoreSlim(4);
             await Task.WhenAll(all.Select(async p =>
             {
@@ -115,7 +207,10 @@ internal abstract class CranePage : Screen
                 try
                 {
                     if (await Front(p) is not { } b) return;
-                    var sizes = await Task.Run(() => Packed(StorePictures.Pixels(b, CranePainter.CoverWide, CranePainter.CoverHigh)));
+                    var pixels = await Task.Run(() => StorePictures.Pixels(b, CranePainter.CoverWide, CranePainter.CoverHigh));
+                    var sizes = await Task.Run(() => Packed(pixels));
+                    if (Closed) return;
+                    await Wrapped(p, pixels, true);
                     if (!Closed) scene.Cover(p.Id, sizes);
                 }
                 catch (Exception e) when (e is not OperationCanceledException) { PluginManager.Log("arcade", $"no picture for a prize: {e.Message}"); } // Its painted front stays.
@@ -123,6 +218,16 @@ internal abstract class CranePage : Screen
             }));
         }
         catch (OperationCanceledException) { }
+
+        // The rest of its case, in the colour of its picture.
+        async Task Wrapped(CranePrize p, byte[] front, bool real)
+        {
+            if (CraneCase.Of(p) is not { } box) return;
+            var tone = StorePictures.ToneOf(front);
+            var wrap = await CraneWords.Wrap(p, box, tone, real ? front : null);
+            var sizes = await Task.Run(() => StoreBlocks.Pack(wrap.Pixels, CranePainter.WrapWide, CranePainter.WrapHigh, CranePainter.WrapLevels));
+            if (!Closed) scene.Wrap(p.Id, sizes, tone);
+        }
     }
 
     /// <summary>Whether somebody sees it, and how large it is.</summary>
@@ -156,20 +261,31 @@ internal abstract class CranePage : Screen
     {
         if (Closed) return;
         Closed = true;
+        _entered.TrySetResult();
         _tick.Stop();
         _end.Cancel();
         Window.Deactivated -= Away;
         Window.Pads.StickFree = false;
         Toys.Hum("loop-music", 0);
         // The one who draws has to be done before its window goes.
-        Scene?.Dispose();
+        var (scene, view) = (Scene, _view);
+        var ended = scene?.End(120) ?? true;
         _wide.Children.Clear();
-        _view?.Dispose();
+        if (ended) view?.Dispose();
+        else
+        {
+            // Its window waits out of sight until nothing draws on it any more.
+            Task.Run(() => scene!.End(20000)).ContinueWith(_ => Dispatcher.BeginInvoke(() => view?.Dispose()));
+        }
         (Scene, _view) = (null, null);
     }
 
     // ---- What the two pages do in their own way ----
 
+    /// <summary>How the claws hold.</summary>
+    protected virtual CraneRules Rules => new();
+    /// <summary>A setting of the machines was changed.</summary>
+    protected void Changed() { Window.Settings.Save(); Scene?.Set(Rules, Window.Settings.CraneRing); }
     /// <summary>How many tries there are, or null.</summary>
     protected virtual int? Tries => null;
     protected virtual void OnBegan() { }
@@ -279,6 +395,7 @@ internal abstract class CranePage : Screen
             yield return new("Side view", scene.Side) { Icon = MenuIcons.Full, Help = "Shows how far back the claw is." };
             yield return new("Ask staff for help", () => { scene.Tidy(); Note("The prizes were moved to a better place", 2600); }) { Icon = MenuIcons.Person, Help = "Puts the prizes back and makes the machine a little easier." };
         }
+        yield return new("Landing marker", () => { Window.Settings.CraneRing = !Window.Settings.CraneRing; Changed(); }, Then.Stay) { Icon = MenuIcons.Full, On = () => Window.Settings.CraneRing, Help = "Shows a circle where the claw comes down. Real machines have none." };
         yield return new("Arcade music", () => { Window.Settings.CraneMusic = !Window.Settings.CraneMusic; Window.Settings.Save(); Watch(); }, Then.Stay) { Icon = MenuIcons.Sound, On = () => Window.Settings.CraneMusic };
         yield return new("Arcade sounds", () => { Window.Settings.CraneSounds = !Window.Settings.CraneSounds; Window.Settings.Save(); }, Then.Stay) { Icon = MenuIcons.Sound, On = () => Window.Settings.CraneSounds };
     }

@@ -133,6 +133,51 @@ public sealed class StoreFloor
         return way;
     }
 
+    // ---- With the arrows of a remote, one goes straight ----
+
+    /// <summary>The side of a shelf that stands right before somebody who looks along this axis, up to so far away, or -1.</summary>
+    public int Front(Vector3 at, Vector3 way, float most)
+    {
+        var (best, front) = (most, -1);
+        for (var i = 0; i < _plan.Faces.Count; i++)
+        {
+            var f = _plan.Faces[i];
+            if (Vector3.Dot(f.Out, way) > -0.9f || f.Sections.All(s => s < 0)) continue;
+            var (far, along) = (Vector3.Dot(at - f.Start, f.Out), Vector3.Dot(at - f.Start, f.Along));
+            if (far > 0 && far < best && along > -0.25f && along < f.Bays * StorePlan.BayWide + 0.25f) (best, front) = (far, i);
+        }
+        return front;
+    }
+
+    /// <summary>The box on that side of a shelf where somebody who stands there begins to look: the nearest one, about as high as the eyes.</summary>
+    public int Before(int face, Vector3 at)
+    {
+        var along = _plan.AlongOf(face, at);
+        return _plan.Places.Index().Where(p => p.Item.Face == face).OrderBy(p => Math.Abs(_plan.AlongOf(p.Item) - along) + Math.Abs(p.Item.Level - 1) * 0.12f).Select(p => (int?)p.Index).FirstOrDefault() ?? -1;
+    }
+
+    /// <summary>The middle of the way that somebody walks on who goes along this axis: the same place, but moved to the side. The place itself when there is no such way near.</summary>
+    public Vector3 Lane(Vector3 at, Vector3 way)
+    {
+        const float near = 1.3f;
+        if (Math.Abs(way.Z) > 0.5f)
+        {
+            var x = Enumerable.Range(0, _plan.Islands + 1).Select(StorePlan.LaneOf).MinBy(x => Math.Abs(x - at.X));
+            return Math.Abs(x - at.X) < near ? at with { X = x } : at;
+        }
+        // Along the back wall, before the shelves, and before the displays.
+        var z = new[] { (StorePlan.WallDeep + _plan.IslandsFrom) / 2, _plan.IslandsTo + 1.15f, _plan.Displays + 1.7f }.MinBy(z => Math.Abs(z - at.Z));
+        return Math.Abs(z - at.Z) < near && (at.Z < _plan.IslandsFrom - 0.2f || at.Z > _plan.IslandsTo + 0.2f) ? at with { Z = z } : at;
+    }
+
+    /// <summary>How far one can go straight on, up to 12 metres.</summary>
+    public float Free(Vector3 at, Vector3 way)
+    {
+        var far = 0f;
+        while (far < 12 && Clear(at, at + way * (far + 0.25f)) && at + way * (far + 0.25f) is var to && to.X > Body && to.Z > Body && to.X < _plan.Wide - Body && to.Z < _plan.Long - Body) far += 0.25f;
+        return far;
+    }
+
     // ---- Boxes ----
 
     /// <summary>The box one looks at and can reach, or -1. Between two of them the one from before stays.</summary>

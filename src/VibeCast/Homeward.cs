@@ -47,8 +47,17 @@ public sealed partial class MainWindow
             await StopFor(false, turn);
             if (_closing || turn != _turn || _atHome) { DropEarly(); return; } // A film started from the home page has already gone back to it.
         }
+        // Out of the arcade one goes back the way one came, into the picture behind the home page.
+        var walked = false;
+        if (_plugin == Arcade && Page is ArcadeScreen arcade && !_web.Active && _smallFilm is null && WindowState != WindowState.Minimized && _home.CanTakeBack)
+        {
+            walked = await arcade.Return(_home.TakeBack);
+            if (_closing || turn != _turn || _atHome) return;
+            note.Step("out of the arcade");
+        }
         var (app, plugin) = (_web.App, _plugin);
-        var way = _early ?? LeaveBehind();
+        if (walked) { EndHomeward(); _owed = true; }
+        var way = walked ? null : _early ?? LeaveBehind();
         _early = null;
         note.Step("a picture");
         (_atHome, _homeSince) = (true, Environment.TickCount64);
@@ -59,7 +68,7 @@ public sealed partial class MainWindow
         var card = _home.Await(app, plugin, covered);
         note.Step("the place");
         if (covered) covered = SetOff(way!, card);
-        if (covered) note.Moving(); else _home.Uncovered();
+        if (covered) note.Moving(); else if (walked) _home.Follows(); else _home.Uncovered();
         // What is left of the app goes out of sight under the pictures.
         Preview.Stop();
         LeavePlugin(screen: false, later: covered);
