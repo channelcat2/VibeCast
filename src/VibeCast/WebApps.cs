@@ -992,7 +992,7 @@ public sealed class WebHost : Grid
         foreach (var t in list.EnumerateArray().Take(24))
         {
             if (t.ValueKind != JsonValueKind.Object || Text("id") is not { Length: > 0 and < 40 } id || Text("title") is not { Length: > 0 and < 200 } title) continue;
-            One(id, new RatedTitle(title, t.TryGetProperty("series", out var s) && s.ValueKind == JsonValueKind.True, Number("year"), Number("minutes"), Number("seasons")));
+            One(id, new RatedTitle(title, t.TryGetProperty("series", out var s) && s.ValueKind == JsonValueKind.True, Number("year"), Number("minutes"), Number("seasons"), Number("episodes")));
             string? Text(string name) => t.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
             int Number(string name) => t.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out var n) && n is > 0 and < 10000 ? n : 0;
         }

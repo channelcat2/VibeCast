@@ -30,6 +30,51 @@ public class TitleRatingsTests
         Assert.Null(Pick(new("!!!", false, 2020, 0, 0), Film("z", "???", 2020)));
     }
 
+    [Fact]
+    public void TheNumberOfEpisodesTellsSeriesOfOneNameApart()
+    {
+        TitleFound[] daybreak = [new("zombies", "Daybreak (2019)", true, 2019, 46, 1, 10), new("other", "Daybreak", true, 2019, 60, 1, 20), new("old", "Daybreak", true, 2012, 10, 1, 5)];
+        Assert.Equal("zombies", Pick(new("Daybreak", true, 2019, 45, 1, 10), daybreak));
+        Assert.Equal("zombies", Pick(new("Daybreak", true, 2019, 0, 1, 10), daybreak));
+        Assert.Null(Pick(new("Daybreak", true, 2019, 45, 1), daybreak));
+        Assert.Null(Pick(new("Daybreak", true, 2019, 45, 1, 14), daybreak));
+        Assert.Null(Pick(new("Daybreak", true, 2019, 45, 1, 10), [.. daybreak, new("twin", "Daybreak", true, 2020, 44, 1, 10)]));
+        Assert.Equal("a", Pick(new("Uncle from Another World", true, 2022, 25, 1, 13), new TitleFound("a", "Uncle from Another World", true, 2022, 24, 1, 13)));
+        // Three seasons that the catalog has as a single long one.
+        Assert.Equal("a", Pick(new("Sample", true, 2024, 25, 3), new TitleFound("a", "Sample", true, 2016, 25, 1, 78)));
+        Assert.Null(Pick(new("Sample", true, 2024, 25, 3), new TitleFound("a", "Sample", true, 2016, 25, 1, 12)));
+        Assert.Null(Pick(new("Sample", true, 2024, 60, 3), new TitleFound("a", "Sample", true, 2016, 25, 1, 78)));
+    }
+
+    [Fact]
+    public void ANameMayBeginWithWhoseItIs()
+    {
+        TitleFound[] grinch = [Film("new", "The Grinch", 2018, 85), Film("old", "How the Grinch Stole Christmas", 2000, 105), Film("short", "The Grinch", 2018, 12)];
+        Assert.Equal("new", Pick(new("Dr. Seuss' The Grinch", false, 2018, 86, 0), grinch));
+        Assert.Equal("new", Pick(new("Dr. Seuss\u2019 The Grinch", false, 2018, 86, 0), grinch));
+        Assert.Null(Pick(new("Dr. Seuss' The Grinch", false, 2018, 0, 0), grinch));
+        Assert.Null(Pick(new("Dr. Seuss' The Grinch", false, 2017, 86, 0), grinch));
+        Assert.Equal("a", Pick(new("Sample", false, 2022, 117, 0), Film("a", "Somebody's Sample", 2022, 117)));
+        Assert.Null(Pick(new("Schindler's List", false, 1993, 195, 0), Film("a", "List", 1993, 90)));
+    }
+
+    [Fact]
+    public async Task OneBadTitleHoldsUpNoOther()
+    {
+        var folder = Directory.CreateTempSubdirectory("vibecast-ratings");
+        try
+        {
+            var plex = new Plex { Status = HttpStatusCode.InternalServerError };
+            var ratings = new TitleRatings(new PlexOnline(new HttpClient(plex), "test", () => "account-token", "https://catalog.test"), Path.Combine(folder.FullName, "ratings.json"), new Clock());
+            Assert.Null(await ratings.OfAsync(new("Bad", false, 2020, 90, 0)));
+            plex.Status = HttpStatusCode.OK;
+            Assert.Null(await ratings.OfAsync(new("Bad", false, 2020, 90, 0))); // Not at once again.
+            Assert.Single(plex.Asked);
+            Assert.Equal(2, (await ratings.OfAsync(new("Dune", false, 2021, 156, 0)))!.Count);
+        }
+        finally { folder.Delete(true); }
+    }
+
     [Theory]
     [InlineData("imdb", "8.4"), InlineData("critics", "93%"), InlineData("audience", "88%"), InlineData("tmdb", "8.1")]
     [InlineData("all", "8.4"), InlineData("somebody new", "8.4"), InlineData(null, "8.4")] // Settings of other versions.
@@ -47,6 +92,9 @@ public class TitleRatingsTests
         Assert.Equal("live", Pick(new("ONE PIECE", true, 2026, 62, 3), pieces));
         Assert.Null(Pick(new("ONE PIECE", true, 2026, 24, 3), pieces)); // Three seasons of the animated one.
         Assert.Null(Pick(new("ONE PIECE", true, 2026, 0, 3), pieces));
+        Assert.Equal("live", Pick(new("ONE PIECE", true, 2023, 60, 1, 8), pieces)); // Its later seasons are listed already.
+        Assert.Equal("us", Pick(new("The Office (U.S.)", true, 2012, 22, 9), Show("us", "The Office (US)", 2005, 9, 22), Show("uk", "The Office", 2001, 2, 30)));
+        Assert.Equal("new", Pick(new("Hunter X Hunter (2011)", true, 2014, 23, 6), Show("new", "Hunter x Hunter", 2011, 3, 24), Show("old", "Hunter x Hunter", 1999, 3, 24)));
         Assert.Equal("us", Pick(new("House of Cards", true, 2018, 52, 6), Show("us", "House of Cards (US)", 2013, 6, 50), Show("uk", "House of Cards", 1990, 3, 55)));
         Assert.Equal("a", Pick(new("Sample", true, 2022, 0, 4), Show("a", "Sample", 2016, 4)));
         Assert.Null(Pick(new("Sample", true, 2024, 0, 1), Show("a", "Sample", 1985, 1))); // A new series with an old name.
@@ -161,8 +209,8 @@ public class NetflixRatingsTests(HeadlessEdge edge) : NetflixScreenTestsShared(e
         await page.Until(d => IsOpen(d, "home") && Filled(d) >= 2, "the screen with its rows");
         await page.Wait("""localStorage.told?.includes('"rate"') && localStorage.told.includes('Sample Series')""");
         var told = await page.Evaluate("localStorage.told");
-        Assert.Contains("""{\"id\":\"1\",\"title\":\"Sample One\",\"series\":false,\"year\":2021,\"minutes\":100,\"seasons\":0}""", told);
-        Assert.Contains("""{\"id\":\"50\",\"title\":\"Sample Series\",\"series\":true,\"year\":2020,\"minutes\":0,\"seasons\":2}""", told);
+        Assert.Contains("""{\"id\":\"1\",\"title\":\"Sample One\",\"series\":false,\"year\":2021,\"minutes\":100,\"seasons\":0,\"episodes\":0}""", told);
+        Assert.Contains("""{\"id\":\"50\",\"title\":\"Sample Series\",\"series\":true,\"year\":2020,\"minutes\":0,\"seasons\":2,\"episodes\":0}""", told);
 
         // The place for it is there before it is known, so nothing moves when it comes.
         const string Places = "['.title', '.about'].map(s => inside('.card.on ' + s)).map(e => [e.offsetLeft, e.offsetTop, e.clientWidth, e.offsetHeight]).join()"; // Where they lie, however far the page has glided in.
@@ -226,6 +274,22 @@ public class NetflixRatingsTests(HeadlessEdge edge) : NetflixScreenTestsShared(e
         await page.Wait("localStorage.told?.includes('\"rate\"')");
         await page.Evaluate("__vibecastTv.rated('50', [['IMDb', '8.4', 'star', 'imdb'], ['Critics', '93%', 'fresh', 'critics'], ['Audience', '58%', 'spilled', 'audience'], ['TMDB', '8.1', 'clapper', 'tmdb']])");
         await page.Wait("inside('.plate .facts .rates')?.textContent === '8.493%58%8.1'");
+        Assert.Empty(page.Errors);
+    }
+
+    [Fact]
+    public async Task WhatHadNoAnswerIsAskedForAgain()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        const string Quicker = "const wait = window.setTimeout; window.setTimeout = (f, ms, ...more) => wait(f, ms >= 20000 && more.length ? 200 : ms, ...more);";
+        await using var page = await OpenNetflixFilm("/browse", end.Token, "window.__vibecastRatings = 'imdb';" + Quicker + Facts);
+        await page.Until(d => IsOpen(d, "home") && Filled(d) >= 2, "the screen with its rows");
+        await page.Wait("(localStorage.told || '').split('\"rate\"').length > 2"); // Nobody has moved.
+        await page.Evaluate("Array.from({ length: 99 }, (_, i) => __vibecastTv.rated(String(i), []))");
+        await Task.Delay(500, end.Token);
+        var asked = await page.Evaluate("(localStorage.told || '').split('\"rate\"').length");
+        await Task.Delay(700, end.Token);
+        Assert.Equal(asked, await page.Evaluate("(localStorage.told || '').split('\"rate\"').length"));
         Assert.Empty(page.Errors);
     }
 

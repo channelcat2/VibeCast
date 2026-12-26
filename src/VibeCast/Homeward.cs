@@ -10,7 +10,17 @@ namespace VibeCast;
 /// <summary>Where an app or a film belongs on the home page, in units of the window.</summary>
 /// <param name="Corner">How round it is there.</param>
 /// <param name="Print">What the page shows there, drawn as large as asked for.</param>
-public readonly record struct HomePlace(Rect Area, double Corner, Func<int, int, ImageSource?> Print);
+public readonly record struct HomePlace(Rect Area, double Corner, Func<int, int, ImageSource?> Print)
+{
+    /// <summary>That picture, or null when there is none. Now and then WPF draws nothing at all, and such a picture would make the card black.</summary>
+    internal ImageSource? Picture(int width, int height)
+    {
+        if (Print(width, height) is not System.Windows.Media.Imaging.BitmapSource made) return null;
+        var dot = new byte[made.Format.BitsPerPixel / 8];
+        made.CopyPixels(new Int32Rect(made.PixelWidth / 2, made.PixelHeight / 2, 1, 1), dot, dot.Length, 0);
+        return dot[^1] == 0 ? null : made;
+    }
+}
 
 // The way from an app to the home page. The app shrinks into its card over a kept picture of the home page, and Windows moves both, so nothing waits for
 // the page itself. That is drawn under them meanwhile, and takes over once it is there. The app stays whole on the way. Only where it has come to rest
@@ -326,7 +336,7 @@ public sealed partial class MainWindow
     /// <summary>Draws the picture of the card while the app is on its way there.</summary>
     private static void MakeLid(Homeward way, HomePlace? card)
     {
-        if (way.Rest is not { } to || card?.Print((int)to.Width, (int)to.Height) is not { } print) return;
+        if (way.Rest is not { } to || card?.Picture((int)to.Width, (int)to.Height) is not { } print) return;
 #if DEBUG
         using (var file = System.IO.File.Create(System.IO.Path.Combine(Settings.Folder, "card.png"))) new System.Windows.Media.Imaging.PngBitmapEncoder { Frames = { System.Windows.Media.Imaging.BitmapFrame.Create((System.Windows.Media.Imaging.BitmapSource)print) } }.Save(file);
 #endif

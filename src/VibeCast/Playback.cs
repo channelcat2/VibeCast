@@ -721,7 +721,8 @@ public sealed class Playback
     /// Does what takes long before a film can begin, while something else is on the screen: it reads what there is of it, and the screen and the sound
     /// change to what it needs. Only the refresh rate waits, for whatever is on now has to move smoothly.
     /// </summary>
-    public async void Ready(PlexServer server, PlexItem item)
+    /// <returns>Done when the screen has what it needs. A real one is black for some seconds while it changes over.</returns>
+    public async Task Ready(PlexServer server, PlexItem item)
     {
         if (Active || Ending || Small) return;
         var turn = ++_readies;
@@ -738,10 +739,12 @@ public sealed class Playback
             if (Gone()) return;
             if (choice.Hdr is not (HdrKind.Hdr10 or HdrKind.Hlg or HdrKind.DolbyVision)) await _window.Hdr.Off();
             else if (_settings.AutoHdr) await _window.Hdr.On(_window.Display.Device);
-            if (!Gone()) await Engine();
+            if (!Gone()) _ = Warm();
         }
         catch (Exception e) when (Errors.IsNetwork(e) || e is VLCException) { } // Whoever starts it hears of it.
     }
+
+    private async Task Warm() { try { await Engine(); } catch (VLCException) { } }
 
     /// <summary>It doesn't begin after all.</summary>
     public void Unready()
@@ -757,7 +760,7 @@ public sealed class Playback
 
     /// <summary>Until it has a picture, another one stays. The controls only come up when that takes long.</summary>
     internal bool Behind { get; set; }
-    private const int BehindMs = 3500;
+    private const int BehindMs = 6000;
 
     private async Task PrepareDisplay(MediaChoice choice)
     {
@@ -784,7 +787,7 @@ public sealed class Playback
             _refreshChanged = true;
             await Task.Delay(800);
         }
-        InputLog.Note(FormattableString.Invariant($"A film begins: {choice.Hdr}, {choice.Video?.FrameRate:0.###} pictures a second, the screen went from {before} to {Displays.CurrentHz(device)} Hz. In ms: Atmos {sound}, speakers {speakers - sound}, HDR {hdr - speakers}, refresh rate {clock.ElapsedMilliseconds - hdr}"));
+        InputLog.Note(FormattableString.Invariant($"A film begins: {choice.Hdr}, {choice.Media.Width}x{choice.Media.Height}, {choice.Video?.FrameRate:0.###} pictures a second, the screen went from {before} to {Displays.CurrentHz(device)} Hz. In ms: Atmos {sound}, speakers {speakers - sound}, HDR {hdr - speakers}, refresh rate {clock.ElapsedMilliseconds - hdr}"));
     }
 
     private void OnPlaying(VlcEngine e)
@@ -1141,7 +1144,7 @@ public sealed class Playback
     private void Tick()
     {
         var now = Environment.TickCount64;
-        if (Behind && now - _began > BehindMs) { Behind = false; ShowBar(); }
+        if (Behind && !_pictured && now - _began > BehindMs) { Behind = false; ShowBar(); }
         if (_seekTarget is not null && !_dragging && !_seek.IsEnabled && now > _seekHoldUntil) _seekTarget = null;
         LetGo(now);
         if (_started && !_paused && now - _lastReport > ReportEveryMs) Report("playing");
