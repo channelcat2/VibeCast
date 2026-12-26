@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.266
 - Remote: after it reconnects, VibeCast checks that it answers, and sets up its microphone again if it doesn't
 - Quick menu: Update VibeCast is the last button under Settings now
 - Holiday town: the people are drawn anew in the style of the houses, with long coats, shawls, aprons and knitted caps
