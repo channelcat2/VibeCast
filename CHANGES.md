@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.264
 - Play for it: videos and games you win always open, also with a large library of retro games
 - Neon drive looks retro again: striped sun, neon grid and outlines, and light strips on the car. All the sights stay
 - Paper valley: folded mountains with snow on top, soft layered clouds and a sun with rays
