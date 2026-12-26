@@ -53,7 +53,7 @@ public sealed partial class MainWindow
             Together.Section(wrap) is { } party ? party with { Tint = Violet } : null,
             now,
             Together.Kept ? null : new("search", "Search", Launcher.Magnifier, () => SearchCard(wrap), wrap(Find)) { Tint = Teal },
-            new("settings", "Settings", MenuIcons.Settings, () => new("Settings", "", Wrapped(BarCard.Tiles(SettingsItems, "Update VibeCast", "Restart to update", "All settings", "Theme", "Switch profile", "Edit home page", "Exit VibeCast"), wrap), Wrapped(VolumeItem.Select(i => new BarSpot(i, SpotKind.Slider)), wrap)))
+            new("settings", "Settings", MenuIcons.Settings, () => new("Settings", "", Wrapped(BarCard.Tiles(SettingsItems, "Update VibeCast", "Restart to update", "All settings", "Theme", "Switch profile", "Add profile", "Edit home page", "Full screen", "Exit VibeCast"), wrap), Wrapped(VolumeItem.Select(i => new BarSpot(i, SpotKind.Slider)), wrap)))
             {
                 Tint = Slate, News = Updates.Ready || Updates.Possible && Updates.Newest is not null ? MenuIcons.Update : null,
             },
