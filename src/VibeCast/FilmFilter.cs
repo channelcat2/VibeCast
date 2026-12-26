@@ -27,6 +27,10 @@ internal sealed unsafe class FilmFilter
     /// <summary>The film has HDR. On a screen that shows HDR, VLC then draws with the PQ curve.</summary>
     public volatile bool HdrFilm;
 
+    private long _ownSize;
+    /// <summary>The size of the film's own picture, as far as it is shown. VLC has it enlarged for the screen by the time a filter gets it.</summary>
+    public (int Width, int Height) Made { get => ((int)(Interlocked.Read(ref _ownSize) >> 32), (int)Interlocked.Read(ref _ownSize)); set => Interlocked.Exchange(ref _ownSize, (long)value.Width << 32 | (uint)value.Height); }
+
     /// <param name="window">Only what VLC draws in this window is changed.</param>
     /// <param name="failed">A filter that could not draw. It is off already. Called on VLC's thread.</param>
     public FilmFilter(nint window, Action<VideoFilter, Exception> failed) => (_window, _failed, s_one) = (window, failed, this);
@@ -262,6 +266,7 @@ internal sealed unsafe class FilmFilter
                     Context = _context, Source = _view, SourceWidth = (int)d.Width, SourceHeight = (int)d.Height, SourceW = d.Width, SourceH = d.Height,
                     Target = target, TargetWidth = (int)d.Width, TargetHeight = (int)d.Height, W = d.Width, H = d.Height,
                     From = colour, To = colour, WhiteNits = 203, PeakNits = _peak, Time = _clock.Elapsed.TotalSeconds, Number = Drawn,
+                    MadeWidth = Made.Width, MadeHeight = Made.Height,
                 };
                 _pass!.Draw(frame, wanted.Values);
                 Drawn++;

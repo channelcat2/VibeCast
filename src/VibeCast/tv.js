@@ -540,9 +540,10 @@ function vibecastScreen(service) {
     all.classList.toggle('rateless', !rates());
     ratePage();
     clearTimeout(rateTimer);
-    if (rates()) rateTimer = setTimeout(rateNow, 300);
+    if (rates()) rateTimer = setTimeout(rateNow, 300, 20000);
   }
-  function rateNow() {
+  /** @param again When to ask once more for what has had no answer by then, such as while Plex wanted a pause. */
+  function rateNow(again) {
     if (!open || busy || !rates()) return;
     if ((screen === 'series' || screen === 'film') && arg?.id && about?.arg !== arg) {
       const mine = about = { arg };
@@ -555,7 +556,9 @@ function vibecastScreen(service) {
     });
     const chosen = item(), first = [...about?.arg === arg && about.rate ? [about.rate] : [], ...near.filter(t => t.id === chosen?.id), ...near];
     const list = first.filter((t, i) => !scores.has(t.id) && first.findIndex(o => o.id === t.id) === i).slice(0, 24).map(({ show, ...t }) => t);
-    if (list.length) send('rate', { list });
+    if (!list.length) return;
+    send('rate', { list });
+    if (again < 1e6) rateTimer = setTimeout(rateNow, again, again * 2);
   }
   /** VibeCast has found the ratings of a title. */
   function rated(id, list) {

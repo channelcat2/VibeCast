@@ -8,6 +8,26 @@ The app shows this list when a new version is ready, after an update, and under 
 - Streaming apps: the page is tried again by itself, with growing pauses, and fades in once it loads
 - Streaming apps: a page that crashes or stops responding can be opened again from the same screen
 
+## 0.1.264
+- Play for it: videos and games you win always open, also with a large library of retro games
+- Neon drive looks retro again: striped sun, neon grid and outlines, and light strips on the car. All the sights stay
+- Paper valley: folded mountains with snow on top, soft layered clouds and a sun with rays
+- Paper valley is calmer: fewer people, little right in front or high up, and one or two small things to discover at a time
+- Paper valley: the train has real wheels with spokes, and they turn as it goes
+- Mountain lake: the mountains stand on the land instead of floating, and no stars or clouds shine through them
+- Mountain lake: a wide lake lies in the valley, and the mountains are mirrored in it
+- Video filters: ready for Anime, a filter that redraws old anime in Plex and on YouTube. Update the plugin to get it
+- Assistant: knows which title is selected in Discover, Anime and Cable TV when you ask about it
+- Quick menu: the first time it opens after a start is quicker too, also right after VibeCast has come up
+
+## 0.1.263
+- Video store: the film first plays on the television in the viewing room, then you move closer until it fills the screen
+- Video store: after a film the tape or disc goes back into its box, and you stand at your shelf again. OK skips it
+- Video store: the Play button on a shelf goes through the viewing room too, and a button held too long no longer skips it
+- Video store: with HDR films, the screen changes over before the viewing room appears, not in the middle of it
+- Netflix: ratings for many more titles, such as Daybreak and Dr. Seuss' The Grinch, and they come by themselves after a hiccup
+- Netflix and Crunchyroll: what you watched is read little by little over days, with far fewer requests to the service
+
 ## 0.1.262
 - Plex: on the page of a film the time left no longer lies under the buttons
 - Plex: in a narrow window the time beside the player's buttons gets shorter instead of running into them

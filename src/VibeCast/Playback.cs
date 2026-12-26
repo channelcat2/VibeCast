@@ -522,6 +522,7 @@ public sealed class Playback
         var (top, bottom) = ((int)Math.Round(_rows * _bars.Top * share) & ~1, (int)Math.Round(_rows * _bars.Bottom * share) & ~1);
         p.CropGeometry = _cropped ? $"0+{top}+0+{bottom}" : null; // What to leave out at the left, top, right and bottom. VLC 3 miscalculates the other way of saying it, with a size and a place.
         if (_cropped || _filter is not null) (_filter ??= new(_host.Handle, _window.FilterFailed)).Watch(_cropped ? () => On(ShowWhole) : null);
+        TellSize();
     }
 
     /// <summary>Something of the picture is in the bars after all, such as a scene for IMAX. From now on this film is shown whole, so that its size changes once at most.</summary>
@@ -605,10 +606,19 @@ public sealed class Playback
     /// <summary>For checks.</summary>
     internal string? Filtered => _filter?.Describe();
 
+    /// <summary>Some filters work on the film's own pixels, and not on those of the screen.</summary>
+    private void TellSize()
+    {
+        if (_filter is null || Player is not { } p) return;
+        uint w = 0, h = 0;
+        _filter.Made = p.Size(0, ref w, ref h) && w > 0 && h > 0 ? ((int)w, (int)Math.Round(h * (_cropped ? _bars.Height : 1))) : default;
+    }
+
     /// <summary>Puts the chosen filter on the film, or takes it off. Shows at once, also while the film is paused.</summary>
     public void UseFilter()
     {
         if (_filter is null) return;
+        TellSize();
         var filter = _window.Plugins.Filters.FirstOrDefault(f => f.Id == _settings.FilmFilter.Filter);
         _filter.HdrFilm = _choice?.Hdr is HdrKind.Hdr10 or HdrKind.Hlg or HdrKind.DolbyVision;
         try { _filter.Use(filter, filter?.Values(_settings.FilmFilter)); }
@@ -711,7 +721,8 @@ public sealed class Playback
     /// Does what takes long before a film can begin, while something else is on the screen: it reads what there is of it, and the screen and the sound
     /// change to what it needs. Only the refresh rate waits, for whatever is on now has to move smoothly.
     /// </summary>
-    public async void Ready(PlexServer server, PlexItem item)
+    /// <returns>Done when the screen has what it needs. A real one is black for some seconds while it changes over.</returns>
+    public async Task Ready(PlexServer server, PlexItem item)
     {
         if (Active || Ending || Small) return;
         var turn = ++_readies;
@@ -728,10 +739,12 @@ public sealed class Playback
             if (Gone()) return;
             if (choice.Hdr is not (HdrKind.Hdr10 or HdrKind.Hlg or HdrKind.DolbyVision)) await _window.Hdr.Off();
             else if (_settings.AutoHdr) await _window.Hdr.On(_window.Display.Device);
-            if (!Gone()) await Engine();
+            if (!Gone()) _ = Warm();
         }
         catch (Exception e) when (Errors.IsNetwork(e) || e is VLCException) { } // Whoever starts it hears of it.
     }
+
+    private async Task Warm() { try { await Engine(); } catch (VLCException) { } }
 
     /// <summary>It doesn't begin after all.</summary>
     public void Unready()
@@ -747,7 +760,7 @@ public sealed class Playback
 
     /// <summary>Until it has a picture, another one stays. The controls only come up when that takes long.</summary>
     internal bool Behind { get; set; }
-    private const int BehindMs = 3500;
+    private const int BehindMs = 6000;
 
     private async Task PrepareDisplay(MediaChoice choice)
     {
@@ -774,7 +787,7 @@ public sealed class Playback
             _refreshChanged = true;
             await Task.Delay(800);
         }
-        InputLog.Note(FormattableString.Invariant($"A film begins: {choice.Hdr}, {choice.Video?.FrameRate:0.###} pictures a second, the screen went from {before} to {Displays.CurrentHz(device)} Hz. In ms: Atmos {sound}, speakers {speakers - sound}, HDR {hdr - speakers}, refresh rate {clock.ElapsedMilliseconds - hdr}"));
+        InputLog.Note(FormattableString.Invariant($"A film begins: {choice.Hdr}, {choice.Media.Width}x{choice.Media.Height}, {choice.Video?.FrameRate:0.###} pictures a second, the screen went from {before} to {Displays.CurrentHz(device)} Hz. In ms: Atmos {sound}, speakers {speakers - sound}, HDR {hdr - speakers}, refresh rate {clock.ElapsedMilliseconds - hdr}"));
     }
 
     private void OnPlaying(VlcEngine e)
@@ -794,6 +807,7 @@ public sealed class Playback
     {
         if (_pictured || !_started) return;
         _pictured = true;
+        TellSize();
 #if DEBUG
         Dev.Mark("pictured");
         Dev.Note("pictured");
@@ -1130,7 +1144,7 @@ public sealed class Playback
     private void Tick()
     {
         var now = Environment.TickCount64;
-        if (Behind && now - _began > BehindMs) { Behind = false; ShowBar(); }
+        if (Behind && !_pictured && now - _began > BehindMs) { Behind = false; ShowBar(); }
         if (_seekTarget is not null && !_dragging && !_seek.IsEnabled && now > _seekHoldUntil) _seekTarget = null;
         LetGo(now);
         if (_started && !_paused && now - _lastReport > ReportEveryMs) Report("playing");

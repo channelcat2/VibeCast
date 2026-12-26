@@ -2608,6 +2608,7 @@ public sealed partial class MainWindow : Window, IShell
             await _playback.Play(Server, item, fromStart, null, start);
             return;
         }
+        if (!_atHome && Page is StoreScreen shelf) { await shelf.Dim(); if (_playback.Active || _closing) { _starting = false; return; } }
         Sounds.Stop();
         Toys.Stop();
         var picture = PictureInFocus;
@@ -2664,16 +2665,34 @@ public sealed partial class MainWindow : Window, IShell
     /// <summary>The film has a picture, so the room gets dark, and the film comes out of that.</summary>
     private async void LeaveStage(StoreScreen stage)
     {
-        await stage.Darken();
-        if (!_playback.Active) return;
-        _video.Visibility = Visibility.Visible;
-        await Task.Delay(140); // VLC's window is empty for a few frames after it is shown.
-        if (!_playback.Active) return;
+        const int settle = 140; // VLC's window is empty for a few frames after it is shown.
+        var look = WholeLook;
+        if (stage.Airs && Glide.Take(Handle, _video.Handle, look with { Opacity = 0 }) is { } glide)
+        {
+            _onTelevision = glide;
+            _video.Visibility = Visibility.Visible;
+            await Task.Delay(settle);
+            if (_onTelevision == glide) await stage.Play(new(glide, _playback.Shape, look.Window.Size));
+            if (_onTelevision != glide) return; // It was left, see LeaveFilm.
+            _onTelevision = null;
+            if (_playback.Active) glide.Move(look, look, 0); else HideVideo();
+            glide.Dispose();
+        }
+        else
+        {
+            await stage.Darken();
+            if (!_playback.Active) return;
+            _video.Visibility = Visibility.Visible;
+            await Task.Delay(settle);
+        }
+        if (!_playback.Active || _stage != stage) return;
         _ui.Visibility = Visibility.Collapsed;
         _home.Hide();
         SettleInPlex();
-        EndStage();
+        (_stage, _playback.Behind) = (null, false);
+        stage.Leaves();
     }
+    private Glide? _onTelevision; // The film, while it is seen in the viewing room.
     private void EndStage() { var was = _stage; _stage = null; was?.Return(); }
 
     /// <summary>Plays what the party has on, whatever is here now.</summary>
@@ -2814,6 +2833,17 @@ public sealed partial class MainWindow : Window, IShell
     private async Task<bool> LeaveFilm()
     {
         _left = false;
+        if (_onTelevision is { } small)
+        {
+            // Left before it had the window: the room gets dark, and one is at the shelf again.
+            if (_stage is { } room) await room.Darken();
+            _onTelevision = null;
+            HideVideo();
+            small.Dispose();
+            EndStage();
+            _left = true;
+            return false;
+        }
         if (_closing || WindowState == WindowState.Minimized || !_video.IsVisible) return false;
         _escape.Close();
         Preview.Stop();
@@ -2824,9 +2854,26 @@ public sealed partial class MainWindow : Window, IShell
         if (glide is null) return false;
         _left = true;
         _zoom.Clear();
-        await FlyBack(glide, full, _playback.Shape);
+        if (Page is StoreScreen shop && shop.Homes(_playback.Item)) await Settle(shop, new(glide, _playback.Shape, all.Size)); else await FlyBack(glide, full, _playback.Shape);
         HideVideo(); // Before it is given back, or it would flash.
         return _atHome;
+    }
+
+    /// <summary>Back to the video store, through its viewing room. Any button ends it at once.</summary>
+    private async Task Settle(StoreScreen shop, StoreFilm? film)
+    {
+        StandStill();
+        shop.Expect();
+        _ui.Visibility = Visibility.Visible;
+        _root.UpdateLayout();
+        TellLeft();
+        var cut = _cut = new TaskCompletionSource();
+        await Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.Loaded);
+        var home = shop.Home(film);
+        await Task.WhenAny(home, cut.Task);
+        shop.SkipHome();
+        await home;
+        if (_cut == cut) _cut = null;
     }
 
     // A film the party watches goes into the corner with its player. Windows draws its window smaller there, and the film itself knows nothing of it.
@@ -2878,7 +2925,9 @@ public sealed partial class MainWindow : Window, IShell
         _escape.Close();
         Preview.Stop();
         Uncover();
-        if (_playback.Lent is not { } player || Glide.Take(Handle, _video.Handle, WholeLook) is not { } glide) return false;
+        if (_playback.Lent is not { } player || (_onTelevision ?? Glide.Take(Handle, _video.Handle, WholeLook)) is not { } glide) return false;
+        var from = _onTelevision is null ? null : _stage?.Give();
+        (_onTelevision, _stage) = (null, null);
         EnableWindow(_video.Handle, false); // The mouse is for what is under it.
         (_smallFilm, _filmSpot, _filmView, _left) = (glide, Together.Corner.Spot, ViewSize, true);
         _screenWaits |= Settings.HdrToRestore is not null;
@@ -2888,6 +2937,7 @@ public sealed partial class MainWindow : Window, IShell
         {
             StandStill();
             if (_atHome) _home.Return(); else _ui.Visibility = Visibility.Visible;
+            if (Page is StoreScreen shop) shop.Return(); // It goes on in the corner, so nothing goes back into its box.
             _root.UpdateLayout();
             TellLeft();
             await Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.ContextIdle); // The page is drawn before it comes into view.
@@ -2896,7 +2946,7 @@ public sealed partial class MainWindow : Window, IShell
         var (whole, there) = (Border(_filmSpot, true), Border(_filmSpot, false));
         if (Together.Corner.Item is { } on && Still.Of(Together.Corner.Print(on.Title).Picture) is { } border) glide.Surround(border, whole);
         glide.Around(whole, there, 0, 1, SmallMs, SmallMs / 3);
-        glide.Move(MovingLook, SpotLook(_filmSpot), SmallMs);
+        glide.Move(from ?? MovingLook, SpotLook(_filmSpot), SmallMs);
         if (!plain) Recede(true, SmallMs);
         Settle(glide, plain);
         return true;
@@ -2991,6 +3041,7 @@ public sealed partial class MainWindow : Window, IShell
         var note = _atHome ? new WayHome("a film of the home page") : null;
         if (_atHome && _homePicture is not null) _home.Hold();
         if (_atHome) _home.Return(); else _ui.Visibility = Visibility.Visible;
+        if (Page is StoreScreen shop) shop.Reappear();
         _root.UpdateLayout();
         TellLeft(); // Once it has its size again.
         note?.Step("the place");
@@ -3015,7 +3066,7 @@ public sealed partial class MainWindow : Window, IShell
             if (!covered) Recede(true, FlyMs);
             // Windows moves the film, so there is time to draw this meanwhile.
             await Task.Delay(120);
-            if (!cut.Task.IsCompleted && place.Print((int)to.Width, (int)to.Height) is { } print) lid = await Dissolve.Ready(print, (int)to.Width, (int)to.Height, to.Size, false, new(1, 1));
+            if (!cut.Task.IsCompleted && place.Picture((int)to.Width, (int)to.Height) is { } print) lid = await Dissolve.Ready(print, (int)to.Width, (int)to.Height, to.Size, false, new(1, 1));
             await Task.WhenAny(flying, cut.Task);
             note?.Shrunk();
             if (!cut.Task.IsCompleted)
@@ -3099,6 +3150,13 @@ public sealed partial class MainWindow : Window, IShell
             _zoom.Clear();
             _home.Enter();
             if (error is not null) _home.ShowMessage("Can't play this", error);
+            return;
+        }
+        if (error is null && Page is StoreScreen shop)
+        {
+            // Its window is black, and so is the store at first.
+            _zoom.Clear();
+            if (shop.Homes(_playback.Item)) _ = Settle(shop, null); else { _ui.Visibility = Visibility.Visible; shop.Return(); shop.OnShown(); }
             return;
         }
         _ui.Visibility = Visibility.Visible;
@@ -3601,6 +3659,8 @@ public sealed partial class MainWindow : Window, IShell
             else _web.OnNav(key, _fromPad ? () => Pads.Holding : null);
             return;
         }
+        // While it is on the television in the video store, there is nothing to do but to go on or back.
+        if (_playback.Active && _stage is { } room && key != Nav.Back) { room.OnNav(key); return; }
         if (_playback.Active) { _playback.OnNav(key); return; }
         if (Together.TakesNav(key)) return;
         if (_atHome)

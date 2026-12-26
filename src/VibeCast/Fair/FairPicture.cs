@@ -36,6 +36,8 @@ internal sealed class Prize
     /// <summary>Its number in Discover, or -1 for a video or game.</summary>
     public int Title { get; init; } = -1;
     public Pick? Video { get; init; }
+    /// <summary>Plays the video or starts the game. It is kept from when it was found, so that it works however much was looked for since.</summary>
+    public Func<Task<string?>>? Start { get; init; }
     public required FairPicture Picture { get; init; }
     /// <summary>A picture for the page.</summary>
     public required Func<CancellationToken, Task<BitmapSource?>> Poster { get; init; }
