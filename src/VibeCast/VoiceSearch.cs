@@ -162,6 +162,11 @@ public sealed class VoiceSearch
     {
         var asked = SpokenRequest.Read(heard);
         if (asked.Kind == SpokenKind.Nothing) { Fail("Didn't hear anything", "Hold the button and speak into the top of the remote"); return; }
+        // Titles such as "Nevermind" can still be asked for, so what is not sure goes to the assistant, who hears the whole sentence.
+        var back = SpokenChange.Read(heard);
+        if (back == TakenBack.Yes || asked.Kind == SpokenKind.Stop && Underway()) { NeverMind(); return; }
+        var last = SpokenChange.Last(heard);
+        if (last != heard && SpokenRequest.Read(last) is { Kind: not SpokenKind.Nothing } meant) asked = meant;
         // While somebody is about to write to the party, it is a message.
         if (Messages)
         {
@@ -175,8 +180,9 @@ public sealed class VoiceSearch
         {
             if (box.Field == SpokenField.Secret) { Refuse(); return; }
             if (box.Searches && asked.Kind == SpokenKind.Search && Asks(heard.Trim(), sound)) return;
+            if (back == TakenBack.Perhaps && !(box.Commands && Helper?.CanSuggest?.Invoke() == true)) { NeverMind(); return; }
             Went(box.Searches ? "into the search box" : "into a text box");
-            var typed = SpokenText.Type(heard, box.Field);
+            var typed = SpokenText.Type(box.Commands ? heard : last, box.Field);
             if (typed.Length == 0) { Fail("That can't be typed here", box.Field == SpokenField.Code ? "Say only letters and numbers, or use the on-screen keyboard" : "Try again, or use the on-screen keyboard"); return; }
             box.Fill(typed);
             Close();
@@ -186,6 +192,7 @@ public sealed class VoiceSearch
         if (asked.Kind != SpokenKind.Search) Went($"to VibeCast, as the command {asked.Kind}");
         else if (Helper is null) Went("to the search, as there is no assistant");
         else if (Asks(heard.Trim(), sound)) return;
+        if (back == TakenBack.Perhaps) { NeverMind(); return; }
         if (asked.Kind is SpokenKind.Search or SpokenKind.Open or SpokenKind.Home or SpokenKind.Settings) _window.Over.Close();
         // Somebody has the assistant, and gets a plain search: it is said why.
         var alone = asked.Kind != SpokenKind.Search ? null : _lost ? "The Assistant stopped over an error, so this is a search" : Helper is { CanSuggest: { } can } && !can() ? "The Assistant isn't set up, so this is a search. Set it up in Settings > Plugins" : null;
@@ -219,6 +226,25 @@ public sealed class VoiceSearch
                 _following = false;
                 break;
         }
+    }
+
+    /// <summary>Stops the ticket or the answer that is being made. False when there is none.</summary>
+    private bool Underway()
+    {
+        var ticket = _window.Page is FairScreen fair && fair.TakeBack();
+        try { return Helper?.TakeBack?.Invoke() == true || ticket; }
+        catch (Exception e) when (_window.Plugins.Blame(e)) { return ticket; }
+    }
+
+    /// <summary>They changed their mind: nothing is done, and what was paused to listen goes on at once.</summary>
+    private void NeverMind()
+    {
+        Went("nowhere, as it was taken back");
+        Underway();
+        var resume = _resume;
+        _resume = null;
+        Say("Okay, never mind", _message ? "Your message wasn't sent" : "", 1800);
+        resume?.Invoke();
     }
 
     // ---- What it shows ----

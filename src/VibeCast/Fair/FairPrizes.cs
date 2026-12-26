@@ -5,13 +5,16 @@ using VibeCast.Core;
 namespace VibeCast;
 
 /// <summary>Whether the assistant took part: it wasn't asked, there is none, it didn't answer, or it did.</summary>
-internal enum Helped { Not, Nobody, Failed, Yes }
+internal enum Helped { Not, Nobody, Failed, Yes, TakenBack }
 
 /// <summary>What is in a ticket.</summary>
 /// <param name="Name">What the assistant calls it, or empty.</param>
 /// <param name="Wrong">With prizes, what is not quite as asked for. Without any, why there are none.</param>
 /// <param name="Said">Why the assistant had nothing, if it said so.</param>
 internal sealed record Filled(List<Prize> All, Helped How, string Name, string? Wrong, string? Said = null);
+
+/// <summary>The assistant understood that they don't want it any more.</summary>
+internal sealed class WishTakenBack : OperationCanceledException;
 
 /// <summary>Finds what can be won: titles of the map of Discover, what is in the library, videos and games. An assistant can choose too.</summary>
 internal sealed class FairPrizes(MainWindow window, Finds finds, Taste taste)
@@ -25,7 +28,7 @@ internal sealed class FairPrizes(MainWindow window, Finds finds, Taste taste)
     private Task<HashSet<int>>? _mine;
     private PlexServer? _mineOf;
 
-    public PrizeWish Read(string said) => PrizeWish.Read(said, finds.Atlas, n => _names.Value.Find(n, 1) is [var i, ..] ? i : -1);
+    public PrizeWish Read(string said) => PrizeWish.Read(SpokenChange.Last(said), finds.Atlas, n => _names.Value.Find(n, 1) is [var i, ..] ? i : -1) with { Asked = said.Trim() };
 
     /// <summary>The apps and services there are to choose from, with their names.</summary>
     public List<(string Id, string Name)> There()
@@ -352,6 +355,7 @@ internal sealed class FairPrizes(MainWindow window, Finds finds, Taste taste)
             if (helper.Plan is { } ask) plan = await ask(new(words, 30) { Titles = titles, Series = series, Videos = videos, Games = [.. games.Take(400).Select(g => $"{g.Game.Title} · {g.Game.Detail}")] }, ct).WaitAsync(TimeSpan.FromSeconds(45), ct);
             else if (titles && helper.Suggest is { } name) plan = new() { Titles = await name(new(words, 24) { Series = series }, ct).WaitAsync(TimeSpan.FromSeconds(40), ct) ?? [] };
             else return (null, Helped.Nobody, null);
+            if (plan?.TakenBack == true) throw new WishTakenBack();
             var any = plan is not null && plan.Titles.Count + plan.Searches.Count + plan.Games.Count > 0;
             VlcEngine.Log($"fair: the assistant {(any ? $"named {plan!.Titles.Count} titles, {plan.Searches.Count} searches and {plan.Games.Count} games" : "had nothing")}");
             return any ? (plan, Helped.Yes, null) : (null, Helped.Failed, plan?.Wrong);

@@ -461,6 +461,7 @@ internal sealed partial class FairScreen : Screen, ITakesSpeech
             case At.Home when !Group || _table.Count == 0: return false;
             case At.Home: Table(); return true;
             case At.Table: return false;
+            case At.Make: return TakeBack();
             case At.Rip or At.Game: Choose(_pack!); return true;
             default: if (Group) Table(); else Home(); return true;
         }
