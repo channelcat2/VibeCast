@@ -297,11 +297,11 @@ internal sealed class QuickBar : Grid
     private FrameworkElement Head(BarCard card)
     {
         var head = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
-        if (_above.Count > 0) head.Children.Add(Centred("M14.5 5.5L8 12 14.5 18.5", 28, Ui.Dim, 2.4).Margin(0, 4, 12, 0));
+        if (_above.Count > 0) head.Children.Add(Centred("M14.5 5.5L8 12 14.5 18.5", 28, Theming.Dim, 2.4).Margin(0, 4, 12, 0));
         head.Children.Add(Line(card.Title, 32, Ui.Text, true));
         if (card.About.Length > 0)
         {
-            var about = Line(card.About, 22, Ui.Dim, false);
+            var about = Line(card.About, 22, Theming.Dim, false);
             (about.TextTrimming, about.MaxWidth, about.VerticalAlignment) = (TextTrimming.CharacterEllipsis, 900, VerticalAlignment.Bottom);
             head.Children.Add(about.Margin(18, 0, 0, 3.5)); // On one line with the title.
         }
@@ -341,9 +341,12 @@ internal sealed class QuickBar : Grid
     }
 
     private static SolidColorBrush Ink(Color c) => new(c);
-    private static readonly Color White = ((SolidColorBrush)Ui.Text).Color, Grey = ((SolidColorBrush)Ui.Dim).Color, Black = ((SolidColorBrush)Ui.OnAccent).Color, BlackSoft = Color.FromArgb(0xC8, 0x14, 0x11, 0x0A);
+    private static Color White => Theming.Now.Text;
+    private static Color Grey => Theming.Now.Dim;
+    private static Color Black => Theming.Now.OnAccent;
+    private static Color BlackSoft => Thin(Black, 0xC8);
     /// <summary>The same colour with some white in it, for thin lines on dark glass.</summary>
-    private static Color Light(Color c) => Color.FromRgb((byte)(c.R + (255 - c.R) * 0.45), (byte)(c.G + (255 - c.G) * 0.45), (byte)(c.B + (255 - c.B) * 0.45));
+    private static Color Light(Color of) => Theming.Now.Tint(of) is var c ? Color.FromRgb((byte)(c.R + (255 - c.R) * 0.45), (byte)(c.G + (255 - c.G) * 0.45), (byte)(c.B + (255 - c.B) * 0.45)) : default;
     private static Color Thin(Color c, byte a) => Color.FromArgb(a, c.R, c.G, c.B);
 
     private Item Button(BarSection s, int index)
@@ -353,9 +356,9 @@ internal sealed class QuickBar : Grid
         Centre(inside);
         var pulse = new ScaleTransform(1, 1);
         (inside.RenderTransform, inside.RenderTransformOrigin) = (pulse, Middle);
-        var disc = new Ellipse { Width = Round, Height = Round, Fill = back };
+        var disc = new LookBorder { Width = Round, Height = Round, CornerRadius = new CornerRadius(Round / 2), Background = back };
         var round = new Grid { Width = Round, Height = Round, HorizontalAlignment = HorizontalAlignment.Center, Children = { disc, inside } };
-        if (s.News is { } news) round.Children.Add(Sign(Centred(news, 17, Ui.OnAccent, 2.8)));
+        if (s.News is { } news) round.Children.Add(Sign(Centred(news, 17, Theming.OnAccent, 2.8)));
         var (size, move) = (new ScaleTransform(1, 1), new TranslateTransform());
         var words = Mid(s.Name, 23, name, ItemWide - 4);
         words.FontWeight = FontWeights.SemiBold;
@@ -389,7 +392,7 @@ internal sealed class QuickBar : Grid
         Centre(what);
         return new()
         {
-            MinWidth = 32, Height = 32, CornerRadius = new CornerRadius(16), Background = Ui.Accent, BorderBrush = Ui.Background, BorderThickness = new Thickness(3), Child = what,
+            MinWidth = 32, Height = 32, CornerRadius = new CornerRadius(16), Background = Theming.Accent, BorderBrush = Theming.Ground, BorderThickness = new Thickness(3), Child = what,
             HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, -6, -8, 0),
         };
     }
@@ -470,10 +473,10 @@ internal sealed class QuickBar : Grid
         }
         var all = new Grid { Children = { inside } };
         if (s.Item.Progress is not null) all.Children.Add(share = new Rectangle { Fill = line, Height = 4, RadiusX = 2, RadiusY = 2, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(10, 0, 0, -4) });
-        if (s.Count > 0) all.Children.Add(Sign(Line(s.Count > 9 ? "9+" : $"{s.Count}", 17, Ui.OnAccent, true).Margin(6, 0, 6, 0)));
+        if (s.Count > 0) all.Children.Add(Sign(Line(s.Count > 9 ? "9+" : $"{s.Count}", 17, Theming.OnAccent, true).Margin(6, 0, 6, 0)));
         if (key > 0) all.Children.Add(new Border { Child = Line($"{key}", 17, quiet, true), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 10, 6) });
         var size = new ScaleTransform(1, 1);
-        var box = new Border
+        var box = new LookBorder
         {
             Child = all, Width = wide, MinWidth = s.Kind == SpotKind.Tile ? 184 : 0, Height = tall, Padding = pad, CornerRadius = new CornerRadius(round), Background = bare ? Brushes.Transparent : rest, Margin = new Thickness(6, 0, 6, 0), Cursor = Cursors.Hand, RenderTransform = size, RenderTransformOrigin = Middle,
         };

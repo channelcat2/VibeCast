@@ -13,12 +13,12 @@ public sealed class ProfileScreen : Screen, ITakesSpeech
     SpokenBox? ITakesSpeech.Box => Writing_ ? _pad.Box : null;
     private const int Across = 10, Tile = 96, High = 3; // Three lines hold the longest list, and everything below stays where it is.
     private readonly Func<Profile, Task<string?>> _save;
-    private readonly Border _large = new() { Width = 440, Height = 500, HorizontalAlignment = HorizontalAlignment.Center };
+    private readonly LookBorder _large = new() { Width = 440, Height = 500, HorizontalAlignment = HorizontalAlignment.Center };
     private readonly List<AvatarView> _small = [];
     private readonly DispatcherTimer _show = new() { Interval = TimeSpan.FromMilliseconds(3600) };
     private AvatarView? _shown;
     private int _step;
-    private readonly TextBlock _name = Ui.Label("", 44, bold: true, maxWidth: 420), _status = Ui.Label("", 22, Ui.Dim, maxWidth: 1000);
+    private readonly TextBlock _name = Ui.Label("", 44, bold: true, maxWidth: 420), _status = Ui.Label("", 22, Theming.Dim, maxWidth: 1000);
     private readonly StackPanel _choices = new() { VerticalAlignment = VerticalAlignment.Center };
     private readonly Grid _page = new() { Width = 1560, HorizontalAlignment = HorizontalAlignment.Center };
     private readonly List<List<Spot>> _rows = [];
@@ -55,7 +55,7 @@ public sealed class ProfileScreen : Screen, ITakesSpeech
         _choices.Children.Add(_tabs.Margin(0, 20, 0, 14));
         _choices.Children.Add(_grid);
         _choices.Children.Add(_called.Margin(4, 0, 0, 0));
-        _choices.Children.Add(Ui.Label("Colour", 22, Ui.Dim).Margin(4, 14, 0, 8));
+        _choices.Children.Add(Ui.Label("Colour", 22, Theming.Dim).Margin(4, 14, 0, 8));
         _colours = [.. Enumerable.Range(0, Faces.Colours).Select(c => Make(new System.Windows.Shapes.Ellipse { Width = 46, Height = 46, Fill = new SolidColorBrush(Faces.Tone(c)) }, 60, "", () => _now.Colour == c, () => _now = _now with { Colour = c }))];
         _choices.Children.Add(Line(_colours));
         Tab(at);
@@ -133,7 +133,7 @@ public sealed class ProfileScreen : Screen, ITakesSpeech
 
     private Spot Make(UIElement what, double size, string name, Func<bool> chosen, Action choose, double round = 0)
     {
-        var ring = new Border { Width = size, Height = size, CornerRadius = new CornerRadius(round > 0 ? round : size / 2), BorderThickness = new Thickness(4), Margin = new Thickness(0, 0, 8, 8), Child = what, Cursor = Cursors.Hand, Background = round > 0 ? Ui.Panel : Brushes.Transparent };
+        var ring = new LookBorder { Width = size, Height = size, CornerRadius = new CornerRadius(round > 0 ? round : size / 2), BorderThickness = new Thickness(4), Margin = new Thickness(0, 0, 8, 8), Child = what, Cursor = Cursors.Hand, Background = round > 0 ? Theming.Panel : Brushes.Transparent };
         ((FrameworkElement)what).HorizontalAlignment = HorizontalAlignment.Center;
         ((FrameworkElement)what).VerticalAlignment = VerticalAlignment.Center;
         var spot = new Spot(ring, chosen, choose, name);
@@ -164,7 +164,7 @@ public sealed class ProfileScreen : Screen, ITakesSpeech
             {
                 var (s, on) = (_rows[r][c], here && r == _row - Top && c == _column);
                 if (on) name = s.Name;
-                s.Ring.BorderBrush = on ? Brushes.White : s.Chosen() ? Ui.Accent : Brushes.Transparent;
+                s.Ring.BorderBrush = on ? Brushes.White : s.Chosen() ? Theming.Accent : Brushes.Transparent;
             }
         if (name.Length == 0 && _tab is { } place) name = Wardrobe.On(_now.Avatar, place)?.Name ?? "";
         _called.Text = name.Length > 0 ? name : _tab is null ? Avatar.NameOf(Avatar.IdOf(_now.Avatar, _now.Face)) : " ";
@@ -186,7 +186,7 @@ public sealed class ProfileScreen : Screen, ITakesSpeech
         }
         foreach (var v in _small.Append(_shown!)) if (v.Colour != _now.Colour) v.Colour = _now.Colour;
         _name.Text = _now.Name.Length > 0 ? _now.Name : "Name";
-        _name.Foreground = _now.Name.Length > 0 ? Ui.Text : Ui.Dim;
+        _name.Foreground = _now.Name.Length > 0 ? Ui.Text : Theming.Dim;
     }
 
     /// <summary>What there is to see of it, one after the other: it waves, watches a film, plays, and feels something in between.</summary>

@@ -26,12 +26,12 @@ internal static class NeedLook
 
     /// <summary>The colour and the sign of how it stands. Never the colour alone.</summary>
     public static (Brush Tone, string Sign) Sign(string how) => how == HasIs.Ready ? (Green, MenuIcons.Check)
-        : how == HasIs.Accept ? (Ui.Accent, MenuIcons.Mail) : HasIs.Lacks(how) ? (Ui.Accent, "M12 5V13.5M12 18.5V18.51") : (Ui.Dim, MenuIcons.Clock);
+        : how == HasIs.Accept ? (Theming.Accent, MenuIcons.Mail) : HasIs.Lacks(how) ? (Theming.Accent, "M12 5V13.5M12 18.5V18.51") : (Theming.Dim, MenuIcons.Clock);
 
     public static Border Badge(string drawing, Brush fill, double size) => new()
     {
-        Width = size, Height = size, CornerRadius = new CornerRadius(size / 2), Background = fill, BorderBrush = Ui.Background, BorderThickness = new Thickness(3),
-        Child = Centred(MenuIcons.Draw(drawing, size * 0.5, Ui.OnAccent, 3.2)),
+        Width = size, Height = size, CornerRadius = new CornerRadius(size / 2), Background = fill, BorderBrush = Theming.Ground, BorderThickness = new Thickness(3),
+        Child = Centred(MenuIcons.Draw(drawing, size * 0.5, Theming.OnAccent, 3.2)),
     };
 
     public static T Centred<T>(T e) where T : FrameworkElement { (e.HorizontalAlignment, e.VerticalAlignment) = (HorizontalAlignment.Center, VerticalAlignment.Center); return e; }
@@ -50,12 +50,12 @@ internal static class NeedLook
             top.Children.Add(badge);
         }
         TextBlock Line(string text, double size, Brush ink, bool bold = false) { var t = Ui.Label(text, size, ink, bold, wide); t.TextWrapping = TextWrapping.NoWrap; return t; }
-        var all = Ui.Stack(top, Line(name, 22, faint ? Ui.Dim : Ui.Text, true).Margin(2, 10, 0, 0), Line(state, 18, tone).Margin(2, 1, 0, 0));
+        var all = Ui.Stack(top, Line(name, 22, faint ? Theming.Dim : Ui.Text, true).Margin(2, 10, 0, 0), Line(state, 18, tone).Margin(2, 1, 0, 0));
         if (press is not null)
-            all.Children.Add(new Border
+            all.Children.Add(new LookBorder
             {
-                Background = Ui.Accent, CornerRadius = new CornerRadius(12), Padding = new Thickness(14, 5, 14, 7), Margin = new Thickness(0, 10, 0, 0), HorizontalAlignment = HorizontalAlignment.Left,
-                Child = Line(press, 19, Ui.OnAccent, true),
+                Background = Theming.Accent, CornerRadius = new CornerRadius(12), Padding = new Thickness(14, 5, 14, 7), Margin = new Thickness(0, 10, 0, 0), HorizontalAlignment = HorizontalAlignment.Left,
+                Child = Line(press, 19, Theming.OnAccent, true),
             });
         (all.Width, all.Height) = (wide + 8, high + (small ? 68 : 116));
         return all;
@@ -70,7 +70,7 @@ public sealed class PartyStartScreen : Screen
     private readonly Together _together;
     private readonly PartyStrip _people = new(Width1), _apps = new(Width1);
     private readonly ChipRow _do = new() { HorizontalAlignment = HorizontalAlignment.Left };
-    private readonly TextBlock _nobody = Ui.Label("", 22, Ui.Dim, maxWidth: 1300), _help = Ui.Label("Looking for your apps…", 22, Ui.Dim, maxWidth: 1500);
+    private readonly TextBlock _nobody = Ui.Label("", 22, Theming.Dim, maxWidth: 1300), _help = Ui.Label("Looking for your apps…", 22, Theming.Dim, maxWidth: 1500);
     private readonly HashSet<string> _who = [], _what = [];
     private List<Together.Wanted> _offers = [];
     private int _row = 2;
@@ -79,7 +79,7 @@ public sealed class PartyStartScreen : Screen
     public PartyStartScreen(MainWindow window)
     {
         (_window, _together) = (window, window.Together);
-        var all = Ui.Stack(Ui.Label("Start a party", 52, bold: true), Ui.Label("Watch films and play games together. Everyone uses their own accounts.", 24, Ui.Dim).Margin(2, 2, 0, 0),
+        var all = Ui.Stack(Ui.Label("Start a party", 52, bold: true), Ui.Label("Watch films and play games together. Everyone uses their own accounts.", 24, Theming.Dim).Margin(2, 2, 0, 0),
             Ui.Label("Who's coming?", 28, bold: true).Margin(2, 30, 0, 6), _nobody.Margin(2, 4, 0, 0), _people.Margin(-12, 0, 0, 0),
             Ui.Label("What should everyone have?", 28, bold: true).Margin(2, 22, 0, 2), _help.Margin(2, 0, 0, 10), _apps.Margin(-12, 0, 0, 0), _do.Margin(0, 26, 0, 0));
         (all.HorizontalAlignment, all.VerticalAlignment, all.Margin) = (HorizontalAlignment.Left, VerticalAlignment.Center, new Thickness(Side, 0, 0, 0));
@@ -119,7 +119,7 @@ public sealed class PartyStartScreen : Screen
         {
             var (app, on) = (o.Need.App, _what.Contains(o.Need.App));
             var state = o.Is == HasIs.Ready ? "You have this" : app == PartyItem.Game && o.Is == HasIs.Missing ? "Not installed" : HasIs.Say(o.Is);
-            return (NeedLook.Card(app, HasIs.Short(o.Need), state, Ui.Dim, on ? NeedLook.Badge(MenuIcons.Check, Ui.Accent, 44) : NeedLook.Badge(MenuIcons.Plus, Ui.Dim, 44), faint: !on, small: true), app, (Action)(() => { if (!_what.Remove(app)) _what.Add(app); Fill(); }));
+            return (NeedLook.Card(app, HasIs.Short(o.Need), state, Theming.Dim, on ? NeedLook.Badge(MenuIcons.Check, Theming.Accent, 44) : NeedLook.Badge(MenuIcons.Plus, Theming.Dim, 44), faint: !on, small: true), app, (Action)(() => { if (!_what.Remove(app)) _what.Add(app); Fill(); }));
         }));
         Go(_row);
     }
@@ -129,11 +129,11 @@ public sealed class PartyStartScreen : Screen
         var on = _who.Contains(p.Id);
         var face = PartyLook.Member(p, 104, p.Online ? PartyIs.Nothing : PartyIs.Offline);
         face.HorizontalAlignment = HorizontalAlignment.Center;
-        var badge = on ? NeedLook.Badge(MenuIcons.Check, Ui.Accent, 42) : NeedLook.Badge(MenuIcons.Plus, Ui.Dim, 42);
+        var badge = on ? NeedLook.Badge(MenuIcons.Check, Theming.Accent, 42) : NeedLook.Badge(MenuIcons.Plus, Theming.Dim, 42);
         (badge.HorizontalAlignment, badge.VerticalAlignment) = (HorizontalAlignment.Right, VerticalAlignment.Bottom);
         var top = new Grid { Width = 136, Children = { face, badge } };
-        var name = Ui.Label(p.Name, 21, on ? Ui.Text : Ui.Dim, true, 150);
-        var state = Ui.Label(p.Online ? "Online" : "Offline", 17, Ui.Dim);
+        var name = Ui.Label(p.Name, 21, on ? Ui.Text : Theming.Dim, true, 150);
+        var state = Ui.Label(p.Online ? "Online" : "Offline", 17, Theming.Dim);
         name.TextWrapping = TextWrapping.NoWrap;
         name.HorizontalAlignment = state.HorizontalAlignment = HorizontalAlignment.Center;
         var all = Ui.Stack(top, name.Margin(0, 6, 0, 0), state);
@@ -188,7 +188,7 @@ public sealed class PartySetupScreen : Screen
     private const int MostRows = 4;
     private readonly MainWindow _window;
     private readonly Together _together;
-    private readonly TextBlock _about = Ui.Label("", 25, Ui.Dim, maxWidth: 1500), _help = Ui.Label("", 22, Ui.Dim, maxWidth: 1500), _everyone = Ui.Label("Everyone", 28, bold: true);
+    private readonly TextBlock _about = Ui.Label("", 25, Theming.Dim, maxWidth: 1500), _help = Ui.Label("", 22, Theming.Dim, maxWidth: 1500), _everyone = Ui.Label("Everyone", 28, bold: true);
     private readonly PartyStrip _steps = new(Across);
     private readonly StackPanel _heads = new() { Orientation = Orientation.Horizontal }, _lines = new();
     private readonly TranslateTransform _slide = new();
@@ -256,7 +256,7 @@ public sealed class PartySetupScreen : Screen
             var line = new StackPanel { Orientation = Orientation.Horizontal };
             line.Children.Add(new Grid { Width = 84, Children = { NeedLook.Centred(Faces.Of(who, 60)) } });
             var name = Ui.Label(_together.Name(id), 24, bold: true, maxWidth: NameWide - 20);
-            var state = Ui.Label(party.Host == id && _together.LackingOf(id).Count == 0 ? $"Host  ·  {_together.Standing(id)}" : _together.Standing(id), 18, Ui.Dim, maxWidth: NameWide - 20);
+            var state = Ui.Label(party.Host == id && _together.LackingOf(id).Count == 0 ? $"Host  ·  {_together.Standing(id)}" : _together.Standing(id), 18, Theming.Dim, maxWidth: NameWide - 20);
             name.TextWrapping = state.TextWrapping = TextWrapping.NoWrap;
             var words = Ui.Stack(name, state);
             (words.Width, words.VerticalAlignment) = (NameWide, VerticalAlignment.Center);
@@ -272,10 +272,10 @@ public sealed class PartySetupScreen : Screen
             if (_together.MayAddToPlex(id))
             {
                 act = () => _together.AddToPlex(id);
-                line.Children.Add(new Border { Background = Ui.Accent, CornerRadius = new CornerRadius(12), Padding = new Thickness(18, 7, 18, 9), Margin = new Thickness(16, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, Child = Ui.Label("Add to Plex", 21, Ui.OnAccent, true) });
+                line.Children.Add(new LookBorder { Background = Theming.Accent, CornerRadius = new CornerRadius(12), Padding = new Thickness(18, 7, 18, 9), Margin = new Thickness(16, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, Child = Ui.Label("Add to Plex", 21, Theming.OnAccent, true) });
             }
             else if (id != _window.Link.Me?.Id) act = () => _window.ShowMenu(null, () => _together.ForPerson(id), who.Name);
-            var box = new Border { Child = line, Height = RowHigh - 6, Width = Across - 10, Margin = new Thickness(0, 0, 0, 6), BorderThickness = new Thickness(3), CornerRadius = new CornerRadius(18), Background = Ui.Panel, Padding = new Thickness(8, 0, 12, 0), Cursor = Cursors.Hand };
+            var box = new LookBorder { Child = line, Height = RowHigh - 6, Width = Across - 10, Margin = new Thickness(0, 0, 0, 6), BorderThickness = new Thickness(3), CornerRadius = new CornerRadius(18), Background = Theming.Panel, Padding = new Thickness(8, 0, 12, 0), Cursor = Cursors.Hand };
             var at = _people.Count;
             box.MouseLeftButtonUp += (_, e) => { e.Handled = true; _person = at; Go(1); act?.Invoke(); };
             _people.Add((id, box, act));
@@ -306,7 +306,7 @@ public sealed class PartySetupScreen : Screen
         for (var i = 0; i < _people.Count; i++)
         {
             var on = row == 1 && i == _person;
-            (_people[i].Box.BorderBrush, _people[i].Box.Background) = (on ? Ui.Accent : Brushes.Transparent, on ? Ui.PanelHigh : Ui.Panel);
+            (_people[i].Box.BorderBrush, _people[i].Box.Background) = (on ? Theming.Accent : Brushes.Transparent, on ? Theming.PanelHigh : Theming.Panel);
         }
         Ui.Animate(_slide, TranslateTransform.YProperty, -Math.Clamp(_person - 1, 0, Math.Max(0, _people.Count - MostRows)) * RowHigh, 200);
         Explain();

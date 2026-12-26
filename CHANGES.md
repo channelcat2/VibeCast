@@ -7,6 +7,9 @@ The app shows this list when a new version is ready, after an update, and under 
 - Cable TV: choosing a provider goes right into its set, and changing it later comes back out of it
 - Cable TV: icons say what each channel is about, in the guide and when you change channels
 - Play for it: the Assistant decides what is rare by your wish, such as an award-winning short among terrible videos
+- The menus take on the look of your home page theme, from the bar at the bottom to Settings, dialogs and the keyboard
+- Pixel quest has pixel corners and grass, Neon drive neon tubes, Paper valley paper hills, and Holiday town a garland
+- The Classic theme keeps the menus as they were, and each profile has the look of its own theme
 
 ## 0.1.273
 - Play for it: tickets you make are kept, and show only with the source they were made for, such as Retro games or YouTube

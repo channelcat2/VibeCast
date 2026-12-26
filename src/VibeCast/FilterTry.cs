@@ -18,7 +18,7 @@ public sealed class FilterTry
     private readonly MainWindow _window;
     private readonly OverlayWindow _overlay;
     private readonly Border _panel;
-    private readonly TextBlock _name = Ui.Label("", 29, bold: true), _which = Ui.Label("", 19, Ui.Dim), _preset = Ui.Label("", 29, bold: true), _whichPreset = Ui.Label("", 19, Ui.Dim), _hint = Ui.Label("", 19, Ui.Dim);
+    private readonly TextBlock _name = Ui.Label("", 29, bold: true), _which = Ui.Label("", 19, Theming.Dim), _preset = Ui.Label("", 29, bold: true), _whichPreset = Ui.Label("", 19, Theming.Dim), _hint = Ui.Label("", 19, Theming.Dim);
     private readonly StackPanel _presets;
     private readonly DispatcherTimer _tick = new() { Interval = TimeSpan.FromMilliseconds(200) };
     private FilterSteps? _steps;
@@ -40,9 +40,9 @@ public sealed class FilterTry
         _presets.HorizontalAlignment = HorizontalAlignment.Right;
         DockPanel.SetDock(_presets, Dock.Right);
         _hint.HorizontalAlignment = HorizontalAlignment.Left;
-        _panel = new Border
+        _panel = new LookBorder
         {
-            Background = Ui.Background, BorderBrush = Ui.PanelHigh, BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(28), Padding = new Thickness(26, 14, 34, 14), Width = Wide, Height = High,
+            Background = Theming.Ground, BorderBrush = Theming.Frame, BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(28), Padding = new Thickness(26, 14, 34, 14), Width = Wide, Height = High,
             Child = Ui.Stack(new DockPanel { Height = 58, LastChildFill = false, Children = { _presets, filters } }, _hint.Margin(8, 6, 0, 0)),
         };
         _overlay = new OverlayWindow(window, _panel);
@@ -58,7 +58,7 @@ public sealed class FilterTry
         }
         Border Arrow(string shape, Nav key)
         {
-            var b = new Border { Padding = new Thickness(5), Background = Brushes.Transparent, Cursor = Cursors.Hand, Child = MenuIcons.Draw(shape, 30, Ui.Accent, 2.6) };
+            var b = new LookBorder { Padding = new Thickness(5), Background = Brushes.Transparent, Cursor = Cursors.Hand, Child = MenuIcons.Draw(shape, 30, Theming.Accent, 2.6) };
             b.MouseLeftButtonUp += (_, e) => { e.Handled = true; OnNav(key); };
             return b;
         }

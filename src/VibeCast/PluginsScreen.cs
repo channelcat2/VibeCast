@@ -12,9 +12,9 @@ internal sealed class PluginsScreen : Screen
     private readonly PluginManager _all;
     private readonly Action<string> _open;
     private readonly MenuList _list = new(62, 24) { Active = false, HorizontalAlignment = HorizontalAlignment.Left };
-    private readonly Border _detail = new()
+    private readonly LookBorder _detail = new()
     {
-        CornerRadius = new CornerRadius(26), Background = Ui.Panel, Padding = new Thickness(34, 32, 34, 32), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top,
+        CornerRadius = new CornerRadius(26), Background = Theming.Panel, Padding = new Thickness(34, 32, 34, 32), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top,
     };
     private readonly Dictionary<MenuItem, string> _ids = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<string, string> _said = [];
@@ -130,39 +130,39 @@ internal sealed class PluginsScreen : Screen
         var release = p?.Newest(PluginApi.Oldest, PluginApi.Version);
         var requires = m?.Requires ?? release?.Requires;
         var lines = new List<(string Text, Brush Colour)>();
-        if (item.Label == Restart) lines.Add(($"Updates are ready and will be installed when VibeCast restarts: {string.Join(", ", _all.Waiting.Select(w => $"{w.Name} {w.Version}"))}. Press OK to restart. VibeCast reopens automatically.", Ui.Dim));
-        else if (item.Label == UpdateAll) lines.Add(($"{string.Join(". ", _all.Outdated.Select(o => $"{o.Name}: {o.Version} to {_all.NewerOf(o)!.Version}"))}. Press OK to download {(_all.Outdated.Count == 1 ? "it" : "them all")}.", Ui.Dim));
+        if (item.Label == Restart) lines.Add(($"Updates are ready and will be installed when VibeCast restarts: {string.Join(", ", _all.Waiting.Select(w => $"{w.Name} {w.Version}"))}. Press OK to restart. VibeCast reopens automatically.", Theming.Dim));
+        else if (item.Label == UpdateAll) lines.Add(($"{string.Join(". ", _all.Outdated.Select(o => $"{o.Name}: {o.Version} to {_all.NewerOf(o)!.Version}"))}. Press OK to download {(_all.Outdated.Count == 1 ? "it" : "them all")}.", Theming.Dim));
         else if (item.Label == WhatsNew)
             foreach (var n in _all.NewsOfAll(false))
             {
-                lines.Add(($"{n.Name}   {n.Range}", Ui.Accent));
+                lines.Add(($"{n.Name}   {n.Range}", Theming.Accent));
                 foreach (var change in n.Versions.SelectMany(v => v.Items).Take(2)) lines.Add(("•  " + change, Ui.Text));
-                if (n.Versions.Sum(v => v.Items.Count) is > 2 and var count) lines.Add(($"And {count - 2} more changes", Ui.Dim));
+                if (n.Versions.Sum(v => v.Items.Count) is > 2 and var count) lines.Add(($"And {count - 2} more changes", Theming.Dim));
             }
-        else if (item.Label == "Check for updates") lines.Add(($"{_all.ListProblem ?? (_all.Looked is { } at ? $"Last checked at {at:t}." : "")} Updates are {(_shell.Settings.AutoUpdate ? "checked every hour and downloaded automatically when nothing is playing" : "not downloaded automatically, because automatic updates are off")}.", Ui.Dim));
-        else if (id is null) lines.Add((item.Help ?? "Plugins add things to VibeCast. They come from VibeCast's repository on GitHub, and each download is verified before it's used.", Ui.Dim));
+        else if (item.Label == "Check for updates") lines.Add(($"{_all.ListProblem ?? (_all.Looked is { } at ? $"Last checked at {at:t}." : "")} Updates are {(_shell.Settings.AutoUpdate ? "checked every hour and downloaded automatically when nothing is playing" : "not downloaded automatically, because automatic updates are off")}.", Theming.Dim));
+        else if (id is null) lines.Add((item.Help ?? "Plugins add things to VibeCast. They come from VibeCast's repository on GitHub, and each download is verified before it's used.", Theming.Dim));
         else
         {
-            lines.Add((p?.Description is { Length: > 0 } d ? d : m?.Description ?? "", Ui.Dim));
+            lines.Add((p?.Description is { Length: > 0 } d ? d : m?.Description ?? "", Theming.Dim));
             if (id is not null && _said.GetValueOrDefault(id) is { } said) lines.Add((said, Ui.Danger));
             if (_all.Problem(id!) is { } problem) lines.Add((problem, Ui.Danger));
-            if (requires is { Count: > 0 }) lines.Add(($"Requires {string.Join(" and ", requires.Keys.Select(_all.NameOf))}{(m is null ? ", which will also be added" : "")}.", Ui.Dim));
+            if (requires is { Count: > 0 }) lines.Add(($"Requires {string.Join(" and ", requires.Keys.Select(_all.NameOf))}{(m is null ? ", which will also be added" : "")}.", Theming.Dim));
             var newer = m is null ? null : _all.NewerOf(m);
             var still = m is null ? null : _all.RunsStill(m.Id);
-            if (newer is not null) lines.Add(($"Version {newer.Version} is available. Press OK for its settings and the update.", Ui.Accent));
-            else if (still is not null) lines.Add(($"Version {m!.Version} is ready and will be installed when VibeCast restarts.", Ui.Accent));
+            if (newer is not null) lines.Add(($"Version {newer.Version} is available. Press OK for its settings and the update.", Theming.Accent));
+            else if (still is not null) lines.Add(($"Version {m!.Version} is ready and will be installed when VibeCast restarts.", Theming.Accent));
             if (NewsOf(id!) is { Versions.Count: > 0 } news)
             {
                 var items = news.Versions.SelectMany(v => v.Items).ToList();
                 var few = items.Count <= MostChanges + 1 ? items.Count : MostChanges;
                 lines.Add(($"What's new since {news.Has}", Ui.Text));
                 foreach (var change in items.Take(few)) lines.Add(("•  " + change, Ui.Text));
-                if (items.Count > few) lines.Add(($"And {items.Count - few} more changes", Ui.Accent));
+                if (items.Count > few) lines.Add(($"And {items.Count - few} more changes", Theming.Accent));
             }
             if (m is not null && _all.TooNew(m) is { } later) lines.Add((_all.Coming(m.Id) == later ? $"Version {later} is ready and will be installed with the next VibeCast update."
-                : $"Version {later} requires a newer version of VibeCast. Update VibeCast to get it.", Ui.Dim));
+                : $"Version {later} requires a newer version of VibeCast. Update VibeCast to get it.", Theming.Dim));
             lines.Add((string.Join("   ·   ", new[] { m is not null ? $"Installed version: {still ?? m.Version}" : release is not null ? $"Version {release.Version}" : "", p?.Author is { Length: > 0 } a ? $"By {a}" : "",
-                m is null && release is not null ? $"{Math.Max(1, release.Size >> 20)} MB" : "" }.Where(s => s.Length > 0)), Ui.Dim));
+                m is null && release is not null ? $"{Math.Max(1, release.Size >> 20)} MB" : "" }.Where(s => s.Length > 0)), Theming.Dim));
             if (m is null) lines.Add(("Press OK to add it.", Ui.Text));
             else if (newer is null) lines.Add((_all.IsOn(m.Id) ? "Press OK for its settings." : "It's off. Press OK to turn it on or see its settings.", Ui.Text));
         }
@@ -170,9 +170,9 @@ internal sealed class PluginsScreen : Screen
         var key = item.Label + string.Join("\n", lines.Select(l => l.Text));
         if (key == _explained) return;
         _explained = key;
-        var icon = MenuIcons.Draw(item.Icon ?? MenuIcons.Plugin, 38, Ui.Accent);
+        var icon = MenuIcons.Draw(item.Icon ?? MenuIcons.Plugin, 38, Theming.Accent);
         icon.HorizontalAlignment = HorizontalAlignment.Center;
-        var badge = new Border { Width = 76, Height = 76, CornerRadius = new CornerRadius(22), Background = OptionsPage.Tint, Child = icon, HorizontalAlignment = HorizontalAlignment.Left };
+        var badge = new LookBorder { Width = 76, Height = 76, CornerRadius = new CornerRadius(22), Background = Theming.Tint, Child = icon, HorizontalAlignment = HorizontalAlignment.Left };
         var s = Ui.Stack(badge, Ui.Label(id is null && item.Label is not (Restart or UpdateAll or WhatsNew or "Check for updates") ? "Plugins" : item.Label, 32, bold: true).Margin(0, 22, 0, 0));
         foreach (var (text, colour) in lines.Where(l => l.Text.Length > 0)) s.Children.Add(Ui.Label(text, 22, colour).Margin(0, 12, 0, 0));
         _detail.Child = s;

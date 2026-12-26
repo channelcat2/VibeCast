@@ -83,7 +83,7 @@ public sealed partial class Launcher : Grid
     private readonly TranslateTransform _parallax = new(), _middleMove = new(0, AloneDrop), _heroMove = new(), _pageMove = new();
     private readonly ScaleTransform _depth = new();
     private readonly Rectangle _heroShade = new() { Width = 1500, Height = 760, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, IsHitTestVisible = false };
-    private readonly Rectangle _sheetShade = new() { Fill = Ui.Background, Opacity = 0, IsHitTestVisible = false };
+    private readonly Rectangle _sheetShade = new() { Fill = Theming.Ground, Opacity = 0, IsHitTestVisible = false };
     private readonly Image[] _art = [NewArt(), NewArt()];
     private readonly TextBlock _title = Ui.Label("", 72, bold: true, maxWidth: 1600), _subtitle = Ui.Label("", 28, Soft, maxWidth: 1600);
     private readonly TextBlock _clock = Ui.Label("", 34, bold: true), _date = Ui.Label("", 22, Soft);
@@ -664,6 +664,7 @@ public sealed partial class Launcher : Grid
         _discover.Forget();
         ArrangeCards(false);
         _theme.Take(HomeTheme.Of(Kept.Theme));
+        Dress(HomeTheme.Of(Kept.Theme));
         BuildChips();
         Paint(0);
     }

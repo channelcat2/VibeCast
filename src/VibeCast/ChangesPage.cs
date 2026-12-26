@@ -26,8 +26,8 @@ internal sealed class ChangesPage : Grid
     private readonly NewsView _view = new(24, false) { Margin = new Thickness(70, 0, 70, 0), Width = 1214, HorizontalAlignment = HorizontalAlignment.Left };
     private readonly WrapPanel _tabs = new() { Margin = new Thickness(70, 0, 70, 6) };
     private readonly TranslateTransform _rise = new();
-    private readonly TextBlock _title, _news = Ui.Label("", 23, Ui.Dim);
-    private readonly Rectangle _share = new() { Height = 6, RadiusX = 3, RadiusY = 3, Fill = Ui.Accent, HorizontalAlignment = HorizontalAlignment.Left };
+    private readonly TextBlock _title, _news = Ui.Label("", 23, Theming.Dim);
+    private readonly Rectangle _share = new() { Height = 6, RadiusX = 3, RadiusY = 3, Fill = Theming.Accent, HorizontalAlignment = HorizontalAlignment.Left };
     private readonly Grid _bar;
     private const double BarWidth = 700;
     private IReadOnlyList<News> _all = [];
@@ -43,12 +43,12 @@ internal sealed class ChangesPage : Grid
 
     public ChangesPage()
     {
-        Background = new SolidColorBrush(Color.FromRgb(0x0E, 0x10, 0x13)); // Solid, so that nothing shines through the text.
+        Background = Theming.Ground; // Solid, so that nothing shines through the text.
         Visibility = Visibility.Collapsed;
         var page = new Grid { RowDefinitions = { new() { Height = GridLength.Auto }, new() { Height = GridLength.Auto }, new() } };
         SizeChanged += (_, e) => page.MaxWidth = Middle.Beside(e.NewSize.Width) > 0 ? Middle.Width : double.PositiveInfinity;
         _title = Ui.Label("What's new", 50, bold: true);
-        _bar = new Grid { Width = BarWidth, HorizontalAlignment = HorizontalAlignment.Left, Children = { new Rectangle { Height = 6, RadiusX = 3, RadiusY = 3, Fill = Ui.Dim, Opacity = 0.3 }, _share } };
+        _bar = new Grid { Width = BarWidth, HorizontalAlignment = HorizontalAlignment.Left, Children = { new Rectangle { Height = 6, RadiusX = 3, RadiusY = 3, Fill = Theming.Dim, Opacity = 0.3 }, _share } };
         page.Children.Add(Ui.Stack(_title, _news.Margin(0, 8, 0, 0), _bar.Margin(0, 14, 0, 0)).Margin(70, 54, 70, 18));
         _view.RenderTransform = _rise;
         InHand.While(this, () => { if (_restart is not null) Say(_said, _share.Width / BarWidth, _restart); });
@@ -107,9 +107,9 @@ internal sealed class ChangesPage : Grid
         foreach (var n in _all)
         {
             var on = n.Name == name;
-            var (text, dim) = on ? (Brushes.Black, Brushes.Black) : ((Brush)Ui.Text, (Brush)Ui.Dim);
+            var (text, dim) = on ? (Brushes.Black, Brushes.Black) : ((Brush)Ui.Text, (Brush)Theming.Dim);
             var line = new StackPanel { Orientation = Orientation.Horizontal, Children = { MenuIcons.Draw(n.Icon, 26, text).Margin(0, 0, 12, 0), Ui.Label(n.Name, 24, text, true), Ui.Label(n.Range, 20, dim).Margin(14, 4, 0, 0) } };
-            var tab = new Border { Child = line, Background = on ? Ui.Accent : Ui.Panel, CornerRadius = new CornerRadius(16), Padding = new Thickness(20, 9, 22, 11), Margin = new Thickness(0, 0, 12, 12), Cursor = Cursors.Hand };
+            var tab = new LookBorder { Child = line, Background = on ? Theming.Accent : Theming.Panel, CornerRadius = new CornerRadius(16), Padding = new Thickness(20, 9, 22, 11), Margin = new Thickness(0, 0, 12, 12), Cursor = Cursors.Hand };
             tab.MouseLeftButtonUp += (_, e) => { e.Handled = true; Show(n.Name); };
             _tabs.Children.Add(tab);
         }

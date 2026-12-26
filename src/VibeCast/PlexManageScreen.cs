@@ -21,10 +21,10 @@ public sealed class PlexManageScreen : Screen
     private readonly MenuList _side = new(68, 26) { RestOpacity = 0.22, FollowsPointer = false, HorizontalAlignment = HorizontalAlignment.Left, Width = 270, Margin = new Thickness(SettingsScreen.Side, 10, 0, 24) };
     private readonly MenuList _list = new(62, 24) { Active = false, HorizontalAlignment = HorizontalAlignment.Left };
     private readonly Grid _right = new() { Margin = new Thickness(SettingsScreen.Side + 270 + 46, 0, 0, 0) };
-    private readonly Border _detail = new() { CornerRadius = new CornerRadius(26), Background = Ui.Panel, Padding = new Thickness(34, 32, 34, 34), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
-    private readonly Border _icon = new() { Width = 76, Height = 76, CornerRadius = new CornerRadius(22), Background = OptionsPage.Tint, HorizontalAlignment = HorizontalAlignment.Left };
+    private readonly LookBorder _detail = new() { CornerRadius = new CornerRadius(26), Background = Theming.Panel, Padding = new Thickness(34, 32, 34, 34), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
+    private readonly LookBorder _icon = new() { Width = 76, Height = 76, CornerRadius = new CornerRadius(22), Background = Theming.Tint, HorizontalAlignment = HorizontalAlignment.Left };
     private readonly System.Windows.Shapes.Rectangle _picture = new() { RadiusX = 14, RadiusY = 14, Height = 250, Visibility = Visibility.Collapsed };
-    private readonly TextBlock _title = Ui.Label("", 32, bold: true), _help = Ui.Label("", 22, Ui.Dim), _name = Ui.Label("Plex server", 50, bold: true);
+    private readonly TextBlock _title = Ui.Label("", 32, bold: true), _help = Ui.Label("", 22, Theming.Dim), _name = Ui.Label("Plex server", 50, bold: true);
     private readonly DispatcherTimer _tick = new() { Interval = TimeSpan.FromSeconds(Again) };
     private readonly CancellationTokenSource _cts = new();
     private readonly Dictionary<MenuItem, string?> _art = new(ReferenceEqualityComparer.Instance);
@@ -53,7 +53,7 @@ public sealed class PlexManageScreen : Screen
     public PlexManageScreen(MainWindow window, string section = Server)
     {
         (_window, _plex, _owner, _at) = (window, window.Server, window.OwnsPlex, section);
-        Background = Ui.Background;
+        Background = Theming.Ground;
         RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         RowDefinitions.Add(new RowDefinition());
         Children.Add(_name.Margin(SettingsScreen.Side, 54, SettingsScreen.Side, 10));
@@ -221,9 +221,9 @@ public sealed class PlexManageScreen : Screen
         var drawn = art ?? item.Icon ?? SettingsScreen.ServerIcon;
         if (drawn == _drawn) return;
         _drawn = drawn;
-        (_picture.Visibility, _icon.Visibility, _picture.Fill) = (art is null ? Visibility.Collapsed : Visibility.Visible, art is null ? Visibility.Visible : Visibility.Collapsed, Ui.PanelHigh);
+        (_picture.Visibility, _icon.Visibility, _picture.Fill) = (art is null ? Visibility.Collapsed : Visibility.Visible, art is null ? Visibility.Visible : Visibility.Collapsed, Theming.PanelHigh);
         if (art is not null) { ShowPicture(art); return; }
-        var mark = MenuIcons.Draw(drawn, 38, Ui.Accent);
+        var mark = MenuIcons.Draw(drawn, 38, Theming.Accent);
         mark.HorizontalAlignment = HorizontalAlignment.Center;
         _icon.Child = mark;
     }
@@ -375,7 +375,7 @@ public sealed class PlexManageScreen : Screen
     private void Invite()
     {
         if (_people is null || _resource is null) return;
-        var status = Ui.Label("The username or email address of their Plex account. Next, you choose what to share.", 24, Ui.Dim, maxWidth: 1100);
+        var status = Ui.Label("The username or email address of their Plex account. Next, you choose what to share.", 24, Theming.Dim, maxWidth: 1100);
         _window.Open(new WriteScreen("Invite to Plex", status, new WordPad("Username or email", "Next", 100, false, text =>
         {
             var to = text.Trim();

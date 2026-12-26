@@ -14,9 +14,9 @@ internal sealed class TroubleScreen : Grid
 {
     private const int In = 420, Change = 160;
     private readonly Image _before = new() { Stretch = Stretch.Fill, IsHitTestVisible = false }, _page = new() { Stretch = Stretch.Fill, IsHitTestVisible = false, Opacity = 0 };
-    private readonly Border _tile = new() { Width = 156, Height = 156, CornerRadius = new CornerRadius(38), HorizontalAlignment = HorizontalAlignment.Center };
+    private readonly LookBorder _tile = new() { Width = 156, Height = 156, CornerRadius = new CornerRadius(38), HorizontalAlignment = HorizontalAlignment.Center };
     private readonly System.Windows.Shapes.Rectangle _glow = new() { Opacity = 0, IsHitTestVisible = false };
-    private readonly TextBlock _title = Ui.Label("", 46, bold: true, maxWidth: 1300), _text = Ui.Label("", 26, Ui.Dim, maxWidth: 1100), _next = Ui.Label("", 21, Ui.Dim, maxWidth: 1100), _known = Ui.Label("", 20, Ui.Dim, maxWidth: 1000);
+    private readonly TextBlock _title = Ui.Label("", 46, bold: true, maxWidth: 1300), _text = Ui.Label("", 26, Theming.Dim, maxWidth: 1100), _next = Ui.Label("", 21, Theming.Dim, maxWidth: 1100), _known = Ui.Label("", 20, Theming.Dim, maxWidth: 1000);
     private readonly ChipRow _chips = new() { HorizontalAlignment = HorizontalAlignment.Center, Active = true, HoverFocus = true };
     private readonly Border _details;
     private readonly StackPanel _words, _all;
@@ -26,14 +26,14 @@ internal sealed class TroubleScreen : Grid
 
     public TroubleScreen()
     {
-        Background = Ui.Background;
+        Background = Theming.Ground;
         Visibility = Visibility.Collapsed;
         ClipToBounds = true;
         foreach (var t in new[] { _title, _text, _next }) (t.HorizontalAlignment, t.TextAlignment) = (HorizontalAlignment.Center, TextAlignment.Center);
         _known.LineHeight = 31;
-        _details = new Border
+        _details = new LookBorder
         {
-            CornerRadius = new CornerRadius(18), Background = Ui.Panel, Padding = new Thickness(30, 22, 30, 24), HorizontalAlignment = HorizontalAlignment.Center, Child = _known,
+            CornerRadius = new CornerRadius(18), Background = Theming.Panel, Padding = new Thickness(30, 22, 30, 24), HorizontalAlignment = HorizontalAlignment.Center, Child = _known,
             Visibility = Visibility.Collapsed,
         };
         _chips.Add("Try again", () => TryAgain?.Invoke()).Icon(MenuIcons.Reload);

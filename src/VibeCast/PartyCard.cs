@@ -18,8 +18,8 @@ internal sealed class PartyCard
     private readonly MainWindow _window;
     private readonly Together _together;
     private readonly OverlayWindow _overlay;
-    private readonly Border _picture = new() { Width = ThumbWide, Height = ThumbHigh, VerticalAlignment = VerticalAlignment.Center };
-    private readonly TextBlock _what = Ui.Label("", 21, Ui.Accent, true), _title = Ui.Label("", 32, bold: true), _sum = Ui.Label("", 19, Ui.Dim);
+    private readonly LookBorder _picture = new() { Width = ThumbWide, Height = ThumbHigh, VerticalAlignment = VerticalAlignment.Center };
+    private readonly TextBlock _what = Ui.Label("", 21, Theming.Accent, true), _title = Ui.Label("", 32, bold: true), _sum = Ui.Label("", 19, Theming.Dim);
     private readonly StackPanel _faces = new() { Orientation = Orientation.Horizontal };
     private readonly DispatcherTimer _tick = new(DispatcherPriority.Normal) { Interval = TimeSpan.FromMilliseconds(300) };
     /// <summary>Takes the window away when nothing else does, whatever became of the rest.</summary>
@@ -44,14 +44,14 @@ internal sealed class PartyCard
         var words = Ui.Stack(_what, _title.Margin(0, 1, 0, 8), new DockPanel { Children = { _faces, _sum.Margin(14, 0, 0, 0) } });
         (words.VerticalAlignment, words.Margin) = (VerticalAlignment.Center, new Thickness(26, 0, 8, 0));
         DockPanel.SetDock(_picture, Dock.Left);
-        var all = new Border
+        var all = new LookBorder
         {
-            Background = Ui.Background, BorderBrush = Ui.PanelHigh, BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(28), Padding = new Thickness(24, 14, 24, 14), Cursor = Cursors.Hand, RenderTransform = _come,
+            Background = Theming.Ground, BorderBrush = Theming.Frame, BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(28), Padding = new Thickness(24, 14, 24, 14), Cursor = Cursors.Hand, RenderTransform = _come,
             Child = new DockPanel { Children = { _picture, words } },
         };
         all.MouseLeftButtonUp += (_, e) => { e.Handled = true; Close(); if (_together.MayGo) _together.Go(); else _together.OpenPanel(); };
-        all.MouseEnter += (_, _) => all.BorderBrush = Ui.Accent;
-        all.MouseLeave += (_, _) => all.BorderBrush = Ui.PanelHigh;
+        all.MouseEnter += (_, _) => all.BorderBrush = Theming.Accent;
+        all.MouseLeave += (_, _) => all.BorderBrush = Theming.Frame;
         _overlay = new OverlayWindow(window, all);
         _tick.Tick += (_, _) => Look();
         _last = new(_ => { if (_handle != 0) Rescue.Hide(_handle); });
@@ -173,11 +173,11 @@ internal sealed class PartyTab
         (_window, _together) = (window, together);
         var lines = MenuIcons.Draw("M4 6.5H20M4 12H20M4 17.5H20", 34, Ui.Text, 2.2);
         (lines.HorizontalAlignment, lines.VerticalAlignment) = (HorizontalAlignment.Center, VerticalAlignment.Center);
-        _news = new Border { Width = 30, Height = 30, CornerRadius = new CornerRadius(15), Background = Ui.Accent, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, -6, -6, 0), Visibility = Visibility.Collapsed };
-        _box = new Border { Width = Round, Height = Round, CornerRadius = new CornerRadius(Round / 2), Background = QuickBar.Glass, BorderBrush = QuickBar.Edge, BorderThickness = new Thickness(2), Cursor = Cursors.Hand, Child = new Grid { Children = { lines, _news } } };
+        _news = new LookBorder { Width = 30, Height = 30, CornerRadius = new CornerRadius(15), Background = Theming.Accent, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, -6, -6, 0), Visibility = Visibility.Collapsed };
+        _box = new LookBorder { Width = Round, Height = Round, CornerRadius = new CornerRadius(Round / 2), Background = QuickBar.Glass, BorderBrush = QuickBar.Edge, BorderThickness = new Thickness(2), Cursor = Cursors.Hand, Child = new Grid { Children = { lines, _news } } };
         (_box.HorizontalAlignment, _box.VerticalAlignment) = (HorizontalAlignment.Center, VerticalAlignment.Center);
         System.Windows.Automation.AutomationProperties.SetName(_box, "Menu");
-        _box.MouseEnter += (_, _) => _box.BorderBrush = Ui.Accent;
+        _box.MouseEnter += (_, _) => _box.BorderBrush = Theming.Accent;
         _box.MouseLeave += (_, _) => _box.BorderBrush = QuickBar.Edge;
         _box.MouseLeftButtonUp += (_, e) => { e.Handled = true; Hide(); _window.OpenQuickMenu(); };
         _overlay = new OverlayWindow(window, new Grid { Children = { _box } });
@@ -196,7 +196,7 @@ internal sealed class PartyTab
         {
             _sign = _together.NewsIcon;
             _news.Visibility = _sign is null ? Visibility.Collapsed : Visibility.Visible;
-            if (_sign is not null) { var icon = MenuIcons.Draw(_sign, 17, Ui.OnAccent, 2.8); (icon.HorizontalAlignment, icon.VerticalAlignment) = (HorizontalAlignment.Center, VerticalAlignment.Center); _news.Child = icon; }
+            if (_sign is not null) { var icon = MenuIcons.Draw(_sign, 17, Theming.OnAccent, 2.8); (icon.HorizontalAlignment, icon.VerticalAlignment) = (HorizontalAlignment.Center, VerticalAlignment.Center); _news.Child = icon; }
         }
         if (IsOpen) return;
         IsOpen = true;

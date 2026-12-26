@@ -47,6 +47,7 @@ public sealed partial class Launcher
         _outsideBox.Margin = new Thickness(Side, 0, Side, 0);
         _outsideBox.Children.Add(_outside.Card);
         _theme.Take(HomeTheme.Of(Kept.Theme));
+        Dress(HomeTheme.Of(Kept.Theme), false);
     }
 
     /// <summary>
@@ -97,6 +98,11 @@ public sealed partial class Launcher
         _theme.Refresh(); // The time of day goes on, also while it stands still.
     }
 
+    /// <summary>The menus look like the theme, see <see cref="MenuLooks"/>.</summary>
+    private static void Dress(HomeTheme theme, bool moving = true) => Theming.Take(MenuLooks.Of(theme, ThemeView.Now.LocalDateTime, ThemeView.South), moving);
+    /// <summary>A menu opens, and another day may have begun since the last one.</summary>
+    internal void Dress() { if (_sheet is not ThemePicker) Dress(HomeTheme.Of(Kept.Theme), false); }
+
     /// <summary>The page makes way for the themes, which show behind a strip to choose from.</summary>
     public async void ChooseTheme()
     {
@@ -105,11 +111,12 @@ public sealed partial class Launcher
         var over = _sheet is not null; // From the settings, with the page out of sight already.
         if (over) { _sheet!.Close(); _sheet = null; }
         _sheetPage.Children.Clear();
-        var picker = new ThemePicker(HomeTheme.Of(Kept.Theme), theme => { _theme.Take(theme); RunTheme(); }, theme =>
+        var picker = new ThemePicker(HomeTheme.Of(Kept.Theme), theme => { _theme.Take(theme); Dress(theme); RunTheme(); }, theme =>
         {
             Kept.Theme = theme.Id;
             Kept.Save();
             _theme.Take(theme);
+            Dress(theme);
             BuildChips();
             LeaveSheet();
         });

@@ -28,7 +28,7 @@ public sealed class SettingsScreen : Screen, ITakesSpeech
     private readonly Dictionary<string, Screen> _pages = [];
     private readonly Dictionary<string, string> _ofPlugin = []; // The plugins whose pages were opened, by name, with their ids.
     private readonly MenuList _side = new(68, 26) { RestOpacity = 0.22, FollowsPointer = false, Active = false, HorizontalAlignment = HorizontalAlignment.Left };
-    private readonly TextBlock _way = Ui.Label("", 22, Ui.Dim, true); // Over a page that is under another one: where Back goes, and what it is.
+    private readonly TextBlock _way = Ui.Label("", 22, Theming.Dim, true); // Over a page that is under another one: where Back goes, and what it is.
     private Section? _at;
     private Screen? _page;
     private bool _active, _inside;
@@ -239,7 +239,7 @@ internal sealed class AppSettingsScreen : Screen, ITakesSpeech
     public AppSettingsScreen(string title, Screen page)
     {
         _page = page;
-        Background = Ui.Background;
+        Background = Theming.Ground;
         RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         RowDefinitions.Add(new RowDefinition());
         Children.Add(Ui.Label(title, 50, bold: true).Margin(SettingsScreen.Side, 54, 0, 10));
@@ -262,9 +262,9 @@ internal sealed class OptionsPage : Screen
     private readonly IShell _shell;
     private readonly Dictionary<MenuItem, Option> _byItem = new(ReferenceEqualityComparer.Instance);
     private readonly MenuList _list = new(62, 24) { Active = false, HorizontalAlignment = HorizontalAlignment.Left };
-    private readonly Border _detail = new()
+    private readonly LookBorder _detail = new()
     {
-        CornerRadius = new CornerRadius(26), Background = Ui.Panel, Padding = new Thickness(34, 32, 34, 32), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top,
+        CornerRadius = new CornerRadius(26), Background = Theming.Panel, Padding = new Thickness(34, 32, 34, 32), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top,
     };
     private Option? _shown;
     private string? _updateHelp;
@@ -337,10 +337,10 @@ internal sealed class OptionsPage : Screen
     {
         var fresh = o != _shown;
         _shown = o;
-        var icon = MenuIcons.Draw(o.Icon, 38, Ui.Accent);
+        var icon = MenuIcons.Draw(o.Icon, 38, Theming.Accent);
         icon.HorizontalAlignment = HorizontalAlignment.Center;
-        var badge = new Border { Width = 76, Height = 76, CornerRadius = new CornerRadius(22), Background = Tint, Child = icon, HorizontalAlignment = HorizontalAlignment.Left };
-        var s = Ui.Stack(o.Picture?.Invoke() ?? badge, Ui.Label(o.Name, 32, bold: true).Margin(0, 22, 0, 0), Ui.Label(InHand.Say(o.Help()), 22, Ui.Dim).Margin(0, 10, 0, 0));
+        var badge = new LookBorder { Width = 76, Height = 76, CornerRadius = new CornerRadius(22), Background = Theming.Tint, Child = icon, HorizontalAlignment = HorizontalAlignment.Left };
+        var s = Ui.Stack(o.Picture?.Invoke() ?? badge, Ui.Label(o.Name, 32, bold: true).Margin(0, 22, 0, 0), Ui.Label(InHand.Say(o.Help()), 22, Theming.Dim).Margin(0, 10, 0, 0));
         if (o.Choices is { } choices)
         {
             var (all, at) = (choices(), o.At!());
@@ -348,17 +348,17 @@ internal sealed class OptionsPage : Screen
             for (var i = 0; i < Math.Min(all.Count, 7); i++)
             {
                 var line = new DockPanel { Margin = new Thickness(0, 5, 0, 5) };
-                line.Children.Add(new Border
+                line.Children.Add(new LookBorder
                 {
-                    Width = 14, Height = 14, CornerRadius = new CornerRadius(7), BorderThickness = new Thickness(2), BorderBrush = i == at ? Ui.Accent : Ui.Dim,
-                    Background = i == at ? Ui.Accent : Brushes.Transparent, Margin = new Thickness(2, 3, 14, 0),
+                    Width = 14, Height = 14, CornerRadius = new CornerRadius(7), BorderThickness = new Thickness(2), BorderBrush = i == at ? Theming.Accent : Theming.Dim,
+                    Background = i == at ? Theming.Accent : Brushes.Transparent, Margin = new Thickness(2, 3, 14, 0),
                 });
-                var name = Ui.Label(all[i], 21, i == at ? Ui.Text : Ui.Dim, i == at);
+                var name = Ui.Label(all[i], 21, i == at ? Ui.Text : Theming.Dim, i == at);
                 name.TextWrapping = TextWrapping.NoWrap;
                 line.Children.Add(name);
                 box.Children.Add(line);
             }
-            if (all.Count > 7) box.Children.Add(Ui.Label($"and {all.Count - 7} more", 20, Ui.Dim).Margin(30, 4, 0, 0));
+            if (all.Count > 7) box.Children.Add(Ui.Label($"and {all.Count - 7} more", 20, Theming.Dim).Margin(30, 4, 0, 0));
             s.Children.Add(box);
         }
         _detail.Child = s;
@@ -368,7 +368,6 @@ internal sealed class OptionsPage : Screen
         Ui.Animate(move, TranslateTransform.YProperty, 0, 260, 16);
         Ui.Animate(s, OpacityProperty, 1, 220, 0);
     }
-    internal static readonly Brush Tint = new SolidColorBrush(Color.FromArgb(0x26, 0xE5, 0xA0, 0x0D));
 
     // ---- The page ----
 

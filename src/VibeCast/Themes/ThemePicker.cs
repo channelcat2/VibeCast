@@ -55,9 +55,9 @@ internal sealed class ThemePicker : Screen
         picture.Freeze();
         var size = new ScaleTransform();
         var ring = new Border { BorderBrush = Brushes.White, BorderThickness = new Thickness(4), CornerRadius = new CornerRadius(20), Margin = new Thickness(-7), Opacity = 0, IsHitTestVisible = false };
-        var mark = MenuIcons.Draw(MenuIcons.Check, 20, Ui.OnAccent, 2.8);
+        var mark = MenuIcons.Draw(MenuIcons.Check, 20, Theming.OnAccent, 2.8);
         mark.HorizontalAlignment = HorizontalAlignment.Center;
-        var used = new Border { Width = 34, Height = 34, CornerRadius = new CornerRadius(17), Background = Ui.Accent, Child = mark, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(10), Visibility = theme == _was ? Visibility.Visible : Visibility.Collapsed };
+        var used = new Border { Width = 34, Height = 34, CornerRadius = new CornerRadius(17), Background = Theming.Accent, Child = mark, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(10), Visibility = theme == _was ? Visibility.Visible : Visibility.Collapsed };
         var card = new Grid
         {
             Width = CardWidth, Height = CardHeight, Cursor = Cursors.Hand, RenderTransform = size, RenderTransformOrigin = new Point(0.5, 0.5),

@@ -22,8 +22,8 @@ public sealed class NoteView
 
     private readonly MainWindow _window;
     private readonly OverlayWindow _overlay;
-    private readonly Border _face = new() { Width = 76, Height = 76, VerticalAlignment = VerticalAlignment.Center }, _key = new() { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center }, _box;
-    private readonly TextBlock _title = Ui.Label("", 25, bold: true), _text = Ui.Label("", 21, Ui.Dim), _label = Ui.Label("", 20, Ui.OnAccent, true);
+    private readonly LookBorder _face = new() { Width = 76, Height = 76, VerticalAlignment = VerticalAlignment.Center }, _key = new() { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center }, _box;
+    private readonly TextBlock _title = Ui.Label("", 25, bold: true), _text = Ui.Label("", 21, Theming.Dim), _label = Ui.Label("", 20, Theming.OnAccent, true);
     private readonly StackPanel _offer;
     private readonly TranslateTransform _come = new();
     private readonly DispatcherTimer _leave = new();
@@ -46,17 +46,17 @@ public sealed class NoteView
         _label.TextWrapping = TextWrapping.NoWrap;
         var words = Ui.Stack(_title, _text.Margin(0, 2, 0, 0));
         words.VerticalAlignment = VerticalAlignment.Center;
-        _offer = Ui.Stack(new Border { Background = Ui.Accent, CornerRadius = new CornerRadius(16), Padding = new Thickness(16, 5, 16, 7), Child = _label, HorizontalAlignment = HorizontalAlignment.Center }, _key.Margin(0, 8, 0, 0));
+        _offer = Ui.Stack(new LookBorder { Background = Theming.Accent, CornerRadius = new CornerRadius(16), Padding = new Thickness(16, 5, 16, 7), Child = _label, HorizontalAlignment = HorizontalAlignment.Center }, _key.Margin(0, 8, 0, 0));
         (_offer.VerticalAlignment, _offer.Margin) = (VerticalAlignment.Center, new Thickness(18, 0, 0, 0));
         DockPanel.SetDock(_face, Dock.Left);
         DockPanel.SetDock(_offer, Dock.Right);
-        _box = new Border
+        _box = new LookBorder
         {
-            Background = Ui.Background, BorderBrush = Ui.PanelHigh, BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(30), Padding = new Thickness(24, 12, 24, 14), RenderTransform = _come,
+            Background = Theming.Ground, BorderBrush = Theming.Frame, BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(30), Padding = new Thickness(24, 12, 24, 14), RenderTransform = _come,
             Child = new DockPanel { Children = { _face, _offer, words.Margin(22, 0, 0, 0) } },
         };
-        _box.MouseEnter += (_, _) => { if (_act is null && !Leads) return; _box.BorderBrush = Ui.Accent; };
-        _box.MouseLeave += (_, _) => { _box.BorderBrush = Ui.PanelHigh; };
+        _box.MouseEnter += (_, _) => { if (_act is null && !Leads) return; _box.BorderBrush = Theming.Accent; };
+        _box.MouseLeave += (_, _) => { _box.BorderBrush = Theming.Frame; };
         _box.MouseLeftButtonUp += (_, e) => { e.Handled = true; if (Use() || !Leads) return; Close(); _window.Together.OpenPanel(); };
         _overlay = new OverlayWindow(window, _box);
         _leave.Tick += (_, _) =>
@@ -85,7 +85,7 @@ public sealed class NoteView
     internal void Show(Person? who, string title, string text, string? icon = null, NoteAct? act = null)
     {
         if (_window.WindowState == WindowState.Minimized) return;
-        _face.Child = who is not null ? Faces.Of(who, 76) : MenuIcons.Draw(icon ?? MenuIcons.People, 52, Ui.Accent);
+        _face.Child = who is not null ? Faces.Of(who, 76) : MenuIcons.Draw(icon ?? MenuIcons.People, 52, Theming.Accent);
         (_title.Text, _text.Text, _act, _party) = (title, text, act, icon is null);
         _text.Visibility = text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         _box.Cursor = act is not null || Leads ? Cursors.Hand : null;
@@ -111,7 +111,7 @@ public sealed class NoteView
             Hand.Mouse => null,
             Hand.Controller when !_window.InGame => PadGlyph.Draw(InHand.Pad, 34, PadButton.View),
             Hand.Keyboard => Ui.Badge("Hold Esc", 18),
-            _ => Ui.Label("In the menu", 17, Ui.Dim),
+            _ => Ui.Label("In the menu", 17, Theming.Dim),
         };
         _key.Visibility = _key.Child is null ? Visibility.Collapsed : Visibility.Visible;
     }
@@ -129,7 +129,7 @@ public sealed class NoteView
         _leave.Stop();
         if (!IsOpen) return;
         IsOpen = false;
-        _box.BorderBrush = Ui.PanelHigh;
+        _box.BorderBrush = Theming.Frame;
         Ui.Animate(_come, TranslateTransform.XProperty, 40, 200);
         _overlay.Vanish(200);
     }

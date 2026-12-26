@@ -39,7 +39,7 @@ public sealed class PopupMenu
     private readonly OverlayWindow _overlay;
     private readonly Dimmer _dimmer;
     private readonly Grid _panel = new() { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
-    private readonly Border _back = new() { Background = Ui.Background }, _rim = new() { BorderThickness = new Thickness(1.5), IsHitTestVisible = false };
+    private readonly LookBorder _back = new() { Background = Theming.Ground, Touched = true }, _rim = new() { BorderThickness = new Thickness(1.5), IsHitTestVisible = false };
     private readonly Canvas _lights = new() { IsHitTestVisible = false };
     private readonly Grid _lightBox = new();
     private readonly TranslateTransform _slide = new(), _lightMove = new();
@@ -47,7 +47,7 @@ public sealed class PopupMenu
     private readonly Grid _top = new() { Height = 60 }, _lists = new() { ClipToBounds = true };
     private readonly Border _cardBox = new();
     private readonly StackPanel _content;
-    private readonly TextBlock _help = Ui.Label("", 19, Ui.Dim);
+    private readonly TextBlock _help = Ui.Label("", 19, Theming.Dim);
     private readonly TextBlock _clock = Ui.Label("", 28, bold: true);
     private readonly DispatcherTimer _tick = new() { Interval = TimeSpan.FromSeconds(5) };
     private readonly List<Level> _levels = [];
@@ -64,6 +64,8 @@ public sealed class PopupMenu
     private OverlayWindow Front => Low && _low is { } low ? low : _overlay;
     /// <summary>What takes the clicks above that.</summary>
     private readonly Outside _outside;
+    /// <summary>It is up over another program, such as a game.</summary>
+    internal bool Abroad => IsOpen && _over;
     internal nint Around => _outside.Handle;
     /// <summary>The bar or a list in its place is there, and not a narrow menu beside a picture that changes.</summary>
     private bool Low => _bar is not null && !_clear;
@@ -75,7 +77,7 @@ public sealed class PopupMenu
     private WordPad? _pad;
     private NewsView? _notes;
     private IReadOnlyList<News> _news = [];
-    private readonly Border _notesBox = new() { CornerRadius = new CornerRadius(20), BorderThickness = new Thickness(2), Padding = new Thickness(30, 26, 14, 0) };
+    private readonly LookBorder _notesBox = new() { CornerRadius = new CornerRadius(20), BorderThickness = new Thickness(2), Padding = new Thickness(30, 26, 14, 0) };
     private string? _about;
     private bool _reading;
 
@@ -111,9 +113,7 @@ public sealed class PopupMenu
     {
         _window = window;
         _dimmer = new Dimmer(window);
-        var rim = new LinearGradientBrush(Color.FromArgb(0x60, 255, 255, 255), Color.FromArgb(0x12, 255, 255, 255), new Point(0, 0), new Point(1, 1));
-        rim.Freeze();
-        _rim.BorderBrush = rim;
+        _rim.BorderBrush = Theming.Edge;
         _lights.RenderTransform = _lightMove;
         _lightBox.Children.Add(_lights);
         _help.VerticalAlignment = VerticalAlignment.Bottom;
@@ -161,6 +161,7 @@ public sealed class PopupMenu
         var pace = bar is null || IsOpen ? null : new BarPace(over ? "another program" : _window.Under);
         if (!IsOpen) _openedAt = Environment.TickCount64;
         ThemeView.Menu(true);
+        _window.Home.Dress();
         (_at, _closed) = (at, closed);
         _turn++;
         (IsOpen, Private) = (true, false);
@@ -189,7 +190,7 @@ public sealed class PopupMenu
             _bar.Asked += () => { if (_levels.Count > 1) Back(_levels.Count - 1); };
         }
         Shape();
-        Light(small || bar is not null ? null : Color.FromRgb(0xE5, 0xA0, 0x0D));
+        Light(small || bar is not null ? null : Theming.Now.Accent);
         ShowCard(small ? null : card);
         (_tick.Interval, _tick.IsEnabled) = (TimeSpan.FromSeconds(_bar is null ? 5 : 1), !small);
         ShowLevel(0);
@@ -263,6 +264,7 @@ public sealed class PopupMenu
     private void Shape()
     {
         var (small, slim) = (_at is not null, _at is not null || _clear);
+        _rim.BorderThickness = new Thickness(Theming.RimWide);
         _back.CornerRadius = _rim.CornerRadius = new CornerRadius(slim ? 18 : 28);
         _content.Margin = slim ? new Thickness(SmallPad) : new Thickness(Pad, Pad - 8, Pad, 0);
         _help.Visibility = small ? Visibility.Collapsed : Visibility.Visible;
@@ -281,7 +283,7 @@ public sealed class PopupMenu
         }
         _notesBox.Visibility = beside > 0 ? Visibility.Visible : Visibility.Collapsed;
         PaintNotes();
-        _back.Background = Low ? Plate.Fill : Ui.Background;
+        _back.Background = Low ? Theming.Plate : Theming.Ground;
         (_panel.HorizontalAlignment, _panel.VerticalAlignment) = Low ? (HorizontalAlignment.Center, VerticalAlignment.Bottom) : (HorizontalAlignment.Left, VerticalAlignment.Top);
         _panel.Width = _width;
         // It is in the window it belongs to now.
@@ -373,7 +375,7 @@ public sealed class PopupMenu
     /// <summary>The keys to write on, with what is wrong or what it is for under them.</summary>
     private FrameworkElement Keys(MenuWriting w)
     {
-        var said = Ui.Label(w.Help, 21, Ui.Dim, maxWidth: 840);
+        var said = Ui.Label(w.Help, 21, Theming.Dim, maxWidth: 840);
         var pad = _pad = new WordPad(w.Empty, w.Enter, w.Most ?? OwnPresets.LongestName, true, text =>
         {
             if (_levels[^1].Writing != w) return; // Saved already, and on its way out.
@@ -401,12 +403,12 @@ public sealed class PopupMenu
         _top.Height = small ? below ? 48 : 0 : 60;
         if (small && !below) return;
         var line = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left, Background = Brushes.Transparent };
-        var name = Ui.Label(title, small ? 19 : 27, small ? Ui.Dim : Ui.Text, true, small ? 320 : below ? 480 : 360);
+        var name = Ui.Label(title, small ? 19 : 27, small ? Theming.Dim : Ui.Text, true, small ? 320 : below ? 480 : 360);
         name.TextWrapping = TextWrapping.NoWrap;
         name.VerticalAlignment = VerticalAlignment.Center;
         if (below)
         {
-            line.Children.Add(MenuIcons.Draw("M14.5 5.5L8 12 14.5 18.5", small ? 20 : 26, Ui.Dim, 2.4).Margin(small ? 16 : 10, 0, 10, 0));
+            line.Children.Add(MenuIcons.Draw("M14.5 5.5L8 12 14.5 18.5", small ? 20 : 26, Theming.Dim, 2.4).Margin(small ? 16 : 10, 0, 10, 0));
             line.Cursor = Cursors.Hand;
             line.MouseLeftButtonUp += (_, e) => { e.Handled = true; Back(); };
         }
@@ -516,7 +518,7 @@ public sealed class PopupMenu
 
     private void PaintNotes()
     {
-        _notesBox.BorderBrush = _reading ? Ui.Accent : Brushes.Transparent;
+        _notesBox.BorderBrush = _reading ? Theming.Accent : Brushes.Transparent;
         if (_notes is not null) _notes.Active = _reading;
     }
 
@@ -544,7 +546,7 @@ public sealed class PopupMenu
         detail.Opacity = 0.8;
         var words = Ui.Stack(card.Beside is { } beside ? RatingMarks.Beside(title, beside(title.FontSize)) : title, detail);
         words.VerticalAlignment = VerticalAlignment.Bottom;
-        var body = new Grid { Width = width, Height = CardHigh, Clip = round, Children = { new Rectangle { Fill = card.Fill ?? Ui.PanelHigh }, picture, new Rectangle { Fill = dark } } };
+        var body = new Grid { Width = width, Height = CardHigh, Clip = round, Children = { new Rectangle { Fill = card.Fill ?? Theming.PanelHigh }, picture, new Rectangle { Fill = dark } } };
         if (card.Mark is not null && card.Picture is null)
         {
             var mark = card.Mark(54);
@@ -558,7 +560,7 @@ public sealed class PopupMenu
             body.Children.Add(new Rectangle { Fill = Track, Height = 5, VerticalAlignment = VerticalAlignment.Bottom });
             body.Children.Add(new Rectangle
             {
-                Fill = Ui.Accent, Height = 5, Width = width * Math.Clamp(card.Progress, 0, 1), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom, RenderTransform = grow,
+                Fill = Theming.Accent, Height = 5, Width = width * Math.Clamp(card.Progress, 0, 1), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom, RenderTransform = grow,
             });
             Launcher.Move(grow, ScaleTransform.ScaleXProperty, 1, 700, 260, from: 0);
         }
@@ -583,11 +585,9 @@ public sealed class PopupMenu
     {
         _lights.Children.Clear();
         if (colour is not { } c) return;
-        var clip = new RectangleGeometry(new Rect(0, 0, _width, High), 28, 28);
-        clip.Freeze();
-        _lightBox.Clip = clip;
+        _lightBox.Clip = Theming.Outline(new Rect(0, 0, _width, High), 28);
         Add(Color.FromArgb(0x5C, c.R, c.G, c.B), -330, -420, 900);
-        Add(Color.FromArgb(0x38, 0x8A, 0x2F, 0xC0), 180, 640, 760);
+        Add(MenuLook.Thin(Theming.Now.Second, 0x38), 180, 640, 760);
 
         void Add(Color light, double x, double y, double size)
         {

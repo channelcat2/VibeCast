@@ -21,9 +21,9 @@ public sealed partial class Launcher
     private bool _rowsWait, _follows, _dragging;
     private (Card Card, Point At)? _press;
     private double _grab;
-    private readonly Border _hint = new()
+    private readonly LookBorder _hint = new()
     {
-        Background = Ui.Background, BorderBrush = Ui.PanelHigh, BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(24), Padding = new Thickness(26, 12, 26, 13),
+        Background = Theming.Ground, BorderBrush = Theming.Frame, BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(24), Padding = new Thickness(26, 12, 26, 13),
         HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 34), Opacity = 0, IsHitTestVisible = false,
     };
     private readonly DispatcherTimer _hintTimer = new() { Interval = TimeSpan.FromSeconds(6) };

@@ -32,6 +32,8 @@ internal sealed class UpdateNotice : Grid
     private readonly ChipRow _buttons = new() { HoverFocus = true };
     private long _opened;
     private int _turn;
+    private readonly SolidColorBrush _ground = new();
+    private readonly Action _colour;
 
     public bool IsOpen { get; private set; }
 
@@ -46,8 +48,7 @@ internal sealed class UpdateNotice : Grid
         _enough.Tick += (_, _) => Close();
         Visibility = Visibility.Collapsed;
         ClipToBounds = true;
-        var light = new RadialGradientBrush(Color.FromArgb(0x90, 0xE5, 0xA0, 0x0D), Color.FromArgb(0, 0xE5, 0xA0, 0x0D));
-        light.Freeze();
+        var light = new RadialGradientBrush();
         _halo = new Rectangle { Fill = light, Margin = new Thickness(-170, -150, -170, -150), Opacity = 0, IsHitTestVisible = false };
 
         var mark = Ui.Logo(150);
@@ -60,35 +61,39 @@ internal sealed class UpdateNotice : Grid
         _waves = [parts[1], parts[2]];
 
         _buttons.Active = true;
+        var (near, far) = (new RadialGradientBrush(), new RadialGradientBrush());
         var body = new Grid
         {
             Children =
             {
-                new Rectangle { Fill = new SolidColorBrush(Color.FromRgb(0x16, 0x19, 0x1F)) },
-                new Canvas { Children = { Light(0xD8, 0xE5, 0xA0, 0x0D, -260, -330, 760), Light(0x90, 0xB0, 0x20, 0x8A, 490, 60, 620) }, RenderTransform = _lightMove },
+                new LookBorder { Background = _ground, CornerRadius = new CornerRadius(26), Touched = true },
+                new Canvas { Children = { Light(near, -260, -330, 760), Light(far, 490, 60, 620) }, RenderTransform = _lightMove },
                 mark, _words,
                 new Canvas { Children = { Sheen() }, IsHitTestVisible = false },
             },
         };
-        body.SizeChanged += (_, e) => body.Clip = new RectangleGeometry(new Rect(e.NewSize), 26, 26); // As high as the list needs.
-        var edge = new LinearGradientBrush(Color.FromArgb(0x70, 255, 255, 255), Color.FromArgb(0x14, 255, 255, 255), new Point(0, 0), new Point(1, 1));
-        edge.Freeze();
+        body.SizeChanged += (_, e) => body.Clip = Theming.Outline(new Rect(e.NewSize), 26); // As high as the list needs.
         _card.Children.Add(_halo);
         _card.Children.Add(body);
-        _card.Children.Add(new Border { BorderBrush = edge, BorderThickness = new Thickness(1.5), CornerRadius = new CornerRadius(26), IsHitTestVisible = false });
+        _card.Children.Add(new LookBorder { BorderBrush = Theming.Edge, BorderThickness = new Thickness(1.5), CornerRadius = new CornerRadius(26), IsHitTestVisible = false });
         _card.Margin = new Thickness(0, 0, Edge, Edge);
         SizeChanged += (_, e) => _card.Margin = new Thickness(0, 0, Edge + Middle.Beside(e.NewSize.Width), Edge);
         _card.RenderTransformOrigin = new Point(0.5, 0.5);
         _card.RenderTransform = new TransformGroup { Children = { _size, _slide } };
         _card.MouseLeftButtonUp += (_, e) => e.Handled = true;
         _scrim.MouseLeftButtonUp += (_, e) => { e.Handled = true; Close(); };
+        _colour = () =>
+        {
+            var now = Theming.Now;
+            _ground.Color = now.Touch == LookTouch.None ? Color.FromRgb(0x16, 0x19, 0x1F) : now.GroundHigh;
+            foreach (var (brush, colour, how) in new[] { (light, now.Accent, 0x90), (near, now.Touch == LookTouch.None ? now.Accent : MenuLook.Mix(now.Accent, now.GroundLow, 0.35), 0xD8), (far, now.Touch == LookTouch.None ? Color.FromRgb(0xB0, 0x20, 0x8A) : now.Second, 0x90) })
+                brush.GradientStops = [new(MenuLook.Thin(colour, (byte)how), 0), new(MenuLook.Thin(colour, 0), 1)];
+        };
         Children.Add(_scrim);
         Children.Add(_card);
 
-        static Ellipse Light(byte a, byte r, byte g, byte b, double x, double y, double size)
+        static Ellipse Light(Brush brush, double x, double y, double size)
         {
-            var brush = new RadialGradientBrush(Color.FromArgb(a, r, g, b), Color.FromArgb(0, r, g, b));
-            brush.Freeze();
             var e = new Ellipse { Width = size, Height = size, Fill = brush };
             Canvas.SetLeft(e, x);
             Canvas.SetTop(e, y);
@@ -142,7 +147,7 @@ internal sealed class UpdateNotice : Grid
     {
         _words.Children.Clear();
         _words.Children.Add(Ui.Label(title, 38, bold: true, maxWidth: TextWidth));
-        _words.Children.Add(Ui.Label(detail, 22, Ui.Dim, maxWidth: TextWidth).Margin(0, 6, 0, 14));
+        _words.Children.Add(Ui.Label(detail, 22, Theming.Dim, maxWidth: TextWidth).Margin(0, 6, 0, 14));
         // Each gets its share of the lines, so that one that skipped many versions does not hide the others.
         var named = news.Count > 1 || news.Any(n => n.Name != News.Own);
         var each = news.Count switch { 1 => MostLines, 2 => 2, _ => 1 };
@@ -154,10 +159,10 @@ internal sealed class UpdateNotice : Grid
             var shown = items.Count <= each + 1 && news.Count == 1 ? items.Count : Math.Min(each, items.Count);
             if (named) _words.Children.Add(NewsView.Head(n, 23, items.Count > shown ? $"{items.Count} changes" : null).Margin(0, 10, 0, 2));
             foreach (var item in items.Take(shown)) _words.Children.Add(NewsView.Line(item, 21, TextWidth).Margin(0, 4, 0, 4));
-            if (!named && items.Count > shown) _words.Children.Add(Ui.Label($"And {items.Count - shown} more", 21, Ui.Dim).Margin(24, 4, 0, 4));
+            if (!named && items.Count > shown) _words.Children.Add(Ui.Label($"And {items.Count - shown} more", 21, Theming.Dim).Margin(24, 4, 0, 4));
             said.Add($"{n.Name} {n.Range}: {string.Join(" | ", items.Take(shown))}{(items.Count > shown ? $" of {items.Count}" : "")}");
         }
-        if (news.Count > MostNamed) _words.Children.Add(Ui.Label($"And {news.Count - MostNamed} more plugins", 21, Ui.Dim).Margin(0, 10, 0, 4));
+        if (news.Count > MostNamed) _words.Children.Add(Ui.Label($"And {news.Count - MostNamed} more plugins", 21, Theming.Dim).Margin(0, 10, 0, 4));
         _buttons.Clear();
         foreach (var f in first) _buttons.Add(f.Label, f.Do);
         if (news.Any(n => n.Versions.Count > 0)) _buttons.Add(first.Length > 1 ? "Changes" : "See all changes", () => { _enough.Stop(); _all(news); });
@@ -169,6 +174,7 @@ internal sealed class UpdateNotice : Grid
 
     private void Open()
     {
+        _colour();
         IsOpen = true;
         _turn++;
         _opened = Environment.TickCount64;

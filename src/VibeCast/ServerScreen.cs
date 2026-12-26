@@ -11,9 +11,9 @@ public sealed class ServerScreen : Screen
     private readonly IShell _shell;
     private readonly ServerLink _link;
     private readonly MenuList _list = new(62, 24) { Active = false, HorizontalAlignment = HorizontalAlignment.Left };
-    private readonly Border _picture = new() { HorizontalAlignment = HorizontalAlignment.Left };
-    private readonly TextBlock _title = Ui.Label("", 32, bold: true), _help = Ui.Label("", 22, Ui.Dim), _code = Ui.Label("", 84, Ui.Accent, true);
-    private readonly Border _detail = new() { CornerRadius = new CornerRadius(26), Background = Ui.Panel, Padding = new Thickness(34, 32, 34, 34), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
+    private readonly LookBorder _picture = new() { HorizontalAlignment = HorizontalAlignment.Left };
+    private readonly TextBlock _title = Ui.Label("", 32, bold: true), _help = Ui.Label("", 22, Theming.Dim), _code = Ui.Label("", 84, Theming.Accent, true);
+    private readonly LookBorder _detail = new() { CornerRadius = new CornerRadius(26), Background = Theming.Panel, Padding = new Thickness(34, 32, 34, 34), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
     private readonly Dictionary<MenuItem, Person> _ofItem = new(ReferenceEqualityComparer.Instance);
     private readonly DispatcherTimer _tick = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly Dictionary<MenuItem, Invite> _openItem = new(ReferenceEqualityComparer.Instance);
@@ -237,7 +237,7 @@ public sealed class ServerScreen : Screen
     private void Rename()
     {
         if (_admin is not { } a) return;
-        var status = Ui.Label("The name shown to everyone.", 24, Ui.Dim, maxWidth: 1100);
+        var status = Ui.Label("The name shown to everyone.", 24, Theming.Dim, maxWidth: 1100);
         var pad = new WordPad("Name", "Save", 40, true, async name =>
         {
             if (await _link.Ask(c => c.Set(a.Options with { Title = name })) is { } wrong) status.Text = wrong; else _shell.CloseScreen();
@@ -262,7 +262,7 @@ public sealed class ServerScreen : Screen
     {
         var pad = new WordPad("yourname.duckdns.org", "Next", 80, false, name =>
         {
-            var status = Ui.Label("Copy the token from the top of duckdns.org and paste it with Ctrl+V. It's stored only on your server. By choosing Save, you accept the terms of Let's Encrypt, which issues the certificate.", 24, Ui.Dim, maxWidth: 1100);
+            var status = Ui.Label("Copy the token from the top of duckdns.org and paste it with Ctrl+V. It's stored only on your server. By choosing Save, you accept the terms of Let's Encrypt, which issues the certificate.", 24, Theming.Dim, maxWidth: 1100);
             var busy = false;
             var token = new WordPad("Token", "Save", 60, false, async t =>
             {
@@ -278,7 +278,7 @@ public sealed class ServerScreen : Screen
             _shell.Open(new WriteScreen("DuckDNS token", status, token));
         }) { Keys = KeyField.Host, Quick = [".duckdns.org"] };
         if (now is not null) pad.Set(now);
-        _shell.Open(new WriteScreen("DuckDNS name", Ui.Label("Sign in at duckdns.org on any device, type a name of your choice there and choose \"add domain\". Then enter the same name here.", 24, Ui.Dim, maxWidth: 1100), pad));
+        _shell.Open(new WriteScreen("DuckDNS name", Ui.Label("Sign in at duckdns.org on any device, type a name of your choice there and choose \"add domain\". Then enter the same name here.", 24, Theming.Dim, maxWidth: 1100), pad));
     }
 
     /// <summary>Says what is wrong. The token goes to the server and is kept nowhere here.</summary>
@@ -345,7 +345,7 @@ public sealed class ServerScreen : Screen
         // This comes again with all that anybody on the server does, and each second while an invitation is open. The character goes on meanwhile.
         var face = who is null ? null : $"{who.Id} {who.Avatar} {who.Face} {who.Colour}";
         if (face is null || face != _face) _picture.Child = who is not null ? Faces.Of(who, 120)
-            : new Border { Width = 76, Height = 76, CornerRadius = new CornerRadius(22), Background = OptionsPage.Tint, Child = Centred(MenuIcons.Draw(item.Icon ?? SettingsScreen.ServerIcon, 38, Ui.Accent)) };
+            : new LookBorder { Width = 76, Height = 76, CornerRadius = new CornerRadius(22), Background = Theming.Tint, Child = Centred(MenuIcons.Draw(item.Icon ?? SettingsScreen.ServerIcon, 38, Theming.Accent)) };
         _face = face;
         _title.Text = invite is null ? item.Label : For(invite);
         _code.Text = code ?? "";

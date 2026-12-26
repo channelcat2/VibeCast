@@ -18,7 +18,7 @@ public sealed class VoiceSearch
     private readonly RemoteActions _actions;
     private readonly Speech _speech;
     private readonly OverlayWindow _overlay;
-    private readonly TextBlock _title = Ui.Label("", 34, bold: true), _detail = Ui.Label("", 26, Ui.Dim);
+    private readonly TextBlock _title = Ui.Label("", 34, bold: true), _detail = Ui.Label("", 26, Theming.Dim);
     private readonly ScaleTransform _pulse = new(1, 1);
     private readonly DispatcherTimer _leave = new();
     private readonly List<short> _sound = [];
@@ -37,17 +37,17 @@ public sealed class VoiceSearch
     public VoiceSearch(MainWindow window, Remotes remotes, RemoteActions actions, Speech speech)
     {
         (_window, _remotes, _actions, _speech) = (window, remotes, actions, speech);
-        var light = new Border { Width = 92, Height = 92, CornerRadius = new CornerRadius(46), Background = Ui.Accent, Opacity = 0.35, RenderTransform = _pulse, RenderTransformOrigin = new Point(0.5, 0.5) };
-        var icon = MenuIcons.Draw(MenuIcons.Microphone, 42, Ui.OnAccent);
+        var light = new LookBorder { Width = 92, Height = 92, CornerRadius = new CornerRadius(46), Background = Theming.Accent, Opacity = 0.35, RenderTransform = _pulse, RenderTransformOrigin = new Point(0.5, 0.5) };
+        var icon = MenuIcons.Draw(MenuIcons.Microphone, 42, Theming.OnAccent);
         icon.HorizontalAlignment = HorizontalAlignment.Center;
-        var mark = new Grid { Width = 120, Children = { light, new Border { Width = 76, Height = 76, CornerRadius = new CornerRadius(38), Background = Ui.Accent, Child = icon } } };
+        var mark = new Grid { Width = 120, Children = { light, new LookBorder { Width = 76, Height = 76, CornerRadius = new CornerRadius(38), Background = Theming.Accent, Child = icon } } };
         var words = Ui.Stack(_title, _detail.Margin(0, 4, 0, 0)).Margin(20, 0, 10, 4);
         words.VerticalAlignment = VerticalAlignment.Center;
         _title.TextWrapping = TextWrapping.NoWrap;
         var row = new DockPanel { Children = { mark, words } };
-        _overlay = new OverlayWindow(window, new Border
+        _overlay = new OverlayWindow(window, new LookBorder
         {
-            Background = Ui.Background, BorderBrush = Ui.PanelHigh, BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(75), Padding = new Thickness(14, 10, 34, 10), Width = Wide, Height = High, Child = row,
+            Background = Theming.Ground, BorderBrush = Theming.Frame, BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(75), Padding = new Thickness(14, 10, 34, 10), Width = Wide, Height = High, Child = row,
         });
         _leave.Tick += (_, _) => Close();
         remotes.VoiceStarted += Start;

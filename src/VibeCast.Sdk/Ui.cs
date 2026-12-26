@@ -158,7 +158,10 @@ public sealed class Chip : Border
         Child = _text = Ui.Label(label, size, bold: true);
         Cursor = Cursors.Hand;
         Paint();
+        Theming.While(this, () => { _backOf = null; Paint(); InvalidateVisual(); });
     }
+
+    protected override void OnRender(DrawingContext dc) { if (!LookBorder.Draw(dc, this)) base.OnRender(dc); }
 
     /// <summary>A round picture before the words.</summary>
     public void Show(System.Windows.Media.ImageSource picture)
@@ -222,11 +225,11 @@ public sealed class Chip : Border
     internal Chip Badge(string? drawing)
     {
         if (drawing is null || Child is not Panel inside) return this;
-        var sign = MenuIcons.Draw(drawing, 15, Ui.OnAccent, 2.8);
+        var sign = MenuIcons.Draw(drawing, 15, Theming.OnAccent, 2.8);
         (sign.HorizontalAlignment, sign.VerticalAlignment) = (HorizontalAlignment.Center, VerticalAlignment.Center);
         inside.Children.Add(new Border
         {
-            Width = 28, Height = 28, CornerRadius = new CornerRadius(14), Background = Ui.Accent, BorderBrush = Ui.Background, BorderThickness = new Thickness(2.5), Child = sign,
+            Width = 28, Height = 28, CornerRadius = new CornerRadius(14), Background = Theming.Accent, BorderBrush = Ui.Background, BorderThickness = new Thickness(2.5), Child = sign,
             HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, -9, -11, 0),
         });
         return this;
@@ -241,14 +244,14 @@ public sealed class Chip : Border
         {
             if (value == Dot || Child is not Panel inside) return;
             if (!value) { inside.Children.Remove(_dot); _dot = null; return; }
-            _dot = new() { Width = 13, Height = 13, Fill = Ui.Accent, Stroke = Ui.Background, StrokeThickness = 2, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(inside is Grid ? 0 : 6, -6, -8, 0) };
+            _dot = new() { Width = 13, Height = 13, Fill = Theming.Accent, Stroke = Ui.Background, StrokeThickness = 2, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(inside is Grid ? 0 : 6, -6, -8, 0) };
             inside.Children.Add(_dot);
         }
     }
 
     /// <summary>What it is filled with while nothing is up with it.</summary>
     internal Brush Rest { get => _rest; set { _rest = value; Paint(); } }
-    private Brush _rest = Ui.Panel;
+    private Brush _rest = Theming.Panel;
 
     public string Label { get => _text.Text; set { if (_text.Text != value) _text.Text = value; } }
     public bool Focused { get => _focused; set { _focused = value; Paint(); } }
@@ -263,14 +266,14 @@ public sealed class Chip : Border
 
     private void Paint()
     {
-        var rest = _current ? Ui.PanelHigh : _rest;
-        if (!InRow) Background = _focused ? Ui.Accent : rest;
+        var rest = _current ? Theming.PanelHigh : _rest;
+        if (!InRow) Background = _focused ? Theming.Accent : rest;
         else
         {
             if (_backOf != rest) (_backOf, Background) = (rest, _back = rest.Clone());
             Ease(_back!, Brush.OpacityProperty, _focused ? 0.0 : 1.0, () => new DoubleAnimation(_focused ? 0 : 1, TimeSpan.FromMilliseconds(Fade)));
         }
-        var ink = ((SolidColorBrush)(_focused ? Ui.OnAccent : _current ? Ui.Accent : Ui.Text)).Color;
+        var ink = ((SolidColorBrush)(_focused ? Theming.OnAccent : _current ? Theming.Accent : Ui.Text)).Color;
         Ease(_ink, SolidColorBrush.ColorProperty, ink, () => new ColorAnimation(ink, TimeSpan.FromMilliseconds(Fade)));
         _text.Foreground = _ink;
         if (_icon is not null) _icon.Stroke = _ink;
@@ -291,9 +294,7 @@ public sealed class ChipRow : StackPanel
     private bool _active;
 
     // Drawn beneath the chips, and moved without any layout.
-    private readonly DrawingVisual _pill = new();
-    private readonly RectangleGeometry _shape = new();
-    private readonly Brush _light = new LinearGradientBrush(Color.FromRgb(0xF7, 0xBC, 0x35), Color.FromRgb(0xE2, 0x98, 0x08), 90) { Opacity = 0 };
+    private readonly Light _pill = new();
     private Rect _at = Rect.Empty; // Where it is, or is on its way to. Empty while there is none.
     private const int GlideMs = 200;
     public int Index { get; private set; }
@@ -304,7 +305,6 @@ public sealed class ChipRow : StackPanel
     public ChipRow(bool vertical = false)
     {
         Orientation = vertical ? Orientation.Vertical : Orientation.Horizontal;
-        using (var dc = _pill.RenderOpen()) dc.DrawGeometry(_light, null, _shape);
         AddVisualChild(_pill);
     }
 
@@ -314,8 +314,39 @@ public sealed class ChipRow : StackPanel
     protected override Size ArrangeOverride(Size size)
     {
         var used = base.ArrangeOverride(size);
+        _pill.Arrange(new Rect(used));
         PlacePill();
         return used;
+    }
+
+    protected override Size MeasureOverride(Size size)
+    {
+        _pill.Measure(size);
+        return base.MeasureOverride(size);
+    }
+
+    private sealed class Light : LookShape
+    {
+        private static readonly IEasingFunction Ease = Slow();
+        private Rect _on;
+        private static CubicEase Slow() { var e = new CubicEase { EasingMode = EasingMode.EaseOut }; e.Freeze(); return e; }
+
+        public Light() => Opacity = 0;
+        protected override void Paint(DrawingContext dc, Geometry shape, Rect at, double round)
+        {
+            dc.DrawGeometry(Theming.Lit, null, shape);
+            if (!Plain) LookPaint.Lit(dc, at, round);
+        }
+
+        /// <param name="fresh">Nothing was lit before, so it opens up in its place.</param>
+        public void To(Rect to, double round, bool fresh, bool moving)
+        {
+            Rounded(to, round, 0);
+            if (fresh && moving) Put(Rect.Inflate(to, -Math.Min(10, to.Width / 4), -Math.Min(6, to.Height / 4)));
+            else if (_on.Width > 0 && moving) Put(_on);
+            if (moving) Run(to, GlideMs, Ease); else Put(to);
+            _on = to;
+        }
     }
 
     /// <summary>Under the chip in focus, once that has its place.</summary>
@@ -325,23 +356,15 @@ public sealed class ChipRow : StackPanel
         {
             if (_at.IsEmpty) return;
             _at = Rect.Empty;
-            Ui.Animate(_light, Brush.OpacityProperty, 0, 140);
+            Ui.Animate(_pill, OpacityProperty, 0, 140);
             return;
         }
         var chip = (Chip)Children[Index];
         var to = new Rect((Point)VisualTreeHelper.GetOffset(chip), chip.RenderSize);
         if (to == _at || to.Width <= 0) return;
-        _shape.RadiusX = _shape.RadiusY = chip.CornerRadius.TopLeft;
-        var from = _shape.Rect;
-        if (_at.IsEmpty)
-        {
-            // It opens up in its place, where nothing was lit before.
-            from = Rect.Inflate(to, -Math.Min(10, to.Width / 4), -Math.Min(6, to.Height / 4));
-            Ui.Animate(_light, Brush.OpacityProperty, 1, 120);
-        }
+        if (_at.IsEmpty) Ui.Animate(_pill, OpacityProperty, 1, 120);
+        _pill.To(to, chip.CornerRadius.TopLeft, _at.IsEmpty, IsLoaded);
         _at = to;
-        _shape.BeginAnimation(RectangleGeometry.RectProperty, IsLoaded ? new RectAnimation(from, to, TimeSpan.FromMilliseconds(GlideMs)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } } : null);
-        _shape.Rect = to;
     }
 
     public Chip Add(string label, Action activate, double size = 24)

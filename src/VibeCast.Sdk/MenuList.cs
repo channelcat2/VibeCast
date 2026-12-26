@@ -113,13 +113,13 @@ public static class MenuIcons
 public sealed class MenuList : Canvas
 {
     private const double Gap = 2, HeadingHeight = 54;
-    private static readonly Brush Highlight = Gradient(Color.FromRgb(0xF7, 0xBC, 0x35), Color.FromRgb(0xE2, 0x98, 0x08)), Soft = new SolidColorBrush(Color.FromArgb(0x1C, 255, 255, 255));
+    private static readonly Brush Soft = new SolidColorBrush(Color.FromArgb(0x1C, 255, 255, 255));
 
     private readonly double _rowHeight, _size;
     private readonly List<Row> _rows = [];
     private readonly Grid _all = new();
     private readonly StackPanel _lines = new();
-    private readonly Border _pill = new() { CornerRadius = new CornerRadius(14), VerticalAlignment = VerticalAlignment.Top, Background = Highlight };
+    private readonly LookBorder _pill = new() { CornerRadius = new CornerRadius(14), VerticalAlignment = VerticalAlignment.Top, Background = Theming.Lit, Lit = true };
     private readonly TranslateTransform _pillMove = new(), _scroll = new();
     private bool _active = true;
     private double _scrolled;
@@ -189,13 +189,6 @@ public sealed class MenuList : Canvas
         }
         Focus(to);
         return true;
-    }
-
-    private static Brush Gradient(Color a, Color b)
-    {
-        var g = new LinearGradientBrush(a, b, 90);
-        g.Freeze();
-        return g;
     }
 
     public MenuItem? Selected => Index < _rows.Count ? _rows[Index].Item : null;
@@ -447,7 +440,7 @@ public sealed class MenuList : Canvas
             Item = item;
             Current = item.Current;
             Box.Height = height;
-            _label = Ui.Label(item.Label, item.IsHeading ? size * 0.78 : size, item.IsHeading ? Ui.Dim : Ui.Text, true);
+            _label = Ui.Label(item.Label, item.IsHeading ? size * 0.78 : size, item.IsHeading ? Theming.Dim : Ui.Text, true);
             _label.TextWrapping = TextWrapping.NoWrap;
             if (item.IsHeading)
             {
@@ -460,12 +453,12 @@ public sealed class MenuList : Canvas
             Box.ColumnDefinitions.Add(new ColumnDefinition());
             Box.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             Box.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            if (item.Icon is not null) Put(_icon = MenuIcons.Draw(item.Icon, size * 1.12, Ui.Dim).Margin(18, 0, 0, 0), 0);
+            if (item.Icon is not null) Put(_icon = MenuIcons.Draw(item.Icon, size * 1.12, Theming.Dim).Margin(18, 0, 0, 0), 0);
             _label.VerticalAlignment = VerticalAlignment.Center;
             Put(_label.Margin(18, 0, 18, 3), 1);
             if (item.Value is not null)
             {
-                _value = Ui.Label("", size * 0.88, Ui.Dim, maxWidth: size * 15);
+                _value = Ui.Label("", size * 0.88, Theming.Dim, maxWidth: size * 15);
                 _value.TextWrapping = TextWrapping.NoWrap;
                 _value.VerticalAlignment = VerticalAlignment.Center;
                 _value.RenderTransform = _valueMove;
@@ -490,7 +483,7 @@ public sealed class MenuList : Canvas
                 _track = new Border { Width = h * 1.8, Height = h, CornerRadius = new CornerRadius(h / 2), BorderThickness = new Thickness(2), Child = _knob, VerticalAlignment = VerticalAlignment.Center };
                 Put(_track.Margin(0, 0, 18, 0), 3);
             }
-            else Put(_mark = MenuIcons.Draw(item.Sub is not null ? "M9.5 6L15.5 12 9.5 18" : MenuIcons.Check, size, Ui.Dim, 2.4).Margin(0, 0, 14, 0), 3);
+            else Put(_mark = MenuIcons.Draw(item.Sub is not null ? "M9.5 6L15.5 12 9.5 18" : MenuIcons.Check, size, Theming.Dim, 2.4).Margin(0, 0, 14, 0), 3);
 
             if (item.Progress is not null)
             {
@@ -509,31 +502,31 @@ public sealed class MenuList : Canvas
             if (Item.IsHeading) return;
             // Not the whole line, which comes in with its own opacity.
             if (Item.Faint) foreach (UIElement part in Box.Children) part.Opacity = focused ? 0.6 : 0.4;
-            _label.Foreground = focused ? Ui.OnAccent : Current ? Ui.Accent : Ui.Text;
-            if (_icon is not null) _icon.Stroke = focused ? Ui.OnAccent : Current ? Ui.Accent : Ui.Dim;
+            _label.Foreground = focused ? Theming.OnAccent : Current ? Theming.Accent : Ui.Text;
+            if (_icon is not null) _icon.Stroke = focused ? Theming.OnAccent : Current ? Theming.Accent : Theming.Dim;
             if (_value is not null)
             {
                 var v = Item.Value!();
                 _value.Text = focused && Item.Level is null && (Item.Adjust is not null || Item.Shift is not null) ? $"‹  {v}  ›" : v;
-                _value.Foreground = focused ? Ui.OnAccent : Ui.Dim;
+                _value.Foreground = focused ? Theming.OnAccent : Theming.Dim;
             }
             if (_mark is not null)
             {
                 _mark.Visibility = Item.Sub is not null || Current ? Visibility.Visible : Visibility.Collapsed;
-                _mark.Stroke = focused ? Ui.OnAccent : Current ? Ui.Accent : Ui.Dim;
+                _mark.Stroke = focused ? Theming.OnAccent : Current ? Theming.Accent : Theming.Dim;
             }
             if (_slider is not null)
             {
-                _sliderBack!.Background = focused ? Ui.OnAccent : Ui.Text;
-                _sliderFill!.Background = _sliderKnob!.Fill = focused ? Ui.OnAccent : Ui.Accent;
+                _sliderBack!.Background = focused ? Theming.OnAccent : Ui.Text;
+                _sliderFill!.Background = _sliderKnob!.Fill = focused ? Theming.OnAccent : Theming.Accent;
                 PlaceSlider();
             }
             PaintBar(focused);
             if (_track is null || _knob is null) return;
             var on = Item.On!();
-            _track.Background = on ? focused ? Ui.OnAccent : Ui.Accent : focused ? Brushes.Transparent : Soft;
-            _track.BorderBrush = focused ? Ui.OnAccent : on ? Ui.Accent : Ui.Dim;
-            _knob.Background = on ? focused ? Ui.Accent : Ui.OnAccent : focused ? Ui.OnAccent : Ui.Dim;
+            _track.Background = on ? focused ? Theming.OnAccent : Theming.Accent : focused ? Brushes.Transparent : Soft;
+            _track.BorderBrush = focused ? Theming.OnAccent : on ? Theming.Accent : Theming.Dim;
+            _knob.Background = on ? focused ? Theming.Accent : Theming.OnAccent : focused ? Theming.OnAccent : Theming.Dim;
             if (_on == on) return;
             var to = on ? _track.Width - _knob.Width - 8 : 0;
             if (_on is null) _knobMove.X = to;
@@ -544,7 +537,7 @@ public sealed class MenuList : Canvas
         private void PaintBar(bool focused)
         {
             if (_bar is null || _barFill is null || _barBack is null) return;
-            _barFill.Fill = _barBack.Fill = focused ? Ui.OnAccent : Ui.Accent;
+            _barFill.Fill = _barBack.Fill = focused ? Theming.OnAccent : Theming.Accent;
             var share = Item.Progress!();
             var shown = _bar.Visibility == Visibility.Visible;
             if (share is not { } to)

@@ -1,4 +1,4 @@
-// Smooth bar [layered] [ahead] [size=3840x2160] [times=6]: how evenly the pictures come while the quick menu opens, moves and closes, in a window that Windows itself
+// Smooth bar [layered] [ahead] [look=quest] [size=3840x2160] [times=6]: how evenly the pictures come while the quick menu opens, moves and closes, in a window that Windows itself
 // puts together, or with layered in one as before, which is copied from the graphics card and back for each picture. Both are hidden, see Program.cs.
 using System.Diagnostics;
 using System.Runtime.InteropServices;
@@ -42,7 +42,8 @@ internal static class Bars
             var dark = new Border { Height = 800, VerticalAlignment = VerticalAlignment.Bottom, Background = new LinearGradientBrush(Color.FromArgb(0, 0, 0, 0), Color.FromArgb(0xE0, 0, 0, 0), 90), Opacity = 0 };
             var box = new Border();
             using var bar = Make(size[0], 900 * s, new Grid { Children = { dark, box } });
-            if (Environment.GetCommandLineArgs().Contains("ahead")) Compiled.Ahead([typeof(QuickBar), typeof(BarMoves), typeof(Plate), typeof(Gleam), typeof(SliderLine), typeof(NowHero), typeof(BarCard), typeof(BarSpot), typeof(BarSection)]); // As VibeCast does after its start.
+            if (Environment.GetCommandLineArgs().FirstOrDefault(x => x.StartsWith("look=")) is { } look) Theming.Take(MenuLooks.Of(HomeTheme.Of(look[5..]), DateTime.Now), false);
+            if (Environment.GetCommandLineArgs().Contains("ahead")) Compiled.Ahead([typeof(QuickBar), typeof(BarMoves), typeof(Plate), typeof(Gleam), typeof(Theming), typeof(LookShape), typeof(LookBorder), typeof(LookPaint), typeof(MenuLook), typeof(SliderLine), typeof(NowHero), typeof(BarCard), typeof(BarSpot), typeof(BarSection)]); // As VibeCast does after its start.
             await Task.Delay(1500);
             for (var i = 0; i < times; i++)
             {

@@ -113,7 +113,7 @@ internal sealed class SignInApps : Screen
         RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         RowDefinitions.Add(new RowDefinition());
         var title = Ui.Label($"{who.Name}'s sign-ins", 46, bold: true);
-        var help = Ui.Label("Turn an app off to give it a separate sign-in for this profile.", 24, Ui.Dim);
+        var help = Ui.Label("Turn an app off to give it a separate sign-in for this profile.", 24, Theming.Dim);
         title.HorizontalAlignment = help.HorizontalAlignment = HorizontalAlignment.Center;
         Children.Add(Ui.Stack(title, help.Margin(0, 10, 0, 0)).Margin(0, 70, 0, 20));
         SetRow(_list, 1);
@@ -141,7 +141,7 @@ internal sealed class ProfilesScreen : Screen
 {
     private readonly MainWindow _window;
     private readonly MenuList _list = new(68, 24) { Active = false, HorizontalAlignment = HorizontalAlignment.Left };
-    private readonly Border _detail = new() { CornerRadius = new CornerRadius(26), Background = Ui.Panel, Padding = new Thickness(34, 32, 34, 34), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
+    private readonly LookBorder _detail = new() { CornerRadius = new CornerRadius(26), Background = Theming.Panel, Padding = new Thickness(34, 32, 34, 34), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
     private readonly Dictionary<MenuItem, Viewer> _of = new(ReferenceEqualityComparer.Instance);
     private Viewer? _shown;
 
@@ -219,14 +219,14 @@ internal sealed class ProfilesScreen : Screen
             var picture = new AvatarView(v.Avatar, v.Colour, 300, 340) { HorizontalAlignment = HorizontalAlignment.Left };
             _detail.Child = Ui.Stack(picture, Ui.Label(v.Name, 32, bold: true).Margin(0, 12, 0, 0),
                 Ui.Label(v.IsFirst ? "The main profile. Other profiles can share its sign-ins." : v.Own.Count == 0 ? "Uses shared sign-ins." : v.Own.Count >= SignInApps.All.Count ? "Uses separate sign-ins."
-                    : $"Separate sign-ins for {string.Join(", ", SignInApps.All.Where(a => v.Own.Contains(a.Id)).Select(a => a.Name))}.", 22, Ui.Dim).Margin(0, 10, 0, 0));
+                    : $"Separate sign-ins for {string.Join(", ", SignInApps.All.Where(a => v.Own.Contains(a.Id)).Select(a => a.Name))}.", 22, Theming.Dim).Margin(0, 10, 0, 0));
             return;
         }
         _shown = null;
-        var icon = MenuIcons.Draw(item.Icon ?? MenuIcons.Person, 38, Ui.Accent);
+        var icon = MenuIcons.Draw(item.Icon ?? MenuIcons.Person, 38, Theming.Accent);
         icon.HorizontalAlignment = HorizontalAlignment.Center;
-        _detail.Child = Ui.Stack(new Border { Width = 76, Height = 76, CornerRadius = new CornerRadius(22), Background = OptionsPage.Tint, Child = icon, HorizontalAlignment = HorizontalAlignment.Left },
-            Ui.Label(item.Label, 32, bold: true).Margin(0, 20, 0, 0), Ui.Label(item.Help ?? "", 22, Ui.Dim).Margin(0, 10, 0, 0));
+        _detail.Child = Ui.Stack(new LookBorder { Width = 76, Height = 76, CornerRadius = new CornerRadius(22), Background = Theming.Tint, Child = icon, HorizontalAlignment = HorizontalAlignment.Left },
+            Ui.Label(item.Label, 32, bold: true).Margin(0, 20, 0, 0), Ui.Label(item.Help ?? "", 22, Theming.Dim).Margin(0, 10, 0, 0));
     }
 
     public override void OnShown() { _list.Arrive(-40, 40); Fill(_list.Index); }

@@ -11,9 +11,9 @@ public sealed class ControllersScreen : Screen
     private const string Report = "Copy controller report";
     private readonly IShell _shell;
     private readonly MenuList _list = new(62, 24) { Active = false, HorizontalAlignment = HorizontalAlignment.Left };
-    private readonly Border _picture = new() { Height = 330, Margin = new Thickness(0, 0, 0, 22) };
-    private readonly TextBlock _title = Ui.Label("", 30, bold: true), _help = Ui.Label("", 22, Ui.Dim);
-    private readonly Border _detail = new() { CornerRadius = new CornerRadius(26), Background = Ui.Panel, Padding = new Thickness(34, 30, 34, 30), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
+    private readonly LookBorder _picture = new() { Height = 330, Margin = new Thickness(0, 0, 0, 22) };
+    private readonly TextBlock _title = Ui.Label("", 30, bold: true), _help = Ui.Label("", 22, Theming.Dim);
+    private readonly LookBorder _detail = new() { CornerRadius = new CornerRadius(26), Background = Theming.Panel, Padding = new Thickness(34, 30, 34, 30), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
     private readonly DispatcherTimer _tryEnds = new() { Interval = TimeSpan.FromSeconds(30) };
     private readonly Dictionary<MenuItem, PadInfo> _byItem = [];
     private PadPicture? _drawn;

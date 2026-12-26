@@ -33,7 +33,7 @@ public sealed class WordPad : StackPanel
     {
         (_empty, _enter, _most, _names, _done) = (empty, enter, most, names, done);
         (_typed.TextWrapping, _typed.HorizontalAlignment) = (TextWrapping.NoWrap, HorizontalAlignment.Left);
-        Children.Add(new Border { Background = Ui.Panel, CornerRadius = new CornerRadius(14), Padding = new Thickness(24, 12, 24, 16), Margin = new Thickness(0, 0, 8, 18), Child = _typed });
+        Children.Add(new LookBorder { Background = Theming.Panel, CornerRadius = new CornerRadius(14), Padding = new Thickness(24, 12, 24, 16), Margin = new Thickness(0, 0, 8, 18), Child = _typed });
         Children.Add(_keys);
         Set("");
     }
@@ -156,7 +156,7 @@ public sealed class WordPad : StackPanel
         if (_quick is not null) for (var i = 0; i < _layout.Quick.Length; i++) ((TextBlock)((Chip)_quick.Children[i]).Child).Text = KeyLayout.Label(Text, _layout.Quick[i]);
         KeyRows.Light(_rows, _row, _column, _active);
         Write(_typed, Tail(Text), _empty);
-        if (_offered && _typed.Inlines.FirstInline is Run all) (all.Background, all.Foreground) = (Ui.Accent, Ui.OnAccent);
+        if (_offered && _typed.Inlines.FirstInline is Run all) (all.Background, all.Foreground) = (Theming.Accent, Theming.OnAccent);
     }
 
     /// <summary>The end of a text that is too long for the box, for that is where one writes.</summary>
@@ -175,10 +175,10 @@ public sealed class WordPad : StackPanel
     /// <summary>What was typed, with the caret after it. An empty box has the caret at its start, before the words that say what goes there.</summary>
     internal static void Write(TextBlock box, string typed, string empty)
     {
-        var caret = new Run("▏") { Foreground = Ui.Accent };
+        var caret = new Run("▏") { Foreground = Theming.Accent };
         box.Inlines.Clear();
         if (typed.Length > 0) box.Inlines.AddRange(new[] { new Run(typed) { Foreground = Ui.Text }, caret });
-        else box.Inlines.AddRange(new[] { caret, new Run(empty) { Foreground = Ui.Dim } });
+        else box.Inlines.AddRange(new[] { caret, new Run(empty) { Foreground = Theming.Dim } });
     }
 
     private void Type(string text)

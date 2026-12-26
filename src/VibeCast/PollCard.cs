@@ -37,9 +37,9 @@ internal sealed class PollCard
     public PollCard(MainWindow window, Together together)
     {
         (_window, _together) = (window, together);
-        _box = new Border
+        _box = new LookBorder
         {
-            Width = Wide, VerticalAlignment = VerticalAlignment.Top, Background = Ui.Background, BorderBrush = Ui.PanelHigh, BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(28), Padding = new Thickness(Pad, 16, Pad, 16),
+            Width = Wide, VerticalAlignment = VerticalAlignment.Top, Background = Theming.Ground, BorderBrush = Theming.Frame, BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(28), Padding = new Thickness(Pad, 16, Pad, 16),
             RenderTransform = _come, Child = _all,
         };
         _overlay = new OverlayWindow(window, _box);
@@ -79,13 +79,13 @@ internal sealed class PollCard
         if (now == _shown) return;
         _shown = now;
         _all.Children.Clear();
-        var asks = Ui.Label(p.Right is not null ? "The answer is in" : p.Ended ? "Poll ended" : p.By == _together.Me ? "Your poll" : $"{_together.Name(p.By)} asks", 18, Ui.Accent, true);
+        var asks = Ui.Label(p.Right is not null ? "The answer is in" : p.Ended ? "Poll ended" : p.By == _together.Me ? "Your poll" : $"{_together.Name(p.By)} asks", 18, Theming.Accent, true);
         var question = Ui.Label(p.Question, 25, bold: true, maxWidth: Inner);
         (question.MaxHeight, question.TextTrimming) = (102, TextTrimming.CharacterEllipsis);
         _all.Children.Add(Ui.Stack(asks, question.Margin(0, 1, 0, 10)));
         var most = p.Leading();
         for (var i = 0; i < p.Options.Count; i++) _all.Children.Add(Option(p, i, mine == i, p.Right is { } r ? r == i : p.Ended && most.Contains(i)));
-        if (hint.Length > 0) _all.Children.Add(Ui.Label(hint, 17, Ui.Dim, maxWidth: Inner).Margin(2, 8, 0, 0));
+        if (hint.Length > 0) _all.Children.Add(Ui.Label(hint, 17, Theming.Dim, maxWidth: Inner).Margin(2, 8, 0, 0));
         _box.Measure(new Size(Wide, double.PositiveInfinity));
         _high = _box.DesiredSize.Height;
         Reposition();
@@ -109,7 +109,7 @@ internal sealed class PollCard
     {
         var count = p.Count(i);
         var share = p.Votes.Count == 0 ? 0 : (double)count / p.Votes.Count;
-        var bar = new Border { Background = best ? Ui.Accent : Ui.PanelHigh, Opacity = best ? 0.42 : 1, HorizontalAlignment = HorizontalAlignment.Left, Width = _bars.GetValueOrDefault(i), CornerRadius = new CornerRadius(14) };
+        var bar = new LookBorder { Background = best ? Theming.Accent : Theming.PanelHigh, Opacity = best ? 0.42 : 1, HorizontalAlignment = HorizontalAlignment.Left, Width = _bars.GetValueOrDefault(i), CornerRadius = new CornerRadius(14) };
         if (bar.Width != share * Inner) bar.BeginAnimation(FrameworkElement.WidthProperty, new DoubleAnimation(share * Inner, TimeSpan.FromMilliseconds(420)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
         _bars[i] = share * Inner;
         var label = Ui.Label(p.Options[i], 20, bold: mine || best);
@@ -124,16 +124,16 @@ internal sealed class PollCard
         words.Children.Add(faces.Margin(8, 0, 4, 0));
         if (mine || p.Right == i)
         {
-            var tick = MenuIcons.Draw(MenuIcons.Check, 22, Ui.Accent, 2.8);
+            var tick = MenuIcons.Draw(MenuIcons.Check, 22, Theming.Accent, 2.8);
             DockPanel.SetDock(tick, Dock.Left);
             words.Children.Add(tick.Margin(0, 0, 9, 0));
         }
         words.Children.Add(label);
-        var line = new Border { Height = Line - 6, Margin = new Thickness(0, 0, 0, 6), CornerRadius = new CornerRadius(14), Background = Ui.Panel, BorderThickness = new Thickness(2), BorderBrush = mine ? Ui.Accent : Brushes.Transparent, Child = new Grid { Children = { bar, words } } };
+        var line = new LookBorder { Height = Line - 6, Margin = new Thickness(0, 0, 0, 6), CornerRadius = new CornerRadius(14), Background = Theming.Panel, BorderThickness = new Thickness(2), BorderBrush = mine ? Theming.Accent : Brushes.Transparent, Child = new Grid { Children = { bar, words } } };
         if (p.Ended) return line;
         line.Cursor = Cursors.Hand;
-        line.MouseEnter += (_, _) => line.BorderBrush = Ui.Accent;
-        line.MouseLeave += (_, _) => line.BorderBrush = mine ? Ui.Accent : Brushes.Transparent;
+        line.MouseEnter += (_, _) => line.BorderBrush = Theming.Accent;
+        line.MouseLeave += (_, _) => line.BorderBrush = mine ? Theming.Accent : Brushes.Transparent;
         line.MouseLeftButtonUp += (_, e) => { e.Handled = true; if (Find(p.Id) is { Ended: false } now) _together.Vote(now, i); };
         return line;
     }
