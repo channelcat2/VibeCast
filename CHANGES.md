@@ -8,9 +8,9 @@ The app shows this list when a new version is ready, after an update, and under 
 - Paper valley is calmer: fewer people, little right in front or high up, and one or two small things to discover at a time
 - Paper valley: the train has real wheels with spokes, and they turn as it goes
 - Mountain lake: the mountains stand on the land instead of floating, and no stars or clouds shine through them
+- Mountain lake: a wide lake lies in the valley, and the mountains are mirrored in it
 - Video filters: ready for Anime, a filter that redraws old anime in Plex and on YouTube. Update the plugin to get it
 - Assistant: knows which title is selected in Discover, Anime and Cable TV when you ask about it
-- Mountain lake: a wide lake lies in the valley, and the mountains are mirrored in it
 
 ## 0.1.263
 - Video store: the film first plays on the television in the viewing room, then you move closer until it fills the screen
