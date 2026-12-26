@@ -78,7 +78,7 @@ internal sealed class LineScene : FairScene
     private Vector3 Place(int i)
     {
         var n = _cards.Count;
-        var gap = Math.Min(1.34f, 5.2f / Math.Max(1, n - 1));
+        var gap = Math.Min(1.34f, 4.9f / Math.Max(1, n - 1));
         var x = (i - (n - 1) / 2f) * gap;
         return new(x, 0.20f - x * x * 0.012f, -Math.Abs(x) * 0.10f);
     }

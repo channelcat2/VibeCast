@@ -237,8 +237,6 @@ internal sealed class FairScreen : Screen, ITakesSpeech
     /// <summary>The next one is at it, with a new game.</summary>
     private void Round()
     {
-        Ui.Animate(_hub, OpacityProperty, 0, 200);
-        _hub.IsHitTestVisible = false;
         Tell(null);
         _rip.Cancel();
         if (_toy.Begin is null) { Packs(); return; }
@@ -313,6 +311,8 @@ internal sealed class FairScreen : Screen, ITakesSpeech
         _view.Scene = scene;
         // The thread that draws may still be in the old one.
         if (old is IDisposable gone) lock (old) gone.Dispose();
+        Ui.Animate(_hub, OpacityProperty, at == At.Hub ? 1 : 0, 250);
+        _hub.IsHitTestVisible = at == At.Hub;
         Hint();
     }
 
@@ -341,12 +341,9 @@ internal sealed class FairScreen : Screen, ITakesSpeech
         scene.Chosen += p => { if (_view.Scene == scene) Chosen(p); };
         Enter(At.Line, scene);
         _after.Clear();
-        if (_final && cards.Count > 1)
-        {
-            _after.Add("Spin to decide", Spin);
-            if (_window.Together.MayPoll) _after.Add("Let the party vote", () => _window.Together.PollOn("What should we watch?", _line.Select(c => c.Prize.Name)));
-        }
-        else if (!_final && !_winnings) _after.Add(_players > 1 ? "Play this turn again" : "Play again", Round);
+        if (_final && cards.Count > 1) _after.Add("Spin to decide", Spin);
+        if (cards.Count > 1 && !_winnings && _window.Together.MayPoll) _after.Add("Let the party vote", () => _window.Together.PollOn("What should we watch?", _line.Select(c => c.Prize.Name)));
+        if (!_final && !_winnings) _after.Add(_players > 1 ? "Play this turn again" : "Play again", Round);
         _after.Add(_winnings ? "Back" : "Other games", Hub);
         if (cards.Count == 0) { _downHere = true; _after.Active = true; }
         lock (scene) scene.Start();
@@ -388,8 +385,6 @@ internal sealed class FairScreen : Screen, ITakesSpeech
         Enter(At.Hub, _ring);
         _head.Text = "Play for what to watch";
         Sub(_said);
-        Ui.Animate(_hub, OpacityProperty, 1, 300);
-        _hub.IsHitTestVisible = true;
         Options();
         Row(1);
     }
@@ -397,8 +392,6 @@ internal sealed class FairScreen : Screen, ITakesSpeech
     private void ShowWinnings()
     {
         _winnings = true;
-        Ui.Animate(_hub, OpacityProperty, 0, 200);
-        _hub.IsHitTestVisible = false;
         Head("Your winnings", "");
         var all = Winnings.Take(12).ToList();
         Line([.. all.Select((k, i) => (k, Pose3.Of(new((i - (all.Count - 1) / 2f) * 0.8f, -3, -6), 0, 0, 0, 0.6f)))]);

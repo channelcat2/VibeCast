@@ -7,6 +7,18 @@ namespace VibeCast.Tests;
 public class FairTests(Xunit.Abstractions.ITestOutputHelper told)
 {
     private static readonly Atlas Map = Atlas.Shipped;
+
+    [Fact]
+    public void Every_sound_can_be_heard_and_none_is_too_loud()
+    {
+        foreach (var (name, (loud, make)) in ToySounds.Fair)
+        {
+            var wave = make();
+            Assert.True(wave.Length > 200 && wave.All(float.IsFinite), name);
+            var most = wave.Max(Math.Abs) * loud;
+            Assert.True(most is > 0.02f and < 0.9f, $"{name} {most}");
+        }
+    }
     private static readonly PrizePool Pool = new(Map, new Taste(Map));
     private static readonly AtlasSearch Names = new(Map);
     private static PrizeWish Read(string s) => PrizeWish.Read(s, Map, n => Names.Find(n, 1) is [var i, ..] ? i : -1);
