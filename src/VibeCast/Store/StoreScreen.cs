@@ -31,8 +31,8 @@ internal sealed class StoreScreen : Screen
     private StoreShare? _share;
     private ILookup<string, int>? _spots;
     private bool _taken, _closed, _over;
-    // Walking freely: one does so now, looks at a box in reach, and does it with the arrows of a remote, which otherwise choose boxes.
-    private bool _walks, _aimed, _strolls, _led;
+    // Walking freely: one does so now, and looks at a box in reach. Otherwise one stands before a shelf, and the arrows go from box to box.
+    private bool _walks, _aimed, _led;
     private int _goes;
     private StoreBy _by;
     private readonly StoreLegs _legs;
@@ -123,9 +123,13 @@ internal sealed class StoreScreen : Screen
         _scene = new StoreScene(_view.Handle, _plan, Loader(), _legs, line => PluginManager.Log(AppId, line));
         _scene.Walked += (by, goes) => Dispatcher.BeginInvoke(() => OnWalked(by, goes));
         _scene.Aimed += (place, goes) => Dispatcher.BeginInvoke(() => OnAimed(place, goes));
+        _scene.Met += goes => Dispatcher.BeginInvoke(() => OnMet(goes));
         _scene.Broken += () => Dispatcher.BeginInvoke(() => { if (_closed) return; _wide.Children.Clear(); _scene?.Dispose(); (_scene, _view) = (null, null); Say("The store can't be shown on this graphics card."); });
         _scene.Start();
-        Go(0);
+        // One comes in through the door.
+        (_at, _walks, _aimed) = (0, true, false);
+        _scene.Enter();
+        Report();
         Hints();
         Watch();
     }
@@ -142,7 +146,7 @@ internal sealed class StoreScreen : Screen
     private void Again()
     {
         if (_taken) (_taken, _full) = (false, null);
-        (_walks, _aimed, _strolls, _goes) = (false, false, false, 0);
+        (_walks, _aimed, _goes) = (false, false, 0);
         Free();
         _scene?.Dispose();
         _wide.Children.Clear();
@@ -295,21 +299,32 @@ internal sealed class StoreScreen : Screen
         bool Gone() => _closed || !_taken || _at != place;
         try
         {
-            _ = Side();
-            var front = title.Poster is { } poster ? await Loader()(poster, StoreWords.HeldWide, StoreWords.HeldHigh, _end.Token) : null;
+            var front = Front();
+            // Its sides take their colour from the picture. When that takes long, they get another one until then.
+            await Task.WhenAny(front, Task.Delay(500, _end.Token));
             if (Gone()) return;
-            if (front is not null)
-            {
-                var pixels = await Task.Run(() => StorePictures.Pixels(front, StoreWords.HeldWide, StoreWords.HeldHigh));
-                _scene?.Dress(place, new(pixels, StoreWords.HeldWide, StoreWords.HeldHigh), null, null);
-            }
-            else if (await Task.Run(() => StoreWords.Cover(title, StoreWords.HeldWide, StoreWords.HeldHigh)) is { } made) _scene?.Dress(place, new(made, StoreWords.HeldWide, StoreWords.HeldHigh), null, null);
+            var early = front.IsCompleted;
+            var tone = early ? await front : null;
+            await Side(tone);
+            if (!early && await front is { } late && !Gone()) await Side(late);
         }
         catch (OperationCanceledException) { }
 
-        async Task Side()
+        async Task<Vector3?> Front()
         {
-            _scene?.Dress(place, null, await StoreWords.Back(title, null, null), await StoreWords.Side(title));
+            var picture = title.Poster is { } poster ? await Loader()(poster, StoreWords.HeldWide, StoreWords.HeldHigh, _end.Token) : null;
+            if (Gone()) return null;
+            var pixels = await Task.Run(() => picture is not null ? StorePictures.Pixels(picture, StoreWords.HeldWide, StoreWords.HeldHigh) : StoreWords.Cover(title, StoreWords.HeldWide, StoreWords.HeldHigh));
+            if (pixels is null) return null;
+            var tone = StorePictures.ToneOf(pixels);
+            _scene?.Dress(place, new(pixels, StoreWords.HeldWide, StoreWords.HeldHigh), null, null, tone);
+            return tone;
+        }
+
+        async Task Side(Vector3? tone)
+        {
+            var (format, c) = (_plan!.Formats[place], tone is { } t ? StoreWords.Shown(t) : StoreWords.Sleeve(title.Id));
+            _scene?.Dress(place, null, await StoreWords.Back(title, format, c, null, null), await StoreWords.Side(title, format, c));
             PlexItem? full = null;
             try { full = await Mine(title); }
             catch (Exception e) when (Errors.IsNetwork(e) || e is OperationCanceledException) { }
@@ -318,7 +333,7 @@ internal sealed class StoreScreen : Screen
             Beside();
             if (full.Type == "movie") _window.LookAhead(full);
             var art = full.Art is { } a ? await _window.Images.LoadAsync(PlexServer.ImagePath(a, 960, 540), 0, _end.Token, false) : null;
-            if (!Gone()) _scene?.Dress(place, null, await StoreWords.Back(title, full, art), null);
+            if (!Gone()) _scene?.Dress(place, null, await StoreWords.Back(title, format, c, full, art), null);
         }
     }
 
@@ -365,15 +380,40 @@ internal sealed class StoreScreen : Screen
         return true;
     }
 
-    /// <summary>The arrows walk instead of choosing boxes, for a remote, which has nothing else for that.</summary>
-    private void Stroll(bool on)
+    /// <summary>Away from the shelf one stands before, and on along the aisle.</summary>
+    private void Stroll()
     {
-        _strolls = on;
-        if (on) _scene?.Stroll(); else if (_walks) Go(_aimed ? _at : _floor!.Nearest(Eye, _scene!.Pose.Ahead));
+        if (_scene is null || _walks) return;
+        (_walks, _aimed) = (true, false);
+        _scene.Stroll();
         Hints();
+        Report();
     }
-    private bool ArrowsWalk => _strolls && _walks && !_taken && InHand.With != Hand.Controller;
-    private static StoreLeg? Arrow(Nav key) => key switch { Nav.Up => StoreLeg.Ahead, Nav.Down => StoreLeg.Back, Nav.Left => StoreLeg.TurnLeft, Nav.Right => StoreLeg.TurnRight, _ => null };
+
+    /// <summary>How far away a shelf may be that one turns to. Nobody has to come close to it first.</summary>
+    private const float Beckons = 2.4f;
+
+    /// <summary>A quarter of a turn. When that leads to a shelf, one steps up to it.</summary>
+    private void Quarter(int by)
+    {
+        var yaw = StorePose.Square(_scene!.Heading) - by * MathF.PI / 2;
+        var way = new Vector3(MathF.Round(MathF.Sin(yaw)), 0, MathF.Round(MathF.Cos(yaw)));
+        if (!StepUp(way, Beckons)) _scene.Quarter(by);
+    }
+
+    private bool StepUp(Vector3 way, float most)
+    {
+        if (_floor!.Front(_scene!.Pose.At, way, most) is not (>= 0 and var face) || _floor.Before(face, _scene.Pose.At) is not (>= 0 and var place)) return false;
+        Go(place);
+        return true;
+    }
+
+    private void OnMet(int goes) { if (!_closed && goes == _goes && _scene is not null && _walks && !_taken && !_over && StepUp(_scene.Pose.Way, Beckons)) _met = Environment.TickCount64; }
+    private long _met; // When the button was last pressed that brought one to the shelf. Held on, it is still for walking, and not for the shelf above.
+
+    /// <summary>A controller has sticks to walk with, so its cross chooses boxes.</summary>
+    private bool ArrowsWalk => _walks && !_taken && InHand.With != Hand.Controller;
+    private static StoreLeg? Arrow(Nav key) => key switch { Nav.Up => StoreLeg.Onward, Nav.Down => StoreLeg.Homeward, _ => null };
 
     /// <summary>A button of a remote that says how long it is held.</summary>
     internal bool OnHeld(Nav key, bool down)
@@ -387,7 +427,7 @@ internal sealed class StoreScreen : Screen
     {
         if (key is Key.LeftShift or Key.RightShift) { _legs.Hold(StoreLeg.Quick, down); return false; }
         var step = key switch { Key.W => StoreLeg.Ahead, Key.S => StoreLeg.Back, Key.A => StoreLeg.Left, Key.D => StoreLeg.Right, _ => (StoreLeg?)null };
-        var leg = step ?? (key switch { Key.Up => Arrow(Nav.Up), Key.Down => Arrow(Nav.Down), Key.Left => Arrow(Nav.Left), Key.Right => Arrow(Nav.Right), _ => null });
+        var leg = step ?? (key switch { Key.Up => Arrow(Nav.Up), Key.Down => Arrow(Nav.Down), _ => null });
         if (leg is not { } l) return false;
         if (!down) return _legs.Hold(l, false);
         if (_scene is null || _taken || _over || step is null && !ArrowsWalk || (Keyboard.Modifiers & ~ModifierKeys.Shift) != 0) return false;
@@ -461,15 +501,15 @@ internal sealed class StoreScreen : Screen
         if (InHand.With == Hand.Controller)
             row = _taken ? PadGlyph.Row(InHand.Pad, 30, ([PadButton.South], play), ([PadButton.Left, PadButton.Right], "Turn around"), ([PadButton.East], "Put back"), ([PadButton.North], "More"))
                 : roams ? PadGlyph.Row(InHand.Pad, 30, [.. _aimed ? new[] { (new[] { PadButton.South }, "Take") } : [], ([PadButton.RightStick], "Look"), ([PadButton.RightTrigger], "Faster"), ([PadButton.Up, PadButton.Down, PadButton.Left, PadButton.Right], "Shelves"), ([PadButton.North], "Menu")])
-                : PadGlyph.Row(InHand.Pad, 30, ([PadButton.South], "Take"), ([PadButton.LeftStick], "Walk"), ([PadButton.LeftShoulder, PadButton.RightShoulder], "Section"), ([PadButton.North], "Menu"));
+                : PadGlyph.Row(InHand.Pad, 30, ([PadButton.South], "Take"), ([PadButton.LeftStick], "Walk"), ([PadButton.East], "Step back"), ([PadButton.LeftShoulder, PadButton.RightShoulder], "Section"), ([PadButton.North], "Menu"));
         else
         {
             var (ok, menu) = (InHand.Name(Nav.Select) ?? "OK", InHand.Name(Nav.Menu));
-            string[] words = roams && (_by == StoreBy.Keys && !_strolls || _view?.Grabbed == true) ? [_aimed ? "Click  Take" : "", "W A S D  Walk", "Mouse  Look", "Shift  Faster", "←  →  Shelves"]
-                : roams && ArrowsWalk && InHand.With != Hand.Mouse ? [_aimed ? $"{ok}  Choose here" : "", "↑  ↓  Walk", "←  →  Turn", menu is null ? "" : $"{menu}  Menu"]
+            string[] words = roams && _view?.Grabbed == true ? [_aimed ? "Click  Take" : "", "W A S D  Walk", "Mouse  Look", "Shift  Faster"]
+                : roams && ArrowsWalk && InHand.With != Hand.Mouse ? [_aimed ? $"{ok}  Take" : "", "↑  ↓  Walk", "←  →  Turn to a shelf", menu is null ? "" : $"{menu}  Menu"]
                 : InHand.With == Hand.Mouse
                 ? _taken ? [$"Click  {play}", "Scroll  Turn around", "Right-click  More"] : ["Click a box to take it", "Drag  Look around", "W A S D  Walk", "Right-click  Menu"]
-                : _taken ? [$"{ok}  {play}", "←  →  Turn around", menu is null ? "" : $"{menu}  More"] : [$"{ok}  Take", InHand.With == Hand.Keyboard ? "W A S D  Walk" : "↑  Sections", menu is null ? "" : $"{menu}  Menu"];
+                : _taken ? [$"{ok}  {play}", "←  →  Turn around", menu is null ? "" : $"{menu}  More"] : [$"{ok}  Take", $"{InHand.Name(Nav.Back) ?? "Back"}  Walk on", menu is null ? "" : $"{menu}  Menu"];
             var t = Ui.Label(string.Join("        ", words.Where(w => w.Length > 0)), 21, new SolidColorBrush(Color.FromRgb(0xD8, 0xD3, 0xCB)));
             t.TextWrapping = TextWrapping.NoWrap;
             row = t;
@@ -498,16 +538,18 @@ internal sealed class StoreScreen : Screen
                 case Nav.PageUp or Nav.PageDown: Take(false); Jump(key == Nav.PageUp ? -1 : 1); return true;
                 default: return false;
             }
+        if (key == Nav.Up && !_walks && Environment.TickCount64 - _met < 450) { _met = Environment.TickCount64; return true; }
         switch (key)
         {
-            case Nav.Up or Nav.Down or Nav.Left or Nav.Right when ArrowsWalk: _legs.Push(Arrow(key)!.Value, Environment.TickCount64); return true;
+            case Nav.Left or Nav.Right when ArrowsWalk: Quarter(key == Nav.Left ? -1 : 1); return true;
+            case Nav.Up or Nav.Down when ArrowsWalk: _legs.Push(Arrow(key)!.Value, Environment.TickCount64); return true;
             case Nav.Left: Choose(-1, 0); return true;
             case Nav.Right: Choose(1, 0); return true;
             case Nav.Up: if (!Choose(0, -1)) Directory(); return true;
             case Nav.Down: Choose(0, 1); return true;
-            case Nav.Select or Nav.PlayPause or Nav.Play when _walks && !_aimed: return true;
-            case Nav.Select when ArrowsWalk: Go(_at); return true; // Now the arrows choose from this shelf, and Back walks on.
-            case Nav.Back when _strolls && !_walks: _scene.Stroll(); return true;
+            case Nav.Select or Nav.PlayPause or Nav.Play when _walks && !_aimed: Choose(0, 0); return true;
+            case Nav.Select when ArrowsWalk: Go(_at); Take(true); return true; // Whoever puts it back stands before its shelf.
+            case Nav.Back when !_walks: Stroll(); return true;
             case Nav.PageUp or Nav.Previous or Nav.Rewind: Jump(-1); return true;
             case Nav.PageDown or Nav.Next or Nav.Forward: Jump(1); return true;
             case Nav.Select: Take(true); return true;
@@ -544,8 +586,8 @@ internal sealed class StoreScreen : Screen
         if (_plan is null || _scene is null) yield break;
         if (_from is { } host) yield return MenuItem.Heading(_share is not null ? $"{_window.Together.Name(host)}'s store" : $"{_window.Together.Name(host)}'s store isn't available. This is your own.");
         foreach (var p in _others) yield return new($"Go to {p.Name}", () => Go(p.Place)) { Icon = MenuIcons.People, Value = () => Title(p.Place).Name };
-        yield return new("Walk around", () => Stroll(!_strolls)) { Icon = MenuIcons.People, On = () => _strolls, Help = "The arrows walk through the store. OK chooses from the shelf in front of you." };
         yield return new("Sections", Directory) { Icon = MenuIcons.Film, Value = () => Section(_at).Name, Help = "Goes to another part of the store." };
+        yield return new("Store sounds", () => { _window.Settings.StoreSounds = !_window.Settings.StoreSounds; _window.Settings.Save(); }, Then.Stay) { Icon = MenuIcons.Sound, On = () => _window.Settings.StoreSounds };
     }
 
     // ---- The mouse ----
@@ -569,10 +611,10 @@ internal sealed class StoreScreen : Screen
     }
 
 #if DEBUG
-    internal string Describe() => $"{_scene?.Describe() ?? "store: not open, " + _note.Text}, taken {_taken}, store of {_from ?? "oneself"}{(_share is null ? "" : " shared")}, walks {_walks} strolls {_strolls} grabbed {_view?.Grabbed}, title {(_at < 0 ? "none" : Title(_at).Name)}, section {(_at < 0 ? "none" : Section(_at).Name)}";
+    internal string Describe() => $"{_scene?.Describe() ?? "store: not open, " + _note.Text}, taken {_taken}, store of {_from ?? "oneself"}{(_share is null ? "" : " shared")}, walks {_walks} grabbed {_view?.Grabbed}, title {(_at < 0 ? "none" : Title(_at).Name)}, section {(_at < 0 ? "none" : Section(_at).Name)}";
     internal Task<(byte[] Pixels, int Width, int Height)>? Photo() => _scene?.Photo();
     internal void GoTo(int place) => Go(place);
-    internal void Walk() => Stroll(!_strolls);
+    internal void Walk() => Stroll();
     internal void Drag(float x, float y) => _legs.Turn(-x * 0.85f, -y * 0.85f);
     /// <summary>What there was to see since the last time, one line for each picture.</summary>
     internal string Trace()

@@ -39,6 +39,8 @@ public sealed class StorePlan
     /// <summary>In the order in which one passes them, always to the right.</summary>
     public IReadOnlyList<StoreFace> Faces { get; }
     public IReadOnlyList<StorePlace> Places { get; }
+    /// <summary>What kind of box stands in each place.</summary>
+    public IReadOnlyList<StoreFormat> Formats { get; }
     /// <summary>The inside of the building. Its front wall is the one with the windows.</summary>
     public float Wide { get; }
     public float Long { get; }
@@ -73,13 +75,18 @@ public sealed class StorePlan
         var faces = new List<StoreFace>();
         // Before the entrance: what somebody is watching, and what is recommended.
         var shown = new[] { StoreKind.Going, StoreKind.Picks }.Select(k => sections.Index().Where(s => s.Item.Kind == k).Select(s => (int?)s.Index).FirstOrDefault()).OfType<int>().ToList();
-        var x = (Wide - 2.2f) / 2 - (shown.Sum(s => Bays(sections[s]) * BayWide) + (shown.Count - 1) * 0.9f) / 2;
-        foreach (var s in shown)
+        // Between them one walks from the door straight into the nearest aisle, and the longer one is where there is more room.
+        const float gap = 2.1f;
+        Entry = Enumerable.Range(0, Islands + 1).Select(LaneOf).MinBy(l => Math.Abs(l - Door.X));
+        var right = Counter.At.X - Counter.Half.X - Entry > Entry;
+        shown = [.. shown.OrderBy(s => right ? Bays(sections[s]) : -Bays(sections[s]))];
+        if (shown.Count == 1 && right) shown.Insert(0, -1);
+        foreach (var (i, s) in shown.Index().Where(s => s.Item >= 0))
         {
-            var f = new StoreFace(new(x, 0, Displays), Vector3.UnitX, Vector3.UnitZ, Bays(sections[s]), false);
+            var bays = Bays(sections[s]);
+            var f = new StoreFace(new(i == 0 ? Entry - gap / 2 - bays * BayWide : Entry + gap / 2, 0, Displays), Vector3.UnitX, Vector3.UnitZ, bays, false);
             Array.Fill(f.Sections, s);
             faces.Add(f);
-            x += f.Bays * BayWide + 0.9f;
         }
         // The wall at the back.
         foreach (var (i, s) in sections.Index().Where(s => s.Item.Kind == StoreKind.New))
@@ -122,7 +129,14 @@ public sealed class StorePlan
             }
         }
         Places = places;
+        var young = sections.Where(s => StoreFormat.Young(s.Name)).SelectMany(s => s.Titles).Select(t => t.Id).ToHashSet();
+        Formats = [.. places.Select(p => sections[p.Section].Titles[p.Title]).Select(t => StoreFormat.Of(t, young.Contains(t.Id)))];
     }
+
+    /// <summary>The middle of an aisle between the shelves, counted from the left wall.</summary>
+    public static float LaneOf(int aisle) => WallDeep + Aisle / 2 + aisle * (Aisle + Deep);
+    /// <summary>The middle of the aisle that one comes to from the door.</summary>
+    public float Entry { get; }
 
     private static float WideOf(int islands) => 2 * WallDeep + Aisle + islands * (Aisle + Deep);
     private static int Bays(StoreSection s) => Math.Max(s.Kind == StoreKind.Picks ? 2 : 1, (s.Titles.Count + InBay - 1) / InBay);
@@ -197,7 +211,7 @@ public sealed class StorePlan
     // ---- The others in a party ----
 
     /// <summary>How far from the shelf their characters stand, how far beside a box, how much room each has, and how much the box of whoever looks.</summary>
-    public const float Near = 0.40f, Aside = 0.44f, Elbows = 0.60f, Clear = 0.84f;
+    public const float Near = 0.46f, Aside = 0.52f, Elbows = 0.78f, Clear = 0.98f;
 
     /// <summary>How far to the right along its side of the shelf something is.</summary>
     public float AlongOf(StorePlace p) => AlongOf(p.Face, Faces[p.Face].At(p.Column));

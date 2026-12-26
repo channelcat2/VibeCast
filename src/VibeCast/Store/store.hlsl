@@ -9,9 +9,11 @@ cbuffer Frame : register(b0)
     float4 Lamps;               // From one ceiling lamp to the next in x and z, and half the size of one.
     float4 Mood;                // How dark it is around the box in the hand, how bright all is, how much the picture fades in, and one that is free.
     float4 Spot;                // The box in focus, and how strongly a lamp shines on it.
+    float4 TvAt, TvHalf;        // The middle of the screen of a television that looks to +z, and half its size. The last number is how bright the lamps are.
+    float4 TvLight;             // What comes from it.
     float4 Feet[8];             // Who stands on the floor: x, z, how large, and how much of them is there.
 };
-struct Case { float4 X, Y, Z, Slots, Tint, More; };
+struct Case { float4 X, Y, Z, Slots, Tint, More, Half, Kind; };
 StructuredBuffer<Case> Cases : register(t0);
 Texture3D LightR : register(t1);
 Texture3D LightG : register(t2);
@@ -25,6 +27,8 @@ Texture2D HeldBack : register(t9);
 Texture2D HeldSpine : register(t10);
 Texture2D Panel : register(t11);
 Texture2D Scene : register(t12);
+Texture2D Marks : register(t13);     // What stands on a box about its kind, one below the other.
+Texture2D Backdrop : register(t14);  // The picture behind the menu of a disc.
 SamplerState Smooth : register(s0);
 SamplerState Fine : register(s1);
 
@@ -36,13 +40,23 @@ float2 Hash2(float2 p) { return float2(Hash(p), Hash(p + 71.7)); }
 float Noise(float2 p) { float2 i = floor(p), f = frac(p); f = f * f * (3 - 2 * f); return lerp(lerp(Hash(i), Hash(i + float2(1, 0)), f.x), lerp(Hash(i + float2(0, 1)), Hash(i + 1), f.x), f.y); }
 float Ign(float2 p) { return frac(52.9829189 * frac(dot(p, float2(0.06711056, 0.00583715)))); }
 
+/// What the television gives to a place, for a surface that looks along n.
+float3 FromTv(float3 at, float3 n)
+{
+    if (TvLight.r + TvLight.g + TvLight.b <= 0) return 0;
+    float3 near = float3(clamp(at.xy, TvAt.xy - TvHalf.xy, TvAt.xy + TvHalf.xy), TvAt.z), to = (near + TvAt.xyz) * 0.5 - at;
+    float far = dot(to, to), area = TvHalf.x * TvHalf.y * 4;
+    to /= sqrt(max(far, 1e-4));
+    return TvLight.rgb * area * saturate(dot(n, to) * 0.85 + 0.15) * saturate(-to.z * 1.2 + 0.05) / (far + area * 0.6);
+}
+
 /// The light that comes to a place from everywhere, for a surface that looks along n.
 float3 Around(float3 at, float3 n)
 {
     float3 q = (at - VolMin.xyz) * VolInv.xyz;
     float4 r = LightR.SampleLevel(Smooth, q, 0), g = LightG.SampleLevel(Smooth, q, 0), b = LightB.SampleLevel(Smooth, q, 0);
     float3 all = float3(r.w, g.w, b.w), side = float3(dot(r.xyz, n), dot(g.xyz, n), dot(b.xyz, n)) * 0.6667;
-    return max(all + side, all * 0.12);
+    return max(all + side, all * 0.12) * TvHalf.w + FromTv(at, n);
 }
 
 /// How much of a ceiling lamp is around a point of the ceiling, seen as blurred as this.
@@ -99,11 +113,17 @@ float3 Shown(float3 c) // As the screen shows it: true up to bright, and softly 
 struct WallIn { float3 At : POSITION; float3 Normal : NORMAL; float2 Uv : TEXCOORD0; uint4 What : TEXCOORD1; };
 struct W { float4 Pos : SV_Position; float3 At : TEXCOORD0; float3 Normal : TEXCOORD1; float2 Uv : TEXCOORD2; nointerpolation uint3 What : TEXCOORD3; float Open : TEXCOORD4; };
 
+/// Where the boxes of this turn begin, and for everything else where it is and what it is told.
+cbuffer Draw : register(b1) { uint First; uint3 _draw; float4 MoveX, MoveY, MoveZ, Told; };
+
 W PlaceWall(WallIn i)
 {
     W o;
-    o.Pos = mul(float4(i.At, 1), ViewProj);
-    o.At = i.At; o.Normal = i.Normal; o.Uv = i.Uv; o.What = uint3(i.What.x, i.What.y, i.What.w); o.Open = i.What.z / 255.0;
+    float4 p = float4(i.At, 1);
+    o.At = float3(dot(MoveX, p), dot(MoveY, p), dot(MoveZ, p));
+    o.Normal = float3(dot(MoveX.xyz, i.Normal), dot(MoveY.xyz, i.Normal), dot(MoveZ.xyz, i.Normal));
+    o.Pos = mul(float4(o.At, 1), ViewProj);
+    o.Uv = i.Uv; o.What = uint3(i.What.x, i.What.y, i.What.w); o.Open = i.What.z / 255.0;
     return o;
 }
 
@@ -249,48 +269,143 @@ float4 ShowWall(W v) : SV_Target
 // ---- The boxes ----
 
 struct CaseIn { float3 At : POSITION; float3 Normal : NORMAL; float2 Uv : TEXCOORD0; uint4 What : TEXCOORD1; uint Id : SV_InstanceID; };
-struct C { float4 Pos : SV_Position; float3 At : TEXCOORD0; float3 Normal : TEXCOORD1; float2 Uv : TEXCOORD2; nointerpolation uint2 What : TEXCOORD3; float High : TEXCOORD4; };
-cbuffer Draw : register(b1) { uint First; uint3 _draw; };
-
+struct C { float4 Pos : SV_Position; float3 At : TEXCOORD0; float3 Normal : TEXCOORD1; float3 Own : TEXCOORD2; nointerpolation uint2 What : TEXCOORD3; };
+/// All boxes have the same corners: a point goes to its side of the box, and from there outwards as far as the edges are round.
 C PlaceCase(CaseIn i)
 {
     C o;
     Case c = Cases[First + i.Id];
-    float3 own = float3(i.At.xy, i.At.z * c.More.x);
-    float4 p = float4(own, 1);
+    float4 p = float4(i.At * (c.Half.xyz - c.Half.w) + i.Normal * c.Half.w, 1);
     o.At = float3(dot(c.X, p), dot(c.Y, p), dot(c.Z, p));
     o.Normal = float3(dot(c.X.xyz, i.Normal), dot(c.Y.xyz, i.Normal), dot(c.Z.xyz, i.Normal));
     o.Pos = mul(float4(o.At, 1), ViewProj);
-    o.Uv = i.Uv; o.What = uint2(i.What.x, First + i.Id); o.High = i.At.y / 0.24 + 0.5;
+    o.Own = p.xyz; o.What = uint2(i.What.x, First + i.Id);
     return o;
 }
+
+#define VHS 0
+#define CLAM 1
+#define DVD 2
+#define BLURAY 3
+#define UHD 4
+
+/// The picture on the front as sharp as it has come in.
+float3 Art(Case c, float2 uv, bool held)
+{
+    float3 t = c.Tint.rgb;
+    if (c.Slots.y >= 0) t = lerp(t, Far.Sample(Fine, float3(uv, c.Slots.y)).rgb, saturate(c.Slots.w));
+    if (c.Slots.x >= 0) t = lerp(t, Near.Sample(Fine, float3(uv, c.Slots.x)).rgb, saturate(c.Slots.z));
+    if (held) t = lerp(t, HeldFront.Sample(Fine, uv).rgb, c.Tint.w);
+    return t;
+}
+/// How much of a printed word is there. The places go from 0 to 1.
+float Mark(float2 uv, float row) { return all(uv > 0) && all(uv < 1) ? Marks.Sample(Fine, float2(uv.x, (row + clamp(uv.y, 0.02, 0.98)) / 8)).r : 0; }
+float Inside(float2 p, float2 low, float2 high, float soft) { float2 d = min(p - low, high - p); return saturate(min(d.x, d.y) / soft + 0.5); }
 
 float4 ShowCase(C v) : SV_Target
 {
     Case c = Cases[v.What.y];
     Surface s;
     s.normal = normalize(v.Normal); s.glow = 0; s.coat = 1; s.rough = 0.16; s.open = 1;
-    s.colour = c.Tint.rgb;
     bool held = c.More.w > 0.5;
-    if (v.What.x == 1) // Its front.
+    uint kind = (uint)c.Kind.x, part = (uint)c.Kind.y, side = v.What.x;
+    float3 p = v.Own, h = c.Half.xyz, deep = c.Tint.rgb;
+    float aa = max(length(fwidth(p)), 0.00004);
+    // Its material, where nothing is printed on it.
+    float3 plastic = kind == VHS ? deep : kind == CLAM ? float3(0.74, 0.73, 0.70) : kind == BLURAY ? float3(0.006, 0.085, 0.36) : float3(0.012, 0.012, 0.014);
+    s.colour = plastic; s.rough = kind == VHS ? 0.24 : 0.30;
+    // Where the picture is on the front, and what the frame around it leaves free.
+    float2 low = -h.xy, high = h.xy;
+    if (kind == VHS) high.y = low.y + 3 * h.x;
+    else if (kind == CLAM) { low += float2(0.0055, 0.0085); high -= 0.0055; high.y = low.y + 1.5 * (high.x - low.x); }
+    else if (kind == DVD) { low += 0.0034; high -= 0.0034; }
+    else { low += 0.0032; high -= float2(0.0032, 0.0170); }
+    float printed = 0;
+    bool inner = part == 1 && side == 2 || part == 2 && side == 1; // The inside of one that is open.
+    if (inner)
     {
-        if (c.Slots.y >= 0) s.colour = lerp(s.colour, Far.Sample(Fine, float3(v.Uv, c.Slots.y)).rgb, saturate(c.Slots.w));
-        if (c.Slots.x >= 0) s.colour = lerp(s.colour, Near.Sample(Fine, float3(v.Uv, c.Slots.x)).rgb, saturate(c.Slots.z));
-        if (held) { float4 t = HeldFront.Sample(Fine, v.Uv); s.colour = lerp(s.colour, t.rgb, c.Tint.w); }
+        float2 q = part == 1 ? float2(-p.x, p.y) : p.xy;
+        s.colour = kind == CLAM ? plastic : kind == BLURAY ? plastic * 0.8 : float3(0.030, 0.030, 0.034);
+        float rim = 1 - Inside(q, -h.xy + 0.006, h.xy - 0.006, aa);
+        if (part == 1 && kind != CLAM)
+        {
+            float leaf = Inside(q, -h.xy + float2(0.012, 0.012), h.xy - float2(0.010, 0.014), aa); // The booklet.
+            s.colour = lerp(s.colour, lerp(deep, 0.75, 0.10), leaf); s.rough = lerp(0.35, 0.5, leaf);
+        }
+        if (part == 2 && kind != CLAM)
+        {
+            float r = length(q - float2(0.002, -0.006)), ring = abs(r - 0.0790);
+            s.colour *= 1 - 0.5 * saturate((0.0790 - r) / aa + 0.5) + 1.2 * saturate((0.0012 - ring) / aa + 0.5);
+            s.colour = lerp(s.colour, 0.10, saturate((0.0095 - r) / aa + 0.5) * (0.55 + 0.45 * step(0.5, frac(atan2(q.y + 0.006, q.x - 0.002) * 1.2732))));
+        }
+        if (part == 2 && kind == CLAM) { float well = Inside(q, -float2(0.066, 0.114), float2(0.066, 0.114), aa); s.colour *= 1 - 0.35 * well; }
+        s.open *= lerp(0.80, 1, rim);
     }
-    else if (v.What.x == 2) { s.colour *= 0.5; if (held) s.colour = HeldBack.Sample(Fine, v.Uv).rgb; }
-    else if (v.What.x == 3) { s.colour *= 0.7; if (held) s.colour = HeldSpine.Sample(Fine, v.Uv).rgb; }
-    else s.colour = lerp(s.colour * 0.35, 0.02, 0.6);
-    // The sleeve is a little wavy, so that the lamps bend in it.
-    float2 wave = float2(Noise(v.Uv * float2(7, 4) + v.What.y * 3.1), Noise(v.Uv * float2(4, 8) + v.What.y * 5.7 + 40)) - 0.5;
-    s.normal = normalize(s.normal + (wave.x * ddx(v.At) + wave.y * ddy(v.At)) / max(length(ddx(v.At)), 1e-5) * 0.030);
+    else if (side == 1) // Its front.
+    {
+        float2 uv = (p.xy - low) / (high - low);
+        // A poster is half as high again as it is wide. What is too much of it is cut off at the top and at the bottom.
+        uv = float2(uv.x, 0.5 - (uv.y - 0.5) * (high.y - low.y) / ((high.x - low.x) * 1.5));
+        printed = kind == VHS ? step(p.y, high.y) : Inside(p.xy, low, high, aa);
+        s.colour = lerp(s.colour, Art(c, uv, held), printed);
+        if (kind == VHS)
+        {
+            float line_ = saturate((0.0007 - abs(p.y - high.y - 0.0012)) / aa + 0.5);
+            s.colour = lerp(s.colour, float3(0.80, 0.42, 0.06), line_);
+            s.colour = lerp(s.colour, Cream, (1 - printed) * Mark((p.xy - float2(-0.060, h.y - 0.0180)) / float2(0.120, 0.0150) * float2(1, -1) + float2(0, 1), 0));
+        }
+        else if (kind >= BLURAY) s.colour = lerp(s.colour, kind == UHD ? 0.75 : 0.85, (1 - printed) * Mark((p.xy - float2(-0.062, h.y - 0.0150)) / float2(0.124, 0.0155) * float2(1, -1) + float2(0, 1), kind == UHD ? 3 : 2));
+    }
+    else if (side == 2) // Its back.
+    {
+        float2 a = kind == VHS ? -h.xy : -h.xy + 0.0036, b = kind == VHS ? h.xy : h.xy - float2(0.0036, kind >= BLURAY ? 0.0170 : 0.0036), q = float2(-p.x, p.y), uv = (q - a) / (b - a);
+        printed = Inside(q, a, b, aa);
+        s.colour = lerp(s.colour, held ? HeldBack.Sample(Fine, float2(uv.x, 1 - uv.y)).rgb : deep * 0.8, printed);
+    }
+    else if (side == 3) // The side with its name.
+    {
+        float2 a = float2(-h.z, -h.y) + (kind == VHS ? 0 : float2(0.0022, 0.0036)), b = -a, q = float2(p.z, p.y);
+        if (kind >= BLURAY) b.y -= 0.0134;
+        printed = Inside(q, a, b, aa);
+        float2 uv = (q - a) / (b - a);
+        s.colour = lerp(s.colour, held ? HeldSpine.Sample(Fine, float2(uv.x, 1 - uv.y)).rgb : deep * 0.9, printed);
+    }
+    else if (kind != VHS) // Where it opens.
+    {
+        float z = p.z + (part == 1 ? -h.z : part == 2 ? h.z : 0);
+        s.colour *= part == 0 ? 1 - 0.75 * saturate((0.0005 - abs(z)) / aa + 0.5) : 1;
+        if (kind == BLURAY) s.colour *= 1.3;
+    }
+    else if (side == 6) { float edge = 1 - Inside(p.xz, -h.xz + 0.0022, h.xz - 0.0022, aa); s.colour = lerp(float3(0.014, 0.014, 0.016), deep, edge); s.open = lerp(0.6, 1, edge); } // The cassette is seen from below.
+
+    if (kind == VHS)
+    {
+        // Cardboard that many hands have held: the print is worn off at its edges, and most at its corners.
+        float3 d = h - abs(p);
+        float2 e = side <= 2 ? d.xy : side <= 4 ? d.zy : d.xz;
+        float near = min(e.x, e.y), corner = length(max(0.012 - e, 0)) / 0.012;
+        float grain = Noise(p.xy * 900 + p.z * 700 + c.Kind.z * 31) * 0.6 + Noise(p.yx * 260 + p.z * 210 + c.Kind.z * 17) * 0.5;
+        float worn = saturate((0.0016 + 0.0016 * corner - near) / 0.0016) * smoothstep(0.52, 0.80, grain + 0.18 * corner) * saturate(1.6 - aa * 900);
+        s.colour = lerp(s.colour, float3(0.62, 0.58, 0.51), worn * 0.8);
+        s.rough = lerp(s.rough, 0.8, worn);
+        printed = 0.35;
+    }
+    else if (!inner && printed > 0 && side <= 3)
+    {
+        // A sheet of paper behind clear film, which lies a little deeper than its frame.
+        s.rough = lerp(s.rough, 0.045, printed);
+        s.colour *= 1 - 0.45 * printed * (1 - Inside(side == 3 ? p.zy : p.xy, side == 3 ? float2(-h.z, -h.y) + 0.0040 : low + 0.0011, side == 3 ? float2(h.z, h.y) - 0.0040 : high - 0.0011, 0.0011));
+    }
+    // Nothing is quite flat, so that the lamps bend in it.
+    float2 wave = float2(Noise(p.xy * float2(44, 17) + c.Kind.z * 3.1), Noise(p.xy * float2(25, 34) + c.Kind.z * 5.7 + 40)) - 0.5;
+    if (side <= 3) s.normal = normalize(s.normal + (wave.x * c.X.xyz + wave.y * c.Y.xyz) * lerp(0.012, 0.034, printed));
     // The board above keeps light from the upper part and from what is further back.
     float shelf = c.More.y;
-    s.open = lerp(1, lerp(0.95, 0.60, smoothstep(0.35, 1.05, v.High)), shelf);
+    s.open *= lerp(1, lerp(0.95, 0.60, smoothstep(0.35, 1.05, p.y / 0.24 + 0.5)), shelf);
     float3 l = Lit(v.At, s);
     float picked = c.More.z;
     l += s.colour * (Spotted(v.At, s.normal) + picked * float3(1.0, 0.94, 0.82) * 0.42);
-    if (held) l = s.colour * (0.70 + 0.30 * saturate(dot(s.normal, normalize(Eye.xyz - v.At)))) * 1.02 + (l - s.colour * Around(v.At, s.normal) * s.open) * 0.42;
+    if (held) l = lerp(l, s.colour * (0.70 + 0.30 * saturate(dot(s.normal, normalize(Eye.xyz - v.At)))) * 1.02 + (l - s.colour * Around(v.At, s.normal) * s.open) * 0.42, saturate(c.Kind.w));
     else l *= 1 - Mood.x;
     return float4(Shown(l), 1);
 }
@@ -308,6 +423,8 @@ G PlaceGlow(uint corner : SV_VertexID, uint id : SV_InstanceID)
     return o;
 }
 float4 ShowGlow(G v) : SV_Target { float d = saturate(1 - dot(v.Uv, v.Uv)); return float4(v.Colour * d * d, 0); }
+/// The shadow of a box on its board: strong right under it, and gone a little further on.
+float4 ShowShade(G v) : SV_Target { float2 d = smoothstep(1, 0.55, abs(v.Uv)); return float4(0, 0, 0, d.x * d.y * v.Colour.r); }
 
 // ---- The whole picture, and words over it ----
 

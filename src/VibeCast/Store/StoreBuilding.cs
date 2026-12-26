@@ -372,45 +372,33 @@ internal sealed class StoreBuilding
         }
     }
 
-    /// <summary>A box as films are sold in, with round edges: its front looks to +z. 1 is the front, 2 the back, 3 the side at the left with its name.</summary>
-    public static StoreMesh Case()
+    /// <summary>
+    /// The corners of all boxes, with round edges. Each says to which corner of a box it belongs, from -1 to 1, and its normal, and store.hlsl gives it the
+    /// size of that box. The sides are 1 the front, which looks to +z, 2 the back, 3 the one at the left with the name, 4 the one at the right, 5 the top and 6 the bottom.
+    /// </summary>
+    /// <param name="fine">In how many steps an edge is round, up to where the next side begins.</param>
+    public static StoreMesh Case(int fine)
     {
-        const float x = StorePlan.BoxWide / 2, y = StorePlan.BoxHigh / 2, z = CaseDeep / 2, r = 0.0026f;
         var m = new StoreMesh();
-        void Face(Vector3 n, Vector3 right, Vector3 up, float w, float h, float d, int part)
+        // From the middle of one edge to the middle of the opposite one.
+        var steps = new List<(int Side, float Lean)>();
+        for (var i = fine; i >= 0; i--) steps.Add((-1, -MathF.Tan(MathF.PI / 4 * i / fine)));
+        for (var i = 0; i <= fine; i++) steps.Add((1, MathF.Tan(MathF.PI / 4 * i / fine)));
+        foreach (var (part, n, right, up) in new[]
         {
-            var i = m.Points.Count;
-            foreach (var (u, v) in new[] { (-1, -1), (1, -1), (1, 1), (-1, 1) })
-                m.Points.Add(new(n * d + right * u * (w - r) + up * v * (h - r), n, new((u * (w - r) / w + 1) / 2, (1 - v * (h - r) / h) / 2), (byte)part, 0, 255, 0));
-            m.Corners.AddRange([i, i + 1, i + 2, i, i + 2, i + 3]);
-        }
-        Face(Vector3.UnitZ, Vector3.UnitX, Vector3.UnitY, x, y, z, 1);
-        Face(-Vector3.UnitZ, -Vector3.UnitX, Vector3.UnitY, x, y, z, 2);
-        Face(-Vector3.UnitX, Vector3.UnitZ, Vector3.UnitY, z, y, x, 3);
-        Face(Vector3.UnitX, -Vector3.UnitZ, Vector3.UnitY, z, y, x, 0);
-        Face(Vector3.UnitY, Vector3.UnitX, -Vector3.UnitZ, x, z, y, 0);
-        Face(-Vector3.UnitY, Vector3.UnitX, Vector3.UnitZ, x, z, y, 0);
-        // The slanted edges take the colours of the sides they join, and their light goes softly from one to the other.
-        var faces = m.Points.ToArray();
-        for (var a = 0; a < 6; a++) for (var b = a + 1; b < 6; b++)
+            (1, Vector3.UnitZ, Vector3.UnitX, Vector3.UnitY), (2, -Vector3.UnitZ, -Vector3.UnitX, Vector3.UnitY), (3, -Vector3.UnitX, Vector3.UnitZ, Vector3.UnitY),
+            (4, Vector3.UnitX, -Vector3.UnitZ, Vector3.UnitY), (5, Vector3.UnitY, Vector3.UnitX, -Vector3.UnitZ), (6, -Vector3.UnitY, Vector3.UnitX, Vector3.UnitZ),
+        })
         {
-            var (p, q) = (faces.Skip(a * 4).Take(4).ToArray(), faces.Skip(b * 4).Take(4).ToArray());
-            var pairs = p.SelectMany(s => q.Select(t => (S: s, T: t))).Where(t => Vector3.Distance(t.S.At, t.T.At) < r * 1.6f).ToList();
-            if (pairs.Count != 2) continue;
-            var i = m.Points.Count;
-            foreach (var (s, t) in pairs) { m.Points.Add(s); m.Points.Add(t with { Uv = s.Uv, Kind = s.Kind }); }
-            var turned = Vector3.Dot(Vector3.Cross(m.Points[i + 1].At - m.Points[i].At, m.Points[i + 2].At - m.Points[i].At), p[0].Normal + q[0].Normal) > 0;
-            m.Corners.AddRange(turned ? [i, i + 1, i + 3, i, i + 3, i + 2] : [i, i + 3, i + 1, i, i + 2, i + 3]);
-        }
-        for (var c = 0; c < 8; c++)
-        {
-            var at = new Vector3((c & 1) * 2 - 1, (c & 2) - 1, (c & 4) / 2 - 1) * new Vector3(x, y, z);
-            var three = faces.OrderBy(p => Vector3.Distance(p.At, at)).Take(3).ToArray();
-            var turned = Vector3.Dot(Vector3.Cross(three[1].At - three[0].At, three[2].At - three[0].At), at) > 0;
-            m.Points.AddRange(turned ? three : [three[0], three[2], three[1]]);
-            m.Corners.AddRange([m.Points.Count - 3, m.Points.Count - 2, m.Points.Count - 1]);
+            var first = m.Points.Count;
+            foreach (var v in steps) foreach (var u in steps) m.Points.Add(new(n + right * u.Side + up * v.Side, Vector3.Normalize(n + right * u.Lean + up * v.Lean), default, (byte)part, 0, 255, 0));
+            for (var y = 0; y < steps.Count - 1; y++)
+                for (var x = 0; x < steps.Count - 1; x++)
+                {
+                    var i = first + y * steps.Count + x;
+                    m.Corners.AddRange([i, i + 1, i + steps.Count + 1, i, i + steps.Count + 1, i + steps.Count]);
+                }
         }
         return m;
     }
-    public const float CaseDeep = 0.026f;
 }

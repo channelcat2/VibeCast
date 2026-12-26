@@ -125,25 +125,55 @@ internal static class StoreWords
 
     public const int HeldWide = 800, HeldHigh = 1200, SpineWide = 144;
 
-    public static Task<StorePainting> Side(StoreTitle title) => Paint(SpineWide, HeldHigh, d =>
+    /// <summary>A colour of the graphics card as a screen shows it.</summary>
+    public static Color Shown(System.Numerics.Vector3 c) { static byte B(float v) => (byte)Math.Clamp(MathF.Pow(Math.Max(0, v), 1 / 2.2f) * 255, 0, 255); return Color.FromRgb(B(c.X), B(c.Y), B(c.Z)); }
+
+    /// <summary>What a kind of box says about itself.</summary>
+    public static string Kind(StoreMedium m) => m switch { StoreMedium.Vhs or StoreMedium.Clamshell => "VHS", StoreMedium.Dvd => "DVD", StoreMedium.BluRay => "Blu-ray", _ => "4K Ultra HD" };
+
+    /// <summary>The words on the boxes that say what is in them, one below the other. Only how much of a word is there counts, and store.hlsl gives it its colour.</summary>
+    public static Task<StorePainting> Marks() => Paint(1024, 1024, d =>
     {
-        var c = Sleeve(title.Id);
-        d.DrawRectangle(B(c), null, new(0, 0, SpineWide, HeldHigh));
-        d.DrawRectangle(B(Gold), null, new(0, 60, SpineWide, 10));
-        d.DrawRectangle(B(Gold), null, new(0, HeldHigh - 90, SpineWide, 10));
+        d.DrawRectangle(Brushes.Black, null, new(0, 0, 1024, 1024));
+        void Row(int row, string text, double size, FontFamily font, bool bold = false, double wide = 0)
+        {
+            // Spread out, as on such boxes.
+            var letters = text.Select(ch => Text(ch.ToString(), size, Colors.White, font, bold)).ToList();
+            var x = (1024 - letters.Sum(l => l.WidthIncludingTrailingWhitespace) - wide * (letters.Count - 1)) / 2;
+            foreach (var l in letters) { d.DrawText(l, new(x, row * 128 + (128 - l.Height) / 2)); x += l.WidthIncludingTrailingWhitespace + wide; }
+        }
+        Row(0, "VHS   VIDEO CASSETTE", 62, Round, true, 9);
+        Row(1, "DVD VIDEO", 84, Fat, false, 10);
+        Row(2, "Blu-ray Disc", 88, Round, false, 6);
+        Row(3, "4K ULTRA HD", 84, Round, true, 16);
+    });
+
+    /// <summary>The side of a box with its name.</summary>
+    public static Task<StorePainting> Side(StoreTitle title, StoreFormat format, Color c) => Paint(SpineWide, HeldHigh, d =>
+    {
+        // It is painted as wide as the side is, so that no letters are stretched.
+        var wide = HeldHigh * format.Deep / format.High;
+        d.PushTransform(new ScaleTransform(SpineWide / wide, 1));
+        d.DrawRectangle(B(c), null, new(0, 0, wide, HeldHigh));
         d.PushTransform(new RotateTransform(90));
-        var t = Fit(title.Name, 74, HeldHigh - 220, Cream, Fat);
-        d.DrawText(t, new(100, -SpineWide / 2.0 - t.Height / 2));
+        var t = Fit(title.Name, wide * 0.62, HeldHigh - 330, Cream, Fat);
+        d.DrawText(t, new(70, -wide / 2 - t.Height / 2));
+        var year = Text(title.Year?.ToString(CultureInfo.InvariantCulture) ?? "", wide * 0.34, Cream, bold: true, seen: 0.75);
+        d.DrawText(year, new(HeldHigh - 235, -wide / 2 - year.Height / 2));
+        d.Pop();
+        d.DrawRectangle(B(Cream), null, new(0, HeldHigh - 118, wide, 118));
+        var kind = Fit(format.Tape ? "VHS" : format.Medium == StoreMedium.Dvd ? "DVD" : format.Medium == StoreMedium.BluRay ? "Blu-ray" : "4K", 60, format.Tape ? wide - 26 : 96, Ink, Fat);
+        if (format.Tape) d.DrawText(kind, new((wide - kind.Width) / 2, HeldHigh - 59 - kind.Height / 2));
+        else { d.PushTransform(new RotateTransform(90)); kind = Fit(Kind(format.Medium).Split(' ')[0], wide * 0.5, 104, Ink, Fat); d.DrawText(kind, new(HeldHigh - 59 - kind.Width / 2, -wide / 2 - kind.Height / 2)); d.Pop(); }
         d.Pop();
     });
 
     /// <summary>The back of a box, as they were: a picture, what it is about, who is in it, and a table with the small print.</summary>
-    public static Task<StorePainting> Back(StoreTitle title, PlexItem? full, BitmapSource? picture) => Paint(HeldWide, HeldHigh, d =>
+    public static Task<StorePainting> Back(StoreTitle title, StoreFormat format, Color c, PlexItem? full, BitmapSource? picture) => Paint(HeldWide, HeldHigh, d =>
     {
         const double w = HeldWide, side = 56, inside = w - 2 * side;
-        var c = Sleeve(title.Id);
         d.DrawRectangle(B(c), null, new(0, 0, w, HeldHigh));
-        d.DrawRectangle(B(Color.FromArgb(80, 0, 0, 0)), null, new(0, 0, w, HeldHigh));
+        d.DrawRectangle(B(Color.FromArgb(70, 0, 0, 0)), null, new(0, 0, w, HeldHigh));
         var y = 0.0;
         if (picture is not null)
         {
@@ -159,7 +189,7 @@ internal static class StoreWords
         void Write(FormattedText t, double gap) { d.DrawText(t, new(side, y)); y += t.Height + gap; }
         if (full?.Tagline is { Length: > 0 } line) Write(Text(line, 36, Gold, bold: true, wide: inside, lines: 2), 14);
         else Write(Text(title.Name, 40, Gold, Fat, wide: inside, lines: 2), 14);
-        const double table = HeldHigh - 236;
+        const double table = HeldHigh - 262;
         // The cast is as good as a line or two, and the story gets what is left above it.
         var cast = full?.Role is { Count: > 0 } roles ? Text(string.Join("   ", roles.Take(6).Select(r => r.Tag)), 25, Cream, bold: true, wide: inside, lines: 2) : null;
         if ((full?.Summary ?? title.About) is { Length: > 0 } about)
@@ -169,7 +199,17 @@ internal static class StoreWords
             Write(t, 18);
         }
         if (cast is not null) Write(cast, 0);
-        d.DrawRoundedRectangle(B(Cream), null, new(side, table, inside, 188), 10, 10);
+        d.DrawRectangle(B(Cream), null, new(0, table, w, HeldHigh - table));
+        d.DrawRectangle(B(Gold), null, new(0, table, w, 5));
+        // The small print at the foot: what kind it is, and a code for the till.
+        d.DrawRectangle(B(Ink, 0.35), null, new(side, table + 172, inside, 2));
+        var kind = Text(Kind(format.Medium), 40, Ink, Fat);
+        d.DrawText(kind, new(side, HeldHigh - 44 - kind.Height / 2));
+        d.DrawText(Text($"{Name}\n{(format.Tape ? "Be kind, rewind. " : "")}Please return on time.", 15, Ink, seen: 0.8, wide: 330, lines: 2), new(side + kind.Width + 24, HeldHigh - 66));
+        const double bar = w - side - 190;
+        d.DrawRectangle(Brushes.White, null, new(bar - 12, HeldHigh - 80, 202, 72));
+        var code = new Random(title.Id.Aggregate(7, (n, ch) => unchecked(n * 31 + ch)));
+        for (var x = bar; x < bar + 176;) { double thick = code.Next(1, 4) * 2; d.DrawRectangle(B(Ink), null, new(x, HeldHigh - 75, thick, 62)); x += thick + code.Next(1, 4) * 2; }
         var media = full?.Media?.FirstOrDefault();
         var facts = new List<(string, string?)>
         {
@@ -179,7 +219,7 @@ internal static class StoreWords
         }.Where(f => f.Item2 is { Length: > 0 }).Take(6).ToList();
         for (var i = 0; i < facts.Count; i++)
         {
-            var (x, top) = (side + 24 + i % 3 * (inside - 24) / 3, table + 18 + i / 3 * 82);
+            var (x, top) = (side + 24 + i % 3 * (inside - 24) / 3, table + 14 + i / 3 * 78);
             d.DrawText(Text(facts[i].Item1, 18, Ink, seen: 0.75, wide: inside / 3 - 24), new(x, top));
             d.DrawText(Text(facts[i].Item2!, 27, Ink, bold: true, wide: inside / 3 - 24), new(x, top + 24));
         }

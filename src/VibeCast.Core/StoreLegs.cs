@@ -3,11 +3,15 @@ using System.Numerics;
 namespace VibeCast.Core;
 
 /// <summary>What somebody in the video store does with their legs and eyes.</summary>
-public enum StoreLeg { Ahead, Back, Left, Right, TurnLeft, TurnRight, Quick }
+public enum StoreLeg { Ahead, Back, Left, Right, TurnLeft, TurnRight, Quick, Onward, Homeward }
 
 /// <summary>Where somebody stands in the video store, on the floor, and where they look: to the entrance at a yaw of 0, to the back wall at half a turn.</summary>
 public readonly record struct StorePose(Vector3 At, float Yaw, float Pitch)
 {
+    /// <summary>The axis of the building that they look along most.</summary>
+    public Vector3 Way => Square(Yaw) is var y ? new(MathF.Round(MathF.Sin(y)), 0, MathF.Round(MathF.Cos(y))) : default;
+    /// <summary>The nearest quarter of a turn.</summary>
+    public static float Square(float yaw) => MathF.Round(yaw / (MathF.PI / 2)) * (MathF.PI / 2);
     public Vector3 Ahead => new(MathF.Sin(Yaw) * MathF.Cos(Pitch), MathF.Sin(Pitch), MathF.Cos(Yaw) * MathF.Cos(Pitch));
     private const string Mark = "walk";
     /// <summary>For the others in a party.</summary>
@@ -32,6 +36,8 @@ public enum StoreBy { None, Stick, Keys, Remote, Mouse }
 /// <param name="Hurry">0 for walking, 1 for as quick as it goes.</param>
 public readonly record struct StoreStride(Vector2 Go, Vector2 Look, Vector2 Drag, float Hurry, StoreBy By)
 {
+    /// <summary>They walk with arrows that only know ahead and back, so they are led along the middle of the way.</summary>
+    public bool Straight { get; init; }
     /// <summary>They want to walk, and not to go from box to box. Only looking around with the right stick belongs to both.</summary>
     public bool Walks => By != StoreBy.None;
     public bool Any => Walks || Look != default;
@@ -114,14 +120,15 @@ public sealed class StoreLegs
             var drag = _drag;
             _drag = default;
             if (drag != default && by == StoreBy.None) by = StoreBy.Mouse;
-            return new(go.LengthSquared() > 1 ? Vector2.Normalize(go) : go, look, drag, Math.Clamp(hurry, 0, 1), by);
+            var straight = _held.Contains(StoreLeg.Onward) || _held.Contains(StoreLeg.Homeward) || _pushed.Any(p => p.Key is StoreLeg.Onward or StoreLeg.Homeward && now < p.Value.Until);
+            return new(go.LengthSquared() > 1 ? Vector2.Normalize(go) : go, look, drag, Math.Clamp(hurry, 0, 1), by) { Straight = straight };
 
             void Add(StoreLeg leg, float much)
             {
                 switch (leg)
                 {
-                    case StoreLeg.Ahead: keys.Y += much; break;
-                    case StoreLeg.Back: keys.Y -= much; break;
+                    case StoreLeg.Ahead or StoreLeg.Onward: keys.Y += much; break;
+                    case StoreLeg.Back or StoreLeg.Homeward: keys.Y -= much; break;
                     case StoreLeg.Left: keys.X -= much; break;
                     case StoreLeg.Right: keys.X += much; break;
                     case StoreLeg.TurnLeft: turn -= much * 0.8f; break;
