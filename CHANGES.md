@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.257
 - Video store: you walk through it now. Up and Down walk, Left and Right turn to a shelf, and OK takes the box in front of you
 - Video store: boxes look like the real ones, as VHS, DVD, Blu-ray or 4K depending on the year of the film
 - Video store: a film you choose goes into its player in a viewing room first. OK skips that, and the menu turns it off
