@@ -3,6 +3,7 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Fireside: the cat looks like a real one now, with soft fur. It breathes, and now and then an ear twitches, its tail moves or it turns its head
 
 ## 0.1.253
 - YouTube, Twitch and Instagram: videos can have a filter now, such as a picture tube. Press Menu during one and choose Filter

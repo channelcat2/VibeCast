@@ -21,7 +21,7 @@ internal sealed unsafe partial class ThemePainter
     private static readonly Dictionary<string, (string Name, string? Cover, int Colour)[]> Worn = new()
     {
         ["holidays"] = [("sky", "about", 0), ("warm", "about", 1), ("bulbs", "about", 2), ("marks", null, 0), ("glow", null, 0), ("shine", null, 0)],
-        ["fireside"] = [("fire", "about", 2), ("lamps", "about", 1), ("bulbs", null, 0), ("day", null, 0), ("flames", null, 0), ("view", null, 0)],
+        ["fireside"] = [("fire", "about", 2), ("lamps", "about", 1), ("bulbs", null, 0), ("day", null, 0), ("flames", null, 0), ("view", null, 0), ("cat", null, 0)],
         ["neon"] = [("far", "far-cover", 1), ("side", "side-cover", 1), ("small", "small-cover", 1), ("car", "car-cover", 1)],
         ["arcade"] = [("still", "about", 2), ("neon", "about", 1), ("glow", null, 0), ("lampa", null, 0), ("lampb", null, 0)],
     };
