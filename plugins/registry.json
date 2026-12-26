@@ -185,22 +185,22 @@
       "id": "retro",
       "versions": [
         {
-          "version": "1.95.0",
+          "version": "1.96.0",
           "api": 42,
-          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.95.0/retro-1.95.0.zip",
-          "sha256": "30774eb5d897f310821c32facecadae281427470fb0e475960bdaf3afd64486d",
-          "size": 164237010,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.96.0/retro-1.96.0.zip",
+          "sha256": "6e31b04ccc8f97df27968619c8b629fe116bc8cb7931dcfa204c2df5d44cc41a",
+          "size": 164237405,
           "requires": {
             "filters": "1.2.2"
           },
           "changes": [
-            "Controllers in the game room are shaped after the real ones: GameCube grips first, then PlayStation, Nintendo 64, Xbox, Xbox 360, Dreamcast and the Nunchuk",
-            "They lie flat on the table, and have seams and proper sticks"
+            "Characters hold the real controller of each console, with its own shape, colours and buttons.",
+            "The GameCube, Xbox and Xbox 360 controllers on the Assign buttons page look more like the real ones."
           ],
           "small": {
-            "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.95.0/retro-1.95.0-update.zip",
-            "sha256": "fba28b00dcf7804cada7000fa78f3289f533f07a289525e7b5a3ad2ee396b1a6",
-            "size": 20064860,
+            "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.96.0/retro-1.96.0-update.zip",
+            "sha256": "349503c695005f34e8a9c3dcb283e117aecf63d3deaeae37a5ff1e45f02c9ddf",
+            "size": 20065255,
             "parts": [
               {
                 "path": "blastem_libretro.dll",
@@ -337,6 +337,20 @@
               }
             ]
           }
+        },
+        {
+          "version": "1.95.0",
+          "api": 42,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.95.0/retro-1.95.0.zip",
+          "sha256": "30774eb5d897f310821c32facecadae281427470fb0e475960bdaf3afd64486d",
+          "size": 164237010,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "Controllers in the game room are shaped after the real ones: GameCube grips first, then PlayStation, Nintendo 64, Xbox, Xbox 360, Dreamcast and the Nunchuk",
+            "They lie flat on the table, and have seams and proper sticks"
+          ]
         },
         {
           "version": "1.94.0",
