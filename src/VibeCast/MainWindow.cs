@@ -2956,7 +2956,7 @@ public sealed partial class MainWindow : Window, IShell
             if (!covered) Recede(true, FlyMs);
             // Windows moves the film, so there is time to draw this meanwhile.
             await Task.Delay(120);
-            if (!cut.Task.IsCompleted && place.Print((int)to.Width, (int)to.Height) is { } print) lid = await Dissolve.Ready(print, (int)to.Width, (int)to.Height, to.Size, false, new(1, 1));
+            if (!cut.Task.IsCompleted && place.Picture((int)to.Width, (int)to.Height) is { } print) lid = await Dissolve.Ready(print, (int)to.Width, (int)to.Height, to.Size, false, new(1, 1));
             await Task.WhenAny(flying, cut.Task);
             note?.Shrunk();
             if (!cut.Task.IsCompleted)
