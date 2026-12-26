@@ -28,6 +28,8 @@ The same page sets the YouTube, Netflix, Input and Power buttons to something el
 
 Turn it on under **Settings > Devices > Remotes**. Then hold the microphone button and say a title, "cats on YouTube", "open Netflix", "pause" or "go home".
 
+Changed your mind? End with "never mind", "cancel that" or "actually no", and nothing happens. If you correct yourself, as in "comedies, actually no, horror", the last thing counts. You can also say "cancel" while an answer or a ticket is being made. Titles still work: "play Nevermind" plays it.
+
 While a box to type in is open, what you say is typed into it instead, so you can check it before you press Enter. That works for searches, names, addresses and codes, but not for passwords.
 
 Your PC turns the words into text by itself, with OpenAI's Whisper, so nothing you say is sent anywhere. It understands English and downloads 190 MB once. With the [Assistant](assistant.md) plugin, wishes and questions go to the service you chose for it, as text or, only if you turn that on, as a recording. Titles and commands still stay on your PC.

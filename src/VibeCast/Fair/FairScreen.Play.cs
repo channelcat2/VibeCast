@@ -78,6 +78,7 @@ internal sealed partial class FairScreen
         Head("Making your ticket", helps ? $"The Assistant is finding “{Cut(said)}”…" : $"Looking for “{Cut(said)}”…");
         var filled = await Get(kind);
         if (_closed || go != _go) return;
+        if (filled.How == Helped.TakenBack) { TakeBack(); Head("Okay, never mind", _sub.Text); return; }
         if (filled.All.Count == 0)
         {
             _own.Remove(kind);
@@ -104,6 +105,19 @@ internal sealed partial class FairScreen
         };
         lock (scene) scene.Seal(made);
     }
+
+    /// <summary>"Never mind", or Back: the ticket that is being made is forgotten, and no longer worked on. False when there is none.</summary>
+    internal bool TakeBack()
+    {
+        if (_early is not null) { _early = null; return true; }
+        if (_at != At.Make) return false;
+        _asking?.Cancel();
+        if (_own is [var made, ..]) { _own.RemoveAt(0); _packs.Remove(made.Id); }
+        if (Group) Table(); else Home();
+        return true;
+    }
+    private CancellationTokenSource? _asking;
+
     private static string Cut(string s) => s.Trim() is var t && t.Length > 60 ? t[..58].TrimEnd() + "…" : t;
     private static string How(Helped how) => how switch
     {
@@ -118,7 +132,7 @@ internal sealed partial class FairScreen
     private Task<Filled> Get(PackKind k)
     {
         if (_packs.TryGetValue(k.Id, out var there) && !there.IsCanceled && !there.IsFaulted) return there;
-        return _packs[k.Id] = Fill(_look.Token);
+        return _packs[k.Id] = Fill(k.Wish.Asked.Length > 0 ? (_asking = CancellationTokenSource.CreateLinkedTokenSource(_look.Token)).Token : _look.Token);
         async Task<Filled> Fill(CancellationToken ct)
         {
             var find = await Found;
@@ -127,6 +141,7 @@ internal sealed partial class FairScreen
             {
                 return await find.FillAsync(k.Wish, Random.Shared.Next(), asked && _window.Settings.FairHelp, ct);
             }
+            catch (WishTakenBack) { return new([], Helped.TakenBack, "", null); }
             catch (OperationCanceledException) { return new([], Helped.Not, "", "Cancelled."); }
         }
     }

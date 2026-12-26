@@ -295,6 +295,10 @@ public sealed record Assistant(Func<string, bool> Takes, Action<string, Action?>
     public Func<CheckWish, CancellationToken, Task<IReadOnlyList<int>?>>? Check { get; init; }
     /// <summary>Reads a sentence of VibeCast aloud, such as why something failed, if the person has answers read aloud. Otherwise does nothing. Since version 41.</summary>
     public Action<string>? Read { get; init; }
+    /// <summary>
+    /// They said "never mind", which VibeCast understands itself. Stops an answer that is being made, and says whether there was one. Since version 43.
+    /// </summary>
+    public Func<bool>? TakeBack { get; init; }
 }
 
 /// <summary>What somebody wants to play for. Since version 39.</summary>
@@ -322,6 +326,8 @@ public sealed record WishPlan
     public IReadOnlyList<int> Games { get; init; } = [];
     /// <summary>Why there is nothing in it, in a sentence for the person that says what they can do. Null when it isn't known. Since version 41.</summary>
     public string? Wrong { get; init; }
+    /// <summary>They took the wish back while they said it, so nothing is to be done. Since version 43.</summary>
+    public bool TakenBack { get; init; }
 }
 /// <summary>What was found for a wish. Since version 39.</summary>
 /// <param name="Found">Each with its title and channel.</param>
