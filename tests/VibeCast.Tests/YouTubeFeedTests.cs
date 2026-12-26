@@ -139,4 +139,34 @@ public class YouTubeFeedTests
         Assert.Contains("frame.src = `${previewSite}/preview.html?v=", js);
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(js, @"\.src = `\$\{previewSite\}"));
     }
+
+    [Fact]
+    public void AFilmGetsInStepWithItsPreviewWhereverItStarts()
+    {
+        // The film and its preview are played on a pretended clock. Some looks at them are left out, as on a busy page.
+        const string play = """
+            (() => {
+              const bad = [];
+              for (const fps of [24, 25, 30, 50, 60]) for (const start of [-.88, -.5, -.23, -.1, 0, .1, .5, .88]) {
+                const pace = vibecastPace();
+                let film = start, speed = 1, shown = -1, inStep = 0, now = 0;
+                pace.goes(1, 0);
+                for (; now < 4000 && !inStep; now += 4) {
+                  film += speed * .004;
+                  const picture = Math.floor((film + 9) * fps) / fps - 9;
+                  if (picture !== shown) { shown = picture; pace.saw(picture - now / 1000, now); }
+                  if (now % 16 || now % 64 === 0 || !pace.known()) continue;
+                  const behind = -pace.ahead(now), next = catchUp(behind);
+                  if (Math.abs(next - speed) > .01) { speed = next; pace.goes(speed, now); }
+                  if (Math.abs(behind) < .012) inStep = now;
+                }
+                const off = film - now / 1000;
+                if (!inStep || inStep > 3000 || Math.abs(off) > .06) bad.push({ fps, start, inStep, off });
+              }
+              return bad;
+            })()
+            """;
+        if (Run("function vibecastPace()", "\n  // Plays the chosen film.", play) is not { } bad) return;
+        Assert.Equal("[]", bad.GetRawText());
+    }
 }

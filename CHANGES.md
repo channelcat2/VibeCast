@@ -5,6 +5,7 @@ The app shows this list when a new version is ready, after an update, and under 
 ## Next
 - YouTube: the list stays as you left it after a video, also when YouTube loads its page again by itself
 - YouTube: a thumbnail that fails to load is asked for again instead of staying empty
+- YouTube: a video no longer jumps back a moment when it goes from its preview to the full screen
 
 ## 0.1.244
 - Crunchyroll: OK skips the intro at any time while it plays, without opening the controls
