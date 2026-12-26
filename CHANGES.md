@@ -5,6 +5,7 @@ The app shows this list when a new version is ready, after an update, and under 
 ## Next
 - Plex: on the page of a film the time left no longer lies under the buttons
 - Plex: in a narrow window the time beside the player's buttons gets shorter instead of running into them
+- Quick menu: opening it over a film for the first time after a start is much quicker, and so are its lists
 
 ## 0.1.261
 - Plex: the quick menu has a Plex card on its pages, with your server, who is watching, people and playlists

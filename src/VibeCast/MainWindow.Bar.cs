@@ -27,8 +27,22 @@ public sealed partial class MainWindow
     {
         do await Task.Delay(3000);
         while (!_closing && (_opening.Arriving || _playback.Active || _web.Active || InGame || _home.Covering || _home.Moving || _escape.IsOpen || Carded || Environment.TickCount64 - _lastInput < 1500));
-        if (!_closing) await Dispatcher.BeginInvoke(() => _escape.Warm(() => Sections(PageSection())), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+        if (!_closing) await Dispatcher.BeginInvoke(() => _escape.Warm(() => Sections(PageSection()), Sample), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
     }
+
+    /// <summary>A bar as over a film, with nothing real on it, to draw one while none is needed.</summary>
+    private static IReadOnlyList<BarSection> Sample() =>
+    [
+        new(OnNow, "Film", MenuIcons.Film, () => new("Film", "", BarCard.Tiles(() =>
+        [
+            new("Pause", () => { }) { Icon = MenuIcons.Pause }, new("Subtitles", () => { }) { Icon = MenuIcons.Subtitles, Value = () => "Off" },
+            new("Audio", () => { }) { Icon = MenuIcons.Sound, Value = () => "English" }, new("Stop", () => { }) { Icon = MenuIcons.Exit },
+        ]))
+        {
+            Untitled = true, Body = () => new NowHero(() => new("Film", "0:01 of 1:00", Progress: 0.1), Ui.PanelHigh, null), BodyKey = "film",
+        }),
+        new("other", "Other", MenuIcons.Home, () => new("Other", "", [new BarSpot(new("Other", () => { }) { Icon = MenuIcons.Home }, SpotKind.Button)])),
+    ];
 
     /// <summary>Where the bar begins: with whom one watches, unless somebody is alone with a film or plays.</summary>
     private string Begin(string? section) => section ?? (Together.Invited is not null || !InGame && (Together.Party is not null || Shows && !InPlex) || Together.Waiting().Any() ? PopupMenu.PartySection : OnNow);
