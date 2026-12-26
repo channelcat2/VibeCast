@@ -50,6 +50,11 @@
   });
 
   function at(time) {
+    // One that was loaded ahead may first say 0, before it is where it should begin. Taken as the truth, everybody else would be in the wrong place.
+    if (!told && spot.free && Math.abs(time - spot.from) > 20) {
+      if (Date.now() - put > 2000) { put = Date.now(); ask('seekTo', spot.from, true); }
+      return;
+    }
     if (!told) {
       told = true;
       ask('unloadModule', 'captions'); // They come by themselves while the sound is low.
