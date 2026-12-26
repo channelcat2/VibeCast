@@ -173,21 +173,23 @@
       "id": "retro",
       "versions": [
         {
-          "version": "1.90.0",
+          "version": "1.91.0",
           "api": 29,
-          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.90.0/retro-1.90.0.zip",
-          "sha256": "f5c056a4cfee0092224273b06168b882b054dfbe438aa15d3d4a4b55b72ce1ce",
-          "size": 163812050,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.91.0/retro-1.91.0.zip",
+          "sha256": "8ee689470a9e94d83cec38033b89f9f612e05d32f373e92896eced8287b4a4a2",
+          "size": 164207052,
           "requires": {
             "filters": "1.2.2"
           },
           "changes": [
-            "Game room: boxes, cartridges, discs and lids sound softer and more natural when they move"
+            "The menu while you play is regrouped: Save, load, reset; Filters for picture and sound; Players with the controllers and the party; Manual & guide",
+            "Game guides: opens StrategyWiki inside VibeCast, or a guide of your own beside the game",
+            "Manuals and game guides open at the page you last read, for each game and profile"
           ],
           "small": {
-            "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.90.0/retro-1.90.0-update.zip",
-            "sha256": "771d8a8d662e7f33a18758d38c34a21e2e43c823ff4574d8ea7ed872098f1390",
-            "size": 19639900,
+            "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.91.0/retro-1.91.0-update.zip",
+            "sha256": "dc2dcd87e6e077485cb6fc367e0aeee5f72be2db34ed5ba9925b3650afbc8169",
+            "size": 20034902,
             "parts": [
               {
                 "path": "blastem_libretro.dll",
@@ -324,6 +326,19 @@
               }
             ]
           }
+        },
+        {
+          "version": "1.90.0",
+          "api": 29,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.90.0/retro-1.90.0.zip",
+          "sha256": "f5c056a4cfee0092224273b06168b882b054dfbe438aa15d3d4a4b55b72ce1ce",
+          "size": 163812050,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "Game room: boxes, cartridges, discs and lids sound softer and more natural when they move"
+          ]
         },
         {
           "version": "1.89.0",
