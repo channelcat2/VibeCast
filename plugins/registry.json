@@ -2495,19 +2495,20 @@
       "id": "assistant",
       "versions": [
         {
-          "version": "0.10.0",
-          "api": 37,
-          "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.10.0/assistant-0.10.0.zip",
-          "sha256": "91242fc51b3ed3d0c1d1ee2b28987edb20c395aca3a67e586b95b1305111cd75",
-          "size": 21705445,
+          "version": "0.11.0",
+          "api": 39,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.11.0/assistant-0.11.0.zip",
+          "sha256": "41519b478e8a6b33d807c25c194836bc65a824ef1e265262973c5e532ab85201",
+          "size": 21712237,
           "requires": {},
           "changes": [
-            "Names films and series for the card packs and games of Play for it in Discover, after what you ask for"
+            "Play for it: works out what you mean when you make a pack, and names films, series and games that fit",
+            "Play for it: writes the searches for YouTube and checks which videos fit before they become prizes"
           ],
           "small": {
-            "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.10.0/assistant-0.10.0-update.zip",
-            "sha256": "2d942ea61d0780817f56e21a984faf8e0b7bfd403e701f12a44f2792c4d4a2f0",
-            "size": 1245731,
+            "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.11.0/assistant-0.11.0-update.zip",
+            "sha256": "8ef69ec3d2a1084c63c45dd297b0c60ec0a1714224829ff8e75184fd9393e355",
+            "size": 1252523,
             "parts": [
               {
                 "path": "Anthropic.dll",
@@ -2546,6 +2547,17 @@
               }
             ]
           }
+        },
+        {
+          "version": "0.10.0",
+          "api": 37,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.10.0/assistant-0.10.0.zip",
+          "sha256": "91242fc51b3ed3d0c1d1ee2b28987edb20c395aca3a67e586b95b1305111cd75",
+          "size": 21705445,
+          "requires": {},
+          "changes": [
+            "Names films and series for the card packs and games of Play for it in Discover, after what you ask for"
+          ]
         },
         {
           "version": "0.9.0",
