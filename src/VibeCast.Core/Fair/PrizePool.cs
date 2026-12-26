@@ -138,13 +138,16 @@ public static class PrizeOdds
         for (var k = 0; k < order.Length; k++)
         {
             var at = k / (float)order.Length;
-            result[order[k]] = k == 0 ? Rarity.Legendary : Parts.FirstOrDefault(p => at < p.Part) is { Part: > 0 } p ? p.Rarity : Rarity.Common;
+            result[order[k]] = k == 0 ? Rarity.Legendary : At(at);
         }
         return result;
     }
 
+    /// <summary>What is so far down in a selection, from 0 for the best to 1.</summary>
+    internal static Rarity At(float at) => Parts.FirstOrDefault(p => at < p.Part) is { Part: > 0 } p ? p.Rarity : Rarity.Common;
+
     /// <summary>What a place in a pack can hold, from common to legendary. The last card is the one everybody waits for.</summary>
-    private static float[][] Slots(PrizeLuck luck) => luck switch
+    internal static float[][] Slots(PrizeLuck luck) => luck switch
     {
         PrizeLuck.Low => [[1, 0, 0, 0, 0], [0.85f, 0.15f, 0, 0, 0], [0.3f, 0.65f, 0.05f, 0, 0], [0, 0.65f, 0.30f, 0.05f, 0], [0, 0, 0.80f, 0.16f, 0.04f]],
         PrizeLuck.High => [[0.6f, 0.4f, 0, 0, 0], [0.3f, 0.6f, 0.1f, 0, 0], [0, 0.55f, 0.35f, 0.10f, 0], [0, 0, 0.55f, 0.33f, 0.12f], [0, 0, 0.25f, 0.45f, 0.30f]],
