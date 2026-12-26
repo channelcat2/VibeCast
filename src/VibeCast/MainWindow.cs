@@ -758,6 +758,16 @@ public sealed partial class MainWindow : Window, IShell
         var plex = !_atHome && Page is not FollowScreen && _plugin is null && _tabs.Count > 0 && _connected;
         if (plex && _people.Count > 1) yield return new(Settings.Viewers.Count > 1 ? "Switch Plex user" : "Switch profile", () => { }) { Icon = MenuIcons.Person, Value = () => _who?.Name ?? "", Help = "Choose who is watching on Plex.", Sub = () => PlexPeople(null) };
         if (plex) yield return new("Plex home", _tabs[0].Chip.Activate) { Icon = MenuIcons.Home, Help = "Continue watching and new titles." };
+        if (plex && Page is not PlexManageScreen)
+        {
+            yield return new("Server", () => Open(new PlexManageScreen(this)), Then.Leave) { Icon = SettingsScreen.ServerIcon, Help = "Version, updates and activity of your Plex server." };
+            if (OwnsPlex)
+            {
+                yield return new("Now playing", () => Open(new PlexManageScreen(this, PlexManageScreen.Playing)), Then.Leave) { Icon = MenuIcons.Play, Help = "Who is watching on your server, and in what quality." };
+                yield return new("People", () => Open(new PlexManageScreen(this, PlexManageScreen.People)), Then.Leave) { Icon = MenuIcons.People, Help = "Invite people to your server and choose what they can see." };
+            }
+        }
+        if (plex && Page is not PlexListsScreen) yield return new("Playlists", () => Open(new PlexListsScreen(this)), Then.Leave) { Icon = MenuIcons.Episodes, Help = "Your playlists and the collections of your libraries." };
         if (Page is not AppSettingsScreen)
         {
             if (plex) yield return new("Plex settings", () => Open(new AppSettingsScreen("Plex settings", new OptionsPage(this, OptionsPage.OfPlex(this), OpenOver)))) { Icon = MenuIcons.Settings, Help = "Playback, subtitles, picture and sound for Plex." };
@@ -2154,6 +2164,8 @@ public sealed partial class MainWindow : Window, IShell
 
     private PlexUser? _who;
     private List<PlexUser> _people = [];
+    /// <summary>The server in use belongs to whoever is signed in, so they can manage it.</summary>
+    internal bool OwnsPlex { get; private set; }
     private string? Token => Settings.Unprotect(Settings.ProtectedToken)
 #if DEBUG
         ?? (Environment.GetEnvironmentVariable("VIBECAST_SERVER") is null || SignsIn ? null : "dev")
@@ -2176,7 +2188,7 @@ public sealed partial class MainWindow : Window, IShell
 
     private async void WhoIsIt(CancellationToken ct)
     {
-        (_who, _people) = (null, []);
+        (_who, _people, OwnsPlex) = (null, [], false);
         if (Token is not { } token) return;
         try
         {
@@ -2185,6 +2197,8 @@ public sealed partial class MainWindow : Window, IShell
             _who = who;
             var people = await _account.GetHomeUsersAsync(Settings.Unprotect(Settings.ProtectedHomeToken) ?? token, ct);
             if (!ct.IsCancellationRequested) _people = people;
+            var own = await OwnPlexAsync(ct);
+            if (!ct.IsCancellationRequested) OwnsPlex = own is not null;
         }
         catch (Exception e) when (Errors.IsNetwork(e)) { } // The menu still has the rest.
     }

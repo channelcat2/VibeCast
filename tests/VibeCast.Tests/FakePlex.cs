@@ -100,6 +100,22 @@ public sealed class FakePlex : IDisposable
                 if (c.Request.HttpMethod != "POST" || (id == "u3" && q["pin"] != "1234")) { c.Response.StatusCode = 401; c.Response.Close(); return; }
                 Json(c, User(id, "switched-" + id));
                 return;
+            case "/api/invites/requested": Xml(c, $"<MediaContainer>{string.Concat(Friends.Where(f => !f.Accepted).Select(f => $"<Invite id=\"{f.Id + 900}\" friend=\"1\" home=\"0\" server=\"1\" username=\"{f.Name}\" email=\"{f.Email}\"><Server name=\"{Name}\" numLibraries=\"{f.Libraries.Count}\"/></Invite>"))}</MediaContainer>"); return;
+            case var sent when sent.StartsWith("/api/invites/requested/"):
+                lock (Friends) c.Response.StatusCode = c.Request.HttpMethod == "DELETE" && token != Guest && Friends.RemoveAll(f => $"{f.Id + 900}" == sent[23..]) > 0 ? 200 : 404;
+                c.Response.Close();
+                return;
+            case "/" or "/updater/check" or "/updater/status" or "/myplex/account" or "/activities" or "/accounts" or "/playlists" or "/status/sessions" or "/status/sessions/terminate" or "/status/sessions/history/all": Manage(c, path); return;
+            case "/library/sections/1/refresh" or "/library/sections/2/refresh" or "/library/sections/3/refresh":
+                c.Response.StatusCode = c.Request.HttpMethod == (OldOrders ? "GET" : "POST") ? 200 : 404;
+                _scans = 1;
+                c.Response.Close();
+                return;
+            case "/library/sections/1/collections": Container(c, new { Metadata = new[] { new { ratingKey = "70001", type = "collection", title = "By the sea", childCount = 4, thumb = "/library/metadata/4/thumb/1", art = "/library/metadata/4/art/1" }, new { ratingKey = "70002", type = "collection", title = "Winter nights", childCount = 3, thumb = "/library/metadata/6/thumb/1", art = "/library/metadata/6/art/1" } } }); return;
+            case "/library/sections/2/collections": Container(c, new { size = 0 }); return;
+            case "/library/collections/70001/items" or "/library/collections/70002/items": Container(c, new { totalSize = 4, Metadata = Enumerable.Range(2, 4).Select(i => Movie(i)).ToArray() }); return;
+            case "/playlists/900/items": Container(c, new { totalSize = 3, Metadata = new object[] { Movie(5), Episode(1, 2), Movie(8) } }); return;
+            case "/library/sections/3/all": Container(c, new { totalSize = q["type"] == "8" ? 214 : 1306 }); return;
             case "/identity": Container(c, new { size = 0, machineIdentifier = MachineId }); return;
             case "/library/sections":
                 Container(c, new { size = 3, Directory = (object[])[
@@ -120,6 +136,8 @@ public sealed class FakePlex : IDisposable
                     new { title = "Actors", hubIdentifier = "actor", Directory = new[] { new { key = "/x", title = "Somebody", tag = "Somebody", id = 501, filter = "actor=501", librarySectionID = 1 } } },
                     new { title = "Shows", hubIdentifier = "show", Metadata = new[] { Show() } } } });
                 return;
+            case "/library/sections/1/all" when q["X-Plex-Container-Size"] == "0": Container(c, new { totalSize = Movies }); return;
+            case "/library/sections/2/all" when q["type"] == "4": Container(c, new { totalSize = 30 }); return;
             case "/library/sections/1/all":
                 if ((q["actor"] ?? q["director"]) is not null) { Container(c, new { totalSize = 5, Metadata = Enumerable.Range(2, OnlyHd ? 11 : 5).Select(i => Movie(i)).ToArray() }); return; }
                 int start = int.Parse(q["X-Plex-Container-Start"]!), size = int.Parse(q["X-Plex-Container-Size"]!);
@@ -196,6 +214,7 @@ public sealed class FakePlex : IDisposable
             Container(c, new { Hub = new object[] { new { title = "More Like This", Metadata = Enumerable.Range(40, _films is null ? 18 : Movies).Select(i => Movie(i)).Append(Movie(self)).ToArray() } } });
             return;
         }
+        if (path.EndsWith("/refresh") && c.Request.HttpMethod == "PUT") { c.Response.Close(); return; }
         if (path.StartsWith("/library/metadata/") && int.TryParse(path[18..], out var key))
         {
             Container(c, new { Metadata = new[] { key >= 90_000 ? Clip(key - 90_000, "trailer", "Official trailer") : key >= 6000 ? Episode((key - 6000) / 100, (key - 6000) % 100, Left(key)) : Movie(key, _films is null ? Left(key) : 0) } });
@@ -235,15 +254,93 @@ public sealed class FakePlex : IDisposable
             Xml(c, $"<MediaContainer size=\"1\"><Server name=\"{Name}\"><Section id=\"501\" key=\"1\" type=\"movie\" title=\"Films\"/><Section id=\"502\" key=\"2\" type=\"show\" title=\"TV Shows\"/><Section id=\"503\" key=\"3\" type=\"artist\" title=\"Music\"/><Section id=\"504\" key=\"4\" type=\"movie\" title=\"Family videos\"/></Server></MediaContainer>");
             return;
         }
+        if (path.StartsWith(MachineId + "/shared_servers/"))
+        {
+            // One share: other libraries, or none of it any more.
+            lock (Friends)
+            {
+                if (Friends.Find(f => $"{f.Id}" == path[(MachineId.Length + 16)..]) is not { } friend) { c.Response.StatusCode = 404; c.Response.Close(); return; }
+                if (c.Request.HttpMethod == "DELETE") Friends.Remove(friend);
+                else if (c.Request.HttpMethod == "PUT")
+                {
+                    using var r = new StreamReader(c.Request.InputStream);
+                    Friends[Friends.IndexOf(friend)] = friend with { All = false, Libraries = Chosen(Shared = r.ReadToEnd()) };
+                }
+                else c.Response.StatusCode = 405;
+            }
+            c.Response.Close();
+            return;
+        }
         if (path != MachineId + "/shared_servers") { c.Response.StatusCode = 404; c.Response.Close(); return; }
         if (c.Request.HttpMethod == "POST")
         {
             using var r = new StreamReader(c.Request.InputStream);
             Shared = r.ReadToEnd();
+            var whom = JsonDocument.Parse(Shared).RootElement.GetProperty("shared_server").GetProperty("invited_email").GetString()!;
+            if (whom != GuestName && Friends.Count > 0)
+            {
+                lock (Friends) Friends.Add(new(20 + Friends.Count, whom.Contains('@') ? "" : whom, whom.Contains('@') ? whom : "", false, false, Chosen(Shared)));
+                Xml(c, "<MediaContainer/>");
+                return;
+            }
             if (_access != Access.None) { c.Response.StatusCode = 422; c.Response.Close(); return; }
             _access = Access.Invited;
         }
-        Xml(c, $"<MediaContainer size=\"1\">{(_access == Access.None ? "" : $"<SharedServer id=\"5\" username=\"{GuestName}\" email=\"bo@example.com\" accessToken=\"secret\" acceptedAt=\"{(_access == Access.Accepted ? "1700000000" : "")}\"/>")}</MediaContainer>");
+        Xml(c, $"<MediaContainer size=\"1\">{(_access == Access.None ? "" : $"<SharedServer id=\"5\" username=\"{GuestName}\" email=\"bo@example.com\" accessToken=\"secret\" acceptedAt=\"{(_access == Access.Accepted ? "1700000000" : "")}\"/>")}{string.Concat(Friends.Select(Say))}</MediaContainer>");
+
+        static string Say(Friend f) => $"<SharedServer id=\"{f.Id}\" username=\"{f.Name}\" email=\"{f.Email}\" accessToken=\"secret\" acceptedAt=\"{(f.Accepted ? "1700000000" : "0")}\" allLibraries=\"{(f.All ? 1 : 0)}\">{string.Concat(new[] { 501L, 502, 503, 504 }.Select(l => $"<Section id=\"{l}\" key=\"{l - 500}\" shared=\"{(f.All || f.Libraries.Contains(l) ? 1 : 0)}\"/>"))}</SharedServer>";
+        static List<long> Chosen(string body) => [.. JsonDocument.Parse(body).RootElement.GetProperty("shared_server").GetProperty("library_section_ids").EnumerateArray().Select(i => i.GetInt64())];
+    }
+
+    /// <summary>Others the server is shared with. FAKE_PEOPLE=1 has some from the start.</summary>
+    public sealed record Friend(int Id, string Name, string Email, bool Accepted, bool All, List<long> Libraries);
+    public List<Friend> Friends { get; } = Environment.GetEnvironmentVariable("FAKE_PEOPLE") == "1" ? Some() : [];
+    public static List<Friend> Some() => [new(11, "nora_k", "nora@example.com", true, false, [501, 502]), new(12, "Theo", "theo@example.com", true, true, []), new(13, "", "june@example.com", false, false, [501])];
+
+    /// <summary>A server from before scans were asked for with POST.</summary>
+    public bool OldOrders { get; set; }
+    /// <summary>What plays now, by the number of its session.</summary>
+    public List<int> Watching { get; } = [1, 2];
+    private int _scans;
+
+    /// <summary>What the server says about itself and those who watch.</summary>
+    private void Manage(HttpListenerContext c, string path)
+    {
+        var q = c.Request.QueryString;
+        switch (path)
+        {
+            case "/": Container(c, new { friendlyName = Name, version = "1.43.2.10000-abcdef123", platform = "Linux", platformVersion = "6.6", myPlexSubscription = true, machineIdentifier = MachineId }); return;
+            case "/updater/check": c.Response.StatusCode = c.Request.HttpMethod == "PUT" ? 200 : 405; c.Response.Close(); return;
+            case "/updater/status": Container(c, new { size = 1, canInstall = false, checkedAt = DateTimeOffset.UtcNow.AddHours(-3).ToUnixTimeSeconds(), status = 0, Release = new[] { new { key = "/x", version = "1.43.3.10100-0123456aa", state = "notify" } } }); return;
+            case "/myplex/account": Json(c, new { MyPlex = new { username = "alex", mappingState = "mapped", mappingError = "", reachabilityPending = false } }); return;
+            case "/activities": Container(c, new { size = _scans, Activity = _scans == 0 ? [] : new[] { new { uuid = "a1", type = "library.update.section", cancellable = false, title = "Scanning Films", subtitle = "Low Tide", progress = 42.0 } } }); return;
+            case "/accounts": Container(c, new { Account = new[] { new { id = 0, name = "" }, new { id = 1, name = "Alex" }, new { id = 11, name = "nora_k" } } }); return;
+            case "/playlists": Container(c, new { Metadata = new[] { new { ratingKey = "900", type = "playlist", title = "Friday films", leafCount = 3, composite = "/library/metadata/5/thumb/1", playlistType = "video" } } }); return;
+            case "/status/sessions/terminate":
+                lock (Watching) c.Response.StatusCode = c.Request.HttpMethod == "POST" && int.TryParse(q["sessionId"]?.TrimStart('s'), out var n) && Watching.Remove(n) ? 200 : 404;
+                c.Response.Close();
+                return;
+            case "/status/sessions":
+                lock (Watching) Container(c, new { Metadata = Watching.Select(n => n == 1 ? (object)new
+                {
+                    ratingKey = "4", type = "movie", title = _films is null ? "A Film Number 4" : _films[4].Title, year = 1954, duration = 6_480_000, viewOffset = 2_400_000, art = "/library/metadata/4/art/1", thumb = "/library/metadata/4/thumb/1",
+                    User = new { id = "11", title = "nora_k" }, Player = new { title = "Living room", product = "Plex for Apple TV", state = "playing", local = false }, Session = new { id = "s1", bandwidth = 8200, location = "wan" },
+                    TranscodeSession = new { videoDecision = "transcode", audioDecision = "copy" }, Media = new[] { new { videoResolution = "1080", videoCodec = "h264" } },
+                } : new
+                {
+                    ratingKey = "6102", type = "episode", title = "Part 2", grandparentTitle = "The Long Signal", grandparentRatingKey = "5000", parentIndex = 1, index = 2, duration = "2820000", viewOffset = 600_000, art = "/library/metadata/5000/art/1",
+                    User = new { id = 1, title = "Alex" }, Player = new { title = "Chromecast", product = "Plex", state = "paused", local = "1" }, Session = new { id = "s2", bandwidth = "61000" }, Media = new[] { new { videoResolution = "4k", videoCodec = "hevc" } },
+                }).ToArray() });
+                return;
+            case "/status/sessions/history/all":
+                var now = DateTimeOffset.Now;
+                Container(c, new { totalSize = 5, Metadata = Enumerable.Range(0, 5).Select(i => (object)new
+                {
+                    ratingKey = $"{i + 2}", type = i == 1 ? "episode" : "movie", title = i == 1 ? "Part 1" : _films is null ? $"A Film Number {i + 2}" : _films[(i + 2) % Movies].Title, grandparentTitle = i == 1 ? "The Long Signal" : null, grandparentKey = i == 1 ? "/library/metadata/5000" : null,
+                    parentIndex = i == 1 ? 1 : (int?)null, index = i == 1 ? 1 : (int?)null, thumb = $"/library/metadata/{i + 2}/thumb/1", viewedAt = now.AddHours(-11 * i).ToUnixTimeSeconds(), accountID = i % 2 == 0 ? 1 : 11,
+                }).ToArray() });
+                return;
+        }
     }
 
     private static void Xml(HttpListenerContext c, string text) => Bytes(c, Encoding.UTF8.GetBytes("<?xml version=\"1.0\" encoding=\"UTF-8\"?>" + text), "application/xml");

@@ -533,6 +533,9 @@ internal static class Dev
                         _ = w.Dispatcher.BeginInvoke((Action)(() => throw new System.Runtime.InteropServices.COMException("UCEERR_RENDERTHREADFAILURE", unchecked((int)0x88980406))));
                         await Task.Delay(8000); Out("still there"); break;
                     case "needs": Out(w.Page switch { PartyStartScreen p => p.Describe(), PartySetupScreen p => p.Describe(), var p => $"no page about it, but {p?.GetType().Name}" } + $" note={w.Together.Note.Said}"); break; // What the pages about the needs of a party show.
+                    case "plexpage": // plexpage:People opens that part of the Plex server, plexpage:lists the playlists. Alone it says what is there.
+                        if (arg == "lists") w.Open(new PlexListsScreen(w)); else if (arg is { Length: > 0 }) w.Open(new PlexManageScreen(w, arg)); else Out((w.Page as PlexManageScreen)?.Describe() ?? $"plex page: none, {w.Page}");
+                        await Task.Delay(300); break;
                     case "setup": if (arg == "start") w.Open(new PartyStartScreen(w)); else if (arg == "party") w.Together.OpenPanel(); else w.Together.OpenSetup(); await Task.Delay(300); break;
                     case "signed": w.Pretends = [.. (arg ?? "").Split(',')]; break; // signed:netflix is as if somebody were signed in to Netflix and to nothing else.
                     case "go": w.Together.Go(); await Task.Delay(300); break; // To what the party has on.

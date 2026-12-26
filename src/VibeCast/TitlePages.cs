@@ -16,6 +16,7 @@ public static class Details
             case "season": shell.Open(new ShowScreen(shell, item.ParentRatingKey ?? item.RatingKey, item.ParentTitle ?? item.Title, item.Index)); break;
             case "episode" or "clip": shell.Play(item); break;
             case "person": shell.Open(new PersonScreen(shell, item)); break;
+            case "playlist" or "collection": shell.Open(new PlexListScreen(shell, item)); break;
         }
     }
 }
@@ -538,16 +539,28 @@ public sealed class ShowScreen : TitleScreen
 }
 
 /// <summary>Everything in the libraries with somebody in it, or by them.</summary>
-public sealed class PersonScreen : BoardScreen
+public sealed class PersonScreen(IShell shell, PlexItem person) : TitlesScreen(shell, person, " in your libraries")
 {
-    private readonly PlexItem _person;
+    protected override async Task<List<PlexItem>> Ask() => Of.RatingKey.Split(':', 2) is [var part, { Length: > 0 } id] ? await Shell.Server.GetByPersonAsync(id, part) : [];
+    protected override string Empty => "Nothing else in your libraries.";
+}
+
+/// <summary>A grid of titles that have something in common, with its name and picture above them.</summary>
+public abstract class TitlesScreen : BoardScreen
+{
+    protected readonly PlexItem Of;
+    private readonly string _where;
     private readonly TextBlock _count = Ui.Label("", 22, Showcase.Soft).Margin(0, 2, 0, 0);
     private List<PlexItem>? _items;
     private int _columns;
 
-    public PersonScreen(IShell shell, PlexItem person) : base(shell, true, 126, 426, false)
+    protected abstract Task<List<PlexItem>> Ask();
+    protected abstract string Empty { get; }
+
+    /// <param name="where">Follows the number of titles.</param>
+    protected TitlesScreen(IShell shell, PlexItem person, string where) : base(shell, true, 126, 426, false)
     {
-        _person = person;
+        (Of, _where) = (person, where);
         var face = new System.Windows.Shapes.Ellipse { Fill = Ui.PanelHigh };
         var letters = Ui.Label(TileBoard.Initials(person.Title), 28, Ui.Dim, true);
         (letters.HorizontalAlignment, letters.VerticalAlignment) = (HorizontalAlignment.Center, VerticalAlignment.Center);
@@ -580,10 +593,9 @@ public sealed class PersonScreen : BoardScreen
     {
         try
         {
-            var (part, id) = _person.RatingKey.Split(':', 2) is [var a, var b] ? (a, b) : ("actor", "");
-            _items = id.Length == 0 ? [] : await Shell.Server.GetByPersonAsync(id, part);
-            _count.Text = _items.Count switch { 0 => "", 1 => "1 title in your libraries", var n => $"{n} titles in your libraries" };
-            Status.Text = _items.Count == 0 ? "Nothing else in your libraries." : "";
+            _items = await Ask();
+            _count.Text = _items.Count switch { 0 => "", 1 => $"1 title{_where}", var n => $"{n} titles{_where}" };
+            Status.Text = _items.Count == 0 ? Empty : "";
             Build(true);
         }
         catch (Exception e) when (Errors.IsNetwork(e)) { if (_items is null) Status.Text = InHand.Say("Can't reach the server. Press Back and try again."); }

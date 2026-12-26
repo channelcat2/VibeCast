@@ -146,7 +146,7 @@ public sealed partial class MainWindow
         }
         if (!PageItems().Any()) return null;
         var name = Page switch { DiscoverScreen => "Discover", AnimeScreen => "Anime", FairScreen => "Play for it", StoreScreen => "Store", CableScreen => "Channels", CranePage => "Arcade", _ => Flight is not null ? "Airplanes" : _plugin?.Look.Name ?? "Plex" };
-        return Now(name, MenuIcons.Rows, () => new(name, "", BarCard.Tiles(PageItems, "Plex home", "Switch Plex user", "Plex settings")));
+        return Now(name, MenuIcons.Rows, () => new(name, "", BarCard.Tiles(PageItems, "Plex home", "Server", "Now playing", "People", "Playlists", "Switch Plex user", "Plex settings")));
     }
 
     private BarSpot Going(PlexItem item)
