@@ -2468,20 +2468,19 @@
       "id": "assistant",
       "versions": [
         {
-          "version": "0.9.0",
-          "api": 36,
-          "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.9.0/assistant-0.9.0.zip",
-          "sha256": "2fc41be060dd2cf683fc4b69e4695a55ee09ed1f2f1f7b4dca9c4de8f1e0d9af",
-          "size": 21701575,
+          "version": "0.10.0",
+          "api": 37,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.10.0/assistant-0.10.0.zip",
+          "sha256": "91242fc51b3ed3d0c1d1ee2b28987edb20c395aca3a67e586b95b1305111cd75",
+          "size": 21705445,
           "requires": {},
           "changes": [
-            "Ask for the newest, longest, most watched or live videos on YouTube, or for some in 4K",
-            "It compares who made a video, its age and its description before it picks one"
+            "Names films and series for the card packs and games of Play for it in Discover, after what you ask for"
           ],
           "small": {
-            "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.9.0/assistant-0.9.0-update.zip",
-            "sha256": "140332c90b4639abe2650dba17dbb45775e8216e912b404f8ad594234ef2daa0",
-            "size": 1241861,
+            "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.10.0/assistant-0.10.0-update.zip",
+            "sha256": "2d942ea61d0780817f56e21a984faf8e0b7bfd403e701f12a44f2792c4d4a2f0",
+            "size": 1245731,
             "parts": [
               {
                 "path": "Anthropic.dll",
@@ -2520,6 +2519,18 @@
               }
             ]
           }
+        },
+        {
+          "version": "0.9.0",
+          "api": 36,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.9.0/assistant-0.9.0.zip",
+          "sha256": "2fc41be060dd2cf683fc4b69e4695a55ee09ed1f2f1f7b4dca9c4de8f1e0d9af",
+          "size": 21701575,
+          "requires": {},
+          "changes": [
+            "Ask for the newest, longest, most watched or live videos on YouTube, or for some in 4K",
+            "It compares who made a video, its age and its description before it picks one"
+          ]
         },
         {
           "version": "0.8.1",
