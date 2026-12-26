@@ -118,6 +118,14 @@ float hills(float2 p, int n)
         for (int j = 0; j < min(n, 5); j++) { float g = 1 - abs(noise(z) * 2 - 1); g *= g; m += g * b * w; w = saturate(g * 1.6); z = mul(Askew, z) * 2.1; b *= 0.5; }
         r += back * (0.10 + 1.75 * m * (0.45 + 0.75 * noise(p * 0.21 + 1.3)));
     }
+    // The lake lies across the valley, before the mountains, with bays and headlands.
+    float2 e = (p - float2(0.25, 4.5)) / float2(3.9, 1.9);
+    if (dot(e, e) < 2.6)
+    {
+        float edge = length(e) + (noise(p * 0.85 + 5.2) - 0.5) * 0.62 + (noise(float2(p.x * 0.75 + 2.4, 8)) - 0.45) * 0.95 * smoothstep(4.2, 5.8, p.y) + (noise(p * 2.7 + 23) - 0.5) * 0.20;
+        if (n > 3) edge += (noise(p * 8.5 + 3) - 0.5) * 0.05;
+        r = lerp(r, Lake - 0.05, smoothstep(1.22, 0.78, edge));
+    }
     return r;
 }
 float wood(float2 p) { return smoothstep(0.50, 0.62, noise(p * 2.1 + 31)) * smoothstep(0.25, 0.8, p.y); }
@@ -162,6 +170,13 @@ float land(float2 p)
     if (any(abs(at - 0.5) > 0.5)) return max(ground(p, 5, u), Lake); // On a very wide screen.
     float2 k = Laid.SampleLevel(Clamp, at, 0);
     return max(p.y < 7 ? grown(p, k.x, k.y, u) : k.x, Lake);
+}
+
+/// The land alone, without trees and water.
+float bare(float2 p)
+{
+    float2 at = float2(p.x / (Wide * (p.y + 0.7)) + 0.5, sqrt(max(p.y, 0) / Deep1));
+    return any(abs(at - 0.5) > 0.5) ? hills(p, 3) : Laid.SampleLevel(Clamp, at, 0).x;
 }
 
 float4 Show(Point v) : SV_Target
@@ -210,14 +225,30 @@ float4 Show(Point v) : SV_Target
             float2 a = q.xz * float2(30, 85); w *= breeze * (0.35 + 0.65 * deep);
             float2 rip = float2(noise(a + t * 0.8) + 0.5 * noise(a * 2.3 - t * 1.1) - 0.75, noise(a.yx * 0.8 - t * 0.7) + 0.5 * noise(a.yx * 1.9 + t) - 0.75) * saturate(3.4 / s);
             float3 n = normalize(float3(rip.x * w, 1, rip.y * w * 2));
-            float3 r = reflect(d, n); r.y = abs(r.y) + 0.02; r = normalize(r);
-            float4 m = over(q, r, 0.5, lit);
+            float3 r = reflect(d, n); r.y = abs(r.y) + 0.02 * saturate(1.6 - 0.4 * s); r = normalize(r);
+            // The far shore and the mountains stand on their heads.
+            float rs = 0.03, rb = 0; bool shore = false;
+            for (int i = 0; i < 48 && s + rs < 16; i++)
+            {
+                float3 z = q + r * rs; float gap = z.y - bare(z.xz);
+                if (gap < 0) { shore = true; break; }
+                rb = rs; rs += max(gap * 0.45, 0.012 + 0.022 * rs);
+            }
+            float4 m = float4(0, 0, 0, 1);
+            if (!shore) m = over(q, r, 0.5, lit); // Where land is in the way, no cloud is seen.
             g = (sky(r, false) * m.w + m.rgb) * 0.72 + lerp(rgb(0x4E8E86), rgb(0x0A2A38), deep) * L.day * 0.25;
             g += L.warm * pow(saturate(dot(r, Sun.xyz)), 300) * 4;
-            // The far shore stands on its head.
-            float rs = 0.03; bool shore = false;
-            for (int i = 0; i < 14; i++) { float3 z = q + r * rs; if (z.y < hills(z.xz, 3)) { shore = true; break; } rs *= 1.38; }
-            if (shore) g = lerp(g, lerp(rgb(0x22402A), rgb(0xC8D4E4), snowy * 0.7) * round * 0.8, 0.75);
+            if (shore)
+            {
+                for (int j = 0; j < 4; j++) { float m = (rb + rs) * 0.5; float3 z = q + r * m; if (z.y < bare(z.xz)) rs = m; else rb = m; }
+                float2 z = (q + r * rs).xz; float b = 0.03 + 0.006 * rs, high = bare(z);
+                float3 side = normalize(float3(bare(z - float2(b, 0)) - bare(z + float2(b, 0)), 2 * b, bare(z - float2(0, b)) - bare(z + float2(0, b))));
+                float3 there = lerp(lerp(rgb(0x4E7A3A), rgb(0x22402A), wood(z)), rgb(0x7C7A7A), smoothstep(0.30, 0.55, high));
+                there = lerp(there, rgb(0xE9F0FA), max(smoothstep(0.70, 0.95, high + (noise(z * 2.6 + 11) - 0.5) * 0.3) * smoothstep(0.35, 0.62, side.y), snowy * 0.75) * 0.92);
+                there *= L.warm * saturate(dot(side, back)) * 1.2 + round * (0.45 + 0.55 * side.y);
+                float dim = 1 - exp(-pow((s + rs) * 0.082, 1.7) * (1 + 0.8 * L.grey + 1.1 * wet));
+                g = lerp(g, lerp(there, lerp(L.low, L.zenith, 0.22), dim) * 0.82, 0.88);
+            }
             float ice = saturate(snowy * 1.6 - 0.9);
             g = lerp(g, lerp(rgb(0x9FB6CC), rgb(0xDCE8F4), noise(q.xz * 9)) * (round + L.warm * 0.4), ice * 0.7);
         }
@@ -280,12 +311,12 @@ float4 Show(Point v) : SV_Target
     // Windmills on the hills. They turn as the wind blows.
     for (int w = 0; w < 4; w++)
     {
-        float3 at = w == 0 ? float3(-1.55, 0, 3.3) : w == 1 ? float3(-2.35, 0, 4.4) : w == 2 ? float3(1.95, 0, 4.1) : float3(-0.95, 0, 5.4);
+        float3 at = w == 0 ? float3(-1.50, 0, 2.85) : w == 1 ? float3(-2.10, 0, 3.15) : w == 2 ? float3(2.06, 0, 2.80) : float3(-1.05, 0, 6.2);
         at.y = hills(at.xz, 5) - 0.01;
         float3 r = at - o; float size = 0.36 / r.z * 1.15;
         float2 foot = float2(r.x / r.z * 1.15, 0.55 - r.y / r.z * 1.15), z = p - foot;
         if (abs(z.x) > size * 0.8 || z.y > 0 || z.y < -size * 1.7) continue;
-        if (far < r.z - 0.35) continue;
+        if (far < length(r) - 0.35) continue;
         float px = Size.w, high = saturate(-z.y / size);
         float a = inside(abs(z.x) - lerp(0.020, 0.011, high) * size - px * 0.3, px) * step(-z.y, size);
         float2 y = z + float2(0, size);
