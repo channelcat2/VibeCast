@@ -25,7 +25,7 @@ internal sealed unsafe partial class ThemePainter
     {
         ["holidays"] = [("sky", "about", 0), ("warm", "about", 1), ("bulbs", "about", 2), ("marks", null, 0), ("glow", null, 0), ("shine", null, 0), (Rooms, null, 0)],
         ["fireside"] = [("fire", "about", 2), ("lamps", "about", 1), ("bulbs", null, 0), ("day", null, 0), ("flames", null, 0), ("view", null, 0)],
-        ["neon"] = [("far", "far-cover", 1), ("side", "side-cover", 1), ("small", "small-cover", 1), ("car", "car-cover", 1)],
+        ["neon"] = [("far", "far-cover", 1), ("walls", null, 0)],
         ["lights"] = [("trees", "cover", 1)],
         ["arcade"] = [("still", "about", 2), ("neon", "about", 1), ("glow", null, 0), ("lampa", null, 0), ("lampb", null, 0)],
     };
@@ -97,10 +97,17 @@ internal sealed unsafe partial class ThemePainter
                 var (data, w, h) = one;
                 var l = t.Parts[i] = new Layer { Width = w, Height = h };
                 nint made;
+                // What comes nearer from far away needs its light in every size.
+                var sizes = t.Of == "neon";
                 var f = new Filling { Data = data, Line = (uint)w * 4 };
-                var d = new TextureDesc { Width = (uint)w, Height = (uint)h, Mips = 1, Array = 1, Format = Bgra, Samples = 1, Usage = 1, Bind = 8 };
-                Check(((delegate* unmanaged<nint, TextureDesc*, Filling*, nint*, int>)At(_device, 5))(_device, &d, &f, &made)); l.Texture = made;
+                var d = new TextureDesc { Width = (uint)w, Height = (uint)h, Mips = sizes ? 0u : 1, Array = 1, Format = Bgra, Samples = 1, Usage = sizes ? 0u : 1, Bind = sizes ? 0x28u : 8, Misc = sizes ? 1u : 0 };
+                Check(((delegate* unmanaged<nint, TextureDesc*, Filling*, nint*, int>)At(_device, 5))(_device, &d, sizes ? null : &f, &made)); l.Texture = made;
                 Check(((delegate* unmanaged<nint, nint, nint, nint*, int>)At(_device, 7))(_device, l.Texture, 0, &made)); l.View = made;
+                if (sizes)
+                {
+                    ((delegate* unmanaged<nint, nint, uint, nint, void*, uint, uint, void>)At(_context, 48))(_context, l.Texture, 0, 0, (void*)data, (uint)w * 4, 0);
+                    ((delegate* unmanaged<nint, nint, void>)At(_context, 54))(_context, l.View);
+                }
             }
         }
         finally

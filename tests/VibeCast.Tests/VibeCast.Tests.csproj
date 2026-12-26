@@ -15,6 +15,7 @@
     <Compile Include="..\..\src\VibeCast\Themes\ValleyScene.cs" LinkBase="Themes" />
     <Compile Include="..\..\src\VibeCast\Themes\TownLife.cs" LinkBase="Themes" />
     <EmbeddedResource Include="..\..\src\VibeCast\Themes\town-ground.bin" LogicalName="themes/town-ground.bin" />
+    <Compile Include="..\..\src\VibeCast\Themes\RoadTrip.cs" LinkBase="Themes" />
     <Compile Include="..\..\src\VibeCast\Themes\TrueLandCounts.cs" LinkBase="Themes" />
     <Compile Include="..\..\src\VibeCast\Discovery\Space.cs" LinkBase="Discovery" />
     <Compile Include="..\..\src\VibeCast\Discovery\SpaceCard.cs" LinkBase="Discovery" />

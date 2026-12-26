@@ -128,7 +128,7 @@ foreach (var shot in args.Skip(1))
         for (var i = 0; i < most; i++) { m.Time.X += 1 / 60f; if (pace) Thread.Sleep(12); clock.Restart(); Draw(); if (i >= 140) times.Add(clock.Elapsed.TotalMilliseconds); } // The card needs a moment to come up to speed.
         times.Sort();
         var costs = "";
-        if (theme.Steps && Environment.GetEnvironmentVariable("COSTS") == "1")
+        if ((theme.Steps || parts[0] == "neon") && Environment.GetEnvironmentVariable("COSTS") == "1")
         {
             painter.Costs = [];
             for (var i = 0; i < 60; i++) { m.Time.X += 1 / 60f; if (pace) Thread.Sleep(12); Draw(); }

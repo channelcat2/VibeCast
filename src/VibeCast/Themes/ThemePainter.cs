@@ -141,6 +141,7 @@ internal sealed unsafe partial class ThemePainter : IDisposable
         TakeLaid(name);
         TakeTown(name);
         TakeValley(name);
+        TakeRoad(name);
     }
 
     // ---- What a theme works out once ----
@@ -214,6 +215,7 @@ internal sealed unsafe partial class ThemePainter : IDisposable
         Release(ref _otherTarget, ref _otherTexture, ref _stage);
         _steps?.FreePictures();
         SlimPlanes();
+        _road?.FreePictures();
         (_width, _height) = (0, 0);
     }
 
@@ -244,12 +246,16 @@ internal sealed unsafe partial class ThemePainter : IDisposable
         else
         {
             Dress(now);
-            Lay(now);
-            ((delegate* unmanaged<nint, nint, nint, uint, void>)At(c, 11))(c, _vertex, 0, 0);
-            ((delegate* unmanaged<nint, nint, nint, uint, void>)At(c, 9))(c, _pixel, 0, 0);
-            ((delegate* unmanaged<nint, uint, uint, void>)At(c, 13))(c, 3, 0);
-            if (_thingPixel != 0 && count > 0) DrawThings(count);
-            DrawValley(now);
+            if (_road is { } road) DrawRoad(road, now);
+            else
+            {
+                Lay(now);
+                ((delegate* unmanaged<nint, nint, nint, uint, void>)At(c, 11))(c, _vertex, 0, 0);
+                ((delegate* unmanaged<nint, nint, nint, uint, void>)At(c, 9))(c, _pixel, 0, 0);
+                ((delegate* unmanaged<nint, uint, uint, void>)At(c, 13))(c, 3, 0);
+                if (_thingPixel != 0 && count > 0) DrawThings(count);
+                DrawValley(now);
+            }
         }
         if (_clocks is { } q) { ((delegate* unmanaged<nint, nint, void>)At(c, 28))(c, q.End); ((delegate* unmanaged<nint, nint, void>)At(c, 28))(c, q.Both); }
         Finish();
@@ -368,6 +374,8 @@ internal sealed unsafe partial class ThemePainter : IDisposable
         _lay = 0;
         FreePlanes();
         FreeValley();
+        _road?.FreeAll();
+        _road = null;
         foreach (var p in new[] { _stage, _lent, _otherTarget, _otherTexture, _target, _texture, _blend, _query, _clamp, _wrap, _noiseView, _noise, _things, _moment, _thingPixel, _thingVertex, _pixel, _vertex, _context, _device }) if (p != 0) Marshal.Release(p);
         if (_timer != 0) CloseHandle(_timer);
         _stage = _lent = _otherTarget = _otherTexture = _target = _texture = _blend = _query = _clamp = _wrap = _noiseView = _noise = _things = _moment = _thingPixel = _thingVertex = _pixel = _vertex = _context = _device = 0;
@@ -400,6 +408,7 @@ internal sealed unsafe partial class ThemePainter : IDisposable
                 {
                     Code(t.Id + ".hlsl", "Show", "ps_5_0");
                     if (t.Steps) foreach (var (entry, profile) in StepParts) Code(t.Id + ".hlsl", entry, profile);
+                    if (t.Id == "neon") foreach (var (entry, profile) in RoadParts) Code(t.Id + ".hlsl", entry, profile);
                     if (Lays.Contains(t.Id)) Code(t.Id + ".hlsl", "Lay", "ps_5_0");
                     if (t.Id == "valley") foreach (var (entry, profile) in ValleyParts) Code("valley.hlsl", entry, profile);
                     if (!t.Things) continue;

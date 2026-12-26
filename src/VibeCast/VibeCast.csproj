@@ -55,7 +55,7 @@
     <EmbeddedResource Include="instagram.js" LogicalName="instagram.js" />
     <!-- The pictures of the app tiles. tools/tiles/tiles.py draws them. -->
     <EmbeddedResource Include="Themes\made\*.cso" LogicalName="made/%(Filename)%(Extension)" />
-    <EmbeddedResource Include="Themes\*.hlsl;Themes\*.hlsli;Themes\*.jpg;Themes\town-*.png;Themes\town-*.bin" LogicalName="themes/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Themes\*.hlsl;Themes\*.hlsli;Themes\*.jpg;Themes\town-*.png;Themes\*.bin" LogicalName="themes/%(Filename)%(Extension)" />
     <EmbeddedResource Include="Fair\fair.hlsl" LogicalName="fair.hlsl" />
     <EmbeddedResource Include="Store\store.hlsl" LogicalName="store.hlsl" />
     <EmbeddedResource Include="Store\store-figure.hlsl" LogicalName="store-figure.hlsl" />
