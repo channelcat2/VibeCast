@@ -45,6 +45,25 @@ public static class PrizeSources
     };
     /// <summary>Everything that is no service with films or videos is an app with games.</summary>
     public static bool IsGame(string id) => !Groups.Contains(id) && id is not (Plex or YouTube) && !Services.ContainsKey(id);
+    /// <summary>Whether a ticket for these belongs to what is chosen now, so that all it gives may come.</summary>
+    public static bool Covers(IReadOnlyList<string> now, IReadOnlyList<string> ticket) => ticket.All(t => Groups.Contains(t) ? now.Contains(Everything) || now.Contains(t) : Has(now, t));
+
+    /// <summary>The sources of a new ticket, as narrow as what was found for it: one with only videos belongs to YouTube, also when it was made while everything was chosen.</summary>
+    /// <param name="from">What was chosen.</param>
+    /// <param name="mine">Only what is in their own library was wanted.</param>
+    /// <param name="titles">Films or series are in it.</param>
+    /// <param name="games">The apps of the games in it.</param>
+    public static List<string> Of(IReadOnlyList<string> from, bool mine, bool titles, bool videos, IEnumerable<string> games)
+    {
+        var apps = games.Distinct().ToList();
+        List<string> all = !titles ? [] : mine ? [Plex] : Anywhere(from) || !Gives(from, PrizeKind.Film) ? [Video] : [.. from.Where(f => f == Plex || Services.ContainsKey(f))];
+        if (videos && !all.Contains(Video)) all.Add(YouTube);
+        if (apps.Count == 0) return all.Count == 0 ? [.. from] : all;
+        if (all.Contains(Video)) return [Everything];
+        if (apps.Count == 1 || !from.Any(Groups.Contains)) return [.. all, .. apps];
+        return all.Count == 0 ? [Games] : [Everything];
+    }
+
     private static bool HasGames(IReadOnlyCollection<string> there) => there.Any(IsGame);
 
     /// <summary>Such as "Netflix and YouTube", or "4 sources".</summary>

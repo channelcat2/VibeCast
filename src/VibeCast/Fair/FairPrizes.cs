@@ -40,6 +40,18 @@ internal sealed class FairPrizes(MainWindow window, Finds finds, Taste taste)
     public PrizeRule Rule => PrizeRules.Rule(window.Settings.FairRule);
     public PrizeLuck Luck => PrizeRules.Luck(window.Settings.FairLuck);
 
+    /// <summary>A ticket of somebody's own belongs to what is chosen, and its sources are still there.</summary>
+    public bool Shows(PackKind own)
+    {
+        var there = There().Select(t => t.Id).ToHashSet();
+        return own.From.All(f => PrizeSources.Groups.Contains(f) || there.Contains(f)) && PrizeSources.Covers(Sources, own.From);
+    }
+    /// <summary>Where a new ticket belongs, by what was found for it.</summary>
+    public static List<string> Belongs(PackKind kind, List<Prize> all) => PrizeSources.Of(kind.From, kind.Wish.Mine, all.Any(p => p.Title >= 0), all.Any(p => p.Title < 0 && p.Video is not { Kind: PickKind.Game }),
+        all.Where(p => p.Title < 0 && p.Video is { Kind: PickKind.Game }).Select(p => p.App));
+    /// <summary>The signs of the apps of a ticket, for its picture.</summary>
+    public List<FairMark> Marks(PackKind own) => [.. own.From.Where(f => !PrizeSources.Groups.Contains(f)).Take(4).Select(f => MarkOf(f)).OfType<FairMark>()];
+
     /// <summary>The packs that the chosen sources can fill.</summary>
     public List<PackKind> Kinds()
     {
@@ -55,15 +67,16 @@ internal sealed class FairPrizes(MainWindow window, Finds finds, Taste taste)
 
     /// <summary>For somebody's own words there is always something to play for, if there is anything at all, and it is said what it is.</summary>
     /// <param name="help">Asks the assistant what the wish means, and lets it choose. That takes some seconds.</param>
-    public async Task<Filled> FillAsync(PrizeWish wish, int shuffle, bool help, CancellationToken ct)
+    /// <param name="only">The sources of a ticket that has its own. Otherwise it goes with those that are chosen.</param>
+    public async Task<Filled> FillAsync(PrizeWish wish, int shuffle, bool help, IReadOnlyList<string> only, CancellationToken ct)
     {
-        var first = await FitsAsync(wish, shuffle, help, ct);
+        var first = await FitsAsync(wish, shuffle, help, only, ct);
         if (first.All.Count > 0) return first;
         (Filled Of, string Says)? best = null;
         if (wish.Asked.Length > 0)
             foreach (var (looser, says) in wish.Looser())
             {
-                var found = await FitsAsync(looser, shuffle, false, ct);
+                var found = await FitsAsync(looser, shuffle, false, only, ct);
                 if (found.All.Count > (best?.Of.All.Count ?? 0)) best = (found, says);
                 if (found.All.Count >= PrizeOdds.PackSize) break;
             }
@@ -74,9 +87,10 @@ internal sealed class FairPrizes(MainWindow window, Finds finds, Taste taste)
     private const string Nothing = "Nothing was found that fits that.", NoGame = "None of your games fit that.", NotThere = "Nothing where your prizes come from fits that.";
 
     /// <returns>No prizes when nothing fits, with the reason.</returns>
-    private async Task<Filled> FitsAsync(PrizeWish wish, int shuffle, bool help, CancellationToken ct)
+    private async Task<Filled> FitsAsync(PrizeWish wish, int shuffle, bool help, IReadOnlyList<string> its, CancellationToken ct)
     {
-        var (from, rule, there) = (Sources, Rule, There());
+        var (rule, there) = (Rule, There());
+        var from = PrizeSources.Of(its.Count > 0 ? its : window.Settings.FairFrom, [.. there.Select(t => t.Id)]);
         string Of(string id) => there.FirstOrDefault(t => t.Id == id).Name ?? id;
         // Whoever asks for a game or a video gets one, whatever else they have chosen.
         if (wish.Kind == PrizeKind.Game && !PrizeSources.Gives(from, PrizeKind.Game)) from = [PrizeSources.Games];

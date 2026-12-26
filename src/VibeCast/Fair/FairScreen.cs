@@ -72,7 +72,7 @@ internal sealed partial class FairScreen : Screen, ITakesSpeech
     public FairScreen(MainWindow window, (Finds Finds, Taste Taste)? finds, Action<int>? open)
     {
         (_window, Front) = (window, this);
-        if (finds is { } f) (_open, _find) = (open!, new(window, f.Finds, f.Taste));
+        if (finds is { } f) { (_open, _find) = (open!, new(window, f.Finds, f.Taste)); ReadOwn(); }
         Background = new SolidColorBrush(Color.FromRgb(8, 6, 18));
         Toys.ReadyForFair();
         _view = new() { Scale = () => _window.UiScale * _window.Dpi, Scene = _ring };
@@ -134,6 +134,7 @@ internal sealed partial class FairScreen : Screen, ITakesSpeech
         await Task.WhenAny(DiscoverScreen.LearnAsync(_window, finds, taste, () => _closed), Task.Delay(1500));
         if (_closed) return;
         (_open, _find) = (t => DiscoverScreen.Open(_window, finds, t), new(_window, finds, taste));
+        ReadOwn();
         _loaded.TrySetResult(_find);
         Options();
         if (_early is { } said) { _early = null; Ask(said); } else if (_at == At.Home) Home();
@@ -173,6 +174,7 @@ internal sealed partial class FairScreen : Screen, ITakesSpeech
         _pills.Active = _after.Active = false;
         if (_sheet.Visibility == Visibility.Visible) CloseSheet();
         var plays = at is At.Rip or At.Game;
+        if (at != At.Home) _deleted = null;
         Show(_after, at is At.Line or At.Table);
         Show(_games, at == At.Games);
         Show(_people, at == At.Table);
@@ -180,7 +182,7 @@ internal sealed partial class FairScreen : Screen, ITakesSpeech
         Show(_shade, !plays);
         Show(_steps, !plays);
         _games.Active = at == At.Games;
-        (_toldBox.Margin, _toldBox.Padding, _toldBox.Background) = (new(0, 0, 0, at switch { At.Line => 168, At.Table => 330, At.Home or At.Make => 96, At.Game => 34, _ => 92 }), at == At.Game ? new(30, 12, 30, 14) : default, at == At.Game ? HintBack : null);
+        (_toldBox.Margin, _toldBox.Padding, _toldBox.Background) = (new(0, 0, 0, at switch { At.Line => 168, At.Table => 330, At.Home or At.Make => _own.Count > 0 || _deleted is not null ? 168 : 96, At.Game => 34, _ => 92 }), at == At.Game ? new(30, 12, 30, 14) : default, at == At.Game ? HintBack : null);
         _hints.HorizontalAlignment = plays ? HorizontalAlignment.Right : HorizontalAlignment.Center;
         _hints.Margin = new(0, 0, plays ? Side - 20 : 0, 26);
         Steps(at is At.Home or At.Make or At.Table ? 0 : at == At.Line ? 2 : 1);
@@ -300,7 +302,7 @@ internal sealed partial class FairScreen : Screen, ITakesSpeech
         (_story.Text, _credit.Text, _rating.Text) = ("", "", "");
         _on = null;
         _mark.Visibility = Visibility.Collapsed;
-        (_rare.Text, _name.Text, _facts.Text, _why.Text) = ("", k.Name, k.About, "");
+        (_rare.Text, _name.Text, _facts.Text, _why.Text) = ("", k.Name, FromSay(k), "");
         if (k.Id == PackKind.Make.Id) _odds.Visibility = Visibility.Collapsed;
         else
         {
@@ -309,6 +311,7 @@ internal sealed partial class FairScreen : Screen, ITakesSpeech
             foreach (var r in Enum.GetValues<Rarity>())
                 _odds.Children.Add(Ui.Stack(Gems(r, 13), Centred(Ui.Label(r.ToString(), 18, Tone(r), true)).Margin(0, 3, 0, 0)).Margin(16, 0, 16, 0));
         }
+        if (_at == At.Home) TicketChips(k);
         Shown();
     }
     private void Shown()
@@ -361,12 +364,12 @@ internal sealed partial class FairScreen : Screen, ITakesSpeech
         List<(Nav Key, string Does)> all = [];
         if (_sheet.Visibility == Visibility.Visible) all = [(Nav.Select, "Choose"), (Nav.Back, "Done")];
         else if (_onPills) all = [(Nav.Select, "Open"), (Nav.Down, "Back to the tickets")];
-        else if (_downHere) all = [(Nav.Select, "Choose"), .. _line.Count > 0 || _at == At.Table ? new[] { (Nav.Up, _at == At.Table ? "Look at the tickets" : "Your prizes") } : []];
+        else if (_downHere) all = [(Nav.Select, "Choose"), .. _line.Count > 0 || _at is At.Table or At.Home ? new[] { (Nav.Up, _at == At.Table ? "Look at the tickets" : _at == At.Home ? "Back to the tickets" : "Your prizes") } : []];
         else if (_at == At.Games) all = [(Nav.Right, "Choose a game"), (Nav.Select, "Play"), (Nav.Back, "Other tickets")];
         else if (_view.Scene is { } scene) lock (scene) all = [.. scene.Hints];
         if (_sheet.Visibility == Visibility.Visible) { }
         else if (_at == At.Line && !_downHere) all.Add((Nav.Down, "More"));
-        else if (_at == At.Home && !_onPills && all.Count > 0) all.Add((Nav.Up, "Set up"));
+        else if (_at == At.Home && !_onPills && !_downHere && all.Count > 0) { all.Add((Nav.Up, "Set up")); if (_after.Children.Count > 0) all.Add((Nav.Down, "More")); }
         if (InHand.With != Hand.Mouse && all.Count > 0)
         {
             if (InHand.With == Hand.Controller)
@@ -435,12 +438,13 @@ internal sealed partial class FairScreen : Screen, ITakesSpeech
         }
         if (_downHere)
         {
+            if (_at == At.Home && key is Nav.Up or Nav.Back) { (_downHere, _after.Active) = (false, false); Hint(); return true; }
             if (key == Nav.Up && (_at == At.Table ? _table.Count > 0 : _line.Count > 0)) { (_downHere, _after.Active) = (false, false); Hint(); return true; }
             if (key == Nav.Up && _at == At.Table) { Pills(true); return true; }
             if (key == Nav.Back) { Return(); return true; }
             return _after.OnNav(key) || key is Nav.Up or Nav.Down or Nav.Left or Nav.Right;
         }
-        if (_at is At.Line or At.Table && key == Nav.Down) { _downHere = _after.Active = true; Hint(); return true; }
+        if (key == Nav.Down && (_at is At.Line or At.Table || _at == At.Home && _after.Children.Count > 0)) { _downHere = _after.Active = true; Hint(); return true; }
         var used = false;
         Do(s => used = s.OnNav(key));
         if (used) return true;

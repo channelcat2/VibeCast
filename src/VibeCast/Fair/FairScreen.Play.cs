@@ -8,7 +8,6 @@ namespace VibeCast;
 /// <summary>The packs, the games, and what is won.</summary>
 internal sealed partial class FairScreen
 {
-    private readonly List<PackKind> _own = [];
     private readonly Dictionary<string, Task<Filled>> _packs = [];
     private CancellationTokenSource _look = new();
     private PackKind? _pack;
@@ -21,7 +20,7 @@ internal sealed partial class FairScreen
 
     // ---- Choosing and making packs ----
 
-    private List<PackKind> Kinds => [PackKind.Make, .. _own, PackKind.Mix, .. _find?.Kinds() ?? [.. PackKind.All.Where(k => k.Wish.Kind != PrizeKind.Game)]];
+    private List<PackKind> Kinds => [PackKind.Make, .. OwnHere, PackKind.Mix, .. _find?.Kinds() ?? [.. PackKind.All.Where(k => k.Wish.Kind != PrizeKind.Game)]];
 
     private void Home() => Home(null);
     private void Home(string? wrong)
@@ -39,7 +38,7 @@ internal sealed partial class FairScreen
 
     private TicketScene Tickets(IReadOnlyList<PackKind> kinds, int on, bool make = false)
     {
-        var scene = new TicketScene(kinds, on, make);
+        var scene = new TicketScene(kinds, on, make, k => _find?.Marks(k) ?? []);
         scene.Picked += k => { if (_view.Scene == scene && _at != At.Table) Tell(k); }; // On the table their names are below them.
         scene.Took += k => { if (_view.Scene == scene) Take(k); };
         return scene;
@@ -67,11 +66,9 @@ internal sealed partial class FairScreen
         if (_find is not { } find) { _early = said; Head(_head.Text, "Loading…"); return; }
         var go = ++_go;
         if (_sheet.Visibility == System.Windows.Visibility.Visible) CloseSheet();
-        var kind = PackKind.Of(find.Read(said));
-        _own.RemoveAll(o => o.Id == kind.Id);
-        _own.Insert(0, kind);
-        if (_own.Count > 8) _own.RemoveAt(8);
-        var scene = Tickets(Kinds, 1, make: true);
+        var kind = PackKind.Of(find.Read(said), from: find.Sources);
+        _packs.Remove(kind.Id); // Asked for once more, there may be something else in it.
+        var scene = Tickets([PackKind.Make, kind, .. Kinds.Skip(1).Where(k => k.Id != kind.Id)], 1, make: true);
         Enter(At.Make, scene);
         Tell((Prize?)null);
         var helps = _window.Settings.FairHelp && find.HasHelper;
@@ -80,7 +77,6 @@ internal sealed partial class FairScreen
         if (_closed || go != _go) return;
         if (filled.All.Count == 0)
         {
-            _own.Remove(kind);
             _packs.Remove(kind.Id);
             Toys.Play("fair-miss", 0.5, 0.8f, 1);
             var why = string.Join(' ', new[] { filled.Said, filled.Wrong }.OfType<string>());
@@ -88,8 +84,10 @@ internal sealed partial class FairScreen
             find.Aloud($"Your ticket couldn't be made. {why}");
             return;
         }
-        var made = kind with { Name = filled.Name.Length > 0 ? filled.Name : kind.Name, About = $"“{Cut(said)}”  ·  {Counts(filled.All)}" };
-        _own[_own.IndexOf(kind)] = made;
+        var made = PackKind.Of(kind.Wish, filled.Name, FairPrizes.Belongs(kind, filled.All)) with { About = $"“{Cut(said)}”  ·  {Counts(filled.All)}" };
+        _packs.Remove(kind.Id);
+        _packs[made.Id] = Task.FromResult(filled);
+        AddOwn(made);
         scene.Sealed += k =>
         {
             if (_view.Scene != scene || go != _go) return;
@@ -125,7 +123,7 @@ internal sealed partial class FairScreen
             var asked = k.Wish.Asked.Length > 0;
             try
             {
-                return await find.FillAsync(k.Wish, Random.Shared.Next(), asked && _window.Settings.FairHelp, ct);
+                return await find.FillAsync(k.Wish, Random.Shared.Next(), asked && _window.Settings.FairHelp, k.From, ct);
             }
             catch (OperationCanceledException) { return new([], Helped.Not, "", "Cancelled."); }
         }
@@ -135,7 +133,13 @@ internal sealed partial class FairScreen
     /// <param name="all">What was in the packs is no longer right. Otherwise only its rarity changes.</param>
     private void Changed(bool all)
     {
-        if (all) { _look.Cancel(); _look = new(); _packs.Clear(); }
+        if (all)
+        {
+            _look.Cancel();
+            _look = new();
+            // A ticket with sources of its own stays as it is.
+            foreach (var (id, t) in _packs.ToList()) if (!t.IsCompletedSuccessfully || PackKind.Asks(id).From.Count == 0) _packs.Remove(id);
+        }
         else if (_find is { } find) foreach (var t in _packs.Values) if (t.IsCompletedSuccessfully) find.Rate(t.Result.All);
         Options();
     }
