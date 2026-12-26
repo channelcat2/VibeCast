@@ -246,8 +246,8 @@ public sealed partial class MainWindow : Window, IShell
         _noticeTimer.IsEnabled = Updates.Ready || _brought.Count > 0;
         _noticeTimer.Tick += (_, _) => OfferUpdate();
         _escape = new PopupMenu(this);
-        _escape.Gone += () => _updating = false; // It goes on arriving, and the card offers it.
-        Updates.Changed += () => { if (_atHome) _escape.Refresh(); };
+        _escape.Gone += () => { _updating = false; _playback.MakeRoom(false); }; // It goes on arriving, and the card offers it.
+        Updates.Changed += () => _escape.Refresh();
         _keyboard = new OnScreenKeyboard(this, _web);
         _keyboard.Closed += _web.FocusPage;
         Together = new Together(this, Link, _shelf);
@@ -397,6 +397,7 @@ public sealed partial class MainWindow : Window, IShell
             CardMemory.Watch(InputLog.Note);
             KeepLean();
             Task.Run(ImageLoader.TrimDisk);
+            WarmBar();
         };
         ContentRendered += async (_, _) => // Not before, or the first frames of the movement are lost.
         {
@@ -618,7 +619,7 @@ public sealed partial class MainWindow : Window, IShell
 
     /// <summary>For remotes without volume buttons, and to see where it is.</summary>
     private IEnumerable<MenuItem> VolumeItem => !Receivers.TakesVolume ? OwnVolumeItem :
-        [new("Volume", Receivers.ToggleMute, Then.Stay) { Icon = MenuIcons.Sound, Value = () => Receivers.Status, Adjust = Receivers.Turn, Help = "Left and Right change the volume of the receiver. OK mutes it." }];
+        [new("Volume", Receivers.ToggleMute, Then.Stay) { Icon = MenuIcons.Sound, Value = () => Receivers.Status, Level = () => Receivers.Volume.Muted ? 0 : Receivers.Share, Adjust = Receivers.Turn, Help = "Left and Right change the volume of the receiver. OK mutes it." }];
     /// <summary>None while the volume is the receiver's.</summary>
     internal IEnumerable<MenuItem> OwnVolumeItem => OwnVolume.IsReceivers ? [] :
         [new("Volume", () => OwnVolume.Press(0), Then.Stay) { Icon = MenuIcons.Sound, Value = () => OwnVolume.Status, Level = () => OwnVolume.Level, Slide = OwnVolume.SetLevel, Adjust = OwnVolume.Slide, Help = "Left and Right change the volume of VibeCast only. Other apps stay as they are. OK mutes it." }];
@@ -655,27 +656,59 @@ public sealed partial class MainWindow : Window, IShell
         Over.Close();
         if (_playback.Active)
         {
-            var resume = !_playback.Paused && !Together.With && !_playback.OnAir; // A channel goes on.
-            // Nor do the others wait for somebody who looks at a menu.
-            if (resume) _playback.SetPaused(true);
             _video.PointerVisible = true;
-            OpenBar(() => { if (resume) _playback.SetPaused(false); }, () => _playback.Active ? FilmSection() : null, section);
-            if (resume) Together.Suggest();
+            _playback.MakeRoom(true);
+            OpenBar(() => { }, () => _playback.Active ? FilmSection() : null, section); // The film goes on. The bar has a button to pause it.
             return;
         }
         if (_web.App is { } app)
         {
             _keyboard.Close();
-            var alone = !Together.With;
-            if (alone) _web.SetPaused(true);
             Keyboard.Focus(this);
-            OpenBar(() => { if (alone) _web.SetPaused(false); if (!Typing) _web.FocusPage(); }, () => _web.App is { } a ? WebSection(a) : null, section);
+            _webPaused = null;
+            LookUnder();
+            OpenBar(() => { if (!Typing) _web.FocusPage(); }, () => _web.App is { } a ? WebSection(a) : null, section);
             return;
         }
         (_updating, _updateAsked) = (false, false);
         if (_atHome && Settings.AutoUpdate && Updates.Possible) Updates.LookUp(); // So that the line about updates knows the newest version.
         OpenBar(() => { }, PageSection, section);
     }
+
+    // ---- What plays under the quick menu ----
+
+    /// <summary>What the menu opens over, for the log. Never which title.</summary>
+    internal string Under => _playback.Active ? _playback.OnAir ? "a channel" : "a film" : _web.App is { } app ? app.Name : InGame ? "a game" : _atHome ? "the home page" : "a page";
+
+    /// <summary>Whether the video of the website in front is paused. Null while there is none.</summary>
+    private bool? _webPaused;
+
+    /// <summary>Asks the website, which takes a moment to answer.</summary>
+    internal async void LookUnder()
+    {
+        if (_playback.Active || _web.App is not { } app) return;
+        bool? paused = await _web.FilmHere() is { Ended: false } film ? film.Player.Paused : null;
+        if (paused == _webPaused || _web.App != app || !_escape.Quick) return;
+        _webPaused = paused;
+        _escape.Refresh();
+    }
+
+    /// <summary>Plays or pauses what is under the menu, which stays. False when there is nothing like that, such as in a game.</summary>
+    internal bool PlayPause(Nav key)
+    {
+        var paused = _playback.Active ? _playback.Paused : _webPaused;
+        if (paused is not { } still || _playback is { Active: true, Started: false }) return false;
+        if (key == Nav.Play && !still || key == Nav.Pause && still) return true;
+        if (_playback.Active) _playback.TogglePause();
+        else { _web.OnNav(Nav.PlayPause); _webPaused = !still; Later(); }
+        _escape.Refresh();
+        return true;
+
+        async void Later() { await Task.Delay(400); LookUnder(); } // The page may have refused, as in a party.
+    }
+
+    private IEnumerable<MenuItem> PlayItem => (_playback.Active ? _playback.Started ? _playback.Paused : (bool?)null : _webPaused) is { } paused
+        ? [new(paused ? "Play" : "Pause", () => PlayPause(Nav.PlayPause), Then.Stay) { Icon = paused ? MenuIcons.Play : MenuIcons.Pause }] : [];
 
     private static AppLook Look(WebApp? app) => AppLook.All.First(l => l.App == app);
 
@@ -725,18 +758,24 @@ public sealed partial class MainWindow : Window, IShell
         }
     }
 
+    /// <summary>The newest version, wherever one is. In a game only once it is there, as fetching it would end the game.</summary>
+    private IEnumerable<MenuItem> UpdateItems
+    {
+        get
+        {
+            if (Updates.Possible && !InGame && !OverGame.Open)
+                yield return new("Update VibeCast", UpdateFromMenu, Then.Stay) { Icon = MenuIcons.Update, Value = () => Updates.Brief(_updateAsked) is { Length: > 0 } brief ? brief : Updates.Version, Progress = () => Updates.Share, Help = UpdateHelp + (Together.Party is null ? "" : " You come back to the party.") };
+            else if (Updates.Ready) yield return new("Restart to update", RestartToUpdate, Then.Open) { Icon = MenuIcons.Update, Value = () => Updates.ReadyVersion ?? "", Help = "Takes about ten seconds. VibeCast reopens automatically." };
+        }
+    }
+
     /// <summary>What plugins do in the background.</summary>
     private IEnumerable<MenuItem> PluginLines => Plugins.Running.SelectMany(p => p.Lines?.Invoke() ?? []);
-
-    private bool HomeMenu => _atHome && !_playback.Active && _web.App is null;
 
     private IEnumerable<MenuItem> EndItems
     {
         get
         {
-            if (HomeMenu && Updates.Possible)
-                yield return new("Update VibeCast", UpdateFromMenu, Then.Stay) { Icon = MenuIcons.Update, Value = () => Updates.Brief(_updateAsked), Progress = () => Updates.Share, Help = UpdateHelp + (Together.Party is null ? "" : " You come back to the party.") };
-            else if (Updates.Ready) yield return new("Restart to update", RestartToUpdate, Then.Open) { Icon = MenuIcons.Update, Value = () => Updates.ReadyVersion ?? "", Help = "Takes about ten seconds. VibeCast reopens automatically." };
             if (!Updates.Ready && Plugins.Waiting.Count > 0) yield return new("Restart to update plugins", Restart, Then.Leave) { Icon = MenuIcons.Update, Help = $"{string.Join(", ", Plugins.Waiting.Select(m => $"{m.Name} {m.Version}"))} will be installed. VibeCast reopens automatically." };
             yield return new("Exit VibeCast", Close, Then.Leave) { Icon = MenuIcons.Exit };
         }
@@ -2885,7 +2924,7 @@ public sealed partial class MainWindow : Window, IShell
     /// <summary>Pauses whatever plays, and gives back what makes it go on.</summary>
     public Action? HoldAll()
     {
-        if (_escape.IsOpen) return null; // It has paused everything already.
+        if (_escape is { IsOpen: true, Quick: false }) return null; // It has paused everything already. The quick menu has not.
         if (_playback.Active)
         {
             if (_playback.Paused) return null;

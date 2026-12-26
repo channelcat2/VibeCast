@@ -90,7 +90,7 @@ internal sealed class OverGame(MainWindow window, Func<bool> may)
         _veil!.Show();
         if (may()) _veil.TakeKeys();
         _veil.Fade(Shade, 320);
-        window.OpenBar(Back, () => window.Sections(new("now", "Game", MenuIcons.Pad, () => new(game.Title, game.Detail ?? "", BarCard.Tiles(() => Items(game), "Continue", "Close game"))), Wrap), null, true);
+        window.OpenBar(Back, () => window.Sections(new("now", "Game", MenuIcons.Pad, () => new(game.Title, game.Detail ?? "", BarCard.Tiles(() => Items(game), "Continue", "Close game"))) { Tint = System.Windows.Media.Color.FromRgb(0x55, 0xCF, 0x6B) }, Wrap), null, true);
         Sounds.Play(Cue.Back);
     }
 

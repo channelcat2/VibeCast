@@ -1218,7 +1218,7 @@ public sealed class Playback
     internal void TogglePause()
     {
         if (!_started) ShowBar();
-        else if (!Refuses()) SetPaused(!_paused);
+        else if (!Refuses()) { SetPaused(!_paused); if (_paused) _window.Together.Suggest(); }
     }
 
     /// <summary>Goes on, where the person here decides about that.</summary>
@@ -1422,6 +1422,9 @@ public sealed class Playback
 
     // ---- Controls ----
 
+    /// <summary>The quick menu comes in the place of the buttons, and they come back after it when the film is paused.</summary>
+    internal void MakeRoom(bool on) { if (on) HideBar(); else if (Active && _paused) ShowBar(); }
+
     private void HideBar()
     {
         Tv?.HideBanner();
@@ -1533,7 +1536,7 @@ public sealed class Playback
     {
         _hideAt = Environment.TickCount64 + HideAfterMs;
         UpdateBar();
-        if (Bare || Quiet || TracksOpen || !Active || _leaving || _window.Over?.IsOpen == true) return;
+        if (Bare || Quiet || TracksOpen || !Active || _leaving || _window.Over?.IsOpen == true || _window.Escape.Quick) return;
         if (OnAir) { if (_bar.Open) HideBar(); Tv!.ShowBanner(); return; }
         var (open, there) = (_bar.Open, _bar.IsVisible);
         PlaceBar();

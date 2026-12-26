@@ -22,7 +22,7 @@ public sealed record MenuApp(string Name, Brush Fill, Func<double, FrameworkElem
 public sealed class PopupMenu
 {
     // In units of a screen 1080 high.
-    private const double Edge = 24, Wide = 600, High = 1080 - 2 * Edge, Pad = 24, Small = 430, Slim = 480, SmallPad = 10, HelpHigh = 84, CardHigh = 156, Dark = 0.55, KeysWide = 924, NewsWide = 860, BarHigh = 900, ListHigh = 640, ShadeHigh = 800;
+    private const double Edge = 24, Wide = 600, High = 1080 - 2 * Edge, Pad = 24, Small = 430, Slim = 480, SmallPad = 10, HelpHigh = 84, CardHigh = 156, Dark = 0.55, KeysWide = 924, NewsWide = 860, ListHigh = 640, ShadeHigh = 800;
 
     private sealed class Level(string title, Func<IEnumerable<MenuItem>> items)
     {
@@ -57,8 +57,11 @@ public sealed class PopupMenu
     private QuickBar? _bar;
     private readonly Grid _root;
     private readonly Border _barBox = new();
-    /// <summary>What darkens the lower part of the picture behind the bar.</summary>
-    private readonly OverlayWindow _shade;
+    /// <summary>The window of the bar and of the lists in its place, as wide as the picture. What darkens that behind them is in it too.</summary>
+    private OverlayWindow? _low;
+    private readonly Border _shade = new() { Height = ShadeHigh, VerticalAlignment = VerticalAlignment.Bottom, IsHitTestVisible = false, Opacity = 0 };
+    private readonly Grid _lowRoot;
+    private OverlayWindow Front => Low && _low is { } low ? low : _overlay;
     /// <summary>What takes the clicks above that.</summary>
     private readonly Outside _outside;
     internal nint Around => _outside.Handle;
@@ -86,7 +89,7 @@ public sealed class PopupMenu
     public long OpenedAgo => Environment.TickCount64 - _openedAt;
     /// <summary>Opened at the pointer, rather than at the side.</summary>
     public bool AtPointer => IsOpen && _at is not null;
-    internal Window Window => _overlay;
+    internal Window Window => Front;
     /// <summary>For checks: how dark the page under the menu is.</summary>
     internal double Dim => _dimmer.Level;
 
@@ -99,7 +102,8 @@ public sealed class PopupMenu
     /// <summary>The quick menu is up, at this part of it.</summary>
     internal bool Shows(string section) => IsOpen && _bar?.Section == section;
     internal bool Quick => IsOpen && _bar is not null;
-    internal Window Shade => _shade;
+    /// <summary>The volume is there already, and need not come up at the top as well.</summary>
+    internal bool HasVolume => Quick && _levels.Count == 1 && _bar!.HasSlider;
     /// <summary>It is about people or accounts. Until it opens the next time.</summary>
     internal bool Private { get; set; }
 
@@ -125,18 +129,20 @@ public sealed class PopupMenu
         _panel.Children.Add(_rim);
         _panel.RenderTransform = new TransformGroup { Children = { _size, _slide } };
         _panel.MouseLeftButtonUp += (_, e) => e.Handled = true;
-        _tick.Tick += (_, _) => _clock.Text = DateTime.Now.ToString("t");
+        _tick.Tick += (_, _) =>
+        {
+            _clock.Text = DateTime.Now.ToString("t");
+            if (IsOpen && _bar is not null && _levels.Count == 1) { _window.LookUnder(); _bar.Fill(); } // The film under it goes on.
+        };
         InHand.Changed += () => { if (IsOpen) SayHelp(); };
-        _root = new Grid { Children = { _barBox, _panel } };
-        _root.MouseLeftButtonUp += (_, e) => { if (Low) { e.Handled = true; Close(); } };
+        _root = new Grid { Children = { _panel } };
+        _lowRoot = new Grid { Background = Brushes.Transparent, Children = { _shade, _barBox } };
+        _lowRoot.MouseLeftButtonUp += (_, e) => { e.Handled = true; if (IsOpen) Close(); };
         _overlay = new OverlayWindow(window, _root);
         var dark = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(0, 1) };
         foreach (var (at, how) in new[] { (0.0, 0), (0.35, 0x48), (0.7, 0xA8), (1.0, 0xE0) }) dark.GradientStops.Add(new(Color.FromArgb((byte)how, 0, 0, 0), at));
         dark.Freeze();
-        // In a window of its own, so that the one with the bar stays small and quick to draw.
-        var down = new Border { Background = dark };
-        down.MouseLeftButtonUp += (_, e) => { e.Handled = true; Close(); };
-        _shade = new OverlayWindow(window, down);
+        _shade.Background = dark;
         _outside = new Outside(window, () => { if (IsOpen) Close(); });
     }
 
@@ -151,6 +157,7 @@ public sealed class PopupMenu
     internal void Open(Point? at, Action closed, Func<IEnumerable<MenuItem>> items, string title = "VibeCast", MenuCard? card = null, bool over = false, IReadOnlyList<News>? news = null, Func<IReadOnlyList<BarSection>>? bar = null, string? section = null)
     {
         var arriving = !IsOpen || _at != at;
+        var pace = bar is null || IsOpen ? null : new BarPace(over ? "another program" : _window.Under);
         if (!IsOpen) _openedAt = Environment.TickCount64;
         ThemeView.Menu(true);
         (_at, _closed) = (at, closed);
@@ -158,7 +165,8 @@ public sealed class PopupMenu
         (IsOpen, Private) = (true, false);
         var small = at is not null;
         _over = over;
-        if (_overlay.Topmost != over) _overlay.Topmost = over && _window.MayCover;
+        var window = bar is null ? _overlay : LowWindow();
+        if (window.Topmost != over) window.Topmost = over && _window.MayCover;
         if (small || over) _dimmer.Hide();
         _levels.Clear();
         _levels.Add(new(title, items));
@@ -172,17 +180,51 @@ public sealed class PopupMenu
         _notesBox.Child = _notes;
         Clear(false);
         _bar?.DropAside();
-        _barBox.Child = _bar = bar is null ? null : new QuickBar(bar, section, Choose);
-        if (_bar is null) { _shade.Vanish(120); _outside.Close(); } else _bar.Moved += SayHelp;
+        _barBox.Child = _bar = bar is null ? null : new QuickBar(bar, section, Choose, BarWide);
+        if (_bar is null) { _low?.Vanish(120); _outside.Close(); }
+        else
+        {
+            _bar.Moved += SayHelp;
+            _bar.Asked += () => { if (_levels.Count > 1) Back(_levels.Count - 1); };
+        }
         Shape();
         Light(small || bar is not null ? null : Color.FromRgb(0xE5, 0xA0, 0x0D));
         ShowCard(small ? null : card);
-        _tick.IsEnabled = !small;
+        (_tick.Interval, _tick.IsEnabled) = (TimeSpan.FromSeconds(_bar is null ? 5 : 1), !small);
         ShowLevel(0);
         Reposition();
         if (!arriving) return;
         if (small) ArriveSmall();
         else Arrive();
+        pace?.Built(Front.Glass);
+    }
+
+    private double BarWide => Math.Min(QuickBar.MostWide, _window.Frame.Width / _window.UiScale);
+
+    /// <summary>Windows itself puts it together with the film where a graphics card draws, and otherwise WPF has to copy it.</summary>
+    private OverlayWindow LowWindow()
+    {
+        var glass = RenderCapability.Tier >> 16 > 0 && !SystemParameters.IsRemoteSession && RenderOptions.ProcessRenderMode != RenderMode.SoftwareOnly;
+        if (_low is { } there && there.Glass == glass) return there;
+        if (_low is { } old) { old.Release(); old.Close(); }
+        return _low = new OverlayWindow(_window, _lowRoot, glass);
+    }
+
+    /// <summary>Makes the bar and its window once while nobody waits for them. The first time takes ten times as long as all others.</summary>
+    internal void Warm(Func<IReadOnlyList<BarSection>> bar)
+    {
+        if (IsOpen || _low is not null) return;
+        var low = LowWindow();
+        _barBox.Child = new QuickBar(bar, null, _ => { }, BarWide);
+        var turn = ++_turn;
+        low.ShowAt(new Point(-32000, 0), _window.ViewSize.Width, QuickBar.Tall * _window.UiScale, _window.UiScale);
+        _ = Cool();
+        async Task Cool()
+        {
+            await Task.Delay(Settle);
+            await Calm();
+            if (turn == _turn && !IsOpen) Vanish();
+        }
     }
 
     /// <summary>The size of the panel and what is in it besides the list.</summary>
@@ -207,9 +249,14 @@ public sealed class PopupMenu
         }
         _notesBox.Visibility = beside > 0 ? Visibility.Visible : Visibility.Collapsed;
         PaintNotes();
-        _back.Background = Low ? QuickBar.Glass : Ui.Background;
+        _back.Background = Low ? Plate.Fill : Ui.Background;
         (_panel.HorizontalAlignment, _panel.VerticalAlignment) = Low ? (HorizontalAlignment.Center, VerticalAlignment.Bottom) : (HorizontalAlignment.Left, VerticalAlignment.Top);
         _panel.Width = _width;
+        // It is in the window it belongs to now.
+        var home = Low ? _lowRoot : _root;
+        if (_panel.Parent == home) return;
+        ((Grid)_panel.Parent).Children.Remove(_panel);
+        home.Children.Add(_panel);
     }
 
     /// <summary>Whether nothing but this menu lies over the film or game.</summary>
@@ -355,7 +402,7 @@ public sealed class PopupMenu
     {
         if (_bar is null) return;
         if (_levels.Count > 1) Back(_levels.Count - 1);
-        _bar.Over(card, gone);
+        _bar.Over(card, gone, true);
         SayHelp();
     }
 
@@ -372,6 +419,7 @@ public sealed class PopupMenu
         if (!IsOpen) return; // It is on its way out.
         if (item.Sub is { } sub)
         {
+            if (_bar is not null && _levels.Count == 1 && BarCard.Of(item) is not null) { _bar.Over(() => BarCard.Of(item), null); SayHelp(); return; }
             Push(item.Label, sub);
             return;
         }
@@ -405,6 +453,7 @@ public sealed class PopupMenu
 
     private void Back(int lists = 1)
     {
+        while (_bar is not null && _levels.Count == 1 && lists > 0 && _bar.Back()) if (--lists == 0) return;
         if (_levels.Count <= lists) { Close(); return; }
         _levels.RemoveRange(_levels.Count - lists, lists);
         ShowLevel(-1);
@@ -526,13 +575,13 @@ public sealed class PopupMenu
         Set(_size, ScaleTransform.ScaleXProperty, 1);
         Set(_size, ScaleTransform.ScaleYProperty, 1);
         var wait = _over ? 50 : 0; // Its window is drawn for the first time meanwhile, and a game may keep the graphics card busy.
-        Launcher.Move(_panel, UIElement.OpacityProperty, 1, 160, wait, from: 0);
+        if (_bar is null) Launcher.Move(_panel, UIElement.OpacityProperty, 1, 160, wait, from: 0); else Set(_panel, UIElement.OpacityProperty, 1);
         Darken(260);
         if (_bar is not null)
         {
             Set(_slide, TranslateTransform.XProperty, 0);
-            Launcher.Move(_barBox, UIElement.OpacityProperty, 1, 160, wait, from: 0);
-            _bar.Arrive();
+            if (_over) _shade.BeginAnimation(UIElement.OpacityProperty, null);
+            _bar.Arrive(wait + 20); // Its window shows from the third picture on.
             return;
         }
         Launcher.Move(_slide, TranslateTransform.XProperty, 0, _over ? 440 : 380, wait, from: -_width * 0.6);
@@ -546,16 +595,7 @@ public sealed class PopupMenu
     {
         if (_over) return;
         _dimmer.Fade(_clear || _bar is not null ? 0 : Dark, ms);
-        if (Low) PlaceShade(); else { _shade.Vanish(ms); _outside.Close(); }
-    }
-
-    private void PlaceShade()
-    {
-        var (s, view) = (_window.UiScale, _window.ViewSize);
-        _shade.ShowAt(_window.PointAt(0, view.Height - ShadeHigh * s), view.Width, ShadeHigh * s, s);
-        _shade.Raise();
-        _overlay.Raise();
-        _outside.Place(new System.Windows.Interop.WindowInteropHelper(_shade).Handle);
+        if (Low) Ui.Animate(_shade, UIElement.OpacityProperty, 1, ms); else { _low?.Vanish(ms); _outside.Close(); }
     }
 
     private void ArriveSmall()
@@ -595,12 +635,14 @@ public sealed class PopupMenu
         }
         if (Low)
         {
-            var frame = _window.Frame;
-            var wide = Math.Min(frame.Width, QuickBar.MostWide * s);
-            _panel.Margin = new Thickness(0, 0, 0, QuickBar.Low);
-            _overlay.ShowAt(_window.PointAt(frame.X + (frame.Width - wide) / 2, frame.Bottom - BarHigh * s), wide, BarHigh * s, s);
-            if (!_over) PlaceShade();
-            _overlay.Raise();
+            var low = LowWindow();
+            // The page may end above the edge of a tall window, and the bar with it.
+            var below = Math.Max(0, view.Height - _window.Frame.Bottom) / s;
+            (_barBox.Margin, _panel.Margin) = (new Thickness(0, 0, 0, below), new Thickness(0, 0, 0, QuickBar.Low + below));
+            if (_overlay.IsVisible) _overlay.Vanish(120);
+            low.ShowAt(_window.PointAt(0, view.Height - (QuickBar.Tall + below) * s), view.Width, (QuickBar.Tall + below) * s, s);
+            low.Raise();
+            if (!_over) _outside.Place(new System.Windows.Interop.WindowInteropHelper(low).Handle);
             return;
         }
         // On a wide screen it comes out of the dark beside the page, so its window needs some room there.
@@ -656,16 +698,17 @@ public sealed class PopupMenu
         var small = _at is not null;
         _tick.Stop();
         _dimmer.Fade(0, 180);
-        _shade.Vanish(180);
+        Ui.Animate(_shade, UIElement.OpacityProperty, 0, 180);
         _outside.Close();
         Ui.Animate(_panel, UIElement.OpacityProperty, 0, small ? 90 : 170);
-        if (_bar is not null) Ui.Animate(_barBox, UIElement.OpacityProperty, 0, 150);
+        _bar?.Depart();
         if (!small && (_bar is null || side)) Launcher.Move(_slide, TranslateTransform.XProperty, -_width * 0.45, 190, ease: new CubicEase { EasingMode = EasingMode.EaseIn });
         await Task.Delay(small ? 100 : 200);
         if (turn != _turn) return;
         // Nothing of it is left to see, and the mouse goes through it. To hide a window WPF waits until everything is drawn, and that took half a second
         // while the page that was chosen in here was being built. So that comes when the page is there.
         _dimmer.Hide();
+        _low?.Park();
         await Task.Delay(Settle);
         await Calm();
         if (turn == _turn) Vanish();
@@ -693,7 +736,7 @@ public sealed class PopupMenu
     internal void Drop() { _closed = null; Close(); }
 
     /// <summary>In front of what came up after it.</summary>
-    internal void Raise() { if (IsOpen) _overlay.Raise(); }
+    internal void Raise() { if (IsOpen) Front.Raise(); }
 
     /// <summary>Shows the switches as they are now.</summary>
     public void Refresh()
@@ -712,7 +755,8 @@ public sealed class PopupMenu
         _tick.Stop();
         _overlay.Hide();
         _dimmer.Hide();
-        _shade.Hide();
+        _low?.Hide();
+        _shade.BeginAnimation(UIElement.OpacityProperty, null);
         _outside.Close();
         _lists.Children.Clear();
         _cardBox.Child = null;
@@ -730,9 +774,11 @@ public sealed class PopupMenu
         if (_bar is not null && _levels.Count == 1)
         {
             if (key == Nav.Back && _bar.Back()) return;
+            if (key is Nav.Play or Nav.PlayPause or Nav.Pause && _window.PlayPause(key)) return;
             if (key is Nav.Back or Nav.Menu or Nav.Play or Nav.PlayPause) Close(); else _bar.OnNav(key);
             return;
         }
+        if (_bar is not null && key is (Nav.Play or Nav.PlayPause or Nav.Pause) && _window.PlayPause(key)) return;
         if (_reading && key is not (Nav.Menu or Nav.Play or Nav.PlayPause))
         {
             if (key is Nav.Up or Nav.Down) _notes!.ScrollBy(key == Nav.Up ? -200 : 200);
@@ -749,7 +795,7 @@ public sealed class PopupMenu
     }
 
     /// <summary>For checks: what is highlighted, and where.</summary>
-    internal string Describe() => $"menu open={IsOpen} visible={_overlay.IsVisible} level={_levels.Count} title={(_levels.Count > 0 ? _levels[^1].Title : "")} {_bar?.Describe()} "
+    internal string Describe() => $"menu open={IsOpen} visible={Front.IsVisible} level={_levels.Count} title={(_levels.Count > 0 ? _levels[^1].Title : "")} {_bar?.Describe()} "
         + $"index={_list.Index}/{_list.Count} item={_list.Selected?.Label} value={_list.Selected?.Value?.Invoke()} on={_list.Selected?.On?.Invoke()} dim={Dim:0.00}"
         + (_notes is null ? "" : $" reading={_reading} at {_notes.At:0} notes [{_notes.Said}]")
         + (_pad is { } pad ? $" writing={pad.Text} real={pad.Real}" : "");
