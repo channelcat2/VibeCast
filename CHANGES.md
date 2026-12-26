@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.252
 - Arcade: in Takoyaki Drop the ball always falls out below the bucket. Before, it often ended up on top and flew off to the side
 
 ## 0.1.251
