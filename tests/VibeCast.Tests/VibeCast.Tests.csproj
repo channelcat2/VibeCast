@@ -11,11 +11,17 @@
     <Compile Include="..\..\src\VibeCast.Sdk\Filters.cs" LinkBase="Sdk" />
     <Compile Include="..\..\tools\DemoReceivers\FakeReceivers.cs" LinkBase="Receivers" />
     <Compile Include="..\..\src\VibeCast\Themes\ThemePace.cs" LinkBase="Themes" />
+    <Compile Include="..\..\src\VibeCast\Themes\ThemeChance.cs" LinkBase="Themes" />
+    <Compile Include="..\..\src\VibeCast\Themes\ValleyScene.cs" LinkBase="Themes" />
+    <Compile Include="..\..\src\VibeCast\Themes\TownLife.cs" LinkBase="Themes" />
+    <EmbeddedResource Include="..\..\src\VibeCast\Themes\town-ground.bin" LogicalName="themes/town-ground.bin" />
+    <Compile Include="..\..\src\VibeCast\Themes\RoadTrip.cs" LinkBase="Themes" />
     <Compile Include="..\..\src\VibeCast\Themes\TrueLandCounts.cs" LinkBase="Themes" />
     <Compile Include="..\..\src\VibeCast\Discovery\Space.cs" LinkBase="Discovery" />
     <Compile Include="..\..\src\VibeCast\Discovery\SpaceCard.cs" LinkBase="Discovery" />
     <Compile Include="..\..\src\VibeCast\KeptProfiles.cs" LinkBase="App" />
     <Compile Include="..\..\src\VibeCast\Pc.cs" LinkBase="App" />
+    <Compile Include="..\..\src\VibeCast\VideoFilters.cs" LinkBase="App" />
     <Compile Include="..\..\src\VibeCast\Folded.cs" LinkBase="App" />
     <Compile Include="..\..\src\VibeCast\Gaps.cs" LinkBase="App" />
     <PackageReference Include="Acornima" Version="1.9.5" />

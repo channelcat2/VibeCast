@@ -17,6 +17,7 @@ cbuffer Frame : register(b0)
     float4 Fur;     // Layers, a flash of light when something is won, how much it is one of those beside, and nothing.
     float4 Place;   // Where the machine stands in the room, and how large it is.
     float4 RayX, RayY, RayZ; // From the eye to the picture.
+    float4 Claw;    // The ends of the prongs, and how wide its shadow is when it is right over something.
     uint4 Marks;    // Which hollow of the takoyaki plate is which, two bits each.
     float4 RoomAt[8];   // The machines in the room, and half how wide they are.
     float4 RoomGlow[8];
@@ -35,6 +36,7 @@ Texture2DArray KindWords : register(t9);  // What stands on a case about its kin
 Texture2D Picture : register(t4);
 Texture2D Bloom : register(t5);
 Texture2DMS<float4, 4> Dots : register(t6);
+Texture2DMS<float, 4> Deeps : register(t10); // How near they are: 0 is the room behind the machines.
 SamplerState Smooth : register(s0);
 SamplerState Fine : register(s1);
 SamplerComparisonState Under : register(s2);
@@ -127,6 +129,19 @@ float Lit(float3 p, float3 n)
     float all = 0;
     for (int k = 0; k < 12; k++) all += Above.SampleCmpLevelZero(Under, uv + Ring[k] * wide * Shade.xy, mine);
     return all / 12;
+}
+
+/// The claw's own soft shadow: how far away it is can be seen, but not to the centimetre. The lamps stand a little to the left and behind, so it falls a little
+/// to the right and to the front, less and less as the claw comes down, and it gets smaller and darker.
+float Hover(float3 p, float3 n)
+{
+    float h = Claw.y - p.y;
+    if (h < -0.03 * Shade.z) return 1;
+    float far = saturate(h / Shade.z);
+    float2 d = p.xz - Claw.xz - float2(0.13, 0.10) * max(h, 0);
+    float wide = Claw.w * (1 + 0.9 * far);
+    float dark = lerp(0.85, 0.70, far) * exp(-dot(d, d) / (wide * wide)) * smoothstep(-0.03 * Shade.z, 0.02 * Shade.z, h);
+    return 1 - dark * smoothstep(-0.5, 0.4, n.y);
 }
 
 /// How much of what is above is free, among the things of a heap.
@@ -647,7 +662,7 @@ float4 ShowThing(Solid i, bool front : SV_IsFrontFace) : SV_Target
     float3 n = normalize(i.N), v = normalize(Eye.xyz - i.P);
     Skin s = Painted(i, t, n);
     float lit = 1, open = 1;
-    if (Free == 0) { lit = Lit(i.P, n); open = Open(i.P, n); }
+    if (Free == 0) { lit = Lit(i.P, n); open = Open(i.P, n); s.Colour *= Hover(i.P, n); }
     float3 c = Light(i.P, n, v, s, lit, open);
     if (Free == 0) c += Ringed(i.P, n);
     return float4(min(c, 60), 1);
@@ -685,7 +700,7 @@ float4 ShowToy(Soft i) : SV_Target
     s.Colour = Lin(i.Colour.rgb);
     float alpha = 1;
     float lit = 1, open = 1;
-    if (Free == 0) { lit = Lit(i.P, n); open = Open(i.P, n); }
+    if (Free == 0) { lit = Lit(i.P, n); open = Open(i.P, n); s.Colour *= Hover(i.P, n); }
     if (hair < 0.02 && Layers == 0) { s.Rough = 0.12; s.Clear = 1; }
     else
     {
@@ -731,7 +746,7 @@ float4 ShowCup(Solid i, bool front : SV_IsFrontFace) : SV_Target
     s.Rough = 0.25; s.Clear = 1;
     s.Glow = t.Colour.rgb * 0.05;
     float lit = 1, open = 1;
-    if (Free == 0) { lit = Lit(i.P, n); open = Open(i.P, n); }
+    if (Free == 0) { lit = Lit(i.P, n); open = Open(i.P, n); s.Colour *= Hover(i.P, n); }
     float3 c = Light(i.P, n, v, s, lit, open);
     if (Free == 0) c += Ringed(i.P, n);
     return float4(c, 1);
@@ -792,60 +807,7 @@ float4 ShowSpark(Spark i) : SV_Target
 struct Far { float4 At : SV_Position; float2 Uv : TEXCOORD0; };
 Far PlaceWhole(uint v : SV_VertexID) { Far o; o.Uv = float2((v << 1) & 2, v & 2); o.At = float4(o.Uv * float2(2, -2) + float2(-1, 1), 0, 1); return o; }
 
-float4 ShowRoom(Far i) : SV_Target
-{
-    float2 s = i.Uv * float2(2, -2) + float2(-1, 1);
-    float3 d = normalize(RayZ.xyz + RayX.xyz * s.x + RayY.xyz * s.y), e = Eye.xyz * Place.w + Place.xyz;
-    const float back = -0.80;
-    float3 c = 0;
-    float tw = (back - e.z) / min(d.z, -1e-3), tf = -e.y / min(d.y, -1e-3);
-    bool floor1 = d.y < 0 && tf < tw;
-    float3 p = e + d * (floor1 ? tf : tw);
-    float3 glow = 0;
-    [loop] for (int k = 0; k < 8; k++)
-    {
-        float2 o = float2(max(abs(p.x - RoomAt[k].x) - RoomAt[k].w * 0.8, 0), floor1 ? max(p.z - 0.2, 0) : (p.y - 1.4) * 0.8);
-        glow += RoomGlow[k].rgb / (1 + dot(o, o) * 9);
-    }
-    if (floor1)
-    {
-        // The carpet of the arcade behind the home page: small shapes in many colours on dark cloth.
-        float2 q = p.xz / 0.155;
-        float aa = fwidth(q.x) + fwidth(q.y), fade = saturate(1.3 - aa * 0.9);
-        c = float3(0.013, 0.011, 0.024) * (0.8 + 0.4 * Noise(float3(p.xz * 420, 1)) * fade);
-        [unroll] for (int m = 0; m < 2; m++)
-        {
-            float2 g = q * (m ? 1.0 : 0.62) + m * 5.3, id = floor(g);
-            float r = Hash(float3(id, 11 + m)), r2 = frac(r * 91.7), r3 = frac(r * 37.3);
-            float2 f = frac(g) - 0.5 - (float2(r2, r3) - 0.5) * 0.35;
-            float ang = r * 40, sn = sin(ang), cs = cos(ang);
-            f = float2(cs * f.x - sn * f.y, sn * f.x + cs * f.y);
-            float form = r2 < 0.25 ? abs(length(f) - 0.15) - 0.022                                       // A ring,
-                : r2 < 0.45 ? max(abs(f.x) - 0.24, abs(f.y - 0.07 * (abs(frac(f.x * 5) - 0.5) * 4 - 1)) - 0.024)   // a zigzag,
-                : r2 < 0.65 ? max(max(abs(f.x) * 0.87 + f.y * 0.5, -f.y) - 0.09, 0.055 - max(abs(f.x) * 0.87 + f.y * 0.5, -f.y))  // a triangle,
-                : r2 < 0.80 ? length(f) - 0.16 * (0.55 + 0.45 * pow(0.5 + 0.5 * cos(atan2(f.y, f.x) * 5), 1.5))    // a star,
-                : max(abs(f.x) - 0.20, abs(abs(f.y) - 0.06) - 0.022);                                      // or two lines.
-            float3 dye = r3 < 0.2 ? float3(0.55, 0.05, 0.22) : r3 < 0.4 ? float3(0.04, 0.32, 0.42) : r3 < 0.6 ? float3(0.55, 0.30, 0.04) : r3 < 0.8 ? float3(0.24, 0.08, 0.50) : float3(0.06, 0.34, 0.12);
-            c += dye * saturate(-form / max(aa * (m ? 1 : 0.62), 0.01) + 0.5) * step(0.28, frac(r * 13.9)) * 0.42 * fade;
-        }
-        c *= 0.75 + glow * 1.6;
-        c += glow * 0.008;
-    }
-    else
-    {
-        // Its wall, with two tubes under the ceiling that go on from there.
-        float down = max(2.80 - p.y, 0);
-        c = float3(0.030, 0.011, 0.066) * (0.40 + 1.5 * exp(-down * 0.95)) * (0.96 + 0.08 * Noise(float3(p.xy * 60, 3)) * saturate(1.5 - fwidth(p.x) * 60)) + glow * 0.030;
-        if (p.y > 2.88) c = float3(0.012, 0.007, 0.022);
-        float l = smoothstep(0.016, 0.008, abs(p.y - 2.82)), h = exp(-abs(p.y - 2.82) * 8);
-        c += float3(1.0, 0.16, 0.70) * (l * 2.6 + h * 0.12);
-        l = smoothstep(0.016, 0.008, abs(p.y - 2.70)); h = exp(-abs(p.y - 2.70) * 8);
-        c += float3(0.12, 0.60, 1.0) * (l * 2.6 + h * 0.10);
-        // A dark board above the floor.
-        c *= p.y < 0.12 ? 0.35 : 1;
-    }
-    return float4(c, 1);
-}
+// The room itself is in room.hlsl.
 
 // ---- The whole picture ----
 
@@ -853,16 +815,16 @@ float4 ShowRoom(Far i) : SV_Target
 float4 ShowOnce(Far i) : SV_Target
 {
     float3 c = 0;
-    float all = 0;
-    for (int k = 0; k < 4; k++) { float3 d = Dots.Load(int2(i.At.xy), k).rgb; float w = 1 / (1 + max(d.r, max(d.g, d.b))); c += d * w; all += w; }
-    return float4(c / all, 1);
+    float all = 0, solid = 0;
+    for (int k = 0; k < 4; k++) { float3 d = Dots.Load(int2(i.At.xy), k).rgb; float w = 1 / (1 + max(d.r, max(d.g, d.b))); c += d * w; all += w; solid += Deeps.Load(int2(i.At.xy), k) > 0 ? w : 0; }
+    return float4(c / all, solid / all);
 }
 float4 ShowBright(Far i) : SV_Target
 {
     float3 c = 0;
     float2 s = Screen.zw;
-    c += Picture.Sample(Smooth, i.Uv + s * float2(-0.5, -0.5)).rgb; c += Picture.Sample(Smooth, i.Uv + s * float2(0.5, -0.5)).rgb;
-    c += Picture.Sample(Smooth, i.Uv + s * float2(-0.5, 0.5)).rgb; c += Picture.Sample(Smooth, i.Uv + s * float2(0.5, 0.5)).rgb;
+    // The room has its shine already.
+    [unroll] for (int k = 0; k < 4; k++) { float4 d = Picture.Sample(Smooth, i.Uv + s * (float2(k & 1, k >> 1) - 0.5)); c += d.rgb * d.a; }
     c = min(c / 4, 12);
     float m = max(c.r, max(c.g, c.b));
     return float4(c * saturate((m - 1.05) / max(m, 0.001) * 1.4), 1);
@@ -889,12 +851,21 @@ float3 Film(float3 c)
     float3 x = c * (2.51 * c * 0.62 + 0.03) / (c * (2.43 * c * 0.62 + 0.59) + 0.14);
     return saturate(x);
 }
+/// The room as the home page shows it, see shown() in themes.hlsli. The way from its colours to light is the one of the picture that is drawn into.
+float3 Shown(float3 c)
+{
+    c = max(c * 1.12, 0);
+    c = c * (1 + c * 0.12) / (1 + c * 0.42);
+    c = saturate(sqrt(c / max(0.3 + 0.7 * sqrt(c), 1e-4)));
+    return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4);
+}
 float4 ShowFinish(Far i) : SV_Target
 {
-    float3 c = Picture.Sample(Smooth, i.Uv).rgb + Bloom.Sample(Smooth, i.Uv).rgb * 0.16 * (1 - Tint.x);
+    float4 all = Picture.Sample(Smooth, i.Uv);
+    float3 c = all.rgb + Bloom.Sample(Smooth, i.Uv).rgb * 0.16 * (1 - Tint.x);
     float2 q = i.Uv - 0.5;
     c *= 1 - dot(q, q) * 0.55 * (1 - Tint.x);
-    c = Film(c) * Tint.w;
+    c = lerp(Shown(c), Film(c), all.a) * Tint.w;
     return float4(c + (Hash(float3(i.At.xy, 1)) - 0.5) / 400, 1);
 }
 
@@ -909,55 +880,6 @@ Flat PlacePanel(uint v : SV_VertexID)
     o.Uv = c;
     o.In = c * Where.zw;
     return o;
-}
-/// The picture that was on the screen before, as the room it shows: each dot of it stands as far away as it was there, so one can move in it. It gives way to the
-/// machines from the middle of one of them outwards.
-Texture2D Depth : register(t10);
-float Deep(float2 uv)
-{
-    // Its steps would tear what stands at a slant, so they are smoothed.
-    float2 px; Depth.GetDimensions(px.x, px.y); px = 1.6 / px;
-    return (Depth.SampleLevel(Smooth, uv, 0).r * 2 + Depth.SampleLevel(Smooth, uv + px, 0).r + Depth.SampleLevel(Smooth, uv - px, 0).r + Depth.SampleLevel(Smooth, uv + px * float2(1, -1), 0).r + Depth.SampleLevel(Smooth, uv - px * float2(1, -1), 0).r) / 6;
-}
-float4 ShowStill(Far i) : SV_Target
-{
-    float3 from = Where.xyz, ahead = normalize(From.xyz - from), right = normalize(cross(ahead, float3(0, 1, 0))), up = cross(right, ahead);
-    float2 s = i.Uv * float2(2, -2) + float2(-1, 1);
-    float3 d = normalize(RayZ.xyz + RayX.xyz * s.x + RayY.xyz * s.y), e = Eye.xyz * Place.w + Place.xyz;
-    float2 lens = float2(Where.w * Shape.x, Where.w);
-    // Where only the machines are to be seen there is nothing to look for.
-    float stays = Screen.x;
-    float at0 = e.x + d.x * (-0.6 - e.z) / min(d.z, -1e-3);
-    if (stays > 0 && From.w > 8 && min(at0, e.x + d.x * 1.0) > -0.35) return 0;
-    // Along the ray until it is behind what the picture shows there. Near steps are short.
-    float before = 1 / 0.8, behind = 1 / 16.0, k = before; // One through the distance.
-    float2 uv = 0.5; bool found = false;
-    [loop] for (int n = 0; n < 54; n++)
-    {
-        k = found ? (before + behind) * 0.5 : lerp(1 / 0.8, 1 / 16.0, (n + 1) / 48.0);
-        float3 rel = e + d / k - from;
-        float z = dot(rel, ahead);
-        uv = z > 0.05 ? float2(dot(rel, right), -dot(rel, up)) / (z * lens) * 0.5 + 0.5 : 0.5;
-        float deep = Shape.z / max(Deep((uv - 0.5) * Shape.w * float2(Shape.x / (16.0 / 9), 1) + 0.5), 0.02);
-        bool hit = z > 0.05 && length(rel) >= deep;
-        if (hit) { behind = k; if (!found) { found = true; n = 47; } } else before = k;
-        if (!found && n >= 47) break;
-    }
-    float2 out2 = abs(uv - 0.5);
-    float inside = saturate((0.5 - max(out2.x, out2.y)) * 60 + 1);
-    float away = distance(e + d / k, Tint.xyz);
-    float3 there = e + d / k;
-    // The other games stay beside the machines.
-    float a = max(saturate((away - From.w) / 0.7 + 0.5) * Tint.w, stays * smoothstep(-0.52, -0.80, there.x)) * inside;
-    if (a <= 0) return 0;
-    float3 c = Picture.SampleLevel(Smooth, uv, 0).rgb;
-    // While one plays, one looks at the machine, and what is beside it is out of focus.
-    if (Screen.y > 0)
-    {
-        [unroll] for (int m = 1; m < 20; m++) { float r = sqrt(m / 20.0) * Screen.y, w = m * 2.39996; c += Picture.SampleLevel(Smooth, uv + r * float2(cos(w) / Shape.x, sin(w)), 0).rgb; }
-        c /= 20;
-    }
-    return float4(c * a, a);
 }
 
 float4 ShowPanel(Flat i) : SV_Target

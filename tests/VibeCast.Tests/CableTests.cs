@@ -23,8 +23,8 @@ public class CableTests
 
     private static void IsWhole(IReadOnlyList<Airing> day, int number)
     {
-        Assert.Equal(Cable.StartOf(number), day[0].Start);
-        Assert.Equal(Cable.StartOf(number + 1), day[^1].Next);
+        Assert.Equal(TimeSpan.FromTicks((Cable.StartOf(number + 1) - Cable.StartOf(number)).Ticks), day[^1].Next - day[0].Start);
+        Assert.InRange(day[0].Start - Cable.StartOf(number), TimeSpan.Zero, TimeSpan.FromHours(1));
         for (var i = 0; i < day.Count; i++)
         {
             Assert.True(day[i].End <= day[i].Next);
@@ -76,28 +76,144 @@ public class CableTests
     }
 
     [Fact]
-    public void A_marathon_goes_on_the_next_day()
+    public void A_whole_series_goes_on_without_a_gap()
     {
-        var show = Show(1, 300);
-        var channel = Cable.Channels([], [show], Today).Single();
+        var channel = Cable.Channels([], [Show(1, 300)], Today).Single();
         Assert.Equal((301, "Show 01"), (channel.Number, channel.Name));
-        var (one, two) = (Cable.Day(channel, Today, s => Episodes(s)), Cable.Day(channel, Today + 1, s => Episodes(s)));
-        IsWhole(one, Today);
-        int At(Airing a) => int.Parse(a.Item.RatingKey.Split('-')[1]);
-        Assert.All(one.Zip(one.Skip(1)), p => Assert.Equal((At(p.First) + 1) % 300, At(p.Second)));
-        Assert.InRange((At(two[0]) - At(one[^1]) + 300) % 300, 0, 2);
+        foreach (var breaks in Enum.GetValues<CableBreaks>())
+        {
+            var on = Enumerable.Range(Today - 9, 12).SelectMany(d => Cable.Day(channel, d, s => Episodes(s), breaks)).DistinctBy(a => a.Start).ToList();
+            Assert.All(on.Zip(on.Skip(1)), p => { Assert.Equal((Part(p.First) + 1) % 300, Part(p.Second)); Assert.Equal(p.First.Next, p.Second.Start); });
+        }
+    }
+    private static int Part(Airing a) => int.Parse(a.Item.RatingKey.Split('-')[1]);
+
+    [Fact]
+    public void Series_take_turns_and_go_on_the_next_day()
+    {
+        var channel = Cable.Channels([], [Show(1, 500), Show(2, 600), Show(3, 700)], Today).Single(c => c.Id == "series/comedy");
+        // Two weekdays of one season, so with the same series at the same times.
+        var monday = Enumerable.Range(Today, 7).First(d => Cable.StartOf(d).ToLocalTime().DayOfWeek == DayOfWeek.Monday);
+        var (one, two) = (Cable.Day(channel, monday, s => Episodes(s)), Cable.Day(channel, monday + 1, s => Episodes(s)));
+        IsWhole(one, monday);
+        IsWhole(two, monday + 1);
+        Assert.Equal(3, one.Take(6).Select(a => a.Item.GrandparentTitle).Distinct().Count());
+        foreach (var show in one.GroupBy(a => a.Item.GrandparentTitle))
+        {
+            var after = two.First(a => a.Item.GrandparentTitle == show.Key);
+            Assert.InRange((Part(after) - Part(show.Last()) + 1000) % 100, 0, 3);
+        }
+    }
+
+    private static PlexItem Named(string title, int year, string studio, string rated, params string[] genres) => new()
+    {
+        RatingKey = "n" + title, GuidUri = "plex://show/" + title, Type = "show", Title = title, Year = year, Studio = studio, ContentRating = rated, LeafCount = 60, AddedAt = Long, Genre = [.. genres.Select(g => new PlexTag { Tag = g })],
+    };
+    private static (List<PlexItem> Films, List<PlexItem> Shows) Library()
+    {
+        string[] genres = ["Action", "Comedy", "Drama", "Horror", "Western", "Science Fiction", "Family", "Thriller"];
+        var films = Enumerable.Range(1, 400).Select(i => Film(i, genres[i % genres.Length])).ToList();
+        for (var i = 0; i < films.Count; i++) (films[i].Year, films[i].ContentRating, films[i].AudienceRating) = (1945 + i * 7 % 80, i % 8 == 5 ? "G" : i % 3 == 0 ? "R" : "PG", i * 13 % 100 / 10.0);
+        return (films,
+        [
+            Named("Rugrats", 1991, "Nickelodeon", "TV-Y", "Animation", "Children"), Named("Doug", 1991, "Nickelodeon", "TV-Y", "Animation"), Named("Hey Arnold!", 1996, "", "TV-Y7", "Animation"),
+            Named("I Love Lucy", 1951, "CBS", "TV-G", "Comedy"), Named("The Dick Van Dyke Show", 1961, "CBS", "TV-G", "Comedy"),
+            Named("Seinfeld", 1989, "NBC", "TV-PG", "Comedy"), Named("Friends", 1994, "NBC", "TV-14", "Comedy"), Named("ER", 1994, "NBC", "TV-14", "Drama"), Named("The X-Files", 1993, "FOX", "TV-14", "Science Fiction", "Drama"), Named("The Simpsons", 1989, "FOX", "TV-PG", "Animation", "Comedy"),
+            Named("The Office (US)", 2005, "NBC", "TV-14", "Comedy"), Named("The Sopranos", 1999, "HBO", "TV-MA", "Crime", "Drama"), Named("Breaking Bad", 2008, "AMC", "TV-MA", "Crime", "Drama"),
+            Named("Dallas", 1978, "CBS", "TV-PG", "Drama"), Named("Cheers", 1982, "NBC", "TV-PG", "Comedy"),
+        ]);
+    }
+    private static IReadOnlyList<PlexItem> Lengths(PlexItem show) => Episodes(show, show.Genres.Contains("Drama") ? 44 : 22);
+
+    [Fact]
+    public void Each_provider_has_whole_days_with_every_kind_of_commercials()
+    {
+        var (films, shows) = Library();
+        foreach (var provider in CableProvider.All)
+        {
+            var channels = Cable.Channels(films, shows, Today, provider.Id);
+            Assert.True(channels.Count >= 6, $"{provider.Id} has {channels.Count}");
+            Assert.Equal(channels.Count, channels.DistinctBy(c => c.Number).Count());
+            Assert.Equal(channels.OrderBy(c => c.Number), channels);
+            foreach (var channel in channels)
+                foreach (var breaks in Enum.GetValues<CableBreaks>())
+                    for (var day = Today; day < Today + 7; day++)
+                    {
+                        var on = Cable.Day(channel, day, Lengths, breaks);
+                        Assert.True(on.Count > 5, $"{channel.Id} {day}");
+                        if (!channel.InOrder) IsWhole(on, day);
+                        Assert.All(on, a =>
+                        {
+                            Assert.True(a.Next - a.End < TimeSpan.FromMinutes(breaks == CableBreaks.Off ? 3 : 35), $"{channel.Id} {breaks} {a.Item.Title}: {a.Next - a.End}");
+                            if (breaks == CableBreaks.Off || channel.Whole) Assert.Empty(a.Breaks);
+                        });
+                    }
+        }
     }
 
     [Fact]
-    public void Series_take_turns_in_pairs()
+    public void Channels_seldom_begin_something_at_the_same_moment()
     {
-        var channel = Cable.Channels([], [Show(1, 50), Show(2, 60), Show(3, 70)], Today).Single(c => c.Id == "series/comedy");
-        var on = Cable.Day(channel, Today, s => Episodes(s));
-        IsWhole(on, Today);
-        var names = on.Take(8).Select(a => a.Item.GrandparentTitle).ToList();
-        Assert.Equal(names[0], names[1]);
-        Assert.Equal(3, names.Take(6).Distinct().Count());
-        Assert.Equal(names[0], names[6]);
+        var (films, shows) = Library();
+        foreach (var provider in CableProvider.All)
+        {
+            var channels = Cable.Channels(films, shows, Today, provider.Id);
+            var begins = channels.Select(c => Cable.Day(c, Today, Lengths).Select(a => a.Start).Where(t => t > Cable.StartOf(Today).AddHours(3)).ToHashSet()).ToList();
+            var all = begins.SelectMany(b => b).ToList();
+            Assert.True(all.Distinct().Count() > all.Count * 0.85, $"{provider.Id}: {all.Distinct().Count()} of {all.Count}");
+            // Like real TV many begin on the half hour, but never most channels at once.
+            var real = channels.Select(c => Cable.Day(c, Today, Lengths, CableBreaks.Real).Select(a => a.Start).ToHashSet()).ToList();
+            var most = Enumerable.Range(1, 23).SelectMany(h => new[] { h * 60, h * 60 + 30 }).Where(m => m is not (0 or 840)).Average(m => real.Count(b => b.Contains(Cable.StartOf(Today).AddMinutes(m))) / (double)real.Count);
+            Assert.True(most < 0.5, $"{provider.Id}: {most:P0} begin at once");
+        }
+    }
+
+    [Fact]
+    public void Nickelodeon_of_the_90s_has_cartoons_by_day_and_old_sitcoms_at_night()
+    {
+        var (films, shows) = Library();
+        var nick = Cable.Channels(films, shows, Today, "nineties").Single(c => c.Name == "Nickelodeon");
+        Assert.Equal((CableCrowd.Kids, (1990, 1999)), (nick.Crowd, nick.Era!.Value));
+        foreach (var a in Cable.Day(nick, Today, Lengths, CableBreaks.Real))
+        {
+            var hour = (a.Start - Cable.StartOf(Today)).TotalHours + 6;
+            Assert.Contains(a.Item.GrandparentTitle, hour < 20.5 ? ["Rugrats", "Doug", "Hey Arnold!"] : new[] { "I Love Lucy", "The Dick Van Dyke Show" });
+            Assert.Equal(0, (a.Start - Cable.StartOf(Today)).TotalMinutes % 30);
+        }
+        Assert.DoesNotContain(Cable.Channels(films, shows, Today, "nineties").SelectMany(c => c.Titles), t => t.Year > 1999);
+        Assert.Contains(Cable.Channels(films, shows, Today, "satellite").Single(c => c.Name == "NBC").Titles, t => t.Title.StartsWith("The Office"));
+    }
+
+    [Fact]
+    public void A_break_holds_the_programme()
+    {
+        var film = Film(1);
+        film.Duration = 60 * 60_000;
+        var t = new DateTime(2026, 12, 24, 20, 0, 0, DateTimeKind.Utc);
+        var on = new Airing(film, t, t.AddMinutes(75)) { Breaks = [new(20 * 60_000, 180_000), new(40 * 60_000, 180_000)] };
+        Assert.Equal(t.AddMinutes(66), on.End);
+        Assert.Equal(20 * 60_000, on.At(t.AddMinutes(22)));
+        Assert.Equal(20 * 60_000, on.At(t.AddMinutes(23)));
+        Assert.Equal(21 * 60_000, on.At(t.AddMinutes(24)));
+        Assert.Equal(t.AddMinutes(23), on.Resumes(t.AddMinutes(20)));
+        Assert.Equal(t.AddMinutes(23), on.Resumes(t.AddMinutes(23)));
+        Assert.Equal(t.AddMinutes(19), on.Resumes(t.AddMinutes(19)));
+        Assert.Equal(t.AddMinutes(46), on.Resumes(t.AddMinutes(44)));
+        Assert.Equal(t, on.Resumes(t.AddMinutes(-5)));
+        foreach (var m in new[] { 0, 5, 19, 25, 42, 50, 65 }) Assert.Equal(t.AddMinutes(m), on.When(on.At(t.AddMinutes(m))));
+        var fitted = on.Fitted([0, 11 * 60_000, 18 * 60_000, 30 * 60_000, 44 * 60_000, 59 * 60_000]);
+        Assert.Equal([18 * 60_000L, 44 * 60_000L], fitted.Breaks.Select(b => b.At));
+        Assert.Equal(on.End, fitted.End);
+    }
+
+    [Fact]
+    public void A_half_hour_has_its_commercials_like_real_TV()
+    {
+        var channel = Cable.Channels([], [Named("Seinfeld", 1989, "NBC", "TV-PG", "Comedy"), Named("Frasier", 1993, "NBC", "TV-PG", "Comedy")], Today, "nineties").Single(c => c.Name == "NBC");
+        var on = Cable.Day(channel, Today, s => Episodes(s), CableBreaks.Real)[3];
+        Assert.Equal(TimeSpan.FromMinutes(30), on.Next - on.Start);
+        Assert.Equal(2, on.Breaks.Count);
+        Assert.InRange((on.Next - on.End).TotalMinutes, 2, 4);
     }
 
     [Fact]

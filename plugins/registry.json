@@ -36,6 +36,18 @@
       "id": "filters",
       "versions": [
         {
+          "version": "1.4.0",
+          "api": 40,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-filters/releases/download/v1.4.0/filters-1.4.0.zip",
+          "sha256": "c964288a526697e62d8935dd03f42066e8a6a8287919b76595adffbf8acb754b",
+          "size": 1143177,
+          "requires": {},
+          "changes": [
+            "Anime: a new filter that redraws old, low-resolution anime with clean, sharp lines, in Plex and on YouTube",
+            "Anime has three presets: Restore for old and blurry series, Sharp for good ones, and Soft for noisy ones"
+          ]
+        },
+        {
           "version": "1.3.0",
           "api": 38,
           "url": "https://github.com/channelcat2/VibeCast-plugin-filters/releases/download/v1.3.0/filters-1.3.0.zip",
@@ -164,7 +176,7 @@
         }
       ],
       "name": "Video filters",
-      "description": "Changes how films, YouTube videos and games look: a picture tube with real phosphors, brighter lights and more depth, ultra detail, cinema colours, smooth pixels, VHS, film grain and more.",
+      "description": "Changes how films, YouTube videos and games look: a picture tube with real phosphors, brighter lights and more depth, ultra detail, cinema colours, smooth pixels, sharp lines for old anime, VHS, film grain and more.",
       "repo": "https://github.com/channelcat2/VibeCast-plugin-filters",
       "author": "channelcat2",
       "icon": "M4 5H20V16H4ZM8 20H16M8 5V16M12 5V16M16 5V16"
@@ -173,23 +185,22 @@
       "id": "retro",
       "versions": [
         {
-          "version": "1.91.0",
+          "version": "1.92.0",
           "api": 29,
-          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.91.0/retro-1.91.0.zip",
-          "sha256": "8ee689470a9e94d83cec38033b89f9f612e05d32f373e92896eced8287b4a4a2",
-          "size": 164207052,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.92.0/retro-1.92.0.zip",
+          "sha256": "aa70f095890c738bd08ab0534e5f9cfe031b92e04fd24bc62a6ce2f5e3e2cefd",
+          "size": 164207704,
           "requires": {
             "filters": "1.2.2"
           },
           "changes": [
-            "The menu while you play is regrouped: Save, load, reset; Filters for picture and sound; Players with the controllers and the party; Manual & guide",
-            "Game guides: opens StrategyWiki inside VibeCast, or a guide of your own beside the game",
-            "Manuals and game guides open at the page you last read, for each game and profile"
+            "Exit game is the second button now, right after Resume. PlayStation 3, Xbox 360 and Wii U games ask first",
+            "Filters: Applies to is one line now. It shows which games use the filter or sound, and OK opens the choices"
           ],
           "small": {
-            "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.91.0/retro-1.91.0-update.zip",
-            "sha256": "dc2dcd87e6e077485cb6fc367e0aeee5f72be2db34ed5ba9925b3650afbc8169",
-            "size": 20034902,
+            "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.92.0/retro-1.92.0-update.zip",
+            "sha256": "08c69da0b4fb15f4e1204ace94e1e17f0272bbb4ad161d69ccad40bd73eabe1f",
+            "size": 20035554,
             "parts": [
               {
                 "path": "blastem_libretro.dll",
@@ -326,6 +337,21 @@
               }
             ]
           }
+        },
+        {
+          "version": "1.91.0",
+          "api": 29,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.91.0/retro-1.91.0.zip",
+          "sha256": "8ee689470a9e94d83cec38033b89f9f612e05d32f373e92896eced8287b4a4a2",
+          "size": 164207052,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "The menu while you play is regrouped: Save, load, reset; Filters for picture and sound; Players with the controllers and the party; Manual & guide",
+            "Game guides: opens StrategyWiki inside VibeCast, or a guide of your own beside the game",
+            "Manuals and game guides open at the page you last read, for each game and profile"
+          ]
         },
         {
           "version": "1.90.0",
@@ -2495,19 +2521,20 @@
       "id": "assistant",
       "versions": [
         {
-          "version": "0.10.0",
-          "api": 37,
-          "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.10.0/assistant-0.10.0.zip",
-          "sha256": "91242fc51b3ed3d0c1d1ee2b28987edb20c395aca3a67e586b95b1305111cd75",
-          "size": 21705445,
+          "version": "0.12.1",
+          "api": 39,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.12.1/assistant-0.12.1.zip",
+          "sha256": "3db7a6e494f96c5de088b35e98962d5432f82c66af006dab24f9cadd494c115d",
+          "size": 21716303,
           "requires": {},
           "changes": [
-            "Names films and series for the card packs and games of Play for it in Discover, after what you ask for"
+            "Play for it: tickets in your own words work with a ChatGPT plan again",
+            "When an answer fails, the reason is read aloud if your answers are read aloud"
           ],
           "small": {
-            "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.10.0/assistant-0.10.0-update.zip",
-            "sha256": "2d942ea61d0780817f56e21a984faf8e0b7bfd403e701f12a44f2792c4d4a2f0",
-            "size": 1245731,
+            "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.12.1/assistant-0.12.1-update.zip",
+            "sha256": "0470c01674ad61ed4fdc27b95f241b65aaab1578f31860b0283e7494e551d58e",
+            "size": 1256589,
             "parts": [
               {
                 "path": "Anthropic.dll",
@@ -2546,6 +2573,43 @@
               }
             ]
           }
+        },
+        {
+          "version": "0.12.0",
+          "api": 39,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.12.0/assistant-0.12.0.zip",
+          "sha256": "3755d9e2327196779311010b99623bbe08db14bd912a6a62d9c77572583d6241",
+          "size": 21715654,
+          "requires": {},
+          "changes": [
+            "Looks first in the app you are in: 5.1 test in YouTube brings up videos, and in Retro games your games",
+            "A film from your library, or an app you name, still wins wherever you are",
+            "Opens the search of an app when you ask for it, also in Twitch and Instagram",
+            "The name of the open app now goes along with each question, and the settings say so"
+          ]
+        },
+        {
+          "version": "0.11.0",
+          "api": 39,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.11.0/assistant-0.11.0.zip",
+          "sha256": "41519b478e8a6b33d807c25c194836bc65a824ef1e265262973c5e532ab85201",
+          "size": 21712237,
+          "requires": {},
+          "changes": [
+            "Play for it: works out what you mean when you make a pack, and names films, series and games that fit",
+            "Play for it: writes the searches for YouTube and checks which videos fit before they become prizes"
+          ]
+        },
+        {
+          "version": "0.10.0",
+          "api": 37,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.10.0/assistant-0.10.0.zip",
+          "sha256": "91242fc51b3ed3d0c1d1ee2b28987edb20c395aca3a67e586b95b1305111cd75",
+          "size": 21705445,
+          "requires": {},
+          "changes": [
+            "Names films and series for the card packs and games of Play for it in Discover, after what you ask for"
+          ]
         },
         {
           "version": "0.9.0",

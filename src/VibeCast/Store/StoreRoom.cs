@@ -9,7 +9,12 @@ internal sealed record StoreGuest(string Key, string Look, int Colour);
 /// <summary>A film on its way from the shelf into the player.</summary>
 /// <param name="Place">The box.</param>
 /// <param name="Late">How many seconds ago it began, for whoever hears of it later.</param>
-internal sealed record StoreShowing(int Place, IReadOnlyList<StoreGuest> Guests, float Late = 0);
+/// <param name="Home">It is over, and all goes back into its box.</param>
+/// <param name="Film">What is still seen of it then.</param>
+internal sealed record StoreShowing(int Place, IReadOnlyList<StoreGuest> Guests, float Late = 0, bool Home = false, StoreFilm? Film = null);
+
+/// <summary>What plays on the television: how much of its picture is there, how far the view has moved into it, and the shape of the film and of its part of the window.</summary>
+internal readonly record struct StoreAir(float Seen, float Into, float Shape, float Wide);
 
 /// <summary>
 /// The viewing room behind the store: a television on its cabinet, a player for what the film came on, and a couch, or a chair for each character of the
@@ -245,6 +250,8 @@ internal sealed class StoreRoom
     internal sealed class Moment
     {
         public Vector3 Eye, To;
+        /// <summary>How much one looks straight at the wall. Then the television is an even rectangle, wherever one sits.</summary>
+        public float Straight;
         public float Black, Lamps = 1, Words;
         public StoreTv Tv;
         public readonly List<StoreProp> Props = [];
@@ -265,16 +272,17 @@ internal sealed class StoreRoom
     /// <param name="lens">Half of what is seen from top to bottom at a distance of 1.</param>
     /// <param name="tone">What the pictures of the film have most of.</param>
     /// <param name="art">There is a picture for the menu of the disc.</param>
-    public Moment See(StoreShow show, StoreAct act, float s, StoreCase box, StoreFormat format, float aspect, float lens, Vector3 tone, bool art)
+    /// <param name="air">The film on the television.</param>
+    public Moment See(StoreShow show, StoreAct act, float s, StoreCase box, StoreFormat format, float aspect, float lens, Vector3 tone, bool art, StoreAir air)
     {
         var m = _now;
         m.Props.Clear(); m.Cases.Clear(); m.Shades.Clear();
-        (m.Black, m.Words) = (0, 0);
+        (m.Black, m.Words, m.Straight) = (0, 0, 0);
         m.Cases.AddRange(_books);
         var party = show.People > 0;
         var tape = format.Tape;
         var (at, half) = tape ? (TubeAt, TubeHalf) : (FlatAt, FlatHalf);
-        var insert = act == StoreAct.Insert ? s : act == StoreAct.Watch ? 99 : -1;
+        var insert = act == StoreAct.Insert ? s : act >= StoreAct.Watch ? 99 : -1;
         var watch = act == StoreAct.Watch ? s : -1;
         if (!party) m.Props.Add(new(_couch, Matrix4x4.Identity));
 
@@ -304,19 +312,24 @@ internal sealed class StoreRoom
                 if (party) m.Black = 1 - Soft(s, 0, 0.18f) + Soft(s, show.Insert - 0.14f, show.Insert);
                 break;
             }
+            case StoreAct.Over:
+            {
+                // Out of the television and back into the chair. Then one gets up, and takes it out.
+                (m.Eye, m.To, m.Straight) = (Seat(party, tape, lens, aspect, air), at, 1);
+                m.Black = Soft(air.Into, 0.80f, 1);
+                if (party) { m.Black = Math.Max(m.Black, Soft(s, StoreShow.Over - 0.14f, StoreShow.Over)); break; }
+                var up = Soft(s, StoreShow.Lands + 0.12f, StoreShow.Over);
+                m.Straight = 1 - up;
+                (m.Eye, m.To) = (Mix(m.Eye, near.Eye + new Vector3(0, -0.16f, -0.22f), up), Mix(m.To, Mouth + new Vector3(0, 0.05f, 0), up));
+                break;
+            }
             default:
             {
-                // Sits back, sees the television go on, and is drawn into its picture.
-                var whole = Math.Min(half.Y / lens, half.X / (lens * aspect)) * 0.985f;
-                var end = at + new Vector3(0, 0, whole + (tape ? 0.02f : 0));
-                var seat = party ? new Vector3(Mid, 1.86f, 5.75f) : new Vector3(Mid - 0.15f, 1.12f, 3.45f);
+                // Sits back, sees the television go on and the film begin, and is then drawn into its picture.
                 var back = party ? 1 : Soft(s, 0, 0.95f);
-                var into = Soft(s, party ? 0.95f : 1.05f, StoreShow.Watch);
-                var start = Mix(near.Eye + new Vector3(0, -0.16f, -0.22f), seat, back);
-                var over = new Vector3(Mid, party ? 1.62f : 1.12f, party ? 2.7f : 2.2f);
-                m.Eye = Mix(Mix(start, over, into), Mix(over, end, into), into);
-                m.To = Mix(Mix(Mouth + new Vector3(0, 0.05f, 0), at, back), at, into);
-                if (party) m.Black = 1 - Soft(s, 0, 0.18f);
+                m.Eye = Mix(near.Eye + new Vector3(0, -0.16f, -0.22f), Seat(party, tape, lens, aspect, air), back);
+                (m.To, m.Straight) = (Mix(Mouth + new Vector3(0, 0.05f, 0), at, back), back);
+                m.Black = Math.Max(party ? 1 - Soft(s, 0, 0.18f) : 0, Soft(air.Into, 0.80f, 1));
                 break;
             }
         }
@@ -327,6 +340,14 @@ internal sealed class StoreRoom
         m.Lamps = 1 - 0.80f * Soft(watch, 0.55f, 1.7f);
         var strong = on < 0 ? 0 : Soft(on, 0, 0.2f) * (tape ? on < 0.85f ? 0.75f + 0.45f * Flicker(on) : 1 : Soft(on, 0.05f, 0.6f));
         var hue = tape ? on < 0.85f ? new Vector3(0.75f, 0.85f, 1.0f) : new(0.10f, 0.22f, 1.0f) : Vector3.Lerp(new(0.5f), tone / Math.Max(0.02f, Math.Max(tone.X, Math.Max(tone.Y, tone.Z))), 0.7f);
+        if (act == StoreAct.Over) m.Lamps = 0.2f + 0.8f * Soft(s, StoreShow.Lands, StoreShow.Over);
+        if (air.Seen > 0)
+        {
+            // The film lights the room, and what the television showed before is gone.
+            hue = Vector3.Lerp(hue, Vector3.Lerp(new(0.5f), tone / Math.Max(0.02f, Math.Max(tone.X, Math.Max(tone.Y, tone.Z))), 0.5f), air.Seen);
+            strong = strong * (1 - air.Seen) + (0.55f + 0.06f * Flicker(s * 0.09f)) * air.Seen;
+            if (air.Seen >= 1) on = -1;
+        }
         m.Tv = new(at + new Vector3(0, 0, 0.03f), half, hue * strong * 2.6f, m.Lamps);
         m.Props.Add(new(tape ? _tube : _flat, Matrix4x4.Identity));
         m.Props.Add(new(tape ? _tubeScreen : _flatScreen, Matrix4x4.Identity, new(tape ? 1 : 2, on, art ? 1 : 0, 0)));
@@ -404,6 +425,25 @@ internal sealed class StoreRoom
             if (@out > 0.004f || insert < 2.3f) m.Props.Add(new(_disc, Matrix4x4.CreateRotationZ(-1.4f * lies) * Between(held, flat, lies)));
         }
     }
+
+    /// <summary>From where one sees the television: from the chair, and in the end from so near that the film fills the window.</summary>
+    private static Vector3 Seat(bool party, bool tape, float lens, float aspect, StoreAir air)
+    {
+        var (at, half) = Television(tape);
+        var from = party ? new Vector3(Mid, 1.86f, 5.75f) : new(Mid - 0.12f, at.Y + 0.05f, at.Z + half.Y / (0.32f * lens));
+        if (air.Into <= 0) return from;
+        // The film is as large as it fits on the television, and also in the window.
+        var film = Math.Min(2 * half.X, 2 * half.Y * air.Shape);
+        var end = film / (2 * lens * aspect * air.Wide);
+        var far = from.Z - at.Z;
+        // Each moment it grows by the same part of itself, so that it feels even.
+        var now = far * MathF.Pow(end / far, air.Into);
+        var left = (now - end) / (far - end);
+        return new(at.X + (from.X - at.X) * left, at.Y + (from.Y - at.Y) * left, at.Z + now);
+    }
+
+    /// <summary>The middle of the picture of the television, and half of its size.</summary>
+    public static (Vector3 At, Vector2 Half) Television(bool tape) => tape ? (TubeAt, TubeHalf) : (FlatAt, FlatHalf);
 
     private static (Vector3, Vector3) Walked(StoreShow show, (Vector3 Eye, Vector3 To) near)
     {

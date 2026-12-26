@@ -111,6 +111,8 @@ public sealed class PlexItem
     public string? Tagline { get; set; }
     public int? Year { get; set; }
     public string? ContentRating { get; set; }
+    /// <summary>Who made a film, or the network that first had a series.</summary>
+    public string? Studio { get; set; }
     public double? Rating { get; set; }
     public double? AudienceRating { get; set; }
     public string? RatingImage { get; set; }
@@ -202,7 +204,7 @@ public sealed class PlexItem
         _ when Catalog is { } c => c.Note,
         "episode" => $"S{ParentIndex} · E{Index} · {Title}",
         "season" => Title,
-        "web" or "person" or "door" => Tagline ?? "",
+        "web" or "person" or "door" or "playlist" or "collection" => Tagline ?? "",
         "clip" => Subtype switch { "trailer" => "Trailer", "behindTheScenes" => "Behind the scenes", "deletedScene" => "Deleted scene", "interview" => "Interview", "featurette" => "Featurette", _ => "Extra" },
         "show" when LeafCount is > 0 => $"{LeafCount} episodes",
         _ => Year?.ToString() ?? "",

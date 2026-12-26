@@ -20,6 +20,7 @@ public sealed class SearchScreen : BoardScreen, ITakesSpeech
     private readonly StackPanel _keyboard;
     private readonly Border _hint = new() { Margin = new Thickness(6, 8, 0, 0) };
     private readonly List<ChipRow> _keys = [];
+    private readonly KeyRows _places = new();
     private readonly DispatcherTimer _wait = new() { Interval = TimeSpan.FromMilliseconds(320) };
     private readonly Dictionary<string, CatalogTitle> _matched = [];
     private List<PlexItem> _plex = [], _videos = [];
@@ -48,6 +49,8 @@ public sealed class SearchScreen : BoardScreen, ITakesSpeech
         Key(last, "Space", () => Type(" "), 190);
         Key(last, "Delete", Erase, 150);
         Key(last, "Clear", () => { _words = ""; Typed(); }, 130);
+        Key(last, "Search", () => { if (!Board.IsEmpty) SetTyping(false); else { _wait.Stop(); Run(_words); } }, 150);
+        ((Chip)last.Children[^1]).Current = true;
         _keyboard.Children.Add(_hint);
         Hint();
         PadInHand.Changed += Hint;
@@ -126,6 +129,27 @@ public sealed class SearchScreen : BoardScreen, ITakesSpeech
     }
 
     private void Paint() => WordPad.Write(_typed, _words, "Search films, series and videos");
+
+    private const int Fixed = 4; // The keys of the last line that are always there.
+    private List<string> _offers = [];
+    /// <summary>Titles that were found and go on with what was typed, after the keys of the last line. One of them searches for it.</summary>
+    private void Suggest()
+    {
+        var all = KeyLayout.Suggest(_words, _plex.Where(i => i.Type is "movie" or "show").Select(i => i.Title).Concat(_catalog.Select(t => t.Title)), 3);
+        if (all.SequenceEqual(_offers)) return;
+        _offers = all;
+        var last = _keys[^1];
+        if (last.Index >= Fixed) last.Focus(Fixed - 1); // It would be another title from one moment to the next.
+        last.Children.RemoveRange(Fixed, last.Children.Count - Fixed);
+        foreach (var title in all)
+        {
+            var chip = last.Add(title, () => Search(title), 24);
+            (chip.MaxWidth, chip.Padding, chip.Margin) = (380, new Thickness(22, 9, 22, 11), new Thickness(0, 0, 8, 8));
+            var name = (TextBlock)chip.Child;
+            (name.TextWrapping, name.TextTrimming) = (TextWrapping.NoWrap, TextTrimming.CharacterEllipsis);
+            Ui.Animate(chip, OpacityProperty, 1, 180, 0);
+        }
+    }
 
     public override void OnLetter(char c)
     {
@@ -206,12 +230,9 @@ public sealed class SearchScreen : BoardScreen, ITakesSpeech
 
     private void Move(int to)
     {
-        // The last row has fewer, wider keys. The focus keeps about the same place across.
-        var from = _keys[_row];
-        var column = from.Index * _keys[to].Children.Count / Math.Max(1, from.Children.Count);
+        var column = _places.Lead(_keys[_row], _keys[to]);
         _row = to;
-        for (var i = 0; i < _keys.Count; i++) _keys[i].Active = i == _row;
-        _keys[to].Focus(column);
+        KeyRows.Light(_keys, _row, column);
         Sounds.Play(Cue.Move);
     }
 
@@ -230,6 +251,7 @@ public sealed class SearchScreen : BoardScreen, ITakesSpeech
         {
             (_plex, _catalog, _videos) = ([], [], []);
             Show();
+            Suggest();
             Status.Text = "";
             return;
         }
@@ -244,7 +266,7 @@ public sealed class SearchScreen : BoardScreen, ITakesSpeech
         {
             try { await fetch(); }
             catch (Exception e) when (Errors.IsNetwork(e) || e is InvalidOperationException) { if (turn == _turn) failed++; return; }
-            if (turn == _turn && !_closed) Show();
+            if (turn == _turn && !_closed) { Show(); Suggest(); }
         }
     }
 

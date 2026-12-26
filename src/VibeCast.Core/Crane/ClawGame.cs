@@ -49,7 +49,7 @@ public sealed class ClawArm : CraneArm
             _prongs[i] = world.Add(new Hinge(_hub, prong, _hub.Origin + p0, Vector3.Cross(e, Vector3.UnitY)) { Least = _shut, Most = Opens });
         }
         _cord = world.Add(new Cord(_hub, Vector3.Zero) { From = carriage, Long = least });
-        _guide = world.Add(new Guide(_hub, Vector3.Zero) { Side = (1, 1, 0), Rise = (1, 1, 0), Lean = (1.1f, 0.5f, 0.35f * k * k * k * k) });
+        _guide = world.Add(new Guide(_hub, Vector3.Zero) { Side = (0.9f / MathF.Sqrt(k), 8f, 12 * k * k * k), Rise = (1, 1, 0), Lean = (6f / MathF.Sqrt(k), 7f, 1.6f * k * k * k * k) });
         _long = least;
     }
 
@@ -73,7 +73,7 @@ public sealed class ClawArm : CraneArm
     public override bool Close(float grip)
     {
         var all = true;
-        foreach (var p in _prongs) { (p.Wish, p.Strength) = (-2.6f, _strong * grip); all &= p.Angle < _shut + 0.04f; }
+        foreach (var p in _prongs) { (p.Wish, p.Strength) = (grip < 0 ? 0.8f : -2.6f, _strong * Math.Abs(grip)); all &= p.Angle < _shut + 0.04f; }
         return all;
     }
     public override bool Open()
@@ -87,6 +87,8 @@ public sealed class ClawArm : CraneArm
         var to = Math.Clamp(_long + _pace * CraneGame.Dt, _least, _most);
         _cord.LongSpeed = (to - _long) / CraneGame.Dt;
         (_cord.Long, _cord.From, _cord.FromSpeed) = (_long, carriage, speed);
+        // A stiff cord with a spring around it: it still swings, but not for long.
+        (_guide.To, _guide.ToSpeed) = (carriage - Vector3.UnitY * _long, speed);
         _long = to;
     }
 }
@@ -188,6 +190,7 @@ public sealed class ClawGame : CraneGame
     /// </summary>
     protected override void Before()
     {
+        if (Easy) { base.Before(); return; }
         if (Stage is CraneStage.Closing && _mine is null && Since > 0.05f) { _mine = Things.Where(t => !t.Won && Off(t) < 0.105f * _k).MinBy(Off); _pulls = Rules.Grip switch { CraneGrip.Strong => 1, CraneGrip.Real => Holds ? 1 : 0, _ => Chance.NextSingle() < 0.25f + Luck ? 1 : 0 }; }
         if (Stage is not (CraneStage.Closing or CraneStage.Lifting or CraneStage.Carrying)) _mine = null;
         if (_mine is not { } t || _pulls <= 0) return;
@@ -204,15 +207,8 @@ public sealed class ClawGame : CraneGame
     protected override bool Reaches(CraneThing t) => t.Body.At is var at && at.X > Room.From.X - 0.04f * _k && at.X < Room.To.X + 0.04f * _k && at.Z > Room.From.Y - 0.04f * _k && at.Z < Room.To.Y + 0.04f * _k;
     private CraneThing? _mine;
     private float _pulls;
-    private Vector3 Middle => Arm.Tip + new Vector3(0, 0.045f * _k, 0);
+    protected override float Large => _k;
     private float Off(CraneThing t) => (Core(t) - Middle).Length();
-    /// <summary>The middle of all its weight.</summary>
-    private static Vector3 Core(CraneThing t)
-    {
-        var (sum, all) = (Vector3.Zero, 0f);
-        foreach (var s in t.Limbs) (sum, all) = (sum + s.At * s.Mass, all + s.Mass);
-        return sum / all;
-    }
 
     protected override void Again()
     {
@@ -225,10 +221,10 @@ public sealed class ClawGame : CraneGame
     /// </summary>
     protected override float Grip(bool home)
     {
-        if (Rules.Grip == CraneGrip.Strong || Rules.Grip == CraneGrip.Real && Holds) return 1;
-        if (Rules.Grip == CraneGrip.Real) return Weak + (home ? 0 : (0.45f - Weak) * Math.Clamp(1 - (Since - 0.45f) / 0.7f, 0, 1));
+        if (Rules.Grip is CraneGrip.Strong or CraneGrip.Easy || Rules.Grip == CraneGrip.Real && Holds) return 1;
+        if (Rules.Grip == CraneGrip.Real) return Weak + (home ? 0 : ((Kind == CraneKind.Capsules ? 0.05f : 0.36f) - Weak) * Math.Clamp(1 - (Since - 0.45f) / 0.7f, 0, 1));
         return Usual(home);
     }
-    private float Weak => Kind == CraneKind.Capsules ? 0.016f : 0.012f;
+    private float Weak => Kind == CraneKind.Capsules ? -0.025f : 0.012f;
     private float Usual(bool home) => (Kind == CraneKind.Capsules ? 0.10f : 0.055f) + (home ? 0.42f : 0.55f) * Luck * Luck;
 }

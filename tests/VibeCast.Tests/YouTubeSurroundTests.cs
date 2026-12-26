@@ -30,15 +30,50 @@ public class YouTubeSurroundTests(HeadlessEdge edge) : IClassFixture<HeadlessEdg
         return page;
     }
 
-    [Theory, InlineData(true, true, "false"), InlineData(true, false, "true"), InlineData(false, true, "true")]
-    public async Task EdgeAnswersTrulyOnlyWhereItHelps(bool decodes, bool surround, string any)
+    [Theory, InlineData(true, true, "false"), InlineData(true, false, "false"), InlineData(false, true, "true")]
+    public async Task EdgeAnswersTrulyWhereItDecodesDolby(bool decodes, bool surround, string any)
     {
         using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         await using var page = await Open(decodes, surround, end.Token);
         Assert.Equal(any, await page.Evaluate(Can("audio/webm; codecs=\"opus\"; channels=99")));
         Assert.Equal("true", await page.Evaluate(Can("audio/webm; codecs=\"opus\"; channels=2")));
         Assert.Equal("true", await page.Evaluate(Can("audio/mp4; codecs=\"mp4a.40.2\"")));
-        Assert.Equal(decodes ? "true" : "false", await page.Evaluate(Can("audio/mp4; codecs=\"ec-3\"; channels=6")));
+        Assert.Equal(decodes && surround ? "true" : "false", await page.Evaluate(Can("audio/mp4; codecs=\"ec-3\"; channels=6")));
+    }
+
+    /// <summary>YouTube asks about 99 channels once, when its page loads, and about Dolby for each film. So a receiver that is switched on later still gets 5.1.</summary>
+    [Fact]
+    public async Task ALaterReceiverStillGetsSurround()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await Open(true, false, end.Token);
+        Assert.Equal("false", await page.Evaluate(Can("audio/webm; codecs=\"opus\"; channels=99")));
+        await page.Evaluate("window.__vibecastSurround = true");
+        Assert.Equal("true", await page.Evaluate(Can("audio/mp4; codecs=\"ec-3\"; channels=6")));
+        await page.Evaluate("document.dispatchEvent(new Event('yt-navigate-start'))");
+        Assert.Equal("true", await page.Evaluate("said.some(m => m.vibecast === 'surround' && m.look)"));
+    }
+
+    /// <summary>Each film is told about once, with its sound and why it is not 5.1.</summary>
+    [Theory]
+    [InlineData(true, true, "ec-3 (328)", "opus 2,mp4a 6,ec-3 6", "")]
+    [InlineData(true, true, "opus (251)", "opus 2", "none")]
+    [InlineData(true, true, "opus (251)", "opus 2,ec-3 6", "youtube")]
+    [InlineData(true, false, "opus (251)", "opus 2,ec-3 6", "output")]
+    [InlineData(true, true, "opus (251)", "opus 2,mp4a 6", "format")]
+    [InlineData(false, true, "opus (251)", "opus 2,ec-3 6", "decoder")]
+    [InlineData(true, true, "opus (251)", "", "unknown")]
+    public async Task EachFilmSaysWhichSoundItHas(bool decodes, bool surround, string plays, string offers, string why)
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await Open(decodes, surround, end.Token);
+        await page.Evaluate("history.replaceState(null, '', '/watch?v=sample00001'); { document.querySelector('#movie_player')?.remove(); const p = document.createElement('div'), v = document.createElement('video'); p.id = 'movie_player';"
+            + $"p.getStatsForNerds = () => ({{ codecs: 'av01.0.08M.08 (399) / {plays}' }});"
+            + $"p.getPlayerResponse = () => ({{ videoDetails: {{ videoId: 'sample00001' }}, streamingData: {{ adaptiveFormats: '{offers}'.split(',').filter(Boolean).map(f => ({{ mimeType: `audio/mp4; codecs=\"${{f.split(' ')[0]}}\"`, audioChannels: +f.split(' ')[1] }})) }} }});"
+            + "p.append(v); document.body.append(p); Object.defineProperty(v, 'paused', { value: false }); Object.defineProperty(v, 'currentTime', { value: 5 }); p.classList.add('ad-showing'); v.dispatchEvent(new Event('timeupdate')); window.early = said.filter(m => m.heard).length;"
+            + "p.classList.remove('ad-showing'); for (let i = 0; i < 3; i++) v.dispatchEvent(new Event('timeupdate')); }");
+        Assert.Equal("[0,1]", await page.Evaluate("[early, said.filter(m => m.heard).length]"));
+        Assert.Equal($"\"{why}|{(why == "" ? "true" : "false")}\"", await page.Evaluate("(m => m.why + '|' + m.six)(said.find(m => m.heard))"));
     }
 
     [Fact]

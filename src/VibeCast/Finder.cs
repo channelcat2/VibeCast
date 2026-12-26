@@ -10,15 +10,12 @@ namespace VibeCast;
 /// </summary>
 internal sealed class Finder(MainWindow window) : IGuide
 {
-    /// <summary>So many are remembered. The oldest go first.</summary>
+    /// <summary>So many are remembered. The oldest go first. Games don't count, for all of them are listed again and again, and a large library would push out everything else.</summary>
     private const int Most = 3000;
     private static readonly TimeSpan LibraryFresh = TimeSpan.FromMinutes(15);
 
     private sealed record Known(Pick Pick, Func<Task<string?>> Open, Func<Task<string?>>? Play, Func<Task<PartyItem?>>? Item, Func<Task<(string Type, int Id)?>>? Tmdb, PlexItem? Plex = null, WebPlace? Web = null);
-    private readonly Dictionary<string, Known> _known = [];
-    private readonly Queue<string> _order = [];
-    private readonly Dictionary<string, string> _ids = [];
-    private int _last;
+    private readonly Remembered<Known> _known = new(Most);
     private Task<Finds>? _finds;
     private Finds? _postersOf;
     private Posters? _posters;
@@ -147,7 +144,7 @@ internal sealed class Finder(MainWindow window) : IGuide
             if (window.Playback is { Active: true, Item: { } film } play)
             {
                 (at, length) = (TimeSpan.FromMilliseconds(play.Time.At), TimeSpan.FromMilliseconds(play.Time.Length));
-                return new("Plex", NameOf(film), film.Summary, true, at, length);
+                return new(window.Tv.Said is null ? "Plex" : CableScreen.Card.Name, NameOf(film), film.Summary, true, at, length);
             }
             if (window.Web.App is { } app)
             {
@@ -155,13 +152,17 @@ internal sealed class Finder(MainWindow window) : IGuide
                 if (on is not null) (at, length) = (TimeSpan.FromMilliseconds(Math.Max(0, on.Player.At)), TimeSpan.FromMilliseconds(Math.Max(0, on.Length)));
                 return new(app.Name, on?.Title, null, on is not null, at, length);
             }
-            var name = window.AtHome ? "Home" : window.AppOfPlugin?.Look.Name ?? "Plex";
+            var name = window.AtHome ? "Home" : window.Page is SearchScreen ? "Search" : window.AppOfPlugin?.Look.Name ?? "Plex"; // The search looks everywhere.
             if (window.Page is TitleScreen { Shown: { } item }) return new(name, NameOf(item), item.Summary, false, at, length);
             if (window.Page is FoundScreen { Shown: ({ Length: > 0 } title, var text) }) return new(name, title, text, false, at, length);
-            // An app of a plugin says what it shows for those who follow along in a party.
-            var browses = window.AtHome || window.AppOfPlugin is null ? null : window.Link.Said;
-            return new(name, browses?.Title, null, window.InGame, at, length);
+            return new(name, Browses is { Title: { } focus } b && focus != name && focus != b.Detail ? focus : null, null, window.InGame, at, length);
     }
+
+    /// <summary>What is in focus on a page of its own, such as a title of Discover or a program of a channel. An app of a plugin says it for those who follow along in a party.</summary>
+    private Browsing? Browses => window.AtHome ? null : window.Page switch
+    {
+        DiscoverScreen p => p.Looks(), AnimeScreen p => p.Looks(), AnimeTitleScreen p => p.Looks(), CableScreen p => p.Looks(), _ => window.AppOfPlugin is null ? null : window.Link.Said,
+    };
 
     public async Task<ScreenStory> Story(CancellationToken ct = default)
     {
@@ -176,7 +177,7 @@ internal sealed class Finder(MainWindow window) : IGuide
             var (whole, lines) = await window.Web.Said();
             return new() { Detail = on.Detail, Whole = whole, Lines = [.. lines.Select(l => (l.At, l.Text))] };
         }
-        return window.Page is TitleScreen { Shown: { } item } ? Of(item) : ScreenStory.None;
+        return window.Page is TitleScreen { Shown: { } item } ? Of(item) : Browses is { Detail: { Length: > 0 } detail } ? new() { Detail = detail } : ScreenStory.None;
 
         static ScreenStory Of(PlexItem i) => new()
         {
@@ -397,16 +398,11 @@ internal sealed class Finder(MainWindow window) : IGuide
 
     private Pick Keep(string key, Func<string, Pick> make, Func<Task<string?>> open, Func<Task<string?>>? play = null, Func<Task<PartyItem?>>? item = null, Func<Task<(string Type, int Id)?>>? tmdb = null, PlexItem? plex = null, WebPlace? web = null)
     {
-        if (!_ids.TryGetValue(key, out var id))
-        {
-            _ids[key] = id = $"v{++_last}";
-            _order.Enqueue(key);
-            if (_order.Count > Most && _ids.Remove(_order.Dequeue(), out var old)) _known.Remove(old);
-        }
-        var pick = make(id) with { Plays = play is not null };
-        _known[id] = new(pick, open, play, item, tmdb, plex, web);
-        return pick;
+        return _known.Keep(key, id => new(make(id) with { Plays = play is not null }, open, play, item, tmdb, plex, web), key.StartsWith("game:", StringComparison.Ordinal)).Pick;
     }
+
+    /// <summary>What starts it, for somebody who shows it for a long time. It works also when it was forgotten here meanwhile.</summary>
+    internal Func<Task<string?>>? Starts(Pick pick) => _known.TryGetValue(pick.Id, out var k) ? k.Play ?? k.Open : null;
 
     private static DateTime Local(long unix) => DateTimeOffset.FromUnixTimeSeconds(unix).LocalDateTime;
     private static int? DaysSince(DateTime when) => Math.Max(0, (int)(DateTime.Now - when).TotalDays);
@@ -483,6 +479,9 @@ internal sealed class Finder(MainWindow window) : IGuide
         }
         return all;
     }
+
+    /// <summary>All games there are, each with the app it is in.</summary>
+    internal IReadOnlyList<(PluginApp App, AppGame Game, Pick Pick)> Playable() => [.. AllGames().Select(g => (g.App, g.Game, OfGame(g.App, g.Game)))];
 
     private List<Pick> Games(string words, int most) =>
         [.. AllGames().Select(g => (g.App, g.Game, Fits: GameWords.Fits(words, g.Game.Title, $"{g.Game.Detail} {g.Game.Genre}", g.Game.About))).Where(g => g.Fits > 0).OrderByDescending(g => g.Fits).ThenBy(g => g.Game.Title).Take(most).Select(g => OfGame(g.App, g.Game))];

@@ -34,16 +34,21 @@ public static class FilterMenu
         };
         yield return new("Customize", () => { })
         {
-            Icon = MenuIcons.Settings, Help = "Adjust each setting of this filter.",
+            Icon = MenuIcons.Settings, Help = "Adjust each setting of this filter, and save it as a preset.",
             Sub = () => Now() is not { } f ? [MenuItem.Heading(First)] : Parts(f, get, set),
         };
-        yield return SaveNew(Now, get, set);
         if (OwnPresets.All.Any(p => all.Any(f => f.Id == p.Filter)))
             yield return new("Manage custom presets", () => { }) { Icon = MenuIcons.Person, Value = () => OwnPresets.All.Count(p => all.Any(f => f.Id == p.Filter)).ToString(), Help = "Use, rename or delete the presets you saved.", Sub = () => Yours(all, get, set) };
     }
 
     private static IEnumerable<MenuItem> Parts(VideoFilter f, Func<FilterChoice> get, Action<FilterChoice> set)
     {
+        // First, for a filter can have twenty settings, and nobody would find these below them.
+        if (OwnPresets.Of(get()) is { } own) yield return Into(f, own, get, set);
+        yield return SaveNew(f, get, set);
+        yield return new("Reset to defaults", () => set(OwnPresets.Of(get()) is { } p ? OwnPresets.Choose(p) : new() { Filter = f.Id, Preset = get().Preset }), Then.Stay)
+            { Icon = MenuIcons.Restart, Help = "Discards your changes and restores the preset's values." };
+        if (f.Settings.Count > 0) yield return MenuItem.Heading("Settings");
         foreach (var s in f.Settings)
             yield return new(s.Name, () => { }, Then.Stay)
             {
@@ -57,17 +62,12 @@ public static class FilterMenu
                     set(next);
                 },
             };
-        yield return MenuItem.Heading("Preset");
-        if (OwnPresets.Of(get()) is { } own) yield return Into(f, own, get, set);
-        yield return SaveNew(() => f, get, set);
-        yield return new("Reset to defaults", () => set(OwnPresets.Of(get()) is { } p ? OwnPresets.Choose(p) : new() { Filter = f.Id, Preset = get().Preset }), Then.Stay)
-            { Icon = MenuIcons.Restart, Help = "Discards your changes and restores the preset's values." };
     }
 
-    private static MenuItem SaveNew(Func<VideoFilter?> now, Func<FilterChoice> get, Action<FilterChoice> set) => new("Save as new preset", () => { }, Then.Stay)
+    private static MenuItem SaveNew(VideoFilter f, Func<FilterChoice> get, Action<FilterChoice> set) => new("Save as new preset", () => { }, Then.Stay)
     {
-        Icon = MenuIcons.Plus, Value = () => now() is null ? First : "", Help = "Saves the current settings as a custom preset for films and games. The original preset isn't changed.",
-        Write = () => now() is not { } f ? null : new("Enter a name. The preset appears in this filter's preset list, for films and games.", OwnPresets.Suggest(f, get()), name =>
+        Icon = MenuIcons.Plus, Help = "Saves the current settings as a custom preset for films and games. The original preset isn't changed.",
+        Write = () => new("Enter a name. The preset appears in this filter's preset list, for films and games.", OwnPresets.Suggest(f, get()), name =>
         {
             if (OwnPresets.Wrong(f, name) is { } wrong) return wrong;
             set(OwnPresets.Choose(OwnPresets.Add(f, get(), name)));

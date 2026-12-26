@@ -43,7 +43,9 @@
   const most = 16384;
   let on = true, film = null, canvas = null, gl = null, parallel = null, programs = new Map(), vertex = null;
   let plan = null, coming = null, source = null, black = null, asked = '', number = 0, turn = 0, looking = 0, frame = 0, wrong = null, lost = 0;
-  let hdr = '', ordinary = null, checked = 0, due = false, large = null, scale = 1;
+  const which = window.__vibecastWhich ?? (() => null);
+  let clock = null, asking = null, took = [], between = [], told = 0, before = -1, slow = 0, cost = 0;
+  let hdr = '', ordinary = null, checked = 0, due = false, large = null, scale = 1, of = null;
 
   /** The video that fills the page. Small ones, such as previews in a list, stay as they are. */
   function find() {
@@ -100,8 +102,17 @@
     const m = measure(), key = JSON.stringify(m);
     if (!again && key === asked) return;
     asked = key;
-    say({ ...m, turn: ++turn });
+    say({ ...m, of, turn: ++turn, slow });
   }
+  /** Each video has a filter of its own. The one of the video before must not stay on this one. */
+  function known() {
+    const now = which(), same = now?.video === of?.video;
+    if (same && now?.series === of?.series) return;
+    of = now;
+    if (!same) { rest(); slow = 0; }
+    asked = '';
+  }
+  function rest() { drop(plan); drop(coming); plan = coming = null; hide(); }
 
   // ---- WebGL ----
 
@@ -113,6 +124,8 @@
     gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance' });
     if (!gl || !gl.getExtension('EXT_color_buffer_float') || !gl.getExtension('OES_texture_float_linear')) { gl = null; fail('no graphics', true); return false; }
     parallel = gl.getExtension('KHR_parallel_shader_compile');
+    clock = gl.getExtension('EXT_disjoint_timer_query_webgl2');
+    asking = null;
     programs = new Map();
     vertex = null;
     source = texture();
@@ -154,7 +167,7 @@
     if (parallel && !gl.getProgramParameter(p.it, parallel.COMPLETION_STATUS_KHR)) return false;
     if (!gl.getProgramParameter(p.it, gl.LINK_STATUS)) throw new Error(gl.isContextLost() ? 'lost' : `shader: ${gl.getProgramInfoLog(p.it)} ${gl.getShaderInfoLog(p.fragment)}`);
     gl.useProgram(p.it);
-    for (const [unit, names] of [['Src_at', 'Src_of'], ['A_at', 'A_of'], ['B_at', 'B_of']].entries()) for (const n of names) gl.uniform1i(gl.getUniformLocation(p.it, n), unit);
+    for (const [unit, names] of ['Src', 'A', 'B', 'A1', 'A2', 'A3', 'B1', 'B2', 'B3'].entries()) for (const n of [names + '_at', names + '_of']) gl.uniform1i(gl.getUniformLocation(p.it, n), unit);
     p.flip = gl.getUniformLocation(p.it, 'Flip');
     const block = gl.getUniformBlockIndex(p.it, 'Frame');
     if (block !== gl.INVALID_INDEX) gl.uniformBlockBinding(p.it, block, 0);
@@ -162,12 +175,12 @@
   }
   function drop(p) {
     if (!p || !gl) return;
-    for (const l of p.made ?? []) { gl.deleteTexture(l.texture); gl.deleteFramebuffer(l.frame); }
+    for (const l of p.made ?? []) { for (const t of l.textures) gl.deleteTexture(t); gl.deleteFramebuffer(l.frame); }
     for (const steps of p.turns) for (const s of steps) if (s.buffer) gl.deleteBuffer(s.buffer);
   }
   /** The steps that were asked for. */
   function use(p) {
-    if (!on || !gl || p.turn !== turn) return; // Something newer was asked for meanwhile.
+    if (!on || p.turn !== turn || !canvas && !start() || !gl) return; // Or something newer was asked for meanwhile.
     for (const steps of p.turns) for (const s of steps) s.program = program(p.shaders[s.shader]);
     if (coming !== plan) drop(coming);
     coming = p;
@@ -178,13 +191,18 @@
     if (!p || p.turns.some(steps => steps.some(s => !ready(s.program)))) return;
     coming = null;
     p.made = p.layers.map(l => {
-      const t = texture(), f = gl.createFramebuffer();
-      gl.texStorage2D(gl.TEXTURE_2D, 1, l.full ? gl.RGBA32F : gl.RGBA16F, l.width, l.height);
+      const f = gl.createFramebuffer(), textures = [];
       gl.bindFramebuffer(gl.FRAMEBUFFER, f);
-      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+      for (let i = 0; i < (l.sheets || 1); i++) {
+        const t = texture();
+        gl.texStorage2D(gl.TEXTURE_2D, 1, l.full ? gl.RGBA32F : gl.RGBA16F, l.width, l.height);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, t, 0);
+        textures.push(t);
+      }
+      gl.drawBuffers(textures.map((_, i) => gl.COLOR_ATTACHMENT0 + i));
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT);
-      return { texture: t, frame: f };
+      return { textures, frame: f };
     });
     for (const steps of p.turns) for (const s of steps) {
       s.buffer = gl.createBuffer();
@@ -262,9 +280,9 @@
     if (due) return;
     time[0] = performance.now() / 1000 % 3600;
     count[0] = ++number;
-    const [w, h] = plan.size, first = larger(w, h);
+    const [w, h] = plan.size, first = larger(w, h), timed = measured();
     for (const s of plan.turns[number % plan.turns.length]) {
-      const to = plan.made[s.to], l = plan.layers[s.to];
+      const to = plan.made[s.to], l = plan.layers[s.to], a = plan.made[s.a]?.textures, b = plan.made[s.b]?.textures;
       gl.bindFramebuffer(gl.FRAMEBUFFER, to?.frame ?? first?.frame ?? null);
       let [x, y, pw, ph] = [0, 0, l?.width ?? w, l?.height ?? h];
       if (!to && s.part) {
@@ -279,7 +297,8 @@
       gl.viewport(x, y, pw, ph);
       gl.useProgram(s.program.it);
       gl.uniform1f(s.program.flip, to || first ? 0 : h);
-      for (const [unit, t] of [s.source === -1 ? picture : black, plan.made[s.a]?.texture ?? black, plan.made[s.b]?.texture ?? black].entries()) {
+      for (const [unit, t] of [s.source === -1 ? picture : black, a?.[0] ?? black, b?.[0] ?? black, ...[1, 2, 3].map(i => a?.[i]), ...[1, 2, 3].map(i => b?.[i])].entries()) {
+        if (!t) continue;
         gl.activeTexture(gl.TEXTURE0 + unit);
         gl.bindTexture(gl.TEXTURE_2D, t);
       }
@@ -299,15 +318,44 @@
       gl.uniform1f(gl.getUniformLocation(first.program.it, 'Level'), Math.log2(1 / scale));
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
+    if (timed) gl.endQuery(clock.TIME_ELAPSED_EXT);
     if (!seen) { seen = true; follow(); say({ works: true }); }
+  }
+
+  /** How long the graphics card takes, for one picture at a time. A filter that is too slow for the video is asked for again, and does with less if it can. */
+  function measured() {
+    if (!clock) return false;
+    if (asking) {
+      if (!gl.getQueryParameter(asking, gl.QUERY_RESULT_AVAILABLE)) return false;
+      if (!gl.getParameter(clock.GPU_DISJOINT_EXT) && asking.plan === plan) took.push(gl.getQueryParameter(asking, gl.QUERY_RESULT) / 1e6);
+      gl.deleteQuery(asking);
+      asking = null;
+      if (took.length >= 24 && between.length >= 24) {
+        const middle = v => v.sort((a, b) => a - b)[v.length >> 1];
+        cost = middle(took);
+        if (slow < 3 && cost > Math.min(middle(between) * .5, 16)) { slow++; ask(true); }
+        took = [];
+        between = [];
+      }
+    }
+    asking = gl.createQuery();
+    asking.plan = plan;
+    gl.beginQuery(clock.TIME_ELAPSED_EXT, asking);
+    return true;
   }
 
   // ---- Which video, and when ----
 
   function each(v) {
-    frame = v.requestVideoFrameCallback(() => { if (film !== v || !on) return; each(v); draw(); });
+    frame = v.requestVideoFrameCallback((_, m) => {
+      if (film !== v || !on) return;
+      each(v);
+      const gap = (m.mediaTime - before) * 1000 / (v.playbackRate || 1) / Math.max(1, m.presentedFrames - told);
+      if (gap > 0 && gap < 200) between.push(gap);
+      [before, told] = [m.mediaTime, m.presentedFrames];
+      draw(); });
   }
-  const gone = e => { if (e.target === film) { hide(); wrong = null; checked = 0; } }; // Another video in the same player. Its first picture brings the canvas back.
+  const gone = e => { if (e.target === film) { hide(); wrong = null; checked = 0; look.last = -1e9; if (slow) { slow = 0; asked = ''; } } }; // Another video in the same player. Its first picture brings the canvas back.
   function take(v) {
     if (film) { film.cancelVideoFrameCallback(frame); film.removeEventListener('emptied', gone); }
     hide();
@@ -315,7 +363,8 @@
     film = v;
     asked = '';
     wrong = null;
-    checked = 0;
+    checked = slow = 0;
+    [took, between] = [[], []];
     if (!v) return;
     v.addEventListener('emptied', gone);
     each(v);
@@ -328,10 +377,10 @@
         look.last = performance.now();
         const v = find();
         if (v !== film) take(v);
+        if (v) known();
       }
       if (!film || wrong) return;
       if (film.mediaKeys) { fail('protected'); return; }
-      if (!canvas && !start()) return;
       follow();
       ask();
       prepare();
@@ -343,9 +392,9 @@
   window.__vibecastFilter = {
     use(p) { try { use(p); } catch (x) { fail(String(x.message || x).slice(0, 200)); } },
     /** Another filter, preset or setting. */
-    again() { wrong = null; ask(true); },
+    again() { wrong = null; slow = 0; ask(true); },
     /** This filter has nothing for a website, so the video is seen as it is. */
-    rest() { drop(plan); drop(coming); plan = coming = null; hide(); },
+    rest,
     off() {
       on = false;
       cancelAnimationFrame(looking);
@@ -354,6 +403,6 @@
       canvas = gl = null;
       delete window.__vibecastFilter;
     },
-    state: () => ({ film: !!film, seen, wrong, hdr, number, size: canvas && [canvas.width, canvas.height], steps: plan?.turns[0].map(s => s.shader), context: gl }),
+    state: () => ({ film: !!film, seen, wrong, hdr, number, slow, cost, of, size: canvas && [canvas.width, canvas.height], steps: plan?.turns[0].map(s => s.shader), context: gl }),
   };
 })();

@@ -66,11 +66,15 @@ internal static class Lean
     /// <summary>What .NET has from Windows without having anything in it.</summary>
     private static long Kept() => GC.GetGCMemoryInfo(GCKind.Any).TotalCommittedBytes - GC.GetTotalMemory(false);
 
+    /// <summary>What went back to Windows last, and when.</summary>
+    internal static (long Mb, long At) Given { get; private set; }
+
     private static void Thorough()
     {
         var (before, stood) = (GC.GetGCMemoryInfo(GCKind.Any).TotalCommittedBytes, GC.GetTotalPauseDuration());
         GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
-        InputLog.Note($"Memory: {before - GC.GetGCMemoryInfo(GCKind.Any).TotalCommittedBytes >> 20} MB went back to Windows in {(GC.GetTotalPauseDuration() - stood).TotalMilliseconds:0} ms");
+        Given = (before - GC.GetGCMemoryInfo(GCKind.Any).TotalCommittedBytes >> 20, Environment.TickCount64);
+        InputLog.Note($"Memory: {Given.Mb} MB went back to Windows in {(GC.GetTotalPauseDuration() - stood).TotalMilliseconds:0} ms");
     }
 
     /// <summary>What only makes something quicker is let go, and made again when somebody needs it. On the thread of the interface.</summary>

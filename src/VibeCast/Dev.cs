@@ -241,6 +241,11 @@ internal static class Dev
                     case "partymode": w.Together.SetMode(arg); break;
                     case "home": w.GoHome(); await Task.Delay(300); break;
                     case "web": Out(w.Web.Describe()); break;
+                    case "crash": // crash:page ends the process of the page in front, crash:browser that of the whole browser.
+                        if (arg == "page") _ = w.Web.Call("Page.crash", new { }); else if (w.Web.View?.CoreWebView2 is { } dies) Process.GetProcessById((int)dies.BrowserProcessId).Kill();
+                        break;
+                    case "trouble": Out(w.Web.DescribeTrouble()); break; // The screen for an app that doesn't load.
+                    case "internet": Internet.Pretend = arg switch { "works" => InternetNow.Works, "gone" => InternetNow.Gone, "signin" => InternetNow.WantsSignIn, _ => null }; break;
                     case "js": Out("js " + await w.Web.Evaluate(arg)); break;
                     case "early": await w.Web.Call("Page.enable", new { }); await w.Web.Call("Page.addScriptToEvaluateOnNewDocument", new { source = File.ReadAllText(arg) }); break; // For later pages, before their own scripts.
                     case "jsfile": Out("js " + await w.Web.Evaluate(File.ReadAllText(arg))); break;
@@ -338,6 +343,7 @@ internal static class Dev
                         else Out(shop?.Describe() ?? "store: not open");
                         break;
                     case "fromstart": w.Tv.FromStart(); break;
+                    case "ads": Out(await w.Tv.Shoot(Path.Combine(Settings.Folder, arg)) ? "commercials: " + arg : "commercials: none"); break; // ads:a.png is the picture of the commercials, which a shot does not have.
                     case "cable": Out($"{w.Tv.Describe()} | {(w.Page as CableScreen)?.Describe()}"); break;
                     case "planes" when arg.EndsWith(".png"): // The same of Airplanes.
                         using (var f = File.Create(Path.Combine(Settings.Folder, arg))) new PngBitmapEncoder { Frames = { BitmapFrame.Create(w.Flight!.Drawn()) } }.Save(f);
@@ -533,6 +539,9 @@ internal static class Dev
                         _ = w.Dispatcher.BeginInvoke((Action)(() => throw new System.Runtime.InteropServices.COMException("UCEERR_RENDERTHREADFAILURE", unchecked((int)0x88980406))));
                         await Task.Delay(8000); Out("still there"); break;
                     case "needs": Out(w.Page switch { PartyStartScreen p => p.Describe(), PartySetupScreen p => p.Describe(), var p => $"no page about it, but {p?.GetType().Name}" } + $" note={w.Together.Note.Said}"); break; // What the pages about the needs of a party show.
+                    case "plexpage": // plexpage:People opens that part of the Plex server, plexpage:lists the playlists. Alone it says what is there.
+                        if (arg == "lists") w.Open(new PlexListsScreen(w)); else if (arg is { Length: > 0 }) w.Open(new PlexManageScreen(w, arg)); else Out((w.Page as PlexManageScreen)?.Describe() ?? $"plex page: none, {w.Page}");
+                        await Task.Delay(300); break;
                     case "setup": if (arg == "start") w.Open(new PartyStartScreen(w)); else if (arg == "party") w.Together.OpenPanel(); else w.Together.OpenSetup(); await Task.Delay(300); break;
                     case "signed": w.Pretends = [.. (arg ?? "").Split(',')]; break; // signed:netflix is as if somebody were signed in to Netflix and to nothing else.
                     case "go": w.Together.Go(); await Task.Delay(300); break; // To what the party has on.
@@ -623,6 +632,8 @@ internal static class Dev
                         Controllers.Tilt(int.Parse(arg.Split(',')[0]), 0);
                         await Task.Delay(150);
                         break;
+                    case "keys": Out($"keys: {(w.Page as WriteScreen)?.Describe() ?? "none"}"); break; // Which key of the page that asks for text is lit, and what was written.
+                    case "webkeys": w.WebKeyboard.Open("A field", arg.Split(',')[0], arg.Split(',').ElementAtOrDefault(1)); await Task.Delay(300); break; // webkeys:email,somebody@example.com opens the keyboard for web pages, as for such a field.
                     case "pad": // A press of a controller, such as pad:PlayStation5,South.
                         w.OnPad(new(1, "Pretended", "pretended", Enum.Parse<VibeCast.Core.PadStyle>(arg.Split(',')[0])), Enum.Parse<VibeCast.Core.PadButton>(arg.Split(',')[1]));
                         await Task.Delay(120);
@@ -866,8 +877,7 @@ internal static class Dev
                         break;
                     }
                     case "filter": // filter:crt,trinitron
-                        w.Settings.FilmFilter = new() { Filter = arg.Split(',')[0] is { Length: > 0 } chosen ? chosen : null, Preset = arg.Split(',').ElementAtOrDefault(1) };
-                        w.Playback.UseFilter();
+                        w.SetFilter(new() { Filter = arg.Split(',')[0] is { Length: > 0 } chosen ? chosen : null, Preset = arg.Split(',').ElementAtOrDefault(1) });
                         Out($"filtered {w.Playback.Filtered}");
                         break;
                     case "sound": // sound:cinema,1,night for a mode, clearer voices and the night. sound: alone says what is on.
@@ -882,11 +892,16 @@ internal static class Dev
                     case "ways": Out((w.Page as ShowScreen)?.Ways ?? "ways: no series"); break; // The arrows of the page of a series.
                     case "ratings": (w.Settings.Ratings, w.Settings.RatingSource) = (arg != "off", arg == "off" ? "imdb" : arg); w.SettingsChanged(); await Task.Delay(100); break; // ratings:imdb shows only those.
                     case "titles": w.Settings.TitleTheme = arg; w.SettingsChanged(); await Task.Delay(100); break; // titles:manga is the theme of the pages of series and films.
-                    case "webfilter": // webfilter:crt,trinitron
-                        w.SetWebFilter(new() { Filter = arg.Split(',')[0] is { Length: > 0 } wanted ? wanted : null, Preset = arg.Split(',').ElementAtOrDefault(1) });
+                    case "filterreach": // filterreach:series says for how much the filter of the film or video is. filterreach: alone tells it, and reset takes it away.
+                        if (arg == "reset") w.ResetFilter(); else if (arg.Length > 0) w.ReachFilter(Enum.Parse<FilterReach>(arg, true));
+                        Out($"filter reach {w.FilterNow()}");
+                        break;
+                    case "webfilter": // webfilter:crt,trinitron is for all of these apps. A third word, such as video, sets it for what is playing.
+                        if (arg.Split(',').Length > 2) { await w.LookFilter(); w.SetFilter(new() { Filter = arg.Split(',')[0], Preset = arg.Split(',')[1] }); }
+                        else w.SetWebFilters(new() { Filter = arg.Split(',')[0] is { Length: > 0 } wanted ? wanted : null, Preset = arg.Split(',').ElementAtOrDefault(1) });
                         Out($"webfilter {arg}");
                         break;
-                    case "trying": Out(w.Trying.Describe()); break;
+                    case "trying": if (arg == "filters") { w.TryFilters(); await Task.Delay(200); } Out(w.Trying.Describe()); break; // trying:filters opens the live preview of them.
                     case "connect": if (w.Plugins.Downloads is { } source) w.Open(source.Connect()); await Task.Delay(300); break;
                     case "digits": foreach (var c in arg.Replace("+", "")) { if (!w.Tv.OnText(c.ToString())) w.Page?.OnText(c.ToString()); await Task.Delay(40); } break;
                     case "quit": _other?.Close(); w.Close(); return;

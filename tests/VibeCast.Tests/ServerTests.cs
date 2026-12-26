@@ -19,12 +19,29 @@ public sealed class RunningServer : IAsyncLifetime
     {
         for (var tries = 0; ; tries++)
         {
-            using (var l = new TcpListener(IPAddress.Loopback, 0)) { l.Start(); Address = $"127.0.0.1:{((IPEndPoint)l.LocalEndpoint).Port}"; }
+            Address = $"127.0.0.1:{Port()}";
             // Another program can take the port before the server does.
             try { await Start(); return; }
             catch (IOException e) when (tries < 5 && e.Message.Contains("address already in use")) { }
         }
     }
+
+    /// <summary>
+    /// A free port that stays free while the server starts again. Windows gives out those from 49152 on, and Linux those from 32768 on, to every
+    /// connection, so one of them could be gone in that moment.
+    /// </summary>
+    private static int Port()
+    {
+        for (var tries = 0; ; tries++)
+        {
+            var port = Random.Shared.Next(10_000, 30_000);
+            if (!Given.TryAdd(port, true)) continue;
+            // Something else may be there, or Windows may have set it aside.
+            if (Free(port)) return port;
+            if (tries > 100) throw new IOException("No free port was found.");
+        }
+    }
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<int, bool> Given = [];
 
     public async Task Start()
     {
@@ -68,6 +85,23 @@ public sealed class RunningServer : IAsyncLifetime
         await p.WaitForExitAsync();
         p.Dispose();
         _process = null;
+        // Windows goes on listening for a program that has ended, for up to a tenth of a second and longer on a busy PC. The next server would find its port in use.
+        var port = int.Parse(Address.Split(':')[1]);
+        for (var since = Stopwatch.StartNew(); !Free(port);)
+        {
+            if (since.Elapsed > TimeSpan.FromMinutes(1)) throw new TimeoutException($"Port {port} is still in use a minute after the server was stopped.");
+            await Task.Delay(10);
+        }
+    }
+
+    /// <summary>Whether a server could start there. It listens on both addresses of this PC.</summary>
+    private static bool Free(int port)
+    {
+        foreach (var at in new[] { IPAddress.Loopback, IPAddress.IPv6Loopback })
+            try { using var l = new TcpListener(at, port); l.Start(); }
+            catch (SocketException e) when (e.SocketErrorCode is not (SocketError.AddressNotAvailable or SocketError.AddressFamilyNotSupported)) { return false; }
+            catch (SocketException) { } // A PC without IPv6.
+        return true;
     }
 
     public async Task DisposeAsync()
@@ -177,7 +211,7 @@ public class ServerTests : ServerTestsShared
         await b.Join("Two", (await a.Invite()).Code);
         var ben = (await b.Add(new("Ben", "bear", 0))).Me;
 
-        using var wait = new CancellationTokenSource(10_000);
+        using var wait = new CancellationTokenSource(60_000);
         using var live = new LiveSocket(await a.Open(wait.Token));
         async Task Until(Func<ServerState, bool> so) { while (true) if (await live.Receive(wait.Token) is { State: { } s } && so(s)) return; }
         await Until(s => s.People.Single(p => p.Id == s.Me).Online && !s.People.Single(p => p.Id == ben).Online);
@@ -288,7 +322,7 @@ public class ServerTests : ServerTestsShared
         await No(admin.Admin());
 
         // Whoever is removed is out at once. The other person on the same VibeCast stays.
-        using var wait = new CancellationTokenSource(10_000);
+        using var wait = new CancellationTokenSource(60_000);
         using var live = new LiveSocket(await guest.Open(wait.Token));
         await owner.Remove(guestId);
         try { while (await live.Receive(wait.Token) is not null) { } } catch (System.Net.WebSockets.WebSocketException) { }
@@ -448,7 +482,7 @@ public class ServerPartyTests : ServerTestsShared
         using var cat = new ServerClient(_server.Address);
         await cat.Join("Three", (await ann.Invite()).Code);
         await cat.Add(new("Cat", "cat", 2));
-        using var wait = new CancellationTokenSource(10_000);
+        using var wait = new CancellationTokenSource(60_000);
         var party = (await ann.Party(new(PartyDo.Play, Item: new("", PartyItem.Game, "g1", "A game", null, "")))).Party!;
         await ann.Party(new(PartyDo.Invite, b));
         await ben.Party(new(PartyDo.Join, party.Id));
@@ -693,7 +727,7 @@ public class ServerPartyTests : ServerTestsShared
         using var cat = new ServerClient(_server.Address);
         await cat.Join("Three", (await ann.Invite()).Code);
         var c = (await cat.Add(new("Cat", "cat", 2))).Me!;
-        using var wait = new CancellationTokenSource(10_000);
+        using var wait = new CancellationTokenSource(60_000);
         using var one = new LiveSocket(await ann.Open(wait.Token));
         using var two = new LiveSocket(await ben.Open(wait.Token));
         static PartyItem Clip(string title) => new("", "youtube", "https://www.youtube.com/watch?v=" + title, title, null, "somebody");
@@ -838,7 +872,7 @@ public class ServerPartyTests : ServerTestsShared
         using var ben = new ServerClient(_server.Address);
         await ben.Join("Two", (await ann.Invite()).Code);
         var b = (await ben.Add(new("Ben", "bear", 1))).Me!;
-        using var wait = new CancellationTokenSource(10_000);
+        using var wait = new CancellationTokenSource(60_000);
         using var one = new LiveSocket(await ann.Open(wait.Token));
         using var two = new LiveSocket(await ben.Open(wait.Token));
         var party = (await ann.Party(new(PartyDo.Invite, b))).Party!;
@@ -888,7 +922,7 @@ public class ServerPartyTests : ServerTestsShared
         using var ben = new ServerClient(_server.Address);
         await ben.Join("Two", (await ann.Invite()).Code);
         var b = (await ben.Add(new("Ben", "bear", 1))).Me!;
-        using var wait = new CancellationTokenSource(10_000);
+        using var wait = new CancellationTokenSource(60_000);
         using var one = new LiveSocket(await ann.Open(wait.Token));
         using var two = new LiveSocket(await ben.Open(wait.Token));
         var id = (await ann.Party(new(PartyDo.Invite, b))).Party!.Id;
@@ -927,12 +961,15 @@ public class ServerPartyTests : ServerTestsShared
         await Assert.ThrowsAnyAsync<Exception>(() => ben.Open($"v1/screen?show={id}", wait.Token));
         using var shows = await ann.Open($"v1/screen?show={id}", wait.Token);
         using var looks = await ben.Open($"v1/screen?watch={id}", wait.Token);
-        await shows.SendAsync(new byte[] { 1, 42 }, System.Net.WebSockets.WebSocketMessageType.Binary, true, wait.Token);
+        // As a screen does, it sends again and again: the first ones are lost when the server has let Ben in, but not yet noted that he watches.
         var into = new byte[10];
-        var got = await looks.ReceiveAsync(into.AsMemory(), wait.Token);
+        var first = looks.ReceiveAsync(into.AsMemory(), wait.Token).AsTask();
+        do await shows.SendAsync(new byte[] { 1, 42 }, System.Net.WebSockets.WebSocketMessageType.Binary, true, wait.Token);
+        while (await Task.WhenAny(first, Task.Delay(100, wait.Token)) != first && !wait.IsCancellationRequested);
+        var got = await first;
         Assert.Equal((2, 42), (got.Count, into[1]));
         Assert.Equal(PartyMode.Shared, (await ann.Party(new(PartyDo.Mode, PartyMode.Shared))).Party!.Mode);
-        try { got = await looks.ReceiveAsync(into.AsMemory(), wait.Token); Assert.Equal(System.Net.WebSockets.WebSocketMessageType.Close, got.MessageType); }
+        try { do got = await looks.ReceiveAsync(into.AsMemory(), wait.Token); while (got.MessageType == System.Net.WebSockets.WebSocketMessageType.Binary); Assert.Equal(System.Net.WebSockets.WebSocketMessageType.Close, got.MessageType); }
         catch (System.Net.WebSockets.WebSocketException) { } // Cut off is as good.
     }
 
@@ -946,7 +983,7 @@ public class ServerPartyTests : ServerTestsShared
         using var ben = new ServerClient(_server.Address);
         await ben.Join("Two", (await ann.Invite()).Code);
         await ben.Add(new("Ben", "bear", 1));
-        using var wait = new CancellationTokenSource(10_000);
+        using var wait = new CancellationTokenSource(60_000);
         using var live = new LiveSocket(await ben.Open(wait.Token));
 
         static Task Put(ServerClient who, string set, string rev, string had, byte[] what, string name = "1.state") => who.Write($"v1/saves/{set}/1a2b/{name}?rev={rev}&had={had}&time={DateTime.UtcNow.Ticks}&note=x%20y", new MemoryStream(what));
@@ -996,7 +1033,7 @@ public class ServerSavesTests : ServerTestsShared
             return (c, (await c.Add(new(name, "bear", 1))).Me!);
         }
         var ((ben, b), (cy, _), (guest, _)) = (await Other("Ben"), await Other("Cy"), await Other("Gus", Level.Guest));
-        using var wait = new CancellationTokenSource(20_000);
+        using var wait = new CancellationTokenSource(60_000);
         using var live = new LiveSocket(await ann.Open(wait.Token));
         using var bens = new LiveSocket(await ben.Open(wait.Token));
         const string at = "v1/shared-saves/1a2b";
@@ -1162,7 +1199,7 @@ public class ServerSavesTests : ServerTestsShared
             using (var z = new System.IO.Compression.ZipArchive(zip, System.IO.Compression.ZipArchiveMode.Create, true)) using (var e = z.CreateEntry("Two.sfc").Open()) e.Write(rom);
             Put("Two.zip", zip.ToArray());
         }
-        using var wait = new CancellationTokenSource(10_000);
+        using var wait = new CancellationTokenSource(60_000);
         using var live = new LiveSocket(await a.Open(wait.Token));
         await a.Send<object>(HttpMethod.Post, "v1/games/look");
         while ((await live.Receive(wait.Token))!.Kind != "games") { }

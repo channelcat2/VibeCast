@@ -2,6 +2,9 @@
 // The curtains hang in space: a ray of sight goes up through them, so they come nearer over our heads and lean together far away.
 
 Texture2D<float4> Trees : register(t1);  // Eight spruces beside each other, and below them the same ones half as large, four times. tools/NorthernTrees grows them.
+Texture2D<float4> Range : register(t2);  // The mountains, 4 screens' heights wide: their light from the left, from the right and from the whole sky, and where they are solid.
+Texture2D<float4> Air : register(t3);    // How much air lies before them.
+Texture2D<float4> Stars : register(t4);  // The true stars, and the Milky Way in the fourth number.
 
 static const float Shore = 0.63;
 
@@ -42,37 +45,18 @@ float3 aurora(float2 p, float t, float chance, int steps)
 
 float3 sky(float2 p, float t, float px, float chance, bool fine)
 {
+    float rise = Shore - p.y;
     float3 c = lerp(rgb(0x02040C), rgb(0x0A2236), pow(saturate(p.y / Shore), 1.7));
     c += float3(0.006, 0.045, 0.036) * smoothstep(0.25, Shore, p.y);
     float3 far = aurora(p, t, chance, fine ? 22 : 11);
-    if (fine)
-    {
-        // The band of the milky way, with dust in its middle.
-        float2 q = mul(turn(0.62), p - float2(0.30, 0.16));
-        float n = clouds(q * float2(4, 8), 5), band = exp(-q.y * q.y * 30), dust = smoothstep(0.42, 0.66, clouds(q * float2(6, 15) + 9, 4)) * exp(-q.y * q.y * 160);
-        float hide = saturate(1 - dot(far, 0.9));
-        c += (float3(0.050, 0.055, 0.085) + float3(0.05, 0.02, 0.01) * n) * band * n * (1 - 0.75 * dust) * hide;
-        float3 s = stars(p * 74, 0.24 + 0.5 * band, t) * 0.30 + stars(p * 40, 0.26 + 0.3 * band, t) * 0.55 + stars(p * 17 + 40, 0.10, t) * 0.9;
-        c += (s * hide + falling(p, t, px)) * smoothstep(Shore, Shore - 0.22, p.y);
-    }
+    // The stars pale where the lights are bright, and near the horizon, where more air takes them and makes them warmer.
+    float4 s = Stars.SampleLevel(Clamp, float2(p.x / 4 + 0.5, p.y / Shore), 0);
+    float hide = saturate(1 - dot(far, 1.1)); hide *= hide * smoothstep(0.015, 0.30, rise);
+    float3 light = s.rgb * s.rgb * lerp(float3(1.5, 1.15, 0.8), 1.5, smoothstep(0.05, 0.30, rise));
+    if (fine) light *= 1 + (noise(float3(p * 46, t * 1.7)) - 0.5) * lerp(1.1, 0.5, smoothstep(0.1, 0.5, rise)); // They twinkle more the lower they stand.
+    c += (light + s.a * s.a * float3(0.050, 0.058, 0.086)) * hide;
+    if (fine) c += falling(p, t, px) * smoothstep(0, 0.22, rise);
     return c + far;
-}
-
-/// Smooth chance without the small steps of the graphics card between two numbers. They would put teeth on the edge of a mountain.
-float even(float2 p)
-{
-    float2 i = floor(p), f = frac(p);
-    f = f * f * (3 - 2 * f);
-    float4 g = Chance.GatherRed(Wrap, (i + 1) / 256);
-    return lerp(lerp(g.w, g.z, f.x), lerp(g.x, g.y, f.x), f.y);
-}
-
-/// The upper edge of mountains at x: sharp ridges, and smaller ones on them.
-float ridge(float x, float seed, int n)
-{
-    float s = 0, a = 0.5, w = 1;
-    for (int k = 0; k < n; k++) { float g = 1 - abs(even(float2(x, seed + k * 3.7)) * 2 - 1); g *= g; s += g * a * w; w = saturate(g * 1.4 + 0.25); x = x * 2.07 + 5.3; a *= 0.5; }
-    return s;
 }
 
 /// What the curtains give to a tree from its left, from its right and from the whole sky.
@@ -127,22 +111,15 @@ float3 wood(float3 c, float2 p, float up, float every, float tall, float bare, f
 /// All that stands between the sky and the water. up is the height over the shore.
 float3 land(float3 c, float2 p, float up, float px, float3 glow, Lamps by, float t, bool fine)
 {
-    // Three rows of mountains. Air lies between them.
-    [loop] for (int k = 0; k < 3; k++)
+    // The mountains, with air before those that are far. Snow takes the colours of the lights, each slope from its own side of the sky.
+    [branch] if (up < 0.312)
     {
-        float scale = 1.5 + k * 0.75, seed = 11 + k * 23, x = p.x * scale + k * 4.1 + 0.6;
-        float tall = k == 0 ? 0.245 : k == 1 ? 0.150 : 0.085;
-        float edge = tall * (0.25 + 1.05 * ridge(x, seed, 6)) * (0.70 + 0.30 * smoothstep(0.0, 0.7, abs(p.x + 0.1)));
-        if (up > edge + px) continue;
-        // Slopes that look to the left take the light of the sky, by the shape of the edge above them.
-        float down = (edge - up) / tall, lean = (ridge(x + 0.05 + down * 0.10, seed, 4) - ridge(x - 0.05 + down * 0.10, seed, 4)) * 6;
-        float grain = clouds(float2(p.x * 26 * scale + down * 5, up * 34 * scale), 4), gully = noise(float2(p.x * 40 * scale + down * 9 * (noise(p.xx * 30) - 0.5), down * 3 + seed));
-        float lit = saturate(0.40 + lean * 0.9 + (gully - 0.5) * 0.9 + (grain - 0.5) * 1.6);
-        float snow = smoothstep(0.90, 0.55, down * 0.9 + (grain - 0.5) * 1.5 + (1 - lit) * 0.45);
-        float3 rock = lerp(rgb(0x060D18), rgb(0x142434), grain), white = lerp(rgb(0x152A40), rgb(0x5E86A0), lit) * 0.55 + glow * lit * 0.42;
-        float3 m = lerp(rock + glow * 0.05 * lit, white, snow * 0.92);
-        m = lerp(m, rgb(0x0C2434) + glow * 0.16, (k == 0 ? 0.42 : k == 1 ? 0.24 : 0.10) + 0.35 * exp(-up * 34));
-        c = lerp(c, m, inside(up - edge, px));
+        float2 u = float2(p.x / 4 + 0.5, 1 - up / 0.3125);
+        float4 m = Range.SampleLevel(Clamp, u, 0); float far = Air.SampleLevel(Clamp, u, 0).r;
+        m.rgb *= m.rgb;
+        float3 pale = float3(0.16, 0.00, 0.17), l = by.left * 1.05 + by.left.g * pale, r = by.right * 1.05 + by.right.g * pale;
+        float3 lit = m.r * (l + float3(0.022, 0.042, 0.075)) + m.g * (r + float3(0.008, 0.016, 0.034)) + m.b * (by.all * 0.55 + float3(0.012, 0.030, 0.056));
+        c = c * (1 - m.a) + lerp(lit, (rgb(0x0C2434) + glow * 0.14) * m.a, saturate(far * 0.60 - 0.04));
     }
     // Woods on the other side, and spruces nearer by. The farther, the more air lies before them.
     float side = abs(p.x + 0.06), low = 0.010 + 0.016 * noise(float2(p.x * 3.1, 5)), bank = 0.007 + 0.022 * smoothstep(0.30, 0.95, side) + 0.007 * noise(float2(p.x * 5 + 4, 6));
@@ -210,8 +187,6 @@ float4 Show(Point v) : SV_Target
         float back = lerp(0.88, 0.40, smoothstep(0, 0.36, under));
         c = c * back + rgb(0x03131C) * (1 - back) + glow * 0.045 * (1 - back);
         c += glow * 0.55 * exp(-under * 85) * 0.5;
-        // Stars lie on it where it is calm.
-        c += stars(float2(p.x, under * 1.1) * 34 + 60, 0.10, t) * 0.22 * (1 - calm) * smoothstep(0.10, 0.25, under);
         // Our own shore: snow and dry grass, out of focus.
         float edge = 0.352 - 0.075 * smoothstep(0.35, 0.95, abs(p.x - 0.06)) - 0.018 * noise(float2(p.x * 4, 2)) - 0.006 * noise(float2(p.x * 17, 8));
         float grass = 0;

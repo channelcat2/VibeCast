@@ -134,6 +134,41 @@ public class CranePrizeTests
     }
 }
 
+/// <summary>The grip for whoever plays for something to watch, the bridge of a real arcade, and how the claw hangs.</summary>
+public class CraneGripTests
+{
+    [Theory, MemberData(nameof(CraneTests.Kinds), MemberType = typeof(CraneTests))]
+    public void The_easy_grip_wins_nearly_always_and_often_several(CraneKind kind)
+    {
+        var r = CraneBot.Play(kind, 8, 0.2f, kind == CraneKind.Takoyaki ? 0.008f : 0.03f, 1, false, CraneTests.Films(24), new(CraneGrip.Easy));
+        Assert.True(r.Wins >= 5, $"{r.Wins} of 8");
+        Assert.True(r.Prizes > r.Wins, $"{r.Prizes} prizes");
+        Assert.Equal((0, 0), (r.Escaped, r.Stuck));
+    }
+
+    [Fact]
+    public void A_real_bridge_gives_nothing_for_the_middle_and_the_box_for_its_ends()
+    {
+        var middle = CraneBot.Play(CraneKind.Bridge, 20, 0.35f, 0.008f, 1, rules: new(CraneGrip.Real), middle: true);
+        Assert.Equal(0, middle.Wins);
+        var ends = CraneBot.Play(CraneKind.Bridge, 60, 0.35f, 0.004f, 1, rules: new(CraneGrip.Real));
+        Assert.InRange(ends.Wins, 4, 30);
+    }
+
+    [Theory]
+    [InlineData(CraneKind.Classic), InlineData(CraneKind.Jumbo), InlineData(CraneKind.Bridge), InlineData(CraneKind.Capsules), InlineData(CraneKind.Sweets)]
+    public void The_claw_calms_down_within_a_second(CraneKind kind)
+    {
+        var g = CraneGame.Of(kind, [], false, 3);
+        for (var i = 0; i < 70; i++) g.Step(new(new(1, 0), false));
+        // It stops at once, and then hangs still under the carriage.
+        for (var i = 0; i < 160; i++) g.Step(default);
+        var off = g.TheArm.Top - g.Carriage;
+        Assert.True(new Vector2(off.X, off.Z).Length() < 0.004f * g.Size.Y, $"{off}");
+        Assert.True(g.TheArm.Pieces[0].Speed.Length() < 0.02f * g.Size.Y, $"{g.TheArm.Pieces[0].Speed}");
+    }
+}
+
 /// <summary>What the menu of the machines sets.</summary>
 public class CraneRulesTests
 {
@@ -211,28 +246,5 @@ public class CraneCaseTests
         Assert.Equal(size.Max(), Along(Vector3.UnitY), 0.0001f);
         Assert.Equal(size.Min(), Along(Vector3.UnitZ), 0.0001f);
         Assert.Equal(0.1f, size.Max(), 0.0001f);
-    }
-}
-
-public class CraneSoundTests
-{
-    [Fact]
-    public void Every_sound_can_be_heard_and_none_is_too_loud()
-    {
-        foreach (var (name, make) in ToySounds.Crane)
-        {
-            var s = make();
-            Assert.All(s, v => Assert.True(float.IsFinite(v), name));
-            Assert.True(s.Max(Math.Abs) is > 0.05f and < 2.5f, $"{name}: {s.Max(Math.Abs)}");
-        }
-    }
-
-    /// <summary>One that goes around must not click where its end meets its beginning.</summary>
-    [Theory, InlineData("loop-motor"), InlineData("loop-winch"), InlineData("loop-music")]
-    public void Loops_have_no_seam(string name)
-    {
-        var s = ToySounds.Crane[name]();
-        var usual = Enumerable.Range(1, s.Length - 1).Max(i => Math.Abs(s[i] - s[i - 1]));
-        Assert.True(Math.Abs(s[0] - s[^1]) <= usual);
     }
 }

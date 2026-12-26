@@ -52,8 +52,8 @@ public sealed class Playback
     private readonly Chip _skipChip;
     private const double BarHeight = 360;
     private readonly TextBlock _title = Ui.Label("", 34, bold: true), _sub = Ui.Label("", 21, Ui.Dim), _state = Ui.Label("", 24, Ui.Accent, true);
-    private readonly TextBlock _now = Ui.Label("0:00", 25, bold: true), _left = Ui.Label("", 22, Showcase.Soft);
-    private readonly StackPanel _times;
+    private readonly TextBlock _now = Ui.Label("0:00", 25, bold: true), _left = Ui.Label("", 22, Showcase.Soft), _ends = Ui.Label("", 22, Showcase.Soft);
+    private readonly Whole _times;
     private readonly ScaleTransform _knobSize = new(), _open = new();
     private bool _hovering;
     private readonly StackPanel _facts = new();
@@ -125,16 +125,20 @@ public sealed class Playback
         _scrub.LostMouseCapture += (_, _) => EndScrub();
         _scrub.MouseLeave += (_, _) => { if (!_dragging) HideHover(); };
         _state.HorizontalAlignment = HorizontalAlignment.Right;
-        foreach (var t in new[] { _now, _left }) System.Windows.Documents.Typography.SetNumeralAlignment(t, FontNumeralAlignment.Tabular); // So that the seconds do not make it tremble.
+        foreach (var t in new[] { _now, _left, _ends }) System.Windows.Documents.Typography.SetNumeralAlignment(t, FontNumeralAlignment.Tabular); // So that the seconds do not make it tremble.
         _left.Margin = new Thickness(18, 0, 0, 0);
-        _now.VerticalAlignment = _left.VerticalAlignment = VerticalAlignment.Center;
-        _times = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Height = 82, Margin = new Thickness(0, 6, 0, 0), Children = { _now, _left } };
+        _now.VerticalAlignment = _left.VerticalAlignment = _ends.VerticalAlignment = VerticalAlignment.Center;
+        _times = new Whole { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Height = 82, Margin = new Thickness(30, 6, 0, 0), Children = { _now, _left, _ends } };
+        // What stands at the end of a line gets only the room that is left there, so that nothing lies over anything in a narrow window.
+        DockPanel.SetDock(_buttons, Dock.Left);
+        DockPanel.SetDock(_state, Dock.Right);
+        _state.Margin = new Thickness(24, 0, 0, 0);
         _bar = new OverlayWindow(window, new Border
         {
             Background = MakeShade(),
             Padding = new Thickness(70, 70, 70, 26),
             VerticalAlignment = VerticalAlignment.Stretch,
-            Child = _controls = Ui.Stack(_names = Ui.Stack(new Grid { Children = { _title, _state } }, _sub), new Canvas { Children = { _hover } }, _scrub, new Grid { Children = { _buttons, _times } }),
+            Child = _controls = Ui.Stack(_names = Ui.Stack(new DockPanel { Children = { _state, _title } }, _sub), new Canvas { Children = { _hover } }, _scrub, new DockPanel { Children = { _buttons, _times } }),
         });
         _controls.VerticalAlignment = VerticalAlignment.Bottom;
         _names.RenderTransform = new TranslateTransform();
@@ -237,7 +241,7 @@ public sealed class Playback
         _server = server;
         Active = true;
         _started = _pictured = _paused = _dragging = _onButtons = _over = false; // An episode may come right after another one.
-        (_spu, _marker, _passed) = (null, null, null);
+        (_spu, _marker, _passed, _hushed) = (null, null, null, null);
         _heard = null;
         (_next, _tail, _stay, _peekWanted, _peekShown, _peek.Source) = (null, null, false, -1, -1, null);
         HideHover();
@@ -269,6 +273,7 @@ public sealed class Playback
             if (full is null || MediaChoice.Best(full) is not { } choice) { await Fail("This title has no playable file."); return; }
             (_item, _choice) = (full, choice);
             var begins = at < full.Duration ? at.Value : fromStart ? 0 : full.ViewOffset;
+            if (air is not null) _air = air = Tv?.Fitted(full, air) ?? air;
             Hold(air?.At(DateTime.UtcNow) ?? begins);
             BuildButtons();
             PlaceTicks();
@@ -285,8 +290,8 @@ public sealed class Playback
             if (air is not null)
             {
                 Waits = true;
-                if (air.Start - DateTime.UtcNow > TimeSpan.FromSeconds(1)) Tv?.Rests();
-                while (air.Start - DateTime.UtcNow is { Ticks: > 0 } left)
+                if (air.Resumes(DateTime.UtcNow) - DateTime.UtcNow > TimeSpan.FromSeconds(1)) Tv?.Rests();
+                while (air.Resumes(DateTime.UtcNow) - DateTime.UtcNow is { Ticks: > 0 } left)
                 {
                     await Task.Delay(left < TimeSpan.FromMilliseconds(500) ? left : TimeSpan.FromMilliseconds(500));
                     if (run != _run) return;
@@ -341,6 +346,26 @@ public sealed class Playback
     internal bool Waits { get; private set; }
     /// <summary>From a channel, here or at the host of the party. Plex is told nothing of it: no place, and not that it was watched.</summary>
     internal bool OnAir => _air is not null || Tv?.FromHost == true;
+
+    /// <summary>The film stands still while a break of its channel has the screen and the speakers.</summary>
+    internal void Interrupt(bool on)
+    {
+        if (!_started || Player is not { } p) return;
+        _paused = on;
+        // What goes to the receiver undecoded keeps the output for itself, also while it is paused.
+        if (on && SendsSound && p.AudioTrack is > -1 and var track) { _hushed = track; p.SetPause(true); p.SetAudioTrack(-1); return; }
+        if (!on && _hushed is { } back) { _hushed = null; p.SetAudioTrack(back); }
+        p.SetPause(on);
+    }
+    private int? _hushed;
+    /// <summary>The same for a film that has gone into the corner.</summary>
+    internal void GoOnSmall()
+    {
+        if (Player is not { } p) return;
+        if (_hushed is { } back) { _hushed = null; p.SetAudioTrack(back); }
+        _paused = false;
+        p.SetPause(false);
+    }
 
     /// <summary>The picture is gone, and the next one is about to be chosen. The film before is no longer heard.</summary>
     internal async Task Blank()
@@ -518,6 +543,7 @@ public sealed class Playback
         var (top, bottom) = ((int)Math.Round(_rows * _bars.Top * share) & ~1, (int)Math.Round(_rows * _bars.Bottom * share) & ~1);
         p.CropGeometry = _cropped ? $"0+{top}+0+{bottom}" : null; // What to leave out at the left, top, right and bottom. VLC 3 miscalculates the other way of saying it, with a size and a place.
         if (_cropped || _filter is not null) (_filter ??= new(_host.Handle, _window.FilterFailed)).Watch(_cropped ? () => On(ShowWhole) : null);
+        TellSize();
     }
 
     /// <summary>Something of the picture is in the bars after all, such as a scene for IMAX. From now on this film is shown whole, so that its size changes once at most.</summary>
@@ -601,13 +627,26 @@ public sealed class Playback
     /// <summary>For checks.</summary>
     internal string? Filtered => _filter?.Describe();
 
+    /// <summary>Some filters work on the film's own pixels, and not on those of the screen.</summary>
+    private void TellSize()
+    {
+        if (_filter is null || Player is not { } p) return;
+        uint w = 0, h = 0;
+        _filter.Made = p.Size(0, ref w, ref h) && w > 0 && h > 0 ? ((int)w, (int)Math.Round(h * (_cropped ? _bars.Height : 1))) : default;
+    }
+
+    /// <summary>The film or episode, and its series, as this Plex server calls them.</summary>
+    internal Watched Watched => new("plex", _item is { RatingKey.Length: > 0 } i ? $"{_settings.ServerId}/{i.RatingKey}" : null, _item is { Type: "episode", GrandparentRatingKey: { Length: > 0 } show } ? $"{_settings.ServerId}/{show}" : null);
+
     /// <summary>Puts the chosen filter on the film, or takes it off. Shows at once, also while the film is paused.</summary>
     public void UseFilter()
     {
         if (_filter is null) return;
-        var filter = _window.Plugins.Filters.FirstOrDefault(f => f.Id == _settings.FilmFilter.Filter);
+        TellSize();
+        var choice = _settings.VideoFilters.Find(Watched).Choice;
+        var filter = _window.Plugins.Filters.FirstOrDefault(f => f.Id == choice.Filter);
         _filter.HdrFilm = _choice?.Hdr is HdrKind.Hdr10 or HdrKind.Hlg or HdrKind.DolbyVision;
-        try { _filter.Use(filter, filter?.Values(_settings.FilmFilter)); }
+        try { _filter.Use(filter, filter?.Values(choice)); }
         catch (Exception e) { _window.FilterFailed(filter!, e); }
     }
 
@@ -707,7 +746,8 @@ public sealed class Playback
     /// Does what takes long before a film can begin, while something else is on the screen: it reads what there is of it, and the screen and the sound
     /// change to what it needs. Only the refresh rate waits, for whatever is on now has to move smoothly.
     /// </summary>
-    public async void Ready(PlexServer server, PlexItem item)
+    /// <returns>Done when the screen has what it needs. A real one is black for some seconds while it changes over.</returns>
+    public async Task Ready(PlexServer server, PlexItem item)
     {
         if (Active || Ending || Small) return;
         var turn = ++_readies;
@@ -724,10 +764,12 @@ public sealed class Playback
             if (Gone()) return;
             if (choice.Hdr is not (HdrKind.Hdr10 or HdrKind.Hlg or HdrKind.DolbyVision)) await _window.Hdr.Off();
             else if (_settings.AutoHdr) await _window.Hdr.On(_window.Display.Device);
-            if (!Gone()) await Engine();
+            if (!Gone()) _ = Warm();
         }
         catch (Exception e) when (Errors.IsNetwork(e) || e is VLCException) { } // Whoever starts it hears of it.
     }
+
+    private async Task Warm() { try { await Engine(); } catch (VLCException) { } }
 
     /// <summary>It doesn't begin after all.</summary>
     public void Unready()
@@ -743,7 +785,7 @@ public sealed class Playback
 
     /// <summary>Until it has a picture, another one stays. The controls only come up when that takes long.</summary>
     internal bool Behind { get; set; }
-    private const int BehindMs = 3500;
+    private const int BehindMs = 6000;
 
     private async Task PrepareDisplay(MediaChoice choice)
     {
@@ -770,7 +812,7 @@ public sealed class Playback
             _refreshChanged = true;
             await Task.Delay(800);
         }
-        InputLog.Note(FormattableString.Invariant($"A film begins: {choice.Hdr}, {choice.Video?.FrameRate:0.###} pictures a second, the screen went from {before} to {Displays.CurrentHz(device)} Hz. In ms: Atmos {sound}, speakers {speakers - sound}, HDR {hdr - speakers}, refresh rate {clock.ElapsedMilliseconds - hdr}"));
+        InputLog.Note(FormattableString.Invariant($"A film begins: {choice.Hdr}, {choice.Media.Width}x{choice.Media.Height}, {choice.Video?.FrameRate:0.###} pictures a second, the screen went from {before} to {Displays.CurrentHz(device)} Hz. In ms: Atmos {sound}, speakers {speakers - sound}, HDR {hdr - speakers}, refresh rate {clock.ElapsedMilliseconds - hdr}"));
     }
 
     private void OnPlaying(VlcEngine e)
@@ -790,6 +832,7 @@ public sealed class Playback
     {
         if (_pictured || !_started) return;
         _pictured = true;
+        TellSize();
 #if DEBUG
         Dev.Mark("pictured");
         Dev.Note("pictured");
@@ -1126,7 +1169,7 @@ public sealed class Playback
     private void Tick()
     {
         var now = Environment.TickCount64;
-        if (Behind && now - _began > BehindMs) { Behind = false; ShowBar(); }
+        if (Behind && !_pictured && now - _began > BehindMs) { Behind = false; ShowBar(); }
         if (_seekTarget is not null && !_dragging && !_seek.IsEnabled && now > _seekHoldUntil) _seekTarget = null;
         LetGo(now);
         if (_started && !_paused && now - _lastReport > ReportEveryMs) Report("playing");
@@ -1268,12 +1311,12 @@ public sealed class Playback
 
     internal void TogglePause()
     {
-        if (!_started) ShowBar();
+        if (!_started || Tv?.Resting == true) ShowBar(); // Nobody pauses commercials.
         else if (!Refuses()) { SetPaused(!_paused); if (_paused) _window.Together.Suggest(); }
     }
 
-    /// <summary>Goes on, where the person here decides about that.</summary>
-    public void Resume() { if (Fixed?.Invoke() != true) SetPaused(false); }
+    /// <summary>Goes on, where the person here decides about that. Not under commercials, for it would be heard with them.</summary>
+    public void Resume() { if (Fixed?.Invoke() != true && Tv?.Resting != true) SetPaused(false); }
 
     public bool Paused => _paused;
 
@@ -1602,7 +1645,8 @@ public sealed class Playback
         _state.Text = !_started ? "Loading…" : _paused ? "Paused" : _buffering ? "Buffering…" : "";
         var (pos, len) = (Position, Length);
         _now.Text = Ui.Time(pos);
-        _left.Text = len > 0 ? $"{Ui.Time(len - pos)} left   ·   ends at {DateTime.Now.AddMilliseconds(len - pos):t}" : "";
+        _left.Text = len > 0 ? $"{Ui.Time(len - pos)} left" : "";
+        _ends.Text = len > 0 ? $"   ·   ends at {DateTime.Now.AddMilliseconds(len - pos):t}" : "";
         if (_paused != _pauseDrawn) BuildButtons();
         PlaceFill(len > 0 ? Math.Clamp((double)pos / len, 0, 1) * _track.ActualWidth : 0);
     }

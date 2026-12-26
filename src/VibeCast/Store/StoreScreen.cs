@@ -125,6 +125,7 @@ internal sealed class StoreScreen : Screen
         _scene.Aimed += (place, goes) => Dispatcher.BeginInvoke(() => OnAimed(place, goes));
         _scene.Met += goes => Dispatcher.BeginInvoke(() => OnMet(goes));
         _scene.Whole += () => Dispatcher.BeginInvoke(() => OnOpen(false));
+        _scene.Filled += () => Dispatcher.BeginInvoke(() => _stage?.Filled.TrySetResult());
         _scene.Black += () => Dispatcher.BeginInvoke(() => OnOpen(true));
         _scene.Broken += () => Dispatcher.BeginInvoke(() => { if (_closed) return; _wide.Children.Clear(); _scene?.Dispose(); (_scene, _view) = (null, null); Say("The store can't be shown on this graphics card."); });
         _scene.Start();
@@ -186,7 +187,7 @@ internal sealed class StoreScreen : Screen
     internal bool Follow(Browsing sees)
     {
         if (_scene is null || _plan is null || _spots is null || StoreParty.Read(sees, Server) is not { } at) return false;
-        if (_stage is not null || sees.Place == StoreShow.Place) return true; // See Join.
+        if (_stage is not null || _home is not null || sees.Place == StoreShow.Place) return true; // See Join.
         // While they walk freely, one sees through their eyes.
         if (at.Walks is { } pose)
         {
@@ -204,7 +205,8 @@ internal sealed class StoreScreen : Screen
     /// <summary>Whether somebody sees it, and how large it is.</summary>
     private void Watch()
     {
-        if (IsVisible && !_closed && _from != _window.Shop.Host && _window.PagesVisible && _window.Page == this && _stage is null) { Again(); return; }
+        if (IsVisible && !_closed && _from != _window.Shop.Host && _window.PagesVisible && _window.Page == this && _stage is null && _home is null) { Again(); return; }
+        if (_played is not null && _home is null && _window.PagesVisible) Return(); // The film went somewhere else, so nobody saw it go back into its box.
         Meet();
         Join();
         if (_scene is null || _view is null) return;
@@ -218,7 +220,8 @@ internal sealed class StoreScreen : Screen
             if (!_over && !_legs.Idle(Environment.TickCount64)) _window.Used();
             Report();
         }
-        _scene.Visible = IsVisible && !_closed && (_window.PagesVisible || Opened) && _window.Page == this;
+        _scene.Visible = IsVisible && !_closed && (_window.PagesVisible || Opened || _home is not null || _early) && _window.Page == this;
+        if (_window.PagesVisible) _early = false;
         var scale = _view.ActualHeight * _window.UiScale * VisualTreeHelper.GetDpi(this).DpiScaleX / 1080;
         if (Math.Abs(scale - _scale) < 0.002 || scale < 0.05) return;
         _scale = scale;
@@ -227,7 +230,37 @@ internal sealed class StoreScreen : Screen
         Hints();
     }
 
-    public override void OnShown() => Watch();
+    public override void OnShown() { _scene?.Veil(false); Watch(); }
+
+    /// <summary>It gets dark for a moment before another page comes, which would be there with a jump otherwise.</summary>
+    private async void Under(Action open)
+    {
+        if (_scene is null || _veils) return;
+        _veils = true;
+        _scene.Veil(true);
+        await Task.Delay(150);
+        _veils = false;
+        if (_closed) return;
+        if (_window.Page == this && _window.PagesVisible) open();
+        if (_window.Page == this) _scene?.Veil(false);
+    }
+    private bool _veils;
+
+    /// <summary>The box in the hand, where a film goes back to that was not in the viewing room.</summary>
+    public override (Rect Area, ImageSource? Image)? Picture
+    {
+        get
+        {
+            if (!_taken || _view is null || _scene?.Held() is not { } at || !_view.IsVisible) return null;
+            at.Scale(_view.ActualWidth, _view.ActualHeight);
+            return (_view.TransformToAncestor(_window.Root).TransformBounds(at), null);
+        }
+    }
+
+    /// <summary>Gets dark before a film opens that doesn't go to the viewing room.</summary>
+    internal async Task Dim() { if (_scene is null) return; _scene.Veil(true); await Task.Delay(150); }
+    /// <summary>There again behind the film, which is on its way back.</summary>
+    internal void Reappear() { _early = true; _scene?.Veil(false); Watch(); }
 
     public override void Close()
     {
@@ -259,6 +292,13 @@ internal sealed class StoreScreen : Screen
         public string? Part;
         public bool Open, Ends;
         public long OpenAt;
+        /// <summary>When it began, and when the button was last pressed that doesn't wait.</summary>
+        public long Since = Environment.TickCount64, Pressed = Environment.TickCount64;
+        /// <summary>The film is on the television, and then in the whole window.</summary>
+        public StoreFilm? Film;
+        /// <summary>Who sat there, and sits there again afterwards.</summary>
+        public List<StoreGuest> Guests = [];
+        public readonly TaskCompletionSource Filled = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public readonly TaskCompletionSource Dark = new(TaskCreationOptions.RunContinuationsAsynchronously);
     }
     private Stage? _stage;
@@ -277,26 +317,47 @@ internal sealed class StoreScreen : Screen
     internal bool Stages(PlexItem? item, bool all, Action go)
     {
         if (_closed || _scene is null) return false;
+        if (_home is not null || _played is not null) Return(); // Something else begins already.
         if (_stage is { } on)
         {
             if (on.Open) return false;
             if (on.By is null && !Has(item)) { Return(); return false; } // The party has something else on.
-            // Whoever has chosen it goes on already.
-            (on.Go, on.Ends) = (go, true);
+            // Whoever has chosen it goes on already. When that is only a moment ahead, this one still sees all of it.
+            on.Go = go;
+            if (_scene.Left < 2) return true;
+            on.Ends = true;
             _scene.Darken();
             return true;
         }
-        if (!_window.Settings.StoreShow || !_scene.Runs || (item is null ? !_taken : !Has(item))) return false;
+        if (!_window.Settings.StoreShow) return false;
+        if (!_scene.Runs || (item is null ? !_taken : !Has(item)))
+        {
+            Log($"no viewing room for {(item is null ? "what was chosen" : $"a {item.Type}")}: the store {(_scene.Runs ? "draws" : "doesn't draw")}, a box is {(_taken ? "" : "not ")}in the hand");
+            return false;
+        }
         Show(new(_at, null, all && _window.Together.Party is not null) { Go = go, Part = item?.Type == "episode" ? item.DisplaySubtitle : null }, 0);
-        if (item is not null) _window.Playback.Ready(_window.Server, item);
+        if (item is not null) Prepare(item);
         return true;
     }
+
+    private static void Log(string line) => PluginManager.Log(AppId, line);
+
+    /// <summary>The screen changes to what the film needs while it is dark, between the store and the room. A real one is black for some seconds then, and nobody would see the room.</summary>
+    private async void Prepare(PlexItem film)
+    {
+        var scene = _scene;
+        scene?.Hold(true);
+        await Task.WhenAny(_window.Playback.Ready(_window.Server, film), Task.Delay(ScreenMs));
+        scene?.Hold(false);
+    }
+    private const int ScreenMs = 7000;
 
     private void Show(Stage stage, float late)
     {
         _stage = stage;
         Free();
-        _scene!.Show(new(stage.Place, stage.All ? Guests() : [], late));
+        if (stage.All) stage.Guests = Guests();
+        _scene!.Show(new(stage.Place, stage.Guests, late));
         Report();
         Hints();
         Now();
@@ -361,22 +422,77 @@ internal sealed class StoreScreen : Screen
         Take(true);
         var stage = new Stage(place, by, true);
         Show(stage, late);
-        try { if (Title(place) is { Series: false } film && await Mine(film) is { } mine && _stage == stage) _window.Playback.Ready(_window.Server, mine); }
+        try { if (Title(place) is { Series: false } film && await Mine(film) is { } mine && _stage == stage) Prepare(mine); }
         catch (Exception e) when (Errors.IsNetwork(e) || e is OperationCanceledException) { }
     }
 
     /// <summary>The picture of the television fills the window, or all is dark because somebody didn't want to wait.</summary>
     private void OnOpen(bool dark)
     {
+        if (_home is { } home) { if (dark) home.TrySetResult(); return; }
         if (_closed || _stage is not { } on) return;
         if (dark) on.Dark.TrySetResult();
         if (on.Open || dark && !on.Ends) return;
+        Log(FormattableString.Invariant($"viewing room: {StoreWords.Kind(_plan!.Formats[on.Place].Medium)}, {(on.Ends ? on.Go is not null && on.By is null ? "skipped" : "ended early" : "whole")} after {(Environment.TickCount64 - on.Since) / 1000.0:0.0} s"));
         (on.Open, on.OpenAt) = (true, Environment.TickCount64);
         Hints();
         var go = on.Go;
         on.Go = null;
         go?.Invoke();
     }
+
+    /// <summary>The film can be seen on the television, for nobody has skipped it.</summary>
+    internal bool Airs => _scene is not null && _stage is { Open: true, Ends: false };
+
+    /// <summary>The film plays on the television, and then the view moves in until it fills the window.</summary>
+    internal async Task Play(StoreFilm film)
+    {
+        if (_scene is null || _stage is not { } on) return;
+        on.Film = film;
+        _scene.Plays(film);
+        await Task.WhenAny(on.Filled.Task, on.Dark.Task, Task.Delay(9000));
+        film.Let();
+    }
+
+    /// <summary>The film goes somewhere else from the television. Where it is seen now.</summary>
+    internal Glide.Look? Give() => _stage?.Film?.Let();
+
+    /// <summary>Somebody doesn't want to wait until the film fills the window.</summary>
+    internal void Hurry() => _scene?.Hurry();
+
+    /// <summary>The film has the whole window now. The room waits for its end, with the box still in the hand.</summary>
+    internal void Leaves()
+    {
+        if (_stage is not { } on) return;
+        (_stage, _played) = (null, on);
+        _scene?.Say(StoreText.Show, null);
+        Watch();
+        Report();
+    }
+    private Stage? _played;
+    private TaskCompletionSource? _home;
+    private bool _early;
+
+    /// <summary>It can go back into its box where one sees it.</summary>
+    internal bool Homes(PlexItem? film) => !_closed && _scene is not null && _played is { } on && _taken && _at == on.Place && _window.Settings.StoreShow && Has(film);
+
+    /// <summary>The page comes into view, and nobody is at the shelf yet. <see cref="Home"/> has to follow.</summary>
+    internal void Expect() => _home = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    /// <summary>Out of the television, back into the box, and to the shelf. Any button goes there at once.</summary>
+    /// <param name="film">Null when it has ended, and the room comes out of the dark.</param>
+    internal async Task Home(StoreFilm? film)
+    {
+        if (_played is not { } on || _home is not { } home || _scene is null) return;
+        var there = _window.Together.Party is null ? [] : on.Guests.Where(g => _window.Together.Who(g.Key) is not null).ToList();
+        _scene.Show(new(on.Place, there.Count < 2 ? [] : there, 0, true, film));
+        Hints();
+        Watch();
+        await Task.WhenAny(home.Task, Task.Delay(8000));
+        film?.Let();
+        if (_home == home) Return();
+    }
+    internal void SkipHome() { if (_home is not null) _scene?.Darken(); }
 
     /// <summary>The film is there.</summary>
     internal async Task Darken()
@@ -389,15 +505,18 @@ internal sealed class StoreScreen : Screen
     /// <summary>Back to the shelf.</summary>
     internal void Return()
     {
-        if (_stage is null) return;
-        _stage = null;
-        _window.Playback.Unready();
+        if (_stage is null && _played is null) return;
+        if (_stage is not null) _window.Playback.Unready();
+        _home?.TrySetResult();
+        var puts = _taken;
+        _early = _home is not null || _window.Playback.Ending; // The player still lets go of the film. Nobody has to wait in the dark for that.
+        (_stage, _played, _home) = (null, null, null);
         if (_closed) return;
         _taken = false;
         _walks = false;
         _goes++;
         _scene?.Go(_at);
-        _scene?.Return();
+        _scene?.Return(puts);
         _scene?.Say(StoreText.Show, null);
         Watch();
         Tell();
@@ -410,7 +529,13 @@ internal sealed class StoreScreen : Screen
     {
         if (_stage is not { } on) return;
         if (key == Nav.Back) { if (!on.Open || on.By is not null) Return(); return; }
-        if (key is not (Nav.Select or Nav.PlayPause or Nav.Play) || on.By is not null || on.Open || on.Ends) return;
+        if (key is not (Nav.Select or Nav.PlayPause or Nav.Play) ) return;
+        // A button that is still held, or pressed twice, is no wish to skip.
+        var (now, before) = (Environment.TickCount64, on.Pressed);
+        on.Pressed = now;
+        if (now - before < 600) return;
+        if (on.Open) { if (!on.Ends) Hurry(); return; }
+        if (on.By is not null || on.Ends) return;
         on.Ends = true;
         _scene?.Darken();
     }
@@ -603,7 +728,7 @@ internal sealed class StoreScreen : Screen
         var leg = step ?? (key switch { Key.Up => Arrow(Nav.Up), Key.Down => Arrow(Nav.Down), _ => null });
         if (leg is not { } l) return false;
         if (!down) return _legs.Hold(l, false);
-        if (_scene is null || _taken || _over || _stage is not null || step is null && !ArrowsWalk || (Keyboard.Modifiers & ~ModifierKeys.Shift) != 0) return false;
+        if (_scene is null || _taken || _over || _stage is not null || _home is not null || step is null && !ArrowsWalk || (Keyboard.Modifiers & ~ModifierKeys.Shift) != 0) return false;
         _legs.Hold(l, true);
         _window.Used();
         if (step is not null && _view is { Grabbed: false } v) v.Grabbed = true;
@@ -635,7 +760,11 @@ internal sealed class StoreScreen : Screen
         if (item is not null)
         {
             StoreLibrary.Forget();
-            if (item.Type is "show" or "season") Details.Open(_window, item); else _window.Play(item, fromStart);
+            if (item.Type is "show" or "season") { Under(() => Details.Open(_window, item)); return; }
+            // The button for playing works at the shelf too. It is still a box that goes to the viewing room.
+            if (!_taken) Take(true);
+            _full ??= item;
+             _window.Play(item, fromStart);
             return;
         }
         // It is only in the library of the host. A film can still be suggested to the party, for whoever can open it.
@@ -667,7 +796,7 @@ internal sealed class StoreScreen : Screen
     private void Hints()
     {
         if (_scene is null || _scale <= 0 || _at < 0) return;
-        if (_led || _stage is { } s && (s.By is not null || s.Open)) { _scene.Say(StoreText.Hints, null); return; } // The buttons are not for this page.
+        if (_led || _home is not null || _played is not null || _stage is { } s && (s.By is not null || s.Open)) { _scene.Say(StoreText.Hints, null); return; } // The buttons are not for this page.
         var play = Title(_at).Series ? "Episodes" : "Play";
         FrameworkElement row;
         var roams = _walks && !_taken;
@@ -701,6 +830,7 @@ internal sealed class StoreScreen : Screen
     public override bool OnNav(Nav key)
     {
         if (_scene is null || _plan is null) return false;
+        if (_home is not null) { SkipHome(); return true; }
         if (_stage is not null) { OnStage(key); return true; }
         if (_taken)
             switch (key)
@@ -750,7 +880,7 @@ internal sealed class StoreScreen : Screen
         var film = item.Type is "movie" or "episode";
         yield return new(film ? item.ViewOffset > 0 ? "Resume" : "Play" : "Episodes", () => Play(), Then.Leave) { Icon = MenuIcons.Play };
         if (film && item.ViewOffset > 0) yield return new("Play from start", () => Play(true), Then.Leave) { Icon = MenuIcons.Play };
-        if (item.Type == "movie") yield return new("Details", () => Details.Open(_window, item), Then.Leave) { Icon = MenuIcons.About, Help = "Cast, trailers and similar titles." };
+        if (item.Type == "movie") yield return new("Details", () => Under(() => Details.Open(_window, item)), Then.Leave) { Icon = MenuIcons.About, Help = "Cast, trailers and similar titles." };
     }
 
     /// <summary>For the box in the hand.</summary>
@@ -772,13 +902,14 @@ internal sealed class StoreScreen : Screen
     private void OnMouse(float x, float y)
     {
         if (_scene is null || _view is null) return;
-        if (_stage is not null) { _view.Hand = false; return; }
+        if (_stage is not null || _home is not null) { _view.Hand = false; return; }
         _view.Hand = _scene.Hit(x, y) is not -1;
     }
 
     private void OnClick(float x, float y)
     {
         if (_scene is null || _window.Escape.IsOpen) return;
+        if (_home is not null) { SkipHome(); return; }
         if (_stage is not null) { OnStage(Nav.Select); return; }
         if (_view is { Grabbed: true }) { if (_aimed && !_taken) Take(true); return; }
         var hit = _scene.Hit(x, y);

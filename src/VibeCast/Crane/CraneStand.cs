@@ -407,24 +407,41 @@ internal sealed class CraneStand(CraneGame game, float x, int number)
         o.Blocks.Add(CraneShape.Of(new(at.X, y, at.Z + 0.037f * u), Quaternion.Identity, new Vector3(0.012f, 0.003f, 0.001f) * u, 0.002f * u, White, CranePaint.Lamp));
         var top = game.TheArm.Pieces[0];
         var (ta, tq) = Where(top, ahead);
-        var end = ta + Vector3.Transform(-top.Middle, tq);
+        // Where it is tied on: in the middle of the arm, or on the handle of a bucket.
+        var end = ta + Vector3.Transform(Vector3.Transform(game.TheArm.Top - top.At, Quaternion.Conjugate(top.Turn)), tq);
+        var up = Vector3.Transform(Vector3.UnitY, tq);
+        var k = game is TakoyakiGame ? 0.75f : u;
+        // It comes out of the trolley through a bush, so there is never a gap between them.
+        var from = new Vector3(at.X, y - 0.006f * u, at.Z);
         if (game is UfoGame)
         {
-            // A pole that comes out of a wider one.
-            o.Rods.Add(CraneShape.Rod(at, Vector3.Lerp(at, end, 0.5f), 0.0125f * u, White, CranePaint.Steel));
-            Inside.Rods.Add(CraneShape.Rod(Vector3.Lerp(at, end, 0.4f), end, 0.0085f * u, White, CranePaint.Chrome));
+            // A pole that comes out of a wider one. The head hangs in a joint under it, so it may lean while the pole stands.
+            o.Rods.Add(CraneShape.Rod(from, from - new Vector3(0, 0.016f * u, 0), 0.0185f * u, White, CranePaint.Black));
+            o.Rods.Add(CraneShape.Rod(from, Vector3.Lerp(from, end, 0.5f), 0.0125f * u, White, CranePaint.Steel));
+            Inside.Rods.Add(CraneShape.Rod(Vector3.Lerp(from, end, 0.4f), end, 0.0085f * u, White, CranePaint.Chrome));
+            Inside.Rods.Add(CraneShape.Rod(end + up * 0.010f * u, end, 0.0125f * u, White, CranePaint.Black));
             return;
         }
-        // A cord hangs through when the claw lies on something.
-        var far = Vector3.Distance(at, end);
-        var slack = Math.Max(0, Length(game) - far);
-        var last = at;
-        const int parts = 10;
+        o.Rods.Add(CraneShape.Rod(from, from - new Vector3(0, 0.014f * u, 0), 0.0125f * u, White, CranePaint.Steel));
+        o.Rods.Add(CraneShape.Rod(from - new Vector3(0, 0.014f * u, 0), from - new Vector3(0, 0.020f * u, 0), 0.0085f * u, White, CranePaint.Black));
+        // A sleeve on the arm that gets thinner towards the cord, as on every plug.
+        for (var i = 0; i < 4; i++) Inside.Rods.Add(CraneShape.Rod(end - up * 0.004f * k, end + up * (0.004f + 0.006f * i) * k, (0.0098f - 0.0014f * i) * k, White, CranePaint.Black));
+        // The cord leaves both of them straight, and hangs through when the claw lies on something.
+        var start = from - new Vector3(0, 0.012f * u, 0);
+        var far = Vector3.Distance(start, end);
+        var slack = Math.Max(0, Length(game) - Vector3.Distance(at, end));
+        var bend = Math.Min(0.35f * far, 0.055f * u + slack);
+        var (b1, b2) = (start - Vector3.UnitY * bend, end + up * bend);
+        var side = MathF.Sqrt(slack * Math.Max(far, 0.01f)) * 0.55f;
+        var last = start;
+        const int parts = 18;
         for (var i = 1; i <= parts; i++)
         {
-            var k = i / (float)parts;
-            var p = Vector3.Lerp(at, end, k) + new Vector3(MathF.Sin(k * MathF.PI) * MathF.Sqrt(slack * Math.Max(far, 0.01f)) * 0.55f, 0, 0);
-            Inside.Rods.Add(CraneShape.Rod(last, p, 0.0042f * u, White, CranePaint.Black));
+            var t = i / (float)parts;
+            var r = 1 - t;
+            var wave = MathF.Sin(t * MathF.PI);
+            var p = start * (r * r * r) + b1 * (3 * r * r * t) + b2 * (3 * r * t * t) + end * (t * t * t) + new Vector3(wave * wave * side, 0, 0);
+            Inside.Rods.Add(CraneShape.Rod(last, p, 0.0046f * k, White, CranePaint.Rubber));
             last = p;
         }
     }
@@ -448,6 +465,7 @@ internal sealed class CraneStand(CraneGame game, float x, int number)
             Aim = new(game.Carriage.X, game.Carriage.Z, game switch { UfoGame => 0.110f, DropGame => 0.018f, _ => 0.085f * (game.Size.X / 0.82f) }, aim),
             Shade = new(1 / (size.X + beside), 1 / (size.Z + beside), top, 1 / (top + 0.65f * Unit)),
             Fur = new(layers, flash, 0, 0), Place = new(place, Scale), RayX = new(rayX, 0), RayY = new(rayY, 0), RayZ = new(rayZ, 0),
+            Claw = new(game.TheArm.Tip, game switch { UfoGame => 0.088f, TakoyakiGame => 0.034f, DropGame => 0.052f, _ => 0.092f * (game.Size.X / 0.82f) }),
         };
         if (game is TakoyakiGame t)
             unsafe { for (var i = 0; i < t.Hollows.Length; i++) f.Marks[i / 16] |= (uint)t.Hollows[i] << i % 16 * 2; }

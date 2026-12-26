@@ -11,7 +11,7 @@ using Vortice.Mathematics;
 namespace VibeCast;
 
 /// <summary>The surfaces of fair.hlsl.</summary>
-internal enum FairStuff { Paint, Wood, Metal, Card, Foil, Lamp, Cloth, Balloon, Picture, Bottle, Slice, Floor }
+internal enum FairStuff { Paint, Wood, Metal, Card, Foil, Lamp, Cloth, Balloon, Picture, Bottle, Slice, Floor, Ticket }
 
 /// <summary>One thing as the graphics card wants it, see Thing in fair.hlsl.</summary>
 [StructLayout(LayoutKind.Sequential)]

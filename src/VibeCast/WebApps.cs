@@ -35,7 +35,7 @@ public sealed record WebApp(string Id, string Name, string Home, string Search, 
 /// Shows the services in Edge's engine (WebView2), which has the copy protection support they need, so their own players run.
 /// VLC cannot play protected streams. Each service keeps its page while another one is on screen, but is paused and suspended.
 /// </summary>
-public sealed class WebHost : Grid
+public sealed partial class WebHost : Grid
 {
     /// <summary>Pages are laid out for a screen this high, so text is readable from a sofa.</summary>
     private const double PageHeight = 900;
@@ -106,21 +106,27 @@ public sealed class WebHost : Grid
     internal WebView2? View => App is { } a && _views.TryGetValue(a.Id, out var v) ? v : null;
     private CoreWebView2? Core => View?.CoreWebView2;
     /// <summary>What the page calls itself.</summary>
-    public string? PageTitle => Core?.DocumentTitle;
+    public string? PageTitle => InTrouble ? null : Core?.DocumentTitle;
 
-    private static string Read(string name)
+    internal static string Read(string name)
     {
         using var s = typeof(WebHost).Assembly.GetManifestResourceStream(name)!;
         return new StreamReader(s).ReadToEnd();
     }
 
-    private static Task<CoreWebView2Environment> Environment()
+    internal static Task<CoreWebView2Environment> Environment()
     {
         if (_environment is { IsFaulted: false } e) return e;
         return _environment = CoreWebView2Environment.CreateAsync(null, Path.Combine(Settings.Folder, "Web"), new CoreWebView2EnvironmentOptions
         {
             // Opening a video with a remote is not a "click" to the browser, so let it start with sound.
-            AdditionalBrowserArguments = "--autoplay-policy=no-user-gesture-required",
+            AdditionalBrowserArguments = "--autoplay-policy=no-user-gesture-required"
+                // It would load a page that failed again by itself after 1, 5 and 30 seconds. How often a service is asked is decided in WebApps.Trouble.cs.
+                + " --disable-auto-reload"
+#if DEBUG
+                + " " + System.Environment.GetEnvironmentVariable("VIBECAST_BROWSER") // For checks, such as one that leads every site to a stand-in.
+#endif
+            ,
         });
     }
 
@@ -332,7 +338,7 @@ public sealed class WebHost : Grid
             """;
         await Task.WhenAny(Drawn(app), Task.Delay(8000));
         var loads = false;
-        for (var since = Stopwatch.StartNew(); since.ElapsedMilliseconds < (loads ? 60_000 : 8000) && App == app; await Task.Delay(80))
+        for (var since = Stopwatch.StartNew(); since.ElapsedMilliseconds < (loads ? 60_000 : 8000) && App == app && !InTrouble; await Task.Delay(80))
         {
             try
             {
@@ -372,7 +378,7 @@ public sealed class WebHost : Grid
         set
         {
             _away = value;
-            foreach (FrameworkElement v in Children) if (v != _small?.View) v.Margin = Margin_;
+            foreach (FrameworkElement v in Children) if (v != _small?.View && v != _trouble) v.Margin = Margin_;
             Back();
         }
     }
@@ -616,6 +622,8 @@ public sealed class WebHost : Grid
     /// <summary>Shows a service that was opened aside.</summary>
     public void Reveal()
     {
+        if (_broken is { Arrives: false } broken) { if (!broken.Seen) Present(broken, null, true); return; }
+        if (App is { } app && _trips.GetValueOrDefault(app.Id) is { Error: true } && !OnlyFilm) { _cloaked = true; return; } // What is wrong is just being looked at.
         _aside = false;
         Away = false;
     }
@@ -625,6 +633,7 @@ public sealed class WebHost : Grid
     /// </summary>
     public async Task Filled()
     {
+        if (_broken is { Arrives: false }) return;
         const string waiting = """
             (() => {
               const seen = e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth; };
@@ -643,7 +652,7 @@ public sealed class WebHost : Grid
     }
 
     /// <summary>What the page of a service opened aside looks like now, or null if it has nothing to show in time.</summary>
-    public async Task<ImageSource?> Picture() => View is { } v && await Capture(v) is { } p ? await Decode(p) : null;
+    public async Task<ImageSource?> Picture() => !InTrouble && View is { } v && await Capture(v) is { } p ? await Decode(p) : null;
 
     /// <summary>What a service looked like when it was last left, or null if that no longer fits. A suspended page has not changed since.</summary>
     public async Task<ImageSource?> LastPicture(WebApp app) =>
@@ -740,9 +749,9 @@ public sealed class WebHost : Grid
             else await Begin(view, login);
             if (App != app) { Discard(view); return; } // Left before it started.
             await SetUp(view, app);
-            view.CoreWebView2.DOMContentLoaded += (_, _) => { if (_drawn.TryGetValue(app.Id, out var d)) d.TrySetResult(); };
+            Follow(view, app, view.CoreWebView2);
             view.CoreWebView2.Navigate(url ?? was ?? app.Home);
-            _ = Time(view, app, clock, url is null || url == app.Home);
+            if (!InTrouble) _ = Time(view, app, clock, url is null || url == app.Home);
             if (App == app) FocusPage();
             else Suspend(view);
         }
@@ -762,6 +771,7 @@ public sealed class WebHost : Grid
         var look = $$"""
             (() => {
               const t = window.__vibecastTv;
+              if (location.protocol === 'chrome-error:' || location.hostname === 'chromewebdata') return 'error';
               if (location.hostname !== '{{new Uri(app.Home).Host}}') return 'elsewhere';
               if (!t) return document.readyState === 'loading' ? 'waits' : 'missing';
               return t.open && JSON.parse(t.describe()).rows.some(r => !r.endsWith(':0')) ? 'ready' : t.open ? 'empty' : 'closed';
@@ -770,12 +780,15 @@ public sealed class WebHost : Grid
         try
         {
             if (_drawn.TryGetValue(app.Id, out var drawn)) await Task.WhenAny(drawn.Task, Task.Delay(20000));
+            if (App == app && InTrouble) { WebLog.Say(app.Name, $"NO PAGE after {Now()}, so VibeCast's own screen says why"); return; }
             if (App != app || _views.GetValueOrDefault(app.Id) != view) { WebLog.Say(app.Name, $"left after {Now()}"); return; }
             var page = drawn?.Task.IsCompleted == true ? $"page after {Now()}" : $"NO PAGE after {Now()}";
             for (var state = ""; ; await Task.Delay(250))
             {
                 if (App != app || _views.GetValueOrDefault(app.Id) != view) { WebLog.Say(app.Name, $"{page}, left after {Now()} ({state})"); return; }
+                if (InTrouble) { WebLog.Say(app.Name, $"{page}, broken after {Now()}"); return; }
                 state = (await view.CoreWebView2.ExecuteScriptAsync(look)).Trim('"');
+                if (state == "error") { WebLog.Say(app.Name, $"NO PAGE after {Now()}, but the browser's error page"); return; }
                 if (state == "missing")
                 {
                     // Run once more, only to hear why it stopped.
@@ -815,7 +828,7 @@ public sealed class WebHost : Grid
 #endif
         if (OnlyFilm) await core.AddScriptToExecuteOnDocumentCreatedAsync(AppScripts.OnlyFilm);
         await AddSubtitles(core, app.Id);
-        if (_filter is not null && CanFilter(app)) await AddFilter(view, core);
+        if (HasFilters?.Invoke(app) == true) await AddFilter(view, core);
         _themed[app.Id] = await core.AddScriptToExecuteOnDocumentCreatedAsync(ThemeScript);
         // With one sign-in for several people, the service is told apart who of its own profiles each of them is. See vibecastWatcher in common.js.
         if (Viewer() is { } who && who.Browser(app.Id) is null)
@@ -844,10 +857,12 @@ public sealed class WebHost : Grid
         core.ProcessFailed += (_, e) =>
         {
             if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited) Dispatcher.BeginInvoke(() => Crashed(view));
+            else if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessUnresponsive) Dispatcher.BeginInvoke(() => Unresponsive(view, app));
             else if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessExited)
             {
-                WebLog.Say(app.Name, $"the page's process ended ({e.Reason}), so it is loaded again");
-                Dispatcher.BeginInvoke(core.Reload);
+                var often = EndsTooOften(app.Id);
+                WebLog.Say(app.Name, $"the page's process ended ({e.Reason}), {(often ? "again and again" : "so it is loaded again")}");
+                Dispatcher.BeginInvoke(() => { if (often && View == view) Fails(view, app, $"page process ended ({e.Reason})", _trips.GetValueOrDefault(app.Id)?.To, _ => PageTrouble.Crashed); else core.Reload(); });
             }
         };
     }
@@ -879,24 +894,45 @@ public sealed class WebHost : Grid
 
     // ---- A filter over the video, see filter.js ----
 
-    private static readonly string FilterScript = Read("filter.js");
-    /// <summary>The script in each page that has one, as its browser knows it. Without a filter there is none, and nothing of this runs.</summary>
+    private static readonly string WhichScript = Read("which.js"), FilterScript = WhichScript + "\n" + Read("filter.js");
+    /// <summary>The script in each page that has one, as its browser knows it. While none of the app's videos has a filter there is none, and nothing of this runs.</summary>
     private readonly System.Runtime.CompilerServices.ConditionalWeakTable<WebView2, string> _filtered = [];
-    private (VideoFilter Filter, IReadOnlyDictionary<string, double> Values)? _filter;
+    private int _filterTurn;
     private bool _filtering;
+    /// <summary>Whether any video of an app may have a filter, and which one a video has. Null for none.</summary>
+    internal Func<WebApp, bool>? HasFilters;
+    internal Func<Watched, (VideoFilter Filter, IReadOnlyDictionary<string, double> Values)?>? FilterOf;
 
     /// <summary>Whether the app's videos can have one. The others protect theirs, so that no program may read their pictures.</summary>
-    internal static bool CanFilter(WebApp app) => app.Id is "youtube" or "twitch" or "instagram";
+    internal static bool CanFilter(WebApp app) => VideoFilters.Online.Contains(app.Id);
     /// <summary>Why the video in front has no filter although one is chosen: "protected", or that the browser can't. Null when nothing is wrong.</summary>
     internal string? FilterProblem => App is { } a && _filterProblem.TryGetValue(a.Id, out var why) ? why : null;
     private readonly Dictionary<string, string> _filterProblem = [];
-    /// <summary>The filter could not say what to draw. It is off already.</summary>
+    /// <summary>The filter could not say what to draw. The video is seen without it already.</summary>
     internal event Action<VideoFilter, Exception>? FilterFailed;
 
-    /// <summary>Puts a filter on the videos of apps, or takes it off. At once, also while a video is paused.</summary>
-    internal async void UseFilter(VideoFilter? filter, IReadOnlyDictionary<string, double>? values)
+    /// <summary>Which video the page in front plays, as far as it says. Asks only the page, never the service. Null when it doesn't answer.</summary>
+    internal async Task<Watched?> WatchedNow()
     {
-        _filter = filter is null || values is null ? null : (filter, values);
+        if (App is not { } app || Core is not { } core) return null;
+        try
+        {
+            var said = JsonSerializer.Deserialize<JsonElement>(await core.ExecuteScriptAsync($"{WhichScript}\nwindow.__vibecastWhich()"));
+            return App == app && said.ValueKind == JsonValueKind.Object ? WatchedOf(app, said) : null;
+        }
+        catch (Exception e) when (e is InvalidOperationException or JsonException or System.Runtime.InteropServices.COMException or ObjectDisposedException) { return null; }
+    }
+
+    private static Watched WatchedOf(WebApp app, JsonElement o)
+    {
+        return VibeCast.Watched.FromPage(app.Id, Text("video"), Text("series"));
+        string? Text(string name) => o.ValueKind == JsonValueKind.Object && o.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+    }
+
+    /// <summary>The filters were changed. Each page asks again for the one of its video. At once, also while a video is paused.</summary>
+    internal async void UseFilters()
+    {
+        _filterTurn++;
         _filterProblem.Clear();
         if (_filtering) return; // Goes on with this one.
         _filtering = true;
@@ -904,12 +940,12 @@ public sealed class WebHost : Grid
         {
             while (true)
             {
-                var now = _filter;
-                foreach (var view in _views.Where(v => WebApp.All.Any(a => a.Id == v.Key && CanFilter(a))).Select(v => v.Value).Concat(_small is { } s && CanFilter(s.App) ? [s.View] : []).Distinct().ToList())
+                var now = _filterTurn;
+                foreach (var (app, view) in WebApp.All.Where(a => CanFilter(a) && _views.ContainsKey(a.Id)).Select(a => (a, _views[a.Id])).Concat(_small is { } s && CanFilter(s.App) ? [(s.App, s.View)] : []).DistinctBy(v => v.Item2).ToList())
                     try
                     {
                         if (view.CoreWebView2 is not { } core) continue;
-                        if (now is not null)
+                        if (HasFilters?.Invoke(app) == true)
                         {
                             if (!_filtered.TryGetValue(view, out _)) await AddFilter(view, core);
                             await core.ExecuteScriptAsync($"{FilterScript}\nwindow.__vibecastFilter?.again();");
@@ -922,7 +958,7 @@ public sealed class WebHost : Grid
                         }
                     }
                     catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException or ObjectDisposedException) { Debug.WriteLine(e); }
-                if (Equals(_filter, now)) break; // Else it was changed again meanwhile.
+                if (_filterTurn == now) break; // Else it was changed again meanwhile.
             }
         }
         finally { _filtering = false; }
@@ -943,8 +979,9 @@ public sealed class WebHost : Grid
             return;
         }
         if (said.TryGetProperty("works", out _)) { _filterProblem.Remove(app.Id); return; }
-        if (_filter is not { } now || Numbers("size", 2) is not [var w, var h] || Numbers("video", 2) is not [var vw, var vh] || Numbers("from", 4) is not { } from || Numbers("to", 4) is not { } to
+        if (Numbers("size", 2) is not [var w, var h] || Numbers("video", 2) is not [var vw, var vh] || Numbers("from", 4) is not { } from || Numbers("to", 4) is not { } to
             || w < 1 || h < 1 || vw < 1 || vh < 1 || from[2] < 1 || from[3] < 1 || to[2] < 1 || to[3] < 1 || !said.TryGetProperty("turn", out var t) || !t.TryGetInt32(out var turn)) return;
+        if (FilterOf?.Invoke(said.TryGetProperty("of", out var of) ? WatchedOf(app, of) : new(app.Id, null, null)) is not { } now) { _filterProblem.Remove(app.Id); await Rest(); return; }
         string script;
         try
         {
@@ -953,18 +990,25 @@ public sealed class WebHost : Grid
             {
                 SourceWidth = (int)vw, SourceHeight = (int)vh, SourceX = from[0], SourceY = from[1], SourceW = from[2], SourceH = from[3], TargetWidth = (int)w, TargetHeight = (int)h, X = to[0], Y = to[1], W = to[2], H = to[3],
                 From = FrameColour.Sdr, To = FrameColour.Sdr, WhiteNits = 203, PeakNits = 203,
+                TooSlow = said.TryGetProperty("slow", out var s) && s.TryGetInt32(out var often) ? Math.Clamp(often, 0, 10) : 0,
             };
-            if (now.Filter.ForWeb(frame, now.Values) is not { } web) { _filterProblem[app.Id] = "films only"; await view.CoreWebView2.ExecuteScriptAsync("window.__vibecastFilter?.rest();"); return; }
+            if (now.Filter.ForWeb(frame, now.Values) is not { } web) { _filterProblem[app.Id] = "films only"; await Rest(); return; }
             script = $"window.__vibecastFilter?.use({JsonSerializer.Serialize(new { turn, size = new[] { (int)w, (int)h }, shaders = web.Shaders, layers = web.Layers, turns = web.Turns, timeAt = web.TimeAt, numberAt = web.NumberAt }, Web)});";
         }
         catch (Exception e) when (e is not (InvalidOperationException or System.Runtime.InteropServices.COMException or ObjectDisposedException))
         {
-            UseFilter(null, null);
             FilterFailed?.Invoke(now.Filter, e);
+            await Rest();
             return;
         }
-        try { if (view.CoreWebView2 is { } core) await core.ExecuteScriptAsync(script); }
-        catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException or ObjectDisposedException) { Debug.WriteLine(e); }
+        await Tell(script);
+
+        Task Rest() => Tell("window.__vibecastFilter?.rest();");
+        async Task Tell(string what)
+        {
+            try { if (view.CoreWebView2 is { } core) await core.ExecuteScriptAsync(what); }
+            catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException or ObjectDisposedException) { Debug.WriteLine(e); }
+        }
 
         float[]? Numbers(string name, int count) => said.TryGetProperty(name, out var a) && a.ValueKind == JsonValueKind.Array && a.GetArrayLength() == count
             && a.EnumerateArray().All(n => n.ValueKind == JsonValueKind.Number && n.GetDouble() is >= 0 and <= 16384) ? [.. a.EnumerateArray().Select(n => (float)n.GetDouble())] : null;
@@ -991,7 +1035,7 @@ public sealed class WebHost : Grid
         foreach (var t in list.EnumerateArray().Take(24))
         {
             if (t.ValueKind != JsonValueKind.Object || Text("id") is not { Length: > 0 and < 40 } id || Text("title") is not { Length: > 0 and < 200 } title) continue;
-            One(id, new RatedTitle(title, t.TryGetProperty("series", out var s) && s.ValueKind == JsonValueKind.True, Number("year"), Number("minutes"), Number("seasons")));
+            One(id, new RatedTitle(title, t.TryGetProperty("series", out var s) && s.ValueKind == JsonValueKind.True, Number("year"), Number("minutes"), Number("seasons"), Number("episodes")));
             string? Text(string name) => t.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
             int Number(string name) => t.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out var n) && n is > 0 and < 10000 ? n : 0;
         }
@@ -1019,10 +1063,26 @@ public sealed class WebHost : Grid
     internal void Answer(int turn, bool play) => _ = Call("Runtime.evaluate", new { expression = $"window.__vibecastAnswer?.({turn}, {(play ? "true" : "false")})", userGesture = true });
 
     private bool _surround;
-    /// <summary>The sound output can play 5.1, so YouTube may choose it. A page that is open already goes by it from its next video page on.</summary>
+    /// <summary>The sound output can play 5.1, so YouTube may choose it. A page that is open already goes by it from its next video on.</summary>
     internal bool Surround { get => _surround; set { if (_surround != value) { _surround = value; Retheme(); } } }
     /// <summary>Sets Windows to surround for the sound of a page, or back. Done when the sound can start.</summary>
     internal Func<bool, Task>? Speakers { get; init; }
+    /// <summary>A film is about to open, and the sound output may be another one by now.</summary>
+    internal Action? Listens { get; init; }
+    /// <summary>What Windows sends to the sound output, for the log.</summary>
+    internal Func<string>? Output { get; init; }
+
+    /// <summary>One line in web.log for each YouTube video: which sound it has, and why it is not 5.1.</summary>
+    private void Heard(JsonElement said)
+    {
+        string Word(string name) => said.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String && v.GetString() is { Length: > 0 and < 60 } s && s.All(c => char.IsAsciiLetterOrDigit(c) || c is ' ' or '-') ? s : "";
+        string Or(string name, string none) => Word(name) is { Length: > 0 } word ? word : none;
+        var six = said.TryGetProperty("six", out var x) && x.ValueKind == JsonValueKind.True;
+        var line = $"sound {Or("heard", "unknown")} ({Or("itag", "?")}), {(six ? "5.1" : "stereo")}{(six ? "" : ", because " + VibeCast.Core.SurroundReason.Tell(Word("why")))}; "
+            + $"the video has 5.1 in: {Or("has", "nothing")}; this browser decodes: {Or("can", "no Dolby")}; YouTube's Dolby: {Or("offered", "unknown")}; 5.1 allowed: {(_surround ? "yes" : "no")}";
+        var output = Output;
+        _ = Task.Run(() => WebLog.Say("YouTube", $"{line}; Windows sends {output?.Invoke() ?? "?"}"));
+    }
 
     /// <summary>A page wants to play 5.1, and holds the sound back until it hears that it can. Or it doesn't need it any more.</summary>
     private async void Speak(WebView2 view, bool on, int turn)
@@ -1062,9 +1122,9 @@ public sealed class WebHost : Grid
     {
         if (_small?.View == view) { EndSmall(); return; }
         if (_views.FirstOrDefault(p => p.Value == view).Key is not { } id) return;
-        var shown = View == view;
+        var (app, url) = (View == view ? App : null, _trips.GetValueOrDefault(id)?.To);
         Remove(id);
-        if (shown) Failed?.Invoke("The page stopped working.");
+        if (app is not null) Fails(null, app, "browser ended", url, _ => PageTrouble.Crashed);
     }
 
     /// <summary>Removes one browser, unless the same service has a newer one.</summary>
@@ -1081,6 +1141,8 @@ public sealed class WebHost : Grid
         _subtitled.Remove(id);
         _themed.Remove(id);
         _pictures.Remove(id);
+        _trips.Remove(id);
+        _worked.Remove(id);
         if (!_views.Remove(id, out var v)) return;
         Children.Remove(v);
         v.Dispose();
@@ -1234,6 +1296,7 @@ public sealed class WebHost : Grid
     /// <summary>Loads the page again.</summary>
     public async void Reload()
     {
+        if (InTrouble) { Try(true); return; }
         if (App is not { } app || View is not { CoreWebView2: not null } view) return;
         if (!await Answers(view)) Anew(view, app);
         else if (App == app && View == view) { Run("window.__vibecastTv?.forget?.()"); Core?.Reload(); }
@@ -1313,6 +1376,7 @@ public sealed class WebHost : Grid
 
     private void Suspend()
     {
+        if (LeaveTrouble()) return;
         if (SmallInPage) { Detach(); return; }
         if (View is not { } v) return;
         EndDirect();
@@ -1351,7 +1415,7 @@ public sealed class WebHost : Grid
 
     public async void FocusPage()
     {
-        if (_waiting || _aside) return;
+        if (_waiting || _aside || InTrouble) return;
         if (EscapeDown)
         {
             // The Esc that closed a menu is still down. The browser would take its release as leaving full screen.
@@ -1383,6 +1447,13 @@ public sealed class WebHost : Grid
         if (kind.GetString() is "place" or "places" or "seen" && WebApp.All.FirstOrDefault(a => a.Id == app) is { } service && source?.StartsWith(new Uri(service.Home).GetLeftPart(UriPartial.Authority) + "/", StringComparison.Ordinal) == true)
             History?.Take(service.Id, doc.RootElement, DateTimeOffset.UtcNow.ToUnixTimeSeconds());
         if (kind.GetString() is "seen") return;
+        if (kind.GetString() is "seenat" or "seenkeep")
+        {
+            if (WebApp.All.FirstOrDefault(a => a.Id == app) is { } read && source?.StartsWith(new Uri(read.Home).GetLeftPart(UriPartial.Authority) + "/", StringComparison.Ordinal) == true
+                && History?.Place(read.Id, doc.RootElement, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()) is { } place)
+                RunIn(view, $"window.__vibecastSeenAt?.({JsonSerializer.Serialize(place, JsonSerializerOptions.Web)})");
+            return;
+        }
         if (kind.GetString() is "place" or "places")
         {
             // Also from a page that was just left: pausing its film is what makes it say where that was.
@@ -1406,12 +1477,15 @@ public sealed class WebHost : Grid
         }
         if (kind.GetString() == "layout")
         {
-            if (app is not null && source is not null && _drawn.TryGetValue(app, out var drawn)) drawn.TrySetResult();
+            if (source is not null && WebApp.All.FirstOrDefault(a => a.Id == app) is { } laid) Came(view, laid, true);
             return;
         }
         if (kind.GetString() == "surround")
         {
-            if (app == "youtube" && source?.StartsWith("https://www.youtube.com/", StringComparison.Ordinal) == true && doc.RootElement.TryGetProperty("on", out var wants))
+            if (app != "youtube" || source?.StartsWith("https://www.youtube.com/", StringComparison.Ordinal) != true) return;
+            if (doc.RootElement.TryGetProperty("look", out _)) Listens?.Invoke();
+            else if (doc.RootElement.TryGetProperty("heard", out _)) Heard(doc.RootElement);
+            else if (doc.RootElement.TryGetProperty("on", out var wants))
                 Speak(view, wants.ValueKind == JsonValueKind.True, doc.RootElement.TryGetProperty("turn", out var asks) && asks.TryGetInt32(out var number) ? number : 0);
             return;
         }
@@ -1452,7 +1526,11 @@ public sealed class WebHost : Grid
             case "rate":
                 if (app == "netflix" && source?.StartsWith("https://www.netflix.com/", StringComparison.Ordinal) == true) Rate(view, doc.RootElement);
                 break;
+            case "empty":
+                if (WebApp.All.FirstOrDefault(a => a.Id == app) is { } lost && source?.StartsWith(new Uri(lost.Home).GetLeftPart(UriPartial.Authority) + "/", StringComparison.Ordinal) == true) Empty(view, lost);
+                break;
             case "keyboard":
+                if (InTrouble) break; // It is still out of sight.
                 var label = doc.RootElement.TryGetProperty("label", out var l) && l.ValueKind == JsonValueKind.String ? l.GetString()! : "";
                 var what = doc.RootElement.TryGetProperty("kind", out var k) && k.ValueKind == JsonValueKind.String ? k.GetString()! : "";
                 KeyboardWanted?.Invoke(label.Length > 60 ? label[..60] : label, what);
@@ -1532,6 +1610,12 @@ public sealed class WebHost : Grid
     internal event Action<Point, int>? VolumeWanted;
     private void TellVolume() => Run($"window.__vibecastVolume = {JsonSerializer.Serialize(_volume)}; window.dispatchEvent(new Event('vibecastvolume'))");
 
+    private static async void RunIn(WebView2 view, string script)
+    {
+        try { if (view.CoreWebView2 is { } c) await c.ExecuteScriptAsync(script); }
+        catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException or ObjectDisposedException) { Debug.WriteLine(e); }
+    }
+
     private async void Run(string script)
     {
         try { if (Core is { } c) await c.ExecuteScriptAsync(script); }
@@ -1548,6 +1632,7 @@ public sealed class WebHost : Grid
     /// <param name="held">Whether the button is still down, when that is known. A title can have a menu for a button that is held.</param>
     public void OnNav(Nav key, Func<bool>? held = null)
     {
+        if (InTrouble) { if (key == Nav.Back) BackFromTrouble(); else _trouble?.OnNav(key); return; }
         switch (key)
         {
             case Nav.Up: Press("ArrowUp", 0x26); break;
@@ -1709,7 +1794,7 @@ public sealed class WebHost : Grid
     internal void Put(bool paused, long at) => Run(FormattableString.Invariant($"window.__vibecastTv?.put?.({(paused ? "true" : "false")}, {at})"));
 
     /// <summary>Esc: out of the field somebody types in, or else back.</summary>
-    public void OnEscape() => Run("window.__vibecast ? window.__vibecast.escape() : history.back()");
+    public void OnEscape() { if (InTrouble) BackFromTrouble(); else Run("window.__vibecast ? window.__vibecast.escape() : history.back()"); }
 
     /// <summary>Shows the menu of the highlighted title. False when it has none, or nothing is highlighted.</summary>
     internal async Task<bool> TitleMenu()
@@ -1725,6 +1810,7 @@ public sealed class WebHost : Grid
     /// <summary>The shoulders of a controller: through the pages of a list, or back and forth in a film.</summary>
     public async void OnShoulder(bool right)
     {
+        if (InTrouble) return;
         var app = App;
         var film = false;
         try { film = Core is { } c && await c.ExecuteScriptAsync("window.__vibecast?.watching?.()") == "true"; }
@@ -1757,6 +1843,15 @@ public sealed class WebHost : Grid
         if (!await Replace(text)) return;
         await Task.Delay(150); // The page enables its button once it has seen the text.
         Submit();
+    }
+
+    /// <summary>Ends the email address in the field with this, such as @gmail.com. What is there after an @ already makes way for it.</summary>
+    public async void Complete(string ending)
+    {
+        var all = ending;
+        try { if (Core is { } c && JsonSerializer.Deserialize<string?>(await c.ExecuteScriptAsync($"window.__vibecast?.ending({JsonSerializer.Serialize(ending)}) ?? null")) is { } made) all = made; }
+        catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException or JsonException) { }
+        Type(all);
     }
 
     public void Type(string text) => _ = Call("Input.insertText", new { text });

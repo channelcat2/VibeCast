@@ -640,43 +640,34 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
 
   // ---- What was watched, for VibeCast's suggestions on this PC ----
 
-  const seenKey = 'vibecast-seen', dayMs = 86400000;
   let toldSeen = false;
-  /** Crunchyroll's list of all that was watched, episode by episode, as one entry for each series. Read now and then, and as a whole once a week. */
+  /** Crunchyroll's list of what was watched, episode by episode, as one entry for each series in a part of it. */
   async function tellSeen() {
     if (toldSeen) return;
     toldSeen = true;
-    try {
-      await ready();
-      const whose = pass.profile || pass.account;
-      if (!pass.account || !whose) return;
-      let before = {};
-      try { before = JSON.parse(localStorage.getItem(seenKey)) || {}; } catch { /* Read as a whole. */ }
-      const was = before[whose] || { whole: 0, last: 0 }, start = Date.now(), whole = start - was.whole > 7 * dayMs;
-      if (start - was.last < dayMs / 4) return;
-      const found = new Map(); // By series, the latest first.
-      let read = 0;
-      for (let page = 1; page <= 20; page++) {
-        const all = (await ask('{account}/watch-history', { page_size: 100, page })).data || [];
-        read += all.length;
-        for (const h of all) {
+    try { await ready(); } catch (e) { console.warn('VibeCast', e); return; }
+    const whose = pass.profile || pass.account;
+    if (!pass.account || !whose) return;
+    await vibecastSeenGently({
+      whose, when: h => Date.parse(h.date_played) || 0, stop: () => document.hidden, note: what => note(what, ''),
+      load: async at => { const a = await ask('{account}/watch-history', { page_size: 100, page: at + 1 }), all = a.data || []; return { items: all, total: a.total, end: all.length < 100 }; },
+      async tell(items) {
+        const found = new Map(); // By series, the latest first.
+        for (const h of items) {
           const o = h.panel, m = o?.episode_metadata, id = m?.series_id, when = Date.parse(h.date_played) / 1000;
           if (id && m.series_title && !found.has(id)) found.set(id, { id, title: m.series_title, series: !isFilm(o), last: isFilm(o) ? undefined : [m.season_number && m.episode ? `S${m.season_number} · E${m.episode}` : '', o.title].filter(Boolean).join(' · '), ...(when > 0 ? { when: Math.floor(when) } : {}) });
         }
-        const oldest = Date.parse(all.at(-1)?.date_played);
-        if (all.length < 100 || (!whole && oldest < was.last)) break;
-      }
-      const list = [...found.values()].slice(0, 500);
-      // The year only helps to tell titles apart, so it is left out when it does not come.
-      for (let i = 0; i < list.length; i += 50) {
-        const some = (await ask('cms/objects/' + list.slice(i, i + 50).map(s => s.id).join(',')).catch(() => null))?.data || [];
+        const list = [...found.values()];
+        if (!list.length) return;
+        // The year only helps to tell titles apart, so it is left out when it does not come.
+        const some = (await ask('cms/objects/' + list.slice(0, 50).map(s => s.id).join(',')).catch(() => null))?.data || [];
         for (const o of some) { const y = o.series_metadata?.series_launch_year, s = found.get(o.id); if (s && y > 0) s.year = y; }
-      }
-      if (list.length) window.chrome?.webview?.postMessage({ vibecast: 'seen', list });
-      note(`watched: ${read} read, ${list.length} titles`, '');
-      try { localStorage.setItem(seenKey, JSON.stringify({ ...before, [whose]: { whole: whole ? start : was.whole, last: start } })); } catch { /* Read again next time. */ }
-    } catch (e) { console.warn('VibeCast', e); note(`watched: ${String(e?.message || e).slice(0, 80)}`, ''); }
+        window.chrome?.webview?.postMessage({ vibecast: 'seen', list });
+      },
+    });
   }
+
+  setTimeout(() => { if (watched()) tellSeen(); }, 60000); // A film that is on has started well before.
 
   const genres = [['Action', 'action'], ['Fantasy', 'fantasy'], ['Comedy', 'comedy'], ['Romance', 'romance'], ['Adventure', 'adventure'], ['Drama', 'drama'], ['Sci-fi', 'sci-fi'], ['Slice of life', 'slice of life'], ['Sports', 'sports'], ['Supernatural', 'supernatural'], ['Thriller', 'thriller']];
   // ---- What goes on, for the home page of VibeCast ----

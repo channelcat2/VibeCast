@@ -25,13 +25,33 @@ public sealed partial class MainWindow
     /// <summary>The first quick menu took much longer than all others, so it is made once before anybody asks for it, while the home page rests.</summary>
     private async void WarmBar()
     {
-        do await Task.Delay(3000);
-        while (!_closing && (_opening.Arriving || _playback.Active || _web.Active || InGame || _home.Covering || _home.Moving || _escape.IsOpen || Carded || Environment.TickCount64 - _lastInput < 1500));
-        if (!_closing) await Dispatcher.BeginInvoke(() => _escape.Warm(() => Sections(PageSection())), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+        Compiled.Ahead([typeof(QuickBar), typeof(BarMoves), typeof(Plate), typeof(Gleam), typeof(SliderLine), typeof(NowHero), typeof(BarCard), typeof(BarSpot), typeof(BarSection), typeof(BarPace),
+            typeof(PopupMenu), typeof(Outside), typeof(MenuList), typeof(MenuItem), typeof(MenuIcons), typeof(OverlayWindow), typeof(Together)],
+            (typeof(MainWindow), [nameof(OpenEscape), nameof(OpenBar), nameof(Sections), nameof(Begin), nameof(Find), nameof(SearchCard), nameof(AppsCard), nameof(Logo), nameof(MenuApps), nameof(SettingsItems), nameof(UpdateItems),
+                nameof(ViewerItems), nameof(EndItems), nameof(Now), nameof(FilmSection), nameof(FilmItems), nameof(FilmCard), nameof(WebSection), nameof(WebItems), nameof(PageSection), nameof(PageItems), nameof(Going), nameof(PlayItem),
+                nameof(LookUnder), nameof(PlayPause), nameof(Under), nameof(Sample)]));
+        await Task.Delay(1200);
+        do await Task.Delay(300);
+        while (!_closing && (_opening.Arriving || _playback.Active || _web.Active || InGame || _home.Covering || _home.Moving || _escape.IsOpen || Carded || Environment.TickCount64 - _lastInput < 700));
+        if (!_closing) await Dispatcher.BeginInvoke(() => _escape.Warm(() => Sections(PageSection()), Sample), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
     }
 
+    /// <summary>A bar as over a film, with nothing real on it, to draw one while none is needed.</summary>
+    private static IReadOnlyList<BarSection> Sample() =>
+    [
+        new(OnNow, "Film", MenuIcons.Film, () => new("Film", "", BarCard.Tiles(() =>
+        [
+            new("Pause", () => { }) { Icon = MenuIcons.Pause }, new("Subtitles", () => { }) { Icon = MenuIcons.Subtitles, Value = () => "Off" },
+            new("Audio", () => { }) { Icon = MenuIcons.Sound, Value = () => "English" }, new("Stop", () => { }) { Icon = MenuIcons.Exit },
+        ]))
+        {
+            Untitled = true, Body = () => new NowHero(() => new("Film", "0:01 of 1:00", Progress: 0.1), Ui.PanelHigh, null), BodyKey = "film",
+        }),
+        new("other", "Other", MenuIcons.Home, () => new("Other", "", [new BarSpot(new("Other", () => { }) { Icon = MenuIcons.Home }, SpotKind.Button)])),
+    ];
+
     /// <summary>Where the bar begins: with whom one watches, unless somebody is alone with a film or plays.</summary>
-    private string Begin(string? section) => section ?? (Together.Invited is not null || !InGame && (Together.Party is not null || Shows) || Together.Waiting().Any() ? PopupMenu.PartySection : OnNow);
+    private string Begin(string? section) => section ?? (Together.Invited is not null || !InGame && (Together.Party is not null || Shows && !InPlex) || Together.Waiting().Any() ? PopupMenu.PartySection : OnNow);
 
     private void OpenBar(Action closed, Func<BarSection?> now, string? section) => OpenBar(closed, () => Sections(now()), section, false);
 
@@ -53,7 +73,7 @@ public sealed partial class MainWindow
             Together.Section(wrap) is { } party ? party with { Tint = Violet } : null,
             now,
             Together.Kept ? null : new("search", "Search", Launcher.Magnifier, () => SearchCard(wrap), wrap(Find)) { Tint = Teal },
-            new("settings", "Settings", MenuIcons.Settings, () => new("Settings", "", Wrapped(BarCard.Tiles(SettingsItems, "Update VibeCast", "Restart to update", "All settings", "Theme", "Switch profile", "Add profile", "Edit home page", "Full screen", "Exit VibeCast"), wrap), Wrapped(VolumeItem.Select(i => new BarSpot(i, SpotKind.Slider)), wrap)))
+            new("settings", "Settings", MenuIcons.Settings, () => new("Settings", "", Wrapped(BarCard.Tiles(SettingsItems, "All settings", "Theme", "Switch profile", "Add profile", "Edit home page", "Restart to update plugins", "Update VibeCast", "Restart to update", "Exit VibeCast"), wrap), Wrapped(VolumeItem.Select(i => new BarSpot(i, SpotKind.Slider)), wrap)))
             {
                 Tint = Slate, News = Updates.Ready || Updates.Possible && Updates.Newest is not null ? MenuIcons.Update : null,
             },
@@ -94,10 +114,9 @@ public sealed partial class MainWindow
         yield return new("All settings", ShowSettings, Then.Leave) { Icon = MenuIcons.Settings, Help = "Picture, sound, playback and the remote." };
         var home = _atHome && !_playback.Active && _web.App is null;
         if (home) yield return new("Theme", ChooseTheme, Then.Leave) { Icon = HomeTheme.Icon, Value = () => HomeTheme.Of(Settings.Theme).Name, Help = "Choose the background of the home page." };
-        foreach (var item in UpdateItems) yield return item;
         foreach (var item in ViewerItems()) yield return item;
         if (home && Flight is null) yield return new("Edit home page", ArrangeHome, Then.Open) { Icon = MenuIcons.Rows, Help = "Move, show or hide apps and rows." };
-        yield return ModeItem;
+        foreach (var item in UpdateItems) yield return item;
         foreach (var item in EndItems) yield return item;
     }
 
@@ -146,7 +165,7 @@ public sealed partial class MainWindow
         }
         if (!PageItems().Any()) return null;
         var name = Page switch { DiscoverScreen => "Discover", AnimeScreen => "Anime", FairScreen => "Play for it", StoreScreen => "Store", CableScreen => "Channels", CranePage => "Arcade", _ => Flight is not null ? "Airplanes" : _plugin?.Look.Name ?? "Plex" };
-        return Now(name, MenuIcons.Rows, () => new(name, "", BarCard.Tiles(PageItems, "Plex home", "Switch Plex user", "Plex settings")));
+        return Now(name, MenuIcons.Rows, () => new(name, "", BarCard.Tiles(PageItems, "Plex home", "Server", "Now playing", "People", "Playlists", "Switch Plex user", "Plex settings")));
     }
 
     private BarSpot Going(PlexItem item)
@@ -191,7 +210,7 @@ public sealed partial class MainWindow
     internal void OpenGameMenu(Func<IEnumerable<MenuItem>> items, string title, MenuCard? card, Action closed) => OpenBar(closed, () => Now("Game", MenuIcons.Pad, () =>
     {
         // When everything fits, it stands as the plugin has it.
-        var tiles = BarCard.Tiles(items, items().Count(i => !i.IsHeading) <= BarCard.Fits ? ["Resume"] : ["Resume", "Take back", "Give back", "Take over", "Save", "Load", "Controllers", "Game settings", "Players", "Exit game", "Leave game"]);
+        var tiles = BarCard.Tiles(items, items().Count(i => !i.IsHeading) <= BarCard.Fits ? ["Resume"] : ["Resume", "Exit game", "Leave game", "Take back", "Give back", "Take over", "Save", "Load", "Controllers", "Game settings", "Players"]);
         return new(card?.Title ?? title, card?.Detail ?? "", [.. tiles.Select(t => t.Item.Label == "Resume" ? t with { First = true } : t)]);
     }) with { Tint = Green }, null);
 

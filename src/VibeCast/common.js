@@ -81,7 +81,7 @@ function vibecastProgress(at, length, done) {
 }
 /**
  * The ratings of a title, each a small picture of who gave it and the number: a single one at the end of the line with the name on a card, from whom the
- * settings say, and all of them in the line of facts on a page. Never over a picture. The pictures come from RatingIcon.cs.
+ * settings say, only while that card is selected, and all of them in the line of facts on a page. Never over a picture. The pictures come from RatingIcon.cs.
  */
 const vibecastRatedLooks = `
   .rates { display: inline-flex; align-items: center; gap: .85em; font-weight: 700; line-height: 1; white-space: nowrap; color: #fff; font-variant-numeric: tabular-nums }
@@ -89,19 +89,21 @@ const vibecastRatedLooks = `
   .rates svg { width: 1.3em; height: 1.3em; overflow: visible; stroke: none }
   .rates em { font-style: normal }
   .rates small { margin-left: .06em; font-size: .72em; font-weight: 600; opacity: .8 }
-  .rated { position: absolute; right: 2px; top: 0; height: 26px; font-size: 17px }
-  .card.on .rated { height: 32px; font-size: 21px }
-  .rateable .title { padding-right: 4.2em } /* Also before the rating is known, so that nothing moves when it comes. */
-  .rateless .rateable .title { padding-right: 0 }
-  .look-manga .rateable .title { padding-right: 0 }
-  .look-manga .rated, .look-manga .card.on .rated { position: static; flex: none; height: auto; align-self: center; font-size: 15px; color: #111 }
+  .rated { position: absolute; right: 2px; top: 0; height: 32px; font-size: 21px; opacity: 0; visibility: hidden; transition: opacity .14s, visibility .14s }
+  .card.on .rated { opacity: 1; visibility: visible; transition: opacity .28s .08s, visibility 0s }
+  @starting-style { .card.on .rated { opacity: 0 } } /* One that is only found while its title is selected fades in too. */
+  .card.on.rateable .title { padding-right: 4.2em } /* Also before the rating is known, so that nothing moves when it comes. */
+  .rateless .card.on.rateable .title { padding-right: 0 }
+  .look-manga .card.on.rateable .title { padding-right: 0 }
+  .look-manga .rated { display: none }
+  .look-manga .card.on .rated { display: inline-flex; position: static; flex: none; height: auto; align-self: center; font-size: 15px; color: #111 }
   .facts .rates { margin-right: 1.1em; font-size: 1.35em; vertical-align: -.3em }
   :is(.look-poster, .look-manga) .facts .rates { height: 1.75em; padding: 0 .7em 0 .5em; border-radius: 1em; background: #0b0d10 } /* The line of facts is bright there. */
   .facts .rates:has(+ :empty) { margin-right: 0 }
   .hero .top { display: flex; align-items: center; gap: 28px }
   .hero .top b { min-width: 0 }
   .hero .top .rates { order: 1; flex: none; font-size: 25px }
-  .rateless .rates { display: none }`;
+  .rateless .rates, .rateless .card.on .rated { display: none }`;
 /** @param scores Who rates, how, and the name of the picture, such as ['IMDb', '8.4', 'star', 'imdb']. The last is the source as the settings call it. */
 function vibecastRates(scores, cls = 'rates') {
   const box = document.createElement('div');
@@ -476,6 +478,8 @@ function vibecastNothing({ el, name, site, anew }) {
     loaded() { try { sessionStorage.removeItem(key); } catch { /* It was never kept. */ } },
     /** @param first It is the first screen, without which the service can't be used here. */
     say(r, first) {
+      // Without a connection to the service nothing here helps, so VibeCast's own screen says what is wrong, and loads the page again.
+      if (first) vibecastReachable(location.href).then(ok => { if (!ok) window.chrome?.webview?.postMessage({ vibecast: 'empty' }); });
       if (first && lately()) { site(); window.__vibecast?.hint?.(`VibeCast couldn't load ${name}. This is the ${name} website.`); return; }
       const note = el('div', 'note', `Couldn't load ${name}. ${close}`);
       let asking = false;
@@ -610,4 +614,61 @@ function vibecastPart(host, all, stage, done) {
   last.onfinish = end;
   setTimeout(end, 1300); // Also when the page is too busy to say so.
   return end;
+}
+/**
+ * Reads what was watched in a service, for the suggestions of VibeCast. The first time that is all of it, the latest first, one part every 20 seconds while
+ * the service is open. How far it is, VibeCast keeps with the history itself, so it goes on there and never reads anything twice. Afterwards only what is
+ * new is asked for, at most every six hours. After an error, a refusal or a slow answer the service is left alone, longer each time.
+ * @param load Gets a part, 0 being the latest: { items, end, total }, with end for the last one and total for the number of all items, if known.
+ * @param when The time of an item, in milliseconds. @param tell Gives the items of a part to VibeCast. @param stop Whether it has to wait just now.
+ */
+async function vibecastSeenGently({ whose, load, when, tell, stop, note }) {
+  const store = 'vibecast-seen', hour = 3600000, pace = 20000, most = 200, sleep = ms => new Promise(r => setTimeout(r, ms));
+  const post = m => window.chrome?.webview?.postMessage(m);
+  let all = {};
+  try { all = JSON.parse(localStorage.getItem(store)) || {}; } catch { /* VibeCast knows better anyway. */ }
+  // Older versions kept in the page how far they were. VibeCast takes that over.
+  const was = await new Promise(r => { window.__vibecastSeenAt = r; post({ vibecast: 'seenat', whose, old: all[whose] || null }); setTimeout(r, 5000, null); });
+  if (!was) return; // Without an answer it would begin anew each time.
+  if (all[whose]) { delete all[whose]; try { localStorage.setItem(store, JSON.stringify(all)); } catch { /* It is only looked at when VibeCast knows nothing. */ } }
+  const reading = () => was.next > 0;
+  if (Date.now() < was.rest || (!reading() && Date.now() - was.tried < 6 * hour)) return;
+  const keep = more => post({ vibecast: 'seenkeep', whose, place: Object.assign(was, more) });
+  let parts = 0, read = 0;
+  const get = async at => {
+    if (Date.now() - was.asked < pace) await sleep(pace);
+    while (stop()) await sleep(5000);
+    const asked = Date.now();
+    keep({ asked });
+    const part = await Promise.race([load(at), new Promise((_, no) => setTimeout(no, 10000, new Error('no answer in time')))]);
+    parts++;
+    read += part.items.length;
+    if (part.items.length) await tell(part.items);
+    part.slow = Date.now() - asked > 4000;
+    return part;
+  };
+  const reaches = (part, time) => part.end || !part.items.length || when(part.items.at(-1)) <= time;
+  const slow = part => { if (part.slow) throw new Error('slow'); };
+  try {
+    if (Date.now() - was.tried >= 6 * hour) {
+      const part = await get(0), newest = part.items.length ? when(part.items[0]) : 0, now = { tried: Date.now(), last: Math.max(newest, was.last), total: part.total || was.total };
+      // What lies between this and what was known before comes part by part. When that was under way already, it only begins again at the top if there is a gap.
+      if (!reaches(part, was.last)) Object.assign(now, { next: 1, until: reading() ? was.until : was.last, read: part.items.length });
+      keep(now);
+      slow(part);
+    }
+    while (reading()) {
+      const part = await get(was.next), done = reaches(part, was.until) || was.next + 1 >= most;
+      keep({ next: done ? 0 : was.next + 1, read: was.read + part.items.length, total: part.total || was.total });
+      slow(part);
+    }
+    if (was.fails) keep({ fails: 0 });
+    note(`watched: ${read} read in ${parts} ${parts === 1 ? 'part' : 'parts'}`);
+  } catch (e) {
+    console.warn('VibeCast', e);
+    // Refused it rests for two days at least, otherwise for six hours, and longer each time.
+    const refused = /\b(403|429)\b|refused/.test(e?.message);
+    keep({ fails: was.fails + 1, rest: Date.now() + Math.min(30 * 24, (refused ? 48 : 6) * 3 ** was.fails) * hour });
+    note(`watched: ${String(e?.message || e).slice(0, 80)}, ${read} read in ${parts} ${parts === 1 ? 'part' : 'parts'}`);
+  }
 }

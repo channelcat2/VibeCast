@@ -1,4 +1,4 @@
-"""Makes the pictures that arcade.hlsl and fireside.hlsl read. python finish.py arcade|cabin <work> <Themes folder>; python finish.py fire <fire.raw> <Themes folder>"""
+"""Makes the pictures that arcade.hlsl and fireside.hlsl read. python finish.py arcade|cabin|cat <work> <Themes folder>; python finish.py fire <fire.raw> <Themes folder>"""
 import json
 import sys
 from pathlib import Path
@@ -71,24 +71,27 @@ elif what == "cabin":
     print("// Where things are in the pictures, written by finish.py.")
     print(f"static const float4 FireBox = {four((a, d - (d - b) * 232 / 256 * .74, c, d))}, Pane = {four(s['pane'])}, Mouth = {four(s['mouth'])};")
     print(f"static const float2 Candle[4] = {{ {', '.join(two(f'candle{i}') for i in range(4))} }}, CupAt = {two('cup')}, CatAt = {two('cat')};")
-elif what == "drive":
-    A = lambda n: np.load(work / f"{n}.npy").astype(np.float32)
-    grey = lambda a: np.repeat(np.clip(a, 0, 1)[..., None], 3, -1)
-
-    def both(name, x, a, q=90):
-        keep(to / f"neon-{name}.jpg", packed(x), q)
-        keep(to / f"neon-{name}-cover.jpg", grey(a), 90)
-
-    car = A("car-still")
-    both("car", car[..., :3] + A("car-tail")[..., :3], car[..., 3])
-    rows = [np.concatenate([A(n) for n in r], 1) for r in (("palm0", "palm1", "palm2", "lamp"), ("sign0", "sign1", "sign2"))]
-    side = np.concatenate(rows, 0)
-    both("side", side[..., :3], side[..., 3], 86)
-    # The same once more, a quarter as large, for what is far away.
-    small = cv2.resize(side, None, fx=.25, fy=.25, interpolation=cv2.INTER_AREA)
-    both("small", small[..., :3], small[..., 3], 92)
-    far = A("far-sky")
-    both("far", far[..., :3] + A("far-wire")[..., :3] + A("far-windows")[..., :3], far[..., 3], 88)
+elif what == "cat":
+    from PIL import Image
+    # Four fields, one for each group of lights. In each: the whole cat, its ears in 10 poses and its tail in 21.
+    boxes = json.loads((work / "cat.json").read_text())
+    x, y, w, h = boxes["whole"]
+    sheet = np.zeros((1024, 2048, 3), np.float32)
+    for g, name in enumerate(("fire", "lamps", "bulbs", "day")):
+        room = np.asarray(Image.open(to / f"fireside-{name}.jpg"), np.float32) / 255
+        room = (np.exp2(room * np.log2(1 + 64 * 8)) - 1) / 64
+        much = (.05, .04, .12, .03)[g]
+        k = 3840 / room.shape[1]
+        haze = cv2.resize(cv2.GaussianBlur(room, (0, 0), 30), (3840, 2160), interpolation=cv2.INTER_LINEAR)
+        at = np.array((g % 2 * 1024, g // 2 * 512))
+        for i in range(32):
+            part, u, v = ("whole", 0, 0) if i == 0 else ("ear", (i - 1) * 96, 192) if i < 11 else ("tail", (i - 11) % 7 * 144, 272 + (i - 11) // 7 * 80)
+            a, b, w, h = boxes[part]
+            one = L(f"cat{i}-{name}")
+            sheet[at[1] + v:at[1] + v + h, at[0] + u:at[0] + u + w] = one * (1 - much) + haze[b:b + h, a:a + w] * much
+    keep(to / "fireside-cat.jpg", packed(sheet), 93)
+    x, y, w, h = boxes["whole"]
+    print(f"static const float4 CatBox = float4({x / 3840:.6g}, {y / 2160:.6g}, {w / 3840:.6g}, {h / 2160:.6g}); // Its corner and size, written by finish.py.")
 else:
     X, Z, blend, many = 192, 256, 44, 192
     a = np.memmap(work, np.float32, "r").reshape(-1, Z, X, 2)

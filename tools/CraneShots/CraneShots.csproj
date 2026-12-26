@@ -19,6 +19,7 @@
     <Compile Include="..\..\src\VibeCast\Store\StoreWords.cs" />
     <Compile Include="..\..\src\VibeCast\Painted.cs" />
     <Compile Include="..\..\src\VibeCast\Shaders.cs" />
+    <Compile Include="..\..\src\VibeCast\Themes\ThemeChance.cs" />
     <ProjectReference Include="..\..\src\VibeCast.Core\VibeCast.Core.csproj" />
     <PackageReference Include="Vortice.Direct3D11" Version="3.8.3" />
   </ItemGroup>

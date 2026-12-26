@@ -551,7 +551,7 @@
     if (!mode) return;
     const data = player()?.getVideoData?.() || {}, i = current?.info, here = shown(), on = subtitled(), any = tracks().length > 0, button = id => buttons.find(b => b.id === id);
     name.textContent = i?.title || data.title || '';
-    by.textContent = [i?.channel || data.author, i?.views, i?.date].filter(Boolean).join(' · ');
+    by.textContent = [i?.channel || data.author, i?.views, i?.date, window.__vibecastSound?.()?.surround && '5.1 surround'].filter(Boolean).join(' · ');
     for (const b of buttons) {
       set(b.e, 'display', here.includes(b) ? '' : 'none');
       b.e.classList.toggle('on', mode === 'bar' && here[pick] === b);
@@ -1171,7 +1171,9 @@
       add('Dropped frames', `${q.droppedVideoFrames.toLocaleString()} of ${q.totalVideoFrames.toLocaleString()}`);
     }
     add('Formats', n.codecs);
-    if (/\b(ec|ac)-3\b/.test(n.codecs)) add('Sound', '5.1 surround');
+    const heard = window.__vibecastSound?.();
+    if (heard) add('Sound', heard.surround ? '5.1 surround' : `Stereo${{ none: ' (this video has no 5.1)', failed: ' (5.1 could not be played)', decoder: ' (5.1 needs a Dolby decoder in Windows)', format: ' (YouTube offers its 5.1 only to other devices)',
+      output: ' (your sound output or settings allow only stereo)', youtube: ' (YouTube chose stereo)' }[heard.why] || ''}`);
     add('Colour', n.color);
     add('Connection', n.bandwidth_kbps);
     add('Loaded ahead', n.buffer_health_seconds);

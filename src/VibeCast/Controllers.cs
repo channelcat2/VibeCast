@@ -368,7 +368,12 @@ internal sealed class PadHints
     }
 
     /// <summary>The line under an on-screen keyboard.</summary>
-    public static StackPanel Typing(PadStyle style, bool enter) => PadGlyph.Row(style, 28, enter
-        ? [([PadButton.South], "Type"), ([PadButton.West], "Delete"), ([PadButton.North], "Space"), ([PadButton.Menu], "Enter"), ([PadButton.East], "Close")]
-        : [([PadButton.South], "Type"), ([PadButton.West], "Delete"), ([PadButton.North], "Space"), ([PadButton.RightShoulder], "Results")]);
+    /// <param name="north">What the upper button writes, or null.</param>
+    public static StackPanel Typing(PadStyle style, bool enter, string? north = " ")
+    {
+        List<(PadButton[], string)> all = [([PadButton.South], "Type"), ([PadButton.West], "Delete")];
+        if (north is not null) all.Add(([PadButton.North], north == " " ? "Space" : north));
+        if (enter) all.AddRange([([PadButton.Menu], "Enter"), ([PadButton.East], "Close")]); else all.Add(([PadButton.RightShoulder], "Results"));
+        return PadGlyph.Row(style, 28, [.. all]);
+    }
 }

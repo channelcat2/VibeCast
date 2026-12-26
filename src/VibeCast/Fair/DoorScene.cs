@@ -7,7 +7,7 @@ using VibeCast.Core;
 namespace VibeCast;
 
 /// <summary>
-/// The picture of the card on the home page: packs, balloons and what one throws at them, with a calm left third. The step
+/// The picture of the card on the home page: tickets, balloons and what one throws at them, with a calm left third. The step
 /// fair:door x.jpg saves it, to become tiles/fair-door.jpg. It needs nothing of WPF, so it works too while nobody is signed in.
 /// </summary>
 internal sealed class DoorScene : FairScene
@@ -15,7 +15,7 @@ internal sealed class DoorScene : FairScene
     private static readonly (uint One, uint Two)[] Packs = [(0x0B7FD0, 0x3BE0D0), (0xC2185B, 0xFF8A5C), (0x5B2BE0, 0xFF5CB8), (0xE06A00, 0xFFD84A), (0x0E8A5A, 0xA8F04A)];
     private readonly FairPicture[] _fronts = [.. Packs.Select((p, i) => new FairPicture(_ => Task.FromResult<byte[]?>(Art(p.One, p.Two, i))))];
 
-    /// <summary>Rays and one large sign. The words of the real packs would be too small to read on the card.</summary>
+    /// <summary>Rays and one large sign. The words of the real tickets would be too small to read on the card.</summary>
     private static byte[] Art(uint one, uint two, int sign)
     {
         const int W = FairPainter.Wide, H = FairPainter.High;
@@ -91,14 +91,14 @@ internal sealed class DoorScene : FairScene
         var f = Frame;
         Look(new(0, 0.25f, 6.2f), new(0, -0.02f, 0), dt);
         f.Box(new(0, -1.62f, 0), new(30, 0.1f, 20), FairFrame.Rgb(0x2A1440), FairStuff.Floor, casts: false);
-        // A fan of packs.
+        // A fan of tickets.
         for (var i = 0; i < 5; i++)
         {
             var (one, two) = Packs[i];
             var a = i - 2;
             var at = Pose3.Of(new(1.75f + a * 0.66f, -0.10f - a * a * 0.07f, 0.55f - Math.Abs(a) * 0.30f), -a * 0.10f, 0.02f, -a * 0.15f, a == 0 ? 1.18f : 1.02f);
             f.Spark(at.At + new Vector3(0, 0, -0.4f), new(1.3f, 1.6f), FairFrame.Rgb(two), 0.20f);
-            f.Add(FairShape.Pack, at.Matrix, new(0.62f, 0.95f, 0.105f), Vector3.Lerp(FairFrame.Rgb(one), FairFrame.Rgb(two), 0.35f), FairStuff.Foil, picture: _fronts[i], extra: new(0, 0, 0, 1));
+            f.Add(FairShape.Card, Matrix4x4.CreateRotationZ(-MathF.PI / 2) * at.Matrix, new(0.95f, 0.63f, 0.014f), Vector3.Lerp(FairFrame.Rgb(one), FairFrame.Rgb(two), 0.35f), FairStuff.Ticket, picture: _fronts[i]);
         }
         (float X, float Y, float Z, float R, int Tint)[] balloons = [(4.15f, 0.72f, -0.5f, 0.50f, 0), (4.66f, 0.10f, -0.3f, 0.42f, 3), (-0.55f, 0.85f, -1.1f, 0.42f, 1), (-0.95f, 0.10f, -1.7f, 0.38f, 4), (4.95f, 1.15f, -1.5f, 0.46f, 2)];
         foreach (var b in balloons) f.Add(FairShape.Balloon, Matrix4x4.CreateRotationZ(b.X * 0.05f) * Matrix4x4.CreateTranslation(b.X, b.Y, b.Z), new(b.R, b.R * 1.12f, b.R), Festive(b.Tint), FairStuff.Balloon);

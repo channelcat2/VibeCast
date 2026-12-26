@@ -139,6 +139,8 @@ internal sealed class CableVeil
     private readonly OverlayWindow _box;
     private readonly Image _art = new() { Stretch = Stretch.UniformToFill, Opacity = 0 };
     private readonly TextBlock _number = Ui.Label("", 30, Ui.Accent, true), _title = Ui.Label("", 64, bold: true, maxWidth: 1100), _state = Ui.Label("", 30, Showcase.Soft, maxWidth: 1100), _more = Ui.Label("", 24, Ui.Dim, maxWidth: 1100);
+    private readonly StackPanel _stripes = new();
+    private Color _color;
     private string? _shown;
 
     public CableVeil(MainWindow window)
@@ -146,7 +148,8 @@ internal sealed class CableVeil
         _window = window;
         var shade = new LinearGradientBrush(Color.FromArgb(0xE8, 8, 9, 12), Color.FromArgb(0x50, 8, 9, 12), 0);
         shade.Freeze();
-        var words = Ui.Stack(_number, _title.Margin(0, 6, 0, 12), _state, _more.Margin(0, 6, 0, 0));
+        for (var i = 0; i < 3; i++) _stripes.Children.Add(new Border { Width = 150 - i * 44, Height = 9, CornerRadius = new CornerRadius(4.5), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 7) });
+        var words = Ui.Stack(_stripes.Margin(0, 0, 0, 20), _number, _title.Margin(0, 6, 0, 12), _state, _more.Margin(0, 6, 0, 0));
         (words.HorizontalAlignment, words.VerticalAlignment) = (HorizontalAlignment.Left, VerticalAlignment.Top);
         _box = new OverlayWindow(window, new Grid { Background = Brushes.Black, ClipToBounds = true, Children = { _art, new System.Windows.Shapes.Rectangle { Fill = shade }, words.Margin(110, 190, 0, 0) } });
     }
@@ -167,10 +170,18 @@ internal sealed class CableVeil
         _window.Escape.Raise();
     }
 
-    public async void Say(string number, string name, PlexItem? item, string state, string more, MainWindow window)
+    public async void Say(string number, string name, PlexItem? item, string state, string more, MainWindow window, uint? color)
     {
         if (!Open) return;
         _number.Text = $"{number}   {name}";
+        var main = color is { } c ? Color.FromRgb((byte)(c >> 16), (byte)(c >> 8), (byte)c) : ((SolidColorBrush)Ui.Accent).Color;
+        if (main != _color)
+        {
+            _color = main;
+            // Three stripes, each paler, as the cards of stations had them.
+            for (var i = 0; i < _stripes.Children.Count; i++) ((Border)_stripes.Children[i]).Background = new SolidColorBrush(main) { Opacity = 1 - i * 0.32 };
+            _number.Foreground = new SolidColorBrush(Color.FromRgb((byte)(main.R + (255 - main.R) * 0.4), (byte)(main.G + (255 - main.G) * 0.4), (byte)(main.B + (255 - main.B) * 0.4)));
+        }
         _title.Text = item?.DisplayTitle ?? "";
         (_state.Text, _more.Text) = (state, more);
         var art = item?.Art ?? item?.Thumb;

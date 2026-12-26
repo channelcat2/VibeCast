@@ -55,6 +55,14 @@ public static class TitleMenus
                     catch (Exception e) when (Errors.IsNetwork(e)) { return; }
                     changed();
                 }) { Icon = MenuIcons.Minus, Help = "Plex keeps your position. It reappears when you play it again." };
+            if (shell is MainWindow { OwnsPlex: true })
+                yield return new("Refresh metadata", async () =>
+                {
+                    try { await shell.Server.RefreshAsync(item); }
+                    catch (Exception e) when (Errors.IsNetwork(e)) { shell.Together.Note.Show(null, "Couldn't refresh the metadata", "The Plex server isn't responding."); return; }
+                    shell.Titles.Forget(item.RatingKey);
+                    shell.Together.Note.Show(null, "Refreshing metadata", item.DisplayTitle);
+                }) { Icon = MenuIcons.Reload, Help = "Downloads the description and pictures from the internet again." };
             yield return new("VibeCast menu", shell.OpenMenu, Then.Open) { Icon = MenuIcons.Logo, Help = "Other apps, settings and exit." };
         }
     }

@@ -23,6 +23,8 @@ public enum CraneGrip
     /// <summary>It always holds a little, and more after each try that wins nothing.</summary>
     Kind,
     Strong,
+    /// <summary>For whoever plays for something to watch: what lies near the claw comes along, often several at once, and hardly anything is dropped.</summary>
+    Easy,
 }
 
 /// <summary>What the owner of a real machine sets behind its door.</summary>
@@ -74,6 +76,8 @@ public abstract class CraneGame
     public List<CraneThing> Things { get; } = [];
     /// <summary>Since the last time somebody took them out.</summary>
     public List<CraneEvent> Events { get; } = [];
+    /// <summary>Hears of everything that hits something, with both sides of it.</summary>
+    public Action<Hit>? Heard { get; set; }
 
     public CraneStage Stage { get; private set; } = CraneStage.Ready;
     /// <summary>For how long it has been in this stage.</summary>
@@ -89,7 +93,7 @@ public abstract class CraneGame
     /// <summary>How kind the machine is, from 0 to 1, and how many tries in a row have won nothing.</summary>
     public float Help { get; set; } = 0.35f;
     public int Misses { get; private set; }
-    protected float Luck => Rules.Grip switch { CraneGrip.Real => 0.35f, CraneGrip.Strong => 1, _ => Math.Clamp(Help + Misses * 0.09f, 0, 1) };
+    protected float Luck => Rules.Grip switch { CraneGrip.Real => 0.35f, CraneGrip.Strong or CraneGrip.Easy => 1, _ => Math.Clamp(Help + Misses * 0.09f, 0, 1) };
     /// <summary>Can be changed at any time, and counts from the next try on.</summary>
     public CraneRules Rules { get; set; } = new();
     /// <summary>In this try the claw holds on all the way. Nobody is told.</summary>
@@ -133,7 +137,7 @@ public abstract class CraneGame
         _bag = [.. Prizes.OrderBy(_ => Chance.Next())];
     }
 
-    public static CraneGame Of(CraneKind kind, IReadOnlyList<CranePrize> prizes, bool pictured = false, int? seed = null)
+    public static CraneGame Of(CraneKind kind, IReadOnlyList<CranePrize> prizes, bool pictured = false, int? seed = null, CraneRules? rules = null)
     {
         var s = seed ?? Random.Shared.Next();
         CraneGame g = kind switch
@@ -145,6 +149,7 @@ public abstract class CraneGame
             CraneKind.Takoyaki => new TakoyakiGame(prizes, pictured, s),
             _ => new SweetsGame(prizes, pictured, s),
         };
+        if (rules is not null) g.Rules = rules;
         g.Fill();
         g.Events.Clear();
         return g;
@@ -293,6 +298,7 @@ public abstract class CraneGame
         Before();
         Hang();
         World.Step();
+        if (Heard is { } heard) foreach (var h in World.Hits) heard(h);
         foreach (var h in World.Hits) if (h.Hard > 0.12f) Events.Add(new(CraneNote.Hit, h.At, h.Hard, h.B.Tag as CraneThing ?? h.A.Tag as CraneThing, h.A.Tag is null ? h.PartA.Paint : h.B.Tag is null ? h.PartB.Paint : 0));
         foreach (var t in Things)
         {
@@ -321,7 +327,56 @@ public abstract class CraneGame
     protected virtual bool Calm => Things.All(t => t.Won || t.Body.Away || t.Body.Asleep || t.Body.Speed.LengthSquared() < 0.0016f);
     /// <summary>How strongly the arm holds on, from 0 to 1, while it goes up and while it goes home.</summary>
     protected virtual float Grip(bool home) => 0.45f + 0.55f * Luck;
-    protected virtual void Before() { }
+    protected virtual void Before() => Gather();
+
+    // ---- What comes along by itself ----
+
+    /// <summary>Everything about the grip is made for easy wins.</summary>
+    protected bool Easy => Rules.Grip == CraneGrip.Easy;
+    /// <summary>How many times larger than the usual one the claw is.</summary>
+    protected virtual float Large => 1;
+    /// <summary>The middle between its prongs.</summary>
+    protected virtual Vector3 Middle => Arm.Tip + new Vector3(0, 0.045f * Large, 0);
+    private readonly List<(CraneThing Thing, Vector3 Off)> _along = [];
+    private bool _gathered;
+    /// <summary>
+    /// With the easy grip some of what lies nearest comes with the claw, one to four of them. They keep how they lie to each other, a little closer together,
+    /// and are pulled by springs that let go only when something is really stuck. Everything still pushes and leans on everything.
+    /// </summary>
+    private void Gather()
+    {
+        if (!Easy || this is DropGame) return;
+        if (Stage is not (CraneStage.Closing or CraneStage.Lifting or CraneStage.Carrying)) { _along.Clear(); _gathered = false; return; }
+        if (!_gathered && Since > 0.05f)
+        {
+            _gathered = true;
+            var most = Chance.Next(10) switch { < 4 => 1, < 7 => 2, < 9 => 3, _ => 4 };
+            var near = Things.Where(t => t is { Prize: not null, Won: false, In: true }).Select(t => (Thing: t, Far: Reach(t))).Where(t => t.Far < 0.17f * Large).OrderBy(t => t.Far).Take(most).Select(t => t.Thing).ToList();
+            if (near.Count == 0) return;
+            var all = near.Aggregate(Vector3.Zero, (a, t) => a + Core(t)) / near.Count;
+            foreach (var t in near) _along.Add((t, (Core(t) - all) * new Vector3(0.75f, 1, 0.75f)));
+        }
+        var hub = Arm.Pieces[0];
+        var soft = Stage == CraneStage.Closing ? Math.Min(1, Since / 0.3f) : 1;
+        for (var i = _along.Count - 1; i >= 0; i--)
+        {
+            var (t, off) = _along[i];
+            var to = Middle + off - Core(t);
+            if (to.Length() > 0.30f * Large) { _along.RemoveAt(i); continue; }
+            var a = to * (300 / Large) + (hub.Speed - t.Body.Speed) * 24 + new Vector3(0, 9.81f, 0);
+            if (a.Length() > 45) a *= 45 / a.Length();
+            foreach (var s in t.Limbs) { s.Wake(); s.Speed += a * soft * Dt; s.Spin *= 1 - 3 * soft * Dt; }
+        }
+    }
+    /// <summary>How far it is from the middle of the claw. Across counts less than up and down when the claw lies on top of a heap.</summary>
+    private float Reach(CraneThing t) => ((Core(t) - Middle) * new Vector3(1, 0.7f, 1)).Length();
+    /// <summary>The middle of all its weight.</summary>
+    protected static Vector3 Core(CraneThing t)
+    {
+        var (sum, all) = (Vector3.Zero, 0f);
+        foreach (var s in t.Limbs) (sum, all) = (sum + s.At * s.Mass, all + s.Mass);
+        return sum / all;
+    }
     /// <summary>For what has to be done in each step, such as filling up.</summary>
     protected virtual void After() { }
 
@@ -379,7 +434,7 @@ public abstract class CraneArm
     public abstract bool Raise();
     /// <summary>It neither goes up nor down.</summary>
     public abstract void Hold();
-    /// <summary>True when it is as closed as it gets.</summary>
+    /// <summary>True when it is as closed as it gets. Less than nothing lets the prongs of a claw sag open.</summary>
     public abstract bool Close(float grip);
     public abstract bool Open();
     internal abstract void Hang(Vector3 carriage, Vector3 speed);

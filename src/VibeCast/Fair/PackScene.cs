@@ -4,19 +4,17 @@ using VibeCast.Core;
 namespace VibeCast;
 
 /// <summary>
-/// The card packs. First one is chosen from all of them. Then its top is torn off, by pulling along with the mouse or a stick, or press by press, and the
-/// cards are turned over one after the other, the best one last.
+/// A card pack that is ripped open. Its top is torn off, by pulling along with the mouse or a stick, or press by press, and the cards are turned over one after
+/// the other, the best one last.
 /// </summary>
 internal sealed class PackScene : FairScene
 {
-    private enum Part { Choose, Tear, Torn, Cards, Done }
-    private readonly IReadOnlyList<PackKind> _kinds;
-    private readonly FairPicture[] _fronts;
-    private readonly Follow3[] _packs;
-    private Part _part;
-    private int _on;
-    private float _turn, _torn, _tornTo, _since, _strain, _heat;
-    private bool _ready, _waits;
+    private enum Part { Tear, Torn, Cards, Done }
+    private readonly FairPicture _front;
+    private Follow3 _pack;
+    private Part _part = Part.Tear;
+    private float _torn, _tornTo, _since, _strain, _heat;
+    private bool _ready, _waits = true;
     private Vector2 _mouse;
     private float _pulled = -1;
     // The strip that comes off.
@@ -26,39 +24,29 @@ internal sealed class PackScene : FairScene
     private readonly List<(Prize Prize, Follow3 At, float Turned, bool Open, bool Seen, float Bend)> _cards = [];
     private float _wait, _opens = -1;
 
-    /// <summary>A pack was taken. The page fills it, see <see cref="Fill"/>.</summary>
-    public event Action<PackKind>? Took;
-    /// <summary>Another pack is in front now.</summary>
-    public event Action<PackKind>? Picked;
     /// <summary>A card was turned over.</summary>
     public event Action<Prize>? Shown;
-    public PackKind On => _kinds[_on];
-    public bool Choosing => _part == Part.Choose;
+    public PackKind On { get; }
 
-    public PackScene(IReadOnlyList<PackKind> kinds, int on = 0)
+    /// <param name="kind">The page fills it, see <see cref="Fill"/>.</param>
+    public PackScene(PackKind kind)
     {
-        _kinds = kinds;
-        _fronts = [.. kinds.Select(Front)];
-        _on = Math.Clamp(on, 0, kinds.Count - 1);
-        _turn = _on;
-        _packs = [.. kinds.Select((_, i) => new Follow3(Place(i) with { At = Place(i).At + new Vector3(0, -4 - Math.Abs(i - _on) * 0.8f, 0) }))];
+        (On, _front) = (kind, Front(kind));
+        _pack = new(Pose3.Of(new(0, -3.88f, 0)));
         (Frame.Low, Frame.High) = (new(0.010f, 0.010f, 0.030f), new(0.075f, 0.040f, 0.140f));
     }
 
     private static readonly Dictionary<string, FairPicture> Fronts = [];
-    private static FairPicture Front(PackKind k)
+    internal static FairPicture Front(PackKind k)
     {
         // The ones that come with VibeCast stay the same, so their pictures do too.
         if (Fronts.TryGetValue(k.Id, out var there)) return there;
         var made = new FairPicture(ct => FairArt.Pack(k, ct));
-        return PackKind.All.Contains(k) ? Fronts[k.Id] = made : made;
+        return PackKind.All.Contains(k) || k.Id is "make" or "mix" ? Fronts[k.Id] = made : made;
     }
-
-    public void Start() => Tell(() => Picked?.Invoke(On));
 
     public override IEnumerable<(Nav Key, string Does)> Hints => _part switch
     {
-        Part.Choose => [(Nav.Right, "Choose a pack"), (Nav.Select, "Take it")],
         Part.Tear => _ready ? [(Nav.Right, "Tear"), (Nav.Select, "Rip it open")] : [],
         Part.Cards => [(Nav.Select, "Turn over"), (Nav.Down, "Turn over all")],
         _ => [],
@@ -68,53 +56,24 @@ internal sealed class PackScene : FairScene
     /// <summary>What is in the pack, the best one last. Without anything it goes back to the others.</summary>
     public void Fill(IReadOnlyList<Prize> cards)
     {
-        if (_part != Part.Tear) return;
-        if (cards.Count == 0) { (_part, _waits) = (Part.Choose, false); Turn(); return; }
+        if (_part != Part.Tear || cards.Count == 0) return;
         _cards.AddRange(cards.Select(c => (c, default(Follow3), 0f, false, false, 0f)));
         (_ready, _waits) = (true, false);
         Turn();
-    }
-
-    private Pose3 Place(int i)
-    {
-        var d = i - _turn;
-        var a = Math.Clamp(d, -4.5f, 4.5f);
-        var side = Math.Sign(d) * Math.Min(1, Math.Abs(d));
-        return Pose3.Of(new(a * 0.98f + side * 0.62f, 0.12f, -Math.Min(1, Math.Abs(d)) * 1.35f - Math.Abs(a) * 0.22f), -side * 0.62f, 0, 0, 1.0f);
     }
 
     public override bool OnNav(Nav key)
     {
         switch (_part)
         {
-            case Part.Choose:
-                if (key is Nav.Left or Nav.Right)
-                {
-                    var to = Math.Clamp(_on + (key == Nav.Left ? -1 : 1), 0, _kinds.Count - 1);
-                    if (to == _on) return true;
-                    _on = to;
-                    Sound("fair-crinkle", key == Nav.Left ? -0.3f : 0.3f);
-                    Start();
-                    return true;
-                }
-                if (key != Nav.Select) return false;
-                (_part, _since, _waits) = (Part.Tear, 0, true);
-                _packs[_on].Push(new(0, 0.6f, 1.5f), new(0, 3, 0));
-                Sound("fair-crinkle", 0, 1.6f, 0.8f);
-                Shake(0.18f);
-                var kind = On;
-                Tell(() => Took?.Invoke(kind));
-                Turn();
-                return true;
             case Part.Tear:
-                if (key == Nav.Back && _tornTo <= 0) { (_part, _ready, _waits) = (Part.Choose, false, false); _cards.Clear(); Turn(); return true; }
                 if (key is Nav.Right or Nav.Left or Nav.Select or Nav.Down or Nav.Up)
                 {
                     if (!_ready || _since < 0.4f) return true;
                     if (key == Nav.Select) Tear(1.05f); else Tear(_tornTo + 0.13f);
                     return true;
                 }
-                return key == Nav.Back;
+                return key == Nav.Back && _tornTo > 0;
             case Part.Torn: return key is not Nav.Menu;
             case Part.Cards:
                 if (key is Nav.Select or Nav.Right) { Open(); return true; }
@@ -135,15 +94,7 @@ internal sealed class PackScene : FairScene
     public override void Click(Vector2 at)
     {
         _mouse = at;
-        if (_part == Part.Choose)
-        {
-            // The one under the pointer comes to the middle, and the one in the middle is taken.
-            var (from, way) = Frame.Line(at, Aspect);
-            var under = Enumerable.Range(0, _packs.Length).Where(i => { var c = _packs[i].Now; var p = from + way * ((c.At.Z - from.Z) / way.Z) - c.At; return Math.Abs(p.X) < (i == _on ? 0.75f : 0.42f) && Math.Abs(p.Y) < 1.1f; }).OrderBy(i => Math.Abs(i - _on)).ToList();
-            if (under.Count == 0) return;
-            if (under[0] == _on) OnNav(Nav.Select); else { _on = under[0]; Sound("fair-crinkle"); Start(); }
-        }
-        else if (_part == Part.Cards) OnNav(Nav.Select);
+        if (_part == Part.Cards) OnNav(Nav.Select);
         else if (_part == Part.Tear) Tear(_tornTo + 0.2f);
     }
     public override void Pull(Vector2 from, Vector2 to)
@@ -176,18 +127,15 @@ internal sealed class PackScene : FairScene
         var f = Frame;
         f.Box(new(0, -1.34f, 4), new(30, 0.1f, 14), FairFrame.Rgb(0x1C1836), FairStuff.Floor, casts: false);
         var cards = _part is Part.Cards or Part.Done;
-        Look(_part switch { Part.Choose => new(_mouse.X * 0.12f, 0.35f, 5.2f), Part.Tear => new(_mouse.X * 0.12f, 0.35f, 3.9f), Part.Torn => new(0, 0.3f, 4.4f), _ => new(0, 0.05f, 6.0f) }, cards ? new(0, -0.05f, 0) : new(0, 0.02f, 0), dt, 0.55f);
-        _turn = Glide(new(_turn, 0, 0), new(_on, 0, 0), ref _slide, 0.22f, dt).X;
+        Look(_part switch { Part.Tear => new(_mouse.X * 0.12f, 0.35f, 3.9f), Part.Torn => new(0, 0.3f, 4.4f), _ => new(0, 0.05f, 6.0f) }, cards ? new(0, -0.05f, 0) : new(0, 0.02f, 0), dt, 0.55f);
         var c = Vector3.Lerp(FairFrame.Rgb(On.One), FairFrame.Rgb(On.Two), 0.5f);
         (f.TintA, f.TintB) = (new(Vector3.Lerp(FairFrame.Rgb(On.One), new(0.8f), 0.12f) * 1.4f, 1.8f), new(Vector3.Lerp(FairFrame.Rgb(On.Two), new(0.8f), 0.12f) * 1.2f, 1.8f));
 
         if (_part == Part.Tear) Tearing(dt);
-        for (var i = 0; i < _packs.Length; i++) Pack(i, dt, c);
+        Pack(dt);
         if (_part >= Part.Torn) Strip(dt);
         if (_part is Part.Torn or Part.Cards or Part.Done) Cards(dt);
     }
-    private Vector3 _slide;
-
     private void Tearing(float dt)
     {
         if (_ready && Stick.Length() > 0.35f && _since > 0.4f) Tear(_tornTo + Stick.Length() * dt * 1.1f);
@@ -199,14 +147,14 @@ internal sealed class PackScene : FairScene
         _heat += (Math.Clamp(_torn, 0, 1) - _heat) * (1 - MathF.Exp(-dt * 6));
         if (_torn > before)
         {
-            var at = _packs[_on].Now.At + new Vector3(-0.62f + 1.24f * _torn, 0.76f, 0.1f);
+            var at = _pack.Now.At + new Vector3(-0.62f + 1.24f * _torn, 0.76f, 0.1f);
             if ((int)(_torn * 16) != (int)(before * 16)) { Sound("fair-rip", _torn * 0.5f - 0.25f, 0.55f + 0.4f * _torn, 0.85f + 0.35f * _torn); Shake(0.12f + 0.12f * _torn, 45); }
             Glitter(at, 2, 1.6f, FairFrame.Rare[(int)_cards[^1].Prize.Rarity], 0.026f, 0.03f, 0.6f, way: new(0.2f, 0.8f, 0.6f));
         }
         if (_torn < 1) return;
         // It is open.
         (_part, _since) = (Part.Torn, 0);
-        var p = _packs[_on].Now;
+        var p = _pack.Now;
         (_stripAt, _stripSpeed) = (p.At, new(1.5f, 1.9f, 1.7f));
         var best = _cards[^1].Prize.Rarity;
         Sound("fair-rip", 0.3f, 1.2f, 1.25f);
@@ -218,47 +166,36 @@ internal sealed class PackScene : FairScene
         Turn();
     }
 
-    private void Pack(int i, float dt, Vector3 light)
+    private void Pack(float dt)
     {
-        var mine = i == _on;
-        var kind = _kinds[i];
-        ref var at = ref _packs[i];
-        var to = Place(i);
+        Pose3 to;
         var strain = 0f;
-        if (_part == Part.Choose)
-        {
-            if (mine) to = Pose3.Of(to.At + new Vector3(0, 0.03f * MathF.Sin(Time * 1.6f), 0.15f), MathF.Sin(Time * 0.8f) * 0.24f + _mouse.X * 0.12f, MathF.Cos(Time * 0.63f) * 0.07f, 0, 1.06f);
-        }
-        else if (!mine) to = to with { At = to.At + new Vector3(Math.Sign(i - _on) * 6, -0.4f, -3) };
-        else if (_part == Part.Tear)
+        if (_part == Part.Tear)
         {
             strain = _strain;
             var jerk = _strain * 0.030f;
             to = Pose3.Of(new(jerk * MathF.Sin(Time * 47), 0.04f + 0.02f * MathF.Sin(Time * 1.6f), 0.35f), _waits ? MathF.Sin(Time * 2.2f) * 0.3f : -0.16f + 0.30f * _torn + jerk * MathF.Sin(Time * 39), 0.10f, -0.05f * _strain + jerk * MathF.Cos(Time * 53), 1.06f);
         }
         else to = Pose3.Of(new(0, _since < 0.75f ? -0.80f : -6, 0.2f), 0.1f, 0.12f, 0.05f, 1.06f);
-        if (_part >= Part.Torn && mine && _since > 2.4f || _part >= Part.Torn && !mine && _since > 1) return;
-        at.Go(to, dt, _part >= Part.Torn && mine ? 0.8f : 1.5f, 0.72f);
-        if (Math.Abs(at.Now.At.X) > 7.5f) return;
+        if (_part >= Part.Torn && _since > 2.4f) return;
+        _pack.Go(to, dt, _part >= Part.Torn ? 0.8f : 1.5f, 0.72f);
         var half = new Vector3(0.62f, 0.95f, 0.105f);
-        var near = _part == Part.Choose ? 1 - Math.Min(1, Math.Abs(i - _turn)) : mine ? 1 : 0;
         // A puff of air comes out when it is opened.
-        var full = _part >= Part.Torn && mine ? 0.55f : 1 - 0.25f * (mine ? Math.Clamp(_torn, 0, 1) : 0);
-        var tint = Vector3.Lerp(FairFrame.Rgb(kind.One), FairFrame.Rgb(kind.Two), 0.35f);
-        var best = mine && _cards.Count > 0 ? _cards[^1].Prize.Rarity : Rarity.Common;
-        var torn = mine && _part >= Part.Tear ? Math.Min(1.0f, _torn) : 0;
-        Frame.Add(FairShape.Pack, at.Now.Matrix, half, tint, FairStuff.Foil, glow: _heat * 0.9f, picture: _fronts[i], rare: best, extra: new(torn, 0, strain, full));
+        var full = _part >= Part.Torn ? 0.55f : 1 - 0.25f * Math.Clamp(_torn, 0, 1);
+        var tint = Vector3.Lerp(FairFrame.Rgb(On.One), FairFrame.Rgb(On.Two), 0.35f);
+        var best = _cards.Count > 0 ? _cards[^1].Prize.Rarity : Rarity.Common;
+        var torn = Math.Min(1.0f, _torn);
+        Frame.Add(FairShape.Pack, _pack.Now.Matrix, half, tint, FairStuff.Foil, glow: _heat * 0.9f, picture: _front, rare: best, extra: new(torn, 0, strain, full));
         if (torn > 0 && _part == Part.Tear)
         {
-            Frame.Add(FairShape.Pack, at.Now.Matrix, half, tint, FairStuff.Foil, glow: _heat * 0.9f, picture: _fronts[i], rare: best, extra: new(torn, 1, strain, full));
+            Frame.Add(FairShape.Pack, _pack.Now.Matrix, half, tint, FairStuff.Foil, glow: _heat * 0.9f, picture: _front, rare: best, extra: new(torn, 1, strain, full));
             // The light that waits inside.
-            var m = at.Now.Matrix;
+            var m = _pack.Now.Matrix;
             var c = FairFrame.Rare[(int)best];
             var wide = 0.60f * torn;
             Frame.Spark(Vector3.Transform(new(-0.62f + wide, 0.80f, 0.02f), m), new(wide * 1.1f, 0.10f + 0.10f * torn), c, 1.2f * torn);
             Frame.Spark(Vector3.Transform(new(-0.62f + wide, 0.76f + 0.50f * torn, 0), m), new(wide * 1.05f, 0.55f * torn), c, (0.55f + 0.25f * (int)best / 4f) * torn, 4);
         }
-        if (_part == Part.Choose && near > 0.02f) Frame.Spark(at.Now.At - new Vector3(0, 0, 0.7f), new(2.0f, 1.9f), light, 0.42f * near);
     }
 
     private void Strip(float dt)
@@ -270,7 +207,7 @@ internal sealed class PackScene : FairScene
         var kind = On;
         // It turns around its own middle, which is near the top of the pack.
         var place = Matrix4x4.CreateTranslation(-0.2f, -0.84f, 0) * Matrix4x4.CreateFromYawPitchRoll(_stripTurn * 3.1f, _stripTurn * 5.3f, _stripTurn * -4.0f) * Matrix4x4.CreateTranslation(_stripAt + new Vector3(0.2f, 0.84f, 0));
-        Frame.Add(FairShape.Pack, place, new(0.62f, 0.95f, 0.105f), Vector3.Lerp(FairFrame.Rgb(kind.One), FairFrame.Rgb(kind.Two), 0.35f), FairStuff.Foil, picture: _fronts[_on], extra: new(1, 1, 0.4f, 0.8f));
+        Frame.Add(FairShape.Pack, place, new(0.62f, 0.95f, 0.105f), Vector3.Lerp(FairFrame.Rgb(kind.One), FairFrame.Rgb(kind.Two), 0.35f), FairStuff.Foil, picture: _front, extra: new(1, 1, 0.4f, 0.8f));
     }
 
     private void Cards(float dt)
@@ -290,7 +227,7 @@ internal sealed class PackScene : FairScene
             if (_part == Part.Torn && _since < 0.72f)
             {
                 // They slide out of the pack, whichever way that leans.
-                var inside = _packs[_on].Now;
+                var inside = _pack.Now;
                 var slides = new Vector3(0, 1.62f * Ease(_since, 0.12f, 0.70f) - 0.05f, 0.006f * (_cards.Count / 2f - i)) * inside.Size;
                 at = new(new(inside.At + Vector3.Transform(slides, inside.Turn), Quaternion.Normalize(inside.Turn * Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.PI)), 0.92f * inside.Size));
                 to = at.Now;

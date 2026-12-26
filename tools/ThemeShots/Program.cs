@@ -1,9 +1,9 @@
 // Draws a theme of the home page into a picture: ThemeShots <folder> <theme>[:key=value...] ... at 1280x720, or SIZE=2560x1440.
-// Keys: hour=21.5 season=3.0 holiday=9 cloud= rain= snow= fog= wind= thunder= turned= white=(snow on the ground) t=seconds sun=degrees(height) phase= free=1 (no page over it) low=1 (a slow graphics card) later=200 (after so many pictures) fly=0.05 (with later: the camera goes sideways so far for each picture and ends where it is said to be)
+// Keys: hour=21.5 season=3.0 holiday=9 cloud= rain= snow= fog= wind= thunder= turned= white=(snow on the ground) t=seconds sun=degrees(height) phase= free=1 (no page over it) low=1 (a slow graphics card) empty=1 (nobody is out in Holiday town) later=200 (after so many pictures) fly=0.05 (with later: the camera goes sideways so far for each picture and ends where it is said to be)
 // Airplanes: type=B738 airline=ASA (or the number of a livery) turn= shows one close by. ex= ey= ez= is where the camera is, look= up= lean= where it looks, in degrees, and lens= how near.
 // ThemeShots <folder> portraits[:turn=1.5708] draws one of each livery as the interface shows them, and portraits:of=B738,A320[:airline=ASA:big=2] these types.
 // ThemeShots <folder> outline:of=B738,A320 writes the lines of these from the side, from above and from the front, 100 units for a metre with the nose at 1000,2000, to lay them over a photo or a drawing.
-// ThemeShots src/VibeCast/Themes/made made makes the programs of Airplanes anew, after each change of planes.hlsl or themes.hlsli.
+// ThemeShots src/VibeCast/Themes/made made makes the programs of Airplanes, Holiday town and Paper valley anew, after each change of planes.hlsl, holidays.hlsl, valley.hlsl or themes.hlsli.
 // ThemeShots <folder> touches[:from=40:steps=4000] draws Pixel quest for each pixel the fox runs, and says whether stones and slimes only go when it touches them. Run it after each change of quest.hlsl.
 // PACE=1 draws no faster than the home page does, so the card stays as slow as it is there.
 // QUICK=1 only draws, and measures nothing.
@@ -29,6 +29,7 @@ while (!Directory.Exists(Path.Combine(source, "src", "VibeCast", "Themes"))) sou
 source = Path.Combine(source, "src", "VibeCast", "Themes");
 ThemePainter.Text = name => File.ReadAllText(Path.Combine(source, name));
 ThemePainter.Picture = name => File.OpenRead(Path.Combine(source, name));
+TownLife.Land = () => ThemePainter.Picture("town-ground.bin");
 ThemePainter.Kept = Path.Combine(Path.GetTempPath(), "ThemeShots");
 using var painter = new ThemePainter();
 painter.Fit(size[0], size[1]);
@@ -108,11 +109,15 @@ foreach (var shot in args.Skip(1))
         }
         painter.Dials = new(Key("knots", 452), Key("feet", 35020), Key("climb", 0.0f) * 9000, 63840);
         cam.Into(ref m);
-        if (theme.Things) Planes(things, cam, type, Key("turn", 1), Livery(airline), Key("far", 1.15f), Key("bank", -0.2f), Key("climb", 0.0f), inside);
+        if (theme.Things && theme.Outside) Planes(things, cam, type, Key("turn", 1), Livery(airline), Key("far", 1.15f), Key("bank", -0.2f), Key("climb", 0.0f), inside);
         // Then it may look a bit aside, at a part of it.
         if (keys.ContainsKey("ax") || keys.ContainsKey("ay")) new PlaneCamera(cam.Eye, cam.Ahead + cam.Right * Key("ax", 0) + cam.Up * Key("ay", 0), cam.Lean, cam.Lens).Into(ref m);
         m.Eye.X -= Key("fly", 0) * Key("later", 0);
-        void Draw() => painter.Draw(m, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(things), things.Count / 4);
+        void Draw()
+        {
+            if (parts[0] == "holidays" && Key("empty", 0) == 0) { var town = new Vector4[ThemePainter.MostThings * ThemePainter.Each]; things = [.. town.AsSpan(0, TownLife.Fill(town, m.Time.X, (int)m.Holiday.X, m.Time.Z, m.Time.Y, m.Holiday.Z > 0.5f) * 4)]; }
+            painter.Draw(m, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(things), things.Count / 4);
+        }
         clock.Restart();
         Draw();
         var first = clock.Elapsed.TotalMilliseconds;
@@ -123,7 +128,7 @@ foreach (var shot in args.Skip(1))
         for (var i = 0; i < most; i++) { m.Time.X += 1 / 60f; if (pace) Thread.Sleep(12); clock.Restart(); Draw(); if (i >= 140) times.Add(clock.Elapsed.TotalMilliseconds); } // The card needs a moment to come up to speed.
         times.Sort();
         var costs = "";
-        if (theme.Steps && Environment.GetEnvironmentVariable("COSTS") == "1")
+        if ((theme.Steps || parts[0] == "neon") && Environment.GetEnvironmentVariable("COSTS") == "1")
         {
             painter.Costs = [];
             for (var i = 0; i < 60; i++) { m.Time.X += 1 / 60f; if (pace) Thread.Sleep(12); Draw(); }
@@ -160,11 +165,13 @@ void Planes(List<Vector4> all, PlaneCamera cam, string? near, float turn, int co
     if (near is not null) Add(new(inside ? new(0, 5, 0) : cam.Eye + cam.Ahead * far, inside ? 0.05f : 0.42f), new(turn, climb, bank, Airframe.Known(near)!.Number), new(code, 1, inside ? 1 : 0, 0), new(0, 1, 0.3f, 0));
 }
 
-// The programs of Airplanes, which come with VibeCast.
+// The programs of Airplanes, Holiday town and Paper valley, which come with VibeCast. Those that are still right stay.
 void Made()
 {
-    foreach (var old in Directory.GetFiles(folder, "*.cso")) File.Delete(old);
-    Parallel.ForEach(ThemePainter.PlaneParts, p => File.WriteAllBytes(Path.Combine(folder, ThemePainter.Name("planes.hlsl", p.Entry)), ThemePainter.Code("planes.hlsl", p.Entry, p.Profile)));
+    var all = ThemePainter.Come.ToList();
+    var names = all.Select(p => ThemePainter.Name(p.File, p.Entry)).ToHashSet();
+    foreach (var old in Directory.GetFiles(folder, "*.cso")) if (!names.Contains(Path.GetFileName(old))) File.Delete(old);
+    Parallel.ForEach(all.Where(p => !File.Exists(Path.Combine(folder, ThemePainter.Name(p.File, p.Entry)))), p => File.WriteAllBytes(Path.Combine(folder, ThemePainter.Name(p.File, p.Entry)), ThemePainter.Code(p.File, p.Entry, p.Profile)));
 }
 
 // Pixel quest by what is truly drawn: its program then gives what each pixel belongs to in place of its colour.

@@ -44,7 +44,7 @@ While a video plays:
 | Channel up/down | Next or previous chapter |
 | Back | Closes what is open, then the video |
 
-**5.1 surround**: videos that were uploaded with 5.1 play in 5.1 by themselves, without an account or YouTube Premium. Your TV or receiver has to take 5.1 over HDMI, **Automatic surround output** has to be on under **Settings > Sound**, and Windows needs a Dolby Digital Plus decoder, which many PCs come with. Otherwise you hear YouTube's stereo. **Details** beside a video shows **5.1 surround** when it plays.
+**5.1 surround**: videos that were uploaded with 5.1 play in 5.1 by themselves, without an account or YouTube Premium. Your TV or receiver has to take 5.1 over HDMI, **Automatic surround output** has to be on under **Settings > Sound**, and Windows needs a Dolby Digital Plus decoder, which many PCs come with. Otherwise you hear YouTube's stereo. The player shows **5.1 surround** beside the channel when it plays. **Details** says why a video plays in stereo: many videos, also ones called a 5.1 test, were uploaded without 5.1.
 
 **Jump ahead**: when you skip forward in a part that most people skip, such as a sponsor's message, a button offers to go to where they carry on watching. A dot on the timeline shows the place. Press OK while the button is white, or click it. After a few seconds it goes away by itself, and Back closes it at once. This is YouTube's own feature. It needs YouTube Premium, and YouTube doesn't have it for every video.
 
@@ -70,7 +70,7 @@ Each [profile](profiles.md) has its own choice. The effects stop while a video p
 
 Netflix asks who is watching, then shows that profile's rows, My List, series, films and search. A title says whether it has Dolby Vision or Atmos. While it plays, **Details** shows the resolution and format Netflix really uses.
 
-Films and series show one rating on the line of their title, and all of them on their own page, with an icon for each source. A star is IMDb, a tomato the critics of Rotten Tomatoes, a popcorn tub its audience and a clapperboard TMDB. When fewer than 60% liked a title, the tomato is a green splat and the tub has tipped over. They come from Plex, so you need to be signed in to Plex. A title without a rating has none there, or VibeCast can't be sure which title it is. In **Settings > Apps**, **Ratings** turns them off and **Rating source** chooses which one stands beside the title: IMDb, Rotten Tomatoes critics or audience, or TMDB. Both apply to all of VibeCast.
+The film or series you select shows one rating on the line of its title, and its own page shows all of them, with an icon for each source. A star is IMDb, a tomato the critics of Rotten Tomatoes, a popcorn tub its audience and a clapperboard TMDB. When fewer than 60% liked a title, the tomato is a green splat and the tub has tipped over. They come from Plex, so you need to be signed in to Plex. What you already watched, in **Continue watching** and Netflix's **Watch it again**, shows none. Any other title without a rating has none there, or VibeCast can't be sure which title it is. In **Settings > Apps**, **Ratings** turns them off and **Rating source** chooses which one stands beside the title: IMDb, Rotten Tomatoes critics or audience, or TMDB. Both apply to all of VibeCast.
 
 Up or Down while it plays opens the timeline or the buttons. A mouse opens the same bar. **Go to series**, or **Go to film**, leaves the video for its page. A series opens at the episode you were watching, with the other episodes and seasons around it. Back goes to where you started it.
 

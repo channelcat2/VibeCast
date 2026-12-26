@@ -99,6 +99,11 @@ public sealed partial class Together
         finally { _seeing = false; }
     }
 
+    /// <summary>A moment by the clock of the server, in Unix milliseconds, so that everybody in the party means the same one, and back.</summary>
+    internal long ClockOf(DateTime utc) => new DateTimeOffset(utc).ToUnixTimeMilliseconds() + Ahead;
+    internal long HereAt(long server) => server - Ahead;
+    private long Ahead => _clock.Known ? _clock.At(Environment.TickCount64) - DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() : 0;
+
     /// <summary>What is here is another now, and the others need to know it before anything else.</summary>
     internal void SeeNow() => _ = See();
 
@@ -116,7 +121,7 @@ public sealed partial class Together
             return _saw = new(web.Id) { Name = web.Name, Title = on is { } f && f.Title != web.Name ? f.Title : null, Picture = on?.Picture, Item = on?.Key };
         }
         if (all && _window.Page is DiscoverScreen discover) return _saw = discover.Looks(); // It opens like the app of a plugin, but says more.
-        if (all && _window.Page is FairScreen fair) return _saw = fair.Looks();
+        if (_window.Page is FairScreen or FairCranes && FairScreen.Front is { } fair) return _saw = fair.Looks(); // Those who play for it together see the packs of the others.
         if (all && _window.Page is AnimeScreen anime) return _saw = anime.Looks();
         if (all && _window.Page is AnimeTitleScreen one) return _saw = one.Looks();
         if (all && _window.Page is CableScreen guide) return _saw = guide.Looks();

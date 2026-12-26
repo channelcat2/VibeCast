@@ -21,9 +21,10 @@ public sealed class Settings
     [Personal] public string? PlexBefore { get; set; }
     /// <summary>The VibeCast server this one belongs to. See <see cref="ServerLink"/>.</summary>
     public LinkInfo? Link { get; set; }
-    /// <summary>What a plugin does to the picture of films.</summary>
+    /// <summary>What a plugin does to the picture of films and online videos.</summary>
+    [Personal] public VideoFilters VideoFilters { get; set; } = new();
+    /// <summary>From before each video could have its own: the filter of all films, and the one of all online videos. They have become those of the apps, see <see cref="Renamed"/>.</summary>
     [Personal] public FilterChoice FilmFilter { get; set; } = new();
-    /// <summary>The same for the videos of YouTube and other apps that can have one. Apart from films, because hardly anybody wants the same for both.</summary>
     [Personal] public FilterChoice WebFilter { get; set; } = new();
     /// <summary>The presets of filters that people saved. See <see cref="OwnPresets"/>.</summary>
     public List<OwnPreset> FilterPresets { get; set; } = [];
@@ -45,6 +46,10 @@ public sealed class Settings
     public bool AutoSurround { get; set; } = true;
     /// <summary>The assistant adds titles to what can be won in Discover.</summary>
     public bool FairHelp { get; set; } = true;
+    /// <summary>Where the prizes of Play for it come from, see <see cref="Core.PrizeSources"/>, and what makes them rare.</summary>
+    [Personal] public List<string> FairFrom { get; set; } = [];
+    [Personal] public string? FairRule { get; set; }
+    [Personal] public string? FairLuck { get; set; }
     /// <summary>How subtitles look in films and in the streaming apps.</summary>
     [Personal] public Core.SubtitleStyle Subtitles { get; set; } = new();
     /// <summary>The icons of the people in the party, their reactions and messages, over what is on.</summary>
@@ -73,6 +78,9 @@ public sealed class Settings
     public bool StreamingAtmos { get; set; } = true;
     /// <summary>The channel of cable TV that was on last, by its id.</summary>
     [Personal] public string? CableChannel { get; set; }
+    /// <summary>The TV provider, by its id. Null until one was chosen. See <see cref="Core.CableProvider"/>.</summary>
+    [Personal] public string? CableProvider { get; set; }
+    [Personal] public Core.CableBreaks CableBreaks { get; set; }
     /// <summary>Play a little of the highlighted Plex title, without sound.</summary>
     [Personal] public bool Previews { get; set; } = true;
     public bool MatchRefreshRate { get; set; }
@@ -283,9 +291,14 @@ public sealed class Settings
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { }
     }
 
-    /// <summary>Rows are kept by their title. These were renamed, and keep the place somebody gave them.</summary>
+    /// <summary>
+    /// Rows are kept by their title. These were renamed, and keep the place somebody gave them. And a filter that was chosen when there was only one for
+    /// everything stays, as the one of each app.
+    /// </summary>
     private void Renamed()
     {
+        VideoFilters.TakeOver(FilmFilter, WebFilter);
+        (FilmFilter, WebFilter) = (new(), new());
         foreach (var rows in new[] { RowOrder, HiddenRows })
             for (var i = 0; i < rows.Count; i++)
                 if (rows[i] == "More like what you watch") rows[i] = "Recommended for you";

@@ -30,11 +30,11 @@ Hold OK on an app or a title of a row. On a keyboard, hold Enter. It is Y or △
 | **Classic** | Soft light and artwork from your titles | The highlighted app |
 | **Silk** | Folds of silk | The highlighted app |
 | **Northern lights** | Curtains of light over a still lake, with a cabin at its shore | |
-| **Paper valley** | A valley cut out of paper | Time of day, seasons and the moon |
-| **Holiday town** | A small town in the mountains that decorates, in 3D | Nine holidays, and the seasons in between |
+| **Paper valley** | A valley cut out of paper, with little paper people, a train and a balloon | Time of day, seasons and the moon |
+| **Holiday town** | A small town in the mountains that decorates, with people out and about, in 3D | Nine holidays, and the seasons in between |
 | **Fireside** | A cabin with a fire of logs, a sleeping cat and a window, in 3D | Time of day, and the weather of the season |
 | **Pixel quest** | A game from the nineties that plays itself | Time of day and the moon |
-| **Neon drive** | An endless road along the sea into a sunset of the eighties, in 3D | |
+| **Neon drive** | A retro drive into a striped sun of the eighties, over a neon grid and past glowing motels, a pier and other cars, in 3D | |
 | **Arcade** | An arcade in the evening whose machines play by themselves, in 3D. A button at the top opens crane machines [to play](arcade.html) | |
 | **Lighthouse** | Open sea, in 3D | Time of day and the moon |
 | **Mountain lake** | A lake among hills, windmills and mountains, in 3D | Weather, time of day, seasons and the moon |
@@ -81,7 +81,9 @@ To come home from anywhere, choose **Home** in the quick menu, press Home on a C
 
 ## Search
 
-**Search**, at the top of the home page, finds films, series and YouTube videos at once. Type with the arrows and OK, or on a keyboard.
+**Search**, at the top of the home page, finds films, series and YouTube videos at once. Type with the arrows and OK, or on a keyboard. Titles that fit what you typed so far are beside the keys.
+
+The keys fit what a box is for. For an email address there are **@** and whole endings such as **@gmail.com**, which complete what you typed. Codes and phone numbers have digits, and web addresses have **https://** and **.com**. With a controller, X or □ deletes, and Start is Enter. Y or △ writes a space, or an @ in an email address.
 
 A film or series opens a page with its scores, reviews, cast, trailer and every service that has it: your own Plex first, then subscriptions, then stores with their prices. The prices come from [JustWatch](https://www.justwatch.com), for the country Windows is set to. VibeCast can't see what you already bought in a store.
 
@@ -93,11 +95,11 @@ One menu leads everywhere. Press **Menu** on a remote, which is Input on a Chrom
 
 A bar comes up at the bottom, with what belongs to it right above. Left and Right go along the bar, Up goes into the card, OK chooses, and Back closes it. Films, series and videos go on while it is open. Games pause.
 
-- **Home** goes to the home page. Above it are your apps. The app you leave is paused and keeps its place.
+- **Home** goes to the home page. Above it are your apps. The app you leave is paused and keeps its place. It shrinks into its thumbnail, which only then changes back to the usual one. You can move on at once, without waiting for that.
 - **Party** is your own character. Invite friends here, see what is next, and send emojis. See [Watch together](server.md#watch-together).
 - **What is on** has the name of the film, game or app you are in, with **Pause**, its subtitles, audio and settings. On the home page it is what you can continue.
 - **Search** looks for films, series and videos.
-- **Settings** has the volume, [Update VibeCast](install.md), the theme, [profiles](profiles.md), all settings and exit. Go to the volume and press Left or Right, or OK to mute. A small sign on **Settings** says that an update is ready.
+- **Settings** has the volume, all settings, the theme, [profiles](profiles.md), [Update VibeCast](install.md) and exit. Go to the volume and press Left or Right, or OK to mute. A small sign on **Settings** says that an update is ready.
 
 ## Settings worth a look
 
@@ -105,6 +107,7 @@ A bar comes up at the bottom, with what belongs to it right above. Left and Righ
 | --- | --- |
 | **Sound > Dolby Atmos and surround** | Sends the sound untouched to a receiver, soundbar or TV |
 | **Picture > HDR in YouTube and Netflix** | Turns Windows HDR on for them |
+| **Picture > Full screen** | Full screen or a window. F11 does the same |
 | **Devices > Remotes** | Pairs a remote and sets its buttons |
 | **Playback > Previews** | Plays a little of the title you rest on |
 | **Sound > Menu sounds** | The quiet sounds of the menus |

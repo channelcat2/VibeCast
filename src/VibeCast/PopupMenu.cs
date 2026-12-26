@@ -132,6 +132,7 @@ public sealed class PopupMenu
         _tick.Tick += (_, _) =>
         {
             _clock.Text = DateTime.Now.ToString("t");
+            if (IsOpen && _levels.Count > 1) _ = _window.LookFilter(); // Another video may have begun.
             if (IsOpen && _bar is not null && _levels.Count == 1) { _window.LookUnder(); _bar.Fill(); } // The film under it goes on.
         };
         InHand.Changed += () => { if (IsOpen) SayHelp(); };
@@ -211,19 +212,50 @@ public sealed class PopupMenu
     }
 
     /// <summary>Makes the bar and its window once while nobody waits for them. The first time takes ten times as long as all others.</summary>
-    internal void Warm(Func<IReadOnlyList<BarSection>> bar)
+    /// <param name="film">The same as it is over a film, whose card has more on it.</param>
+    internal void Warm(Func<IReadOnlyList<BarSection>> bar, Func<IReadOnlyList<BarSection>> film)
     {
         if (IsOpen || _low is not null) return;
-        var low = LowWindow();
-        _barBox.Child = new QuickBar(bar, null, _ => { }, BarWide);
         var turn = ++_turn;
-        low.ShowAt(new Point(-32000, 0), _window.ViewSize.Width, QuickBar.Tall * _window.UiScale, _window.UiScale);
+        LowWindow().ShowAt(new Point(-32000, 0), _window.ViewSize.Width, QuickBar.Tall * _window.UiScale, _window.UiScale);
         _ = Cool();
         async Task Cool()
         {
+            QuickBar? home = null;
+            if (!await Step(() => home = new QuickBar(bar, null, _ => { }, BarWide)) || !await Step(() => _barBox.Child = home)) return;
             await Task.Delay(Settle);
             await Calm();
+            // What comes up in it later, one thing at a time, so that whoever moves about on the page meanwhile notices nothing. None of it may make a sound.
+            QuickBar? over = null;
+            var list = new MenuList(56, 23);
+            foreach (var step in new Action[]
+            {
+                () => over = new QuickBar(film, null, _ => { }, BarWide), () => _barBox.Child = over, () => over!.Arrive(),
+                () => over!.Find("Pause"), () => over!.Find("Subtitles"),
+                () => over!.Over(() => BarCard.Of(new("", () => { }) { Sub = () => [new("Yes", () => { }) { Icon = MenuIcons.Play }, new("No", () => { }) { Icon = MenuIcons.Pause }] }), null),
+                () => over!.Back(), () => over!.To("other"),
+                () =>
+                {
+                    list.Fill([MenuItem.Heading("Subtitles"), new("Off", () => { }, Current: true), new("English", () => { }) { Icon = MenuIcons.Subtitles, Value = () => "On" }, new("Names", () => { }, Then.Stay) { On = () => true }], 1);
+                    (list.Width, list.Height, list.VerticalAlignment) = (600, list.ContentHeight, VerticalAlignment.Bottom);
+                    _barBox.Child = list;
+                    list.Focus(1, moving: false);
+                    list.Active = true;
+                },
+                () => list.Focus(2),
+            })
+                if (!await Step(step)) return;
             if (turn == _turn && !IsOpen) Vanish();
+        }
+
+        // False when somebody opened it meanwhile.
+        async Task<bool> Step(Action what)
+        {
+            await _window.Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            if (turn != _turn || IsOpen) return false;
+            what();
+            await Task.Delay(60);
+            return true;
         }
     }
 

@@ -19,6 +19,12 @@ internal sealed class Prize
     public string Detail { get; init; } = "";
     /// <summary>Why it is among them, when somebody said it.</summary>
     public string Why { get; init; } = "";
+    /// <summary>What makes it as rare as it is.</summary>
+    public string Reason { get; set; } = "";
+    /// <summary>The app or service it is in, or empty.</summary>
+    public string App { get; init; } = "";
+    /// <summary>By which another VibeCast finds the same one, or empty.</summary>
+    public string Code { get; init; } = "";
     public CraneKindOf Kind { get; init; }
     public int? Year { get; init; }
     /// <summary>What it is about. Empty when that isn't known here.</summary>
@@ -27,12 +33,20 @@ internal sealed class Prize
     public string Line { get; init; } = "";
     public Rarity Rarity { get; set; }
     public Vector3 Colour { get; init; } = new(0.3f, 0.3f, 0.5f);
-    /// <summary>Its number in Discover, or -1 for a video.</summary>
+    /// <summary>Its number in Discover, or -1 for a video or game.</summary>
     public int Title { get; init; } = -1;
     public Pick? Video { get; init; }
+    /// <summary>Plays the video or starts the game. It is kept from when it was found, so that it works however much was looked for since.</summary>
+    public Func<Task<string?>>? Start { get; init; }
     public required FairPicture Picture { get; init; }
+    /// <summary>The same for a piece of the wheel, which shows only the middle of it.</summary>
+    public FairPicture? Middle { get; init; }
+    /// <summary>The sign of its app or its console. Null when it isn't in any one place.</summary>
+    public FairMark? Mark { get; init; }
     /// <summary>A picture for the page.</summary>
     public required Func<CancellationToken, Task<BitmapSource?>> Poster { get; init; }
+    /// <summary>The front of a game's box as it is, for its case in a machine. Null for everything whose picture is a poster.</summary>
+    public Func<CancellationToken, Task<byte[]?>>? Box { get; init; }
     public static string Called(Rarity r) => r.ToString();
 }
 

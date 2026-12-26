@@ -358,6 +358,30 @@ float4 Show_(Dot i, bool front)
         }
         coat = 0.8;
     }
+    else if (kind > 11.5) // A ticket: thick paper with bitten corners, torn along little holes
+    {
+        float2 p = i.Own.xy * t.Size.xy, from = t.Size.xy - abs(p);
+        if (length(from) < 0.105) discard;
+        if (length(float2(from.x, (frac(p.y / 0.075 + 0.5) - 0.5) * 0.075)) < 0.019) discard;
+        float stub = 0.5556 * t.Size.x;
+        if (length(float2(p.x - stub, from.y)) < 0.055) discard;
+        if (abs(i.Flat.z) < 0.5) base = float3(0.80, 0.72, 0.58);
+        else if (i.Flat.z > 0)
+        {
+            // Its picture lies on its side, for all pictures are high.
+            if (t.More.y >= 0) base = lerp(base * 0.5, Pictures.Sample(Fine, float3(0.5 - i.Own.y * 0.5, i.Own.x * 0.5 + 0.5, t.More.y)).rgb, t.More.w);
+            else base *= 0.5;
+        }
+        else base = lerp(float3(0.80, 0.72, 0.58), base, 0.25);
+        // Paper has a grain, and the gold on it shines.
+        float2 q = p * 60;
+        n = Turned(t, normalize(i.Flat + bump(q, 0.018)));
+        float gold = i.Flat.z > 0.5 ? smoothstep(0.10, 0.22, base.r - base.b) * smoothstep(0.25, 0.5, base.r) * smoothstep(0.050, 0.044, abs(min(from.x, from.y) - 0.062)) : 0;
+        metal = gold * 0.8;
+        rough = lerp(0.52, 0.24, gold);
+        coat = 0.22;
+        base *= 1 - t.Extra.w;
+    }
     else if (kind > 10.5) // The floor, which mirrors a little
     {
         float d = length(i.At.xz - Eye.xz);
