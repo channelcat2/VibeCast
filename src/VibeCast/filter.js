@@ -1,0 +1,257 @@
+// A filter for the video of a website, such as an old picture tube. It is only in a page while one is chosen: without it nothing here runs, and the video is
+// drawn as ever. The browser draws the video in a process of its own, where VibeCast can't step in as it does for films. So a canvas lies exactly over the video,
+// gets each of its pictures, and draws it with the steps that VibeCast works out for the size it has. What lies over the video stays over it.
+// A protected video can't be read, and nothing tries to: it stays as it is, and VibeCast hears that.
+(() => {
+  if (window !== window.top || window.__vibecastFilter) return;
+  const say = m => window.chrome?.webview?.postMessage({ vibecast: 'filter', ...m });
+  const whole = `#version 300 es
+    uniform highp float Flip;
+    out highp vec2 v_Uv;
+    void main() { vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); v_Uv = Flip > 0. ? vec2(p.x, 1. - p.y) : p; gl_Position = vec4(p * 2. - 1., 0, 1); }`;
+  const most = 16384;
+  let on = true, film = null, canvas = null, gl = null, parallel = null, programs = new Map(), vertex = null;
+  let plan = null, coming = null, source = null, black = null, asked = '', number = 0, turn = 0, looking = 0, frame = 0, wrong = null, lost = 0;
+
+  /** The video that fills the page. Small ones, such as previews in a list, stay as they are. */
+  function find() {
+    const all = location.hostname.endsWith('youtube.com') ? [document.querySelector('#movie_player video')] : [...document.querySelectorAll('video')];
+    return all.filter(v => v?.videoWidth > 0 && v.offsetHeight >= innerHeight * .55).sort((a, b) => b.offsetWidth * b.offsetHeight - a.offsetWidth * a.offsetHeight)[0] ?? null;
+  }
+
+  function fail(why, always) {
+    if (wrong === why) return;
+    wrong = why;
+    hide();
+    say({ failed: why, always: !!always });
+  }
+
+  // ---- The canvas over the video ----
+
+  const same = ['transform', 'transform-origin', 'clip-path', 'opacity', 'visibility', 'z-index', 'border-radius', 'translate', 'scale', 'rotate'];
+  let seen = false, put = {};
+  const set = (name, value) => { if (put[name] !== value) canvas.style.setProperty(name, put[name] = value, 'important'); };
+  function hide() { seen = false; if (canvas) set('display', 'none'); }
+  /** Keeps it where the video is, also while that moves. */
+  function follow() {
+    if (!canvas || !film) return;
+    if (canvas.previousElementSibling !== film) film.after(canvas);
+    const its = getComputedStyle(film), over = film.matches(':popover-open');
+    if (its.display === 'none' || !film.offsetWidth) { set('display', 'none'); return; }
+    set('position', its.position === 'fixed' ? 'fixed' : 'absolute');
+    for (const [name, value] of [['left', film.offsetLeft], ['top', film.offsetTop], ['width', film.offsetWidth], ['height', film.offsetHeight]]) set(name, value + 'px');
+    for (const name of same) set(name, its.getPropertyValue(name));
+    set('display', seen ? 'block' : 'none');
+    if (over !== canvas.matches(':popover-open')) {
+      if (over) { canvas.popover = 'manual'; canvas.showPopover(); } else { canvas.hidePopover(); canvas.removeAttribute('popover'); }
+    }
+  }
+
+  /** What VibeCast has to know to work out the steps: the pixels of the canvas, and where in them which part of the video goes. */
+  function measure() {
+    const dpr = devicePixelRatio, w = Math.min(most, Math.round(film.offsetWidth * dpr)), h = Math.min(most, Math.round(film.offsetHeight * dpr));
+    const vw = film.videoWidth, vh = film.videoHeight, fit = getComputedStyle(film).objectFit;
+    let to = [0, 0, w, h], from = [0, 0, vw, vh];
+    if (fit === 'cover') {
+      const s = Math.max(w / vw, h / vh);
+      from = [(vw - w / s) / 2, (vh - h / s) / 2, w / s, h / s];
+    } else if (fit !== 'fill') {
+      const s = Math.min(w / vw, h / vh), pw = Math.round(vw * s), ph = Math.round(vh * s);
+      to = [Math.floor((w - pw) / 2), Math.floor((h - ph) / 2), pw, ph];
+    }
+    return { size: [w, h], video: [vw, vh], from, to };
+  }
+  function ask(again) {
+    if (!film?.videoWidth || !film.offsetWidth) return;
+    const m = measure(), key = JSON.stringify(m);
+    if (!again && key === asked) return;
+    asked = key;
+    say({ ...m, turn: ++turn });
+  }
+
+  // ---- WebGL ----
+
+  function start() {
+    canvas = document.createElement('canvas');
+    canvas.className = 'vibecast-filter';
+    put = {};
+    for (const [name, value] of Object.entries({ all: 'initial', 'pointer-events': 'none', margin: '0', padding: '0', border: '0', 'max-width': 'none', 'max-height': 'none', 'min-width': '0', 'min-height': '0', right: 'auto', bottom: 'auto', background: '#000', display: 'none' })) set(name, value);
+    gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance' });
+    if (!gl || !gl.getExtension('EXT_color_buffer_float') || !gl.getExtension('OES_texture_float_linear')) { gl = null; fail('no graphics', true); return false; }
+    parallel = gl.getExtension('KHR_parallel_shader_compile');
+    programs = new Map();
+    vertex = null;
+    source = texture();
+    black = texture();
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 255]));
+    const mine = canvas;
+    canvas.addEventListener('webglcontextlost', e => {
+      if (canvas !== mine) return;
+      e.preventDefault();
+      canvas.remove();
+      canvas = gl = plan = coming = null;
+      asked = '';
+      if (++lost > 3) fail('graphics lost');
+    });
+    return true;
+  }
+  function texture() {
+    const t = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    for (const [name, value] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, name, value);
+    return t;
+  }
+  function program(text) {
+    let p = programs.get(text);
+    if (p) return p;
+    const shader = (kind, code) => { const s = gl.createShader(kind); gl.shaderSource(s, code); gl.compileShader(s); return s; };
+    vertex ??= shader(gl.VERTEX_SHADER, whole);
+    const fragment = shader(gl.FRAGMENT_SHADER, text), it = gl.createProgram();
+    gl.attachShader(it, vertex);
+    gl.attachShader(it, fragment);
+    gl.linkProgram(it);
+    programs.set(text, p = { it, fragment, ready: false });
+    return p;
+  }
+  /** Compiling takes a moment, in which the picture from before goes on. True once it is done. */
+  function ready(p) {
+    if (p.ready) return true;
+    if (parallel && !gl.getProgramParameter(p.it, parallel.COMPLETION_STATUS_KHR)) return false;
+    if (!gl.getProgramParameter(p.it, gl.LINK_STATUS)) throw new Error(gl.isContextLost() ? 'lost' : `shader: ${gl.getProgramInfoLog(p.it)} ${gl.getShaderInfoLog(p.fragment)}`);
+    gl.useProgram(p.it);
+    for (const [unit, names] of [['Src_at', 'Src_of'], ['A_at', 'A_of'], ['B_at', 'B_of']].entries()) for (const n of names) gl.uniform1i(gl.getUniformLocation(p.it, n), unit);
+    p.flip = gl.getUniformLocation(p.it, 'Flip');
+    const block = gl.getUniformBlockIndex(p.it, 'Frame');
+    if (block !== gl.INVALID_INDEX) gl.uniformBlockBinding(p.it, block, 0);
+    return p.ready = true;
+  }
+  function drop(p) {
+    if (!p || !gl) return;
+    for (const l of p.made ?? []) { gl.deleteTexture(l.texture); gl.deleteFramebuffer(l.frame); }
+    for (const steps of p.turns) for (const s of steps) if (s.buffer) gl.deleteBuffer(s.buffer);
+  }
+  /** The steps that were asked for. */
+  function use(p) {
+    if (!on || !gl || p.turn !== turn) return; // Something newer was asked for meanwhile.
+    for (const steps of p.turns) for (const s of steps) s.program = program(p.shaders[s.shader]);
+    if (coming !== plan) drop(coming);
+    coming = p;
+    prepare();
+  }
+  function prepare() {
+    const p = coming;
+    if (!p || p.turns.some(steps => steps.some(s => !ready(s.program)))) return;
+    coming = null;
+    p.made = p.layers.map(l => {
+      const t = texture(), f = gl.createFramebuffer();
+      gl.texStorage2D(gl.TEXTURE_2D, 1, l.full ? gl.RGBA32F : gl.RGBA16F, l.width, l.height);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      return { texture: t, frame: f };
+    });
+    for (const steps of p.turns) for (const s of steps) {
+      s.buffer = gl.createBuffer();
+      gl.bindBuffer(gl.UNIFORM_BUFFER, s.buffer);
+      gl.bufferData(gl.UNIFORM_BUFFER, Uint8Array.from(atob(s.constants), c => c.charCodeAt(0)), gl.DYNAMIC_DRAW);
+    }
+    drop(plan);
+    plan = p;
+    [canvas.width, canvas.height] = p.size;
+    draw();
+  }
+
+  const time = new Float32Array(1), count = new Uint32Array(1);
+  /** The picture that the video shows now. */
+  function draw() {
+    if (!on || !plan || !film || film.readyState < 2 || gl.isContextLost()) return;
+    if (film.mediaKeys) { fail('protected'); return; }
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, source);
+    try { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, film); }
+    catch (x) { fail(x.name === 'SecurityError' ? 'protected' : x.name); return; }
+    time[0] = performance.now() / 1000 % 3600;
+    count[0] = ++number;
+    const [w, h] = plan.size;
+    for (const s of plan.turns[number % plan.turns.length]) {
+      const to = plan.made[s.to], l = plan.layers[s.to];
+      gl.bindFramebuffer(gl.FRAMEBUFFER, to?.frame ?? null);
+      let [x, y, pw, ph] = [0, 0, l?.width ?? w, l?.height ?? h];
+      if (!to && s.part) {
+        gl.clearColor(0, 0, 0, 1);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        x = Math.max(0, Math.floor(s.part[0]));
+        y = Math.max(0, Math.floor(s.part[1]));
+        pw = Math.min(w, Math.ceil(s.part[0] + s.part[2])) - x;
+        ph = Math.min(h, Math.ceil(s.part[1] + s.part[3])) - y;
+        y = h - y - ph;
+      }
+      gl.viewport(x, y, pw, ph);
+      gl.useProgram(s.program.it);
+      gl.uniform1f(s.program.flip, to ? 0 : h);
+      for (const [unit, t] of [s.source === -1 ? source : black, plan.made[s.a]?.texture ?? black, plan.made[s.b]?.texture ?? black].entries()) {
+        gl.activeTexture(gl.TEXTURE0 + unit);
+        gl.bindTexture(gl.TEXTURE_2D, t);
+      }
+      gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, s.buffer);
+      gl.bufferSubData(gl.UNIFORM_BUFFER, plan.timeAt, time);
+      gl.bufferSubData(gl.UNIFORM_BUFFER, plan.numberAt, count);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
+    if (!seen) { seen = true; follow(); say({ works: true }); }
+  }
+
+  // ---- Which video, and when ----
+
+  function each(v) {
+    frame = v.requestVideoFrameCallback(() => { if (film !== v || !on) return; each(v); draw(); });
+  }
+  const gone = e => { if (e.target === film) { hide(); wrong = null; } }; // Another video in the same player. Its first picture brings the canvas back.
+  function take(v) {
+    if (film) { film.cancelVideoFrameCallback(frame); film.removeEventListener('emptied', gone); }
+    hide();
+    canvas?.remove();
+    film = v;
+    asked = '';
+    wrong = null;
+    if (!v) return;
+    v.addEventListener('emptied', gone);
+    each(v);
+  }
+  function look() {
+    if (!on) return;
+    looking = requestAnimationFrame(look);
+    try {
+      if (!film?.isConnected || !film.videoWidth || performance.now() - (look.last ?? -1e9) > 250) {
+        look.last = performance.now();
+        const v = find();
+        if (v !== film) take(v);
+      }
+      if (!film || wrong) return;
+      if (film.mediaKeys) { fail('protected'); return; }
+      if (!canvas && !start()) return;
+      follow();
+      ask();
+      prepare();
+    } catch (x) { fail(String(x.message || x).slice(0, 200)); }
+  }
+  look();
+
+  window.__vibecastFilter = {
+    use(p) { try { use(p); } catch (x) { fail(String(x.message || x).slice(0, 200)); } },
+    /** Another filter, preset or setting. */
+    again() { wrong = null; ask(true); },
+    /** This filter has nothing for a website, so the video is seen as it is. */
+    rest() { drop(plan); drop(coming); plan = coming = null; hide(); },
+    off() {
+      on = false;
+      cancelAnimationFrame(looking);
+      take(null);
+      gl?.getExtension('WEBGL_lose_context')?.loseContext(); // Its memory goes at once.
+      canvas = gl = null;
+      delete window.__vibecastFilter;
+    },
+    state: () => ({ film: !!film, seen, wrong, number, size: canvas && [canvas.width, canvas.height], steps: plan?.turns[0].map(s => s.shader), context: gl }),
+  };
+})();
