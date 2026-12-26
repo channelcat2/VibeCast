@@ -935,6 +935,8 @@ public sealed partial class MainWindow : Window, IShell
                 .Select(r => new MenuItem(ReachName(r), () => ReachFilter(r), Then.Stay, r == Now())
                 {
                     Radio = true,
+                    // The others say what they have, so that it is clear what choosing them replaces.
+                    Value = () => r != Now() && FilterFor is { } w && Settings.VideoFilters.At(w, r) is { } its ? FilterMenu.Describe(filters, its) : "",
                     Help = r == FilterReach.App ? "Used for every video without a filter of its own." : r == Now() ? "" : r < Now() ? "Used for each of its videos without a filter of its own." : "Only this. The others stop using it.",
                 }),
         };

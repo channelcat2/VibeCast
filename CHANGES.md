@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Filter menu: saving a preset is under Customize now, for videos and games, so the menu is shorter
+- Filter menu: under Applies to, the series and the app say which filter they have already
 
 ## 0.1.270
 - Arcade: no dark strips on the floor and the cabinets any more while you walk to the crane machines

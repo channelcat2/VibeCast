@@ -44,6 +44,19 @@ public class VideoFiltersTests
     }
 
     [Fact]
+    public void Each_reach_says_what_is_set_for_exactly_that_much()
+    {
+        var f = new VideoFilters();
+        Assert.Null(f.At(One, FilterReach.App));
+        f.Choose(One, Of("anime"));
+        f.Reach(One, FilterReach.Series);
+        f.Choose(One, Of("crt"));
+        Assert.Equal(("crt", "anime"), (f.At(One, FilterReach.Video)?.Filter, f.At(One, FilterReach.Series)?.Filter));
+        Assert.Null(f.At(One, FilterReach.App));
+        Assert.Null(f.At(Two, FilterReach.Video)); // It has the series' filter, but none of its own.
+    }
+
+    [Fact]
     public void A_filter_can_be_for_less_again()
     {
         var f = new VideoFilters();

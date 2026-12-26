@@ -47,6 +47,9 @@ public sealed class VideoFilters
         return widest >= FilterReach.App && Apps.TryGetValue(w.App, out var all) ? (FilterReach.App, all) : (FilterReach.None, new());
     }
 
+    /// <summary>What is set for exactly so much. Null when nothing is.</summary>
+    internal FilterChoice? At(Watched w, FilterReach reach) => Find(w, reach) is var (found, choice) && found == reach && reach != FilterReach.None ? choice : null;
+
     /// <summary>What it would have without the choice that counts now.</summary>
     internal (FilterReach Reach, FilterChoice Choice) Wider(Watched w) => Find(w, (FilterReach)Math.Max(0, (int)Find(w).Reach - 1));
 

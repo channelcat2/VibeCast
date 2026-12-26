@@ -26,7 +26,7 @@ Add **Video filters** under **Settings > Plugins**. During a film, open the [qui
 
 ## For one video, a series or an app
 
-A filter is only for the film, episode or video you're watching, and VibeCast remembers it there. To use it for more, open **Filter** in the quick menu and choose **Applies to**:
+A filter is only for the film, episode or video you're watching, and VibeCast remembers it there. To use it for more, open **Filter** in the quick menu and choose **Applies to**. It says what the current filter is for, and OK lets you change that:
 
 - **This video**, or **This episode** in a series.
 - **This series** in Plex, or **This channel** in YouTube and Twitch.
@@ -56,10 +56,10 @@ Old series are often made for small screens, and look soft and blocky on a large
 
 ## Presets of your own
 
-Choose a preset, change what you like under **Customize**, then choose **Save as new preset**. A name is there already, so OK is enough, or write one with the remote, a controller or a keyboard. Yours are in the list after those that come with the filter, in films, online videos and games.
+Choose a preset, change what you like under **Customize**, then choose **Save as new preset** at the top of that list. A name is there already, so OK is enough, or write one with the remote, a controller or a keyboard. Yours are in the list after those that come with the filter, in films, online videos and games.
 
 - **Manage custom presets** has all of them, to use, rename or delete.
-- When you adjust one of yours, **Save changes to** updates it. Every film and game that uses it follows.
+- When you adjust one of yours, **Save changes to**, also under **Customize**, updates it. Every film and game that uses it follows.
 - The presets that come with a filter never change. What you make from them is a new one.
 - Delete one that a game uses, and the game keeps its picture.
 
