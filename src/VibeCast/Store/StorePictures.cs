@@ -1,5 +1,5 @@
-using System.Numerics;
 using System.Collections.Concurrent;
+using System.Numerics;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -22,6 +22,7 @@ internal sealed class StorePictures : IDisposable
         public byte[][]? Small;
         public int Near = -1, Far = -1;
         public float NearIn, FarIn;
+        public Vector3? Tone;
         public long NearSeen, FarSeen;
         public volatile bool Busy;
         public int Failed;
@@ -59,6 +60,9 @@ internal sealed class StorePictures : IDisposable
 
     /// <summary>Its places on the graphics card, and how far it has come in.</summary>
     public (int Near, int Far, float NearIn, float FarIn) Of(int place) { var e = _all[_of[place]]; return (e.Near, e.Far, e.NearIn, e.FarIn); }
+
+    /// <summary>The colour that goes with its picture, see <see cref="ToneOf"/>, when that is known.</summary>
+    public Vector3? Tone(int place) => _all[_of[place]].Tone;
 
     /// <summary>What a picture has most of, dark enough for light words: the colour for the sides of a box. In linear light.</summary>
     public static Vector3 ToneOf(byte[] pixels)
@@ -112,6 +116,7 @@ internal sealed class StorePictures : IDisposable
                         var made = e.Of.Poster is { } poster ? await Fetch(poster, StorePainter.NearWide, StorePainter.NearHigh).ConfigureAwait(false) : null;
                         made ??= StoreWords.Cover(e.Of, StorePainter.NearWide, StorePainter.NearHigh);
                         if (made is null) { e.Failed++; continue; }
+                        e.Tone ??= ToneOf(made);
                         var half = StoreBlocks.Half(StoreBlocks.Half(made, StorePainter.NearWide, StorePainter.NearHigh), StorePainter.NearWide / 2, StorePainter.NearHigh / 2);
                         _done.Enqueue((e, StoreBlocks.Pack(made, StorePainter.NearWide, StorePainter.NearHigh, StorePainter.NearLevels), StoreBlocks.Pack(half, StorePainter.FarWide, StorePainter.FarHigh, StorePainter.FarLevels)));
                         Came?.Invoke();

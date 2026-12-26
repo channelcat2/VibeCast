@@ -72,6 +72,19 @@ internal static class Toys
         if (Arcade.Value is { IsCompletedSuccessfully: true } all && Free() is { } may) Put(all.Result[name], side, loud, vary, may, Output());
     }
 
+    // ---- The video store ----
+
+    private static readonly Lazy<Task<Dictionary<string, float[]>>> Shop = new(() => Task.Run(() => ToySounds.Video.AsParallel().Select(a => (a.Key, Value: a.Value())).ToDictionary(a => a.Key, a => a.Value)));
+    /// <summary>The same as <see cref="Free"/>, for the video store.</summary>
+    public static Func<float?> InStore { get; set; } = () => null;
+    public static void ReadyForStore() => _ = Shop.Value;
+
+    /// <summary>One of <see cref="ToySounds.Video"/>.</summary>
+    public static void Video(string name, double side = 0.5, float loud = 0.5f, double vary = 0.02)
+    {
+        if (Shop.Value is { IsCompletedSuccessfully: true } all && InStore() is { } may) Put(all.Result[name], side, loud, vary, may, Output());
+    }
+
     /// <summary>One that goes on until its loudness is 0. Asked again with each change.</summary>
     /// <param name="pace">How quickly it goes, and how high it is.</param>
     public static void Hum(string name, float loud, double pace = 1)
