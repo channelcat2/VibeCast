@@ -1258,7 +1258,12 @@ function vibecastScreen(service) {
       const runs = film && film.readyState > 2 && !(load && service.holding?.()) && (rests ? !film.seeking : !film.paused && was !== undefined && film.currentTime > was);
       was = film ? film.currentTime : undefined;
       if (!busy || (runs && past > least)) hide(busy);
-      else if (there && past > 1200 && service.blocked?.()) { hide(); if (service.stays) window.__vibecast?.lay(); }
+      else if (there && past > 1200 && (service.blocked?.() || service.covers && vibecastAsksPerson())) { hide(); if (service.stays) window.__vibecast?.lay(); }
+      else if (service.covers && there && goal && !lingers()) {
+        // A slow start is no reason to show the website. Only when a second try fails too does it come into sight, for it may ask something that is not known here.
+        if (past > 45000) { if (goal.tries) hide(); else fail('Couldn\'t start playback'); }
+        else if (past > 3000) sayLate(mode ? '' : 'Loading…');
+      }
       else if (!service.stays && !(lingers() && goal)) { if (past > 12000) { if (there) hide(); else settle(); } }
       else if (past > 12000 || (!there && past > 4000)) { if (goal.tries) fail('Couldn\'t start playback'); else again(); }
       else if (past > 3000) sayLate(mode ? '' : 'Loading…'); // The bar says so itself.
@@ -1431,7 +1436,8 @@ function vibecastScreen(service) {
   /** On the page of a film that was just opened: goes on showing its picture while the player starts. */
   function cover() {
     const o = saved.opening && Date.now() - saved.opening.when < 8000 ? saved.opening : null;
-    if (service.isHome(location.pathname) || !(o || (service.stays && service.isFilm(location.pathname)))) return;
+    // One that VibeCast's own home page opened comes without "opening". Its website is not shown either.
+    if (service.isHome(location.pathname) || !(o || ((service.stays || service.covers) && service.isFilm(location.pathname)))) return;
     saved.opening = null;
     goal = { url: location.pathname + location.search, image: o?.image, tries: o?.tries || 0 };
     if (o?.direct) window.__vibecastDirect = true;
@@ -1580,7 +1586,7 @@ function vibecastScreen(service) {
   }
   /** Goes one step back within this screen. False when there is nowhere left. */
   function back() {
-    if (service.stays && (covering || (busy && performance.now() - began > 1500))) {
+    if ((service.stays && (covering || (busy && performance.now() - began > 1500))) || (service.covers && covering)) {
       if (window.__vibecastDirect) return false; // To VibeCast's home page.
       if (!returning) goHome();
       return true;
@@ -2193,7 +2199,15 @@ function vibecastScreen(service) {
         if (mode === 'panel') showWatch('bar');
         else if (open) giveUp();
         else if (window.__vibecast?.keeps?.()) { /* It goes on loading. */ }
-        else if (load.way && service.gaveUp?.(), !closeFilm()) { load = null; hide(); return; }
+        else if (load.way && service.gaveUp?.(), !closeFilm()) {
+          load = null;
+          if (!service.covers || !window.__vibecastDirect) { hide(); return; }
+          // VibeCast's home page comes next. Until it is there the picture stays, and not the website.
+          clearInterval(waiting);
+          busy = covering = false;
+          setTimeout(() => { if (!busy && !open) hide(); }, 1500);
+          return;
+        }
         e.preventDefault();
         return;
       }
@@ -2221,7 +2235,9 @@ function vibecastScreen(service) {
     get open() { return open; },
     get covering() { return covering; },
     /** The page shows something of its own that somebody has to see, and no film will come. */
-    get stuck() { return !!site || !!service.refused?.(); },
+    get stuck() { return !!site || !!service.refused?.() || (!!service.covers && failed); },
+    /** The film is still on its way, and only its picture would be seen. */
+    get loads() { return !!service.covers && covering && busy && !failed && !returning && !leaving; },
     /** A film is in front or on its way, and not this screen. */
     get atFilm() { return !returning && !leaving && !tiny && (covering || (busy && !!opened) || (!open && !!service.isFilm?.(location.pathname) && !service.wanders?.())); },
     /** False when the browser's own way back is right. */

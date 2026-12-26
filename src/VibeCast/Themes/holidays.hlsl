@@ -100,33 +100,51 @@ float3 heaven(float2 p, float t)
 
 // ---- Snow ----
 
-/// Flakes that are so many metres away: how much of the pixel they cover.
+/// How far the wind has carried what floats in the air, in metres. Gusts are added to that way and never multiplied with the time: then they would grow for as
+/// long as the theme runs.
+float blown(float t, float layer, float gust) { return t * (0.22 + 0.45 * Wind.x) + gust * (sin(t * 0.21 + layer * 0.4) + 0.45 * sin(t * 0.47 + layer * 0.9 + 1)); }
+
+/// Flakes that are so many metres away: how much of the pixel they cover. Each column of air falls at a speed of its own, so they never move like one sheet.
 float flakes(float2 p, float away, float t, float layer, float px)
 {
-    float cell = 0.34 / pow(away, 0.80), breeze = 0.16 + 0.10 * sin(t * 0.13 + layer) + 0.10 * Wind.x;
-    float2 q = p + float2(-t * breeze - 0.35 * sin(t * 0.21 + layer * 1.7), -t * 0.62) / (away * View);
-    // Air swirls, in waves so long that no flake is pulled out of its shape.
-    q += (sin(p.yx * float2(5.1, 4.3) + float2(t * 0.31, t * -0.23) + layer * 2.1) + 0.6 * sin(p.yx * float2(8.7, 9.9) - float2(t * 0.42, t * 0.37) + layer * 5.3)) * 0.017 / pow(away, 0.5);
-    q = mul(turn(layer * 0.9), q) / cell;
-    float2 i = floor(q), r = hash2(i + layer * 57.3), r2 = hash2(i.yx + layer * 23.1 + 40);
-    if (r2.x > Falls) return 0;
-    float2 at = 0.5 + (r - 0.5) * 0.44 + 0.10 * float2(sin(t * (0.5 + r.x) + r.y * 40), cos(t * (0.4 + r.y) + r.x * 40));
-    float size = 0.0088 * (0.35 + 0.80 * r2.y * r2.y * r2.y) / away / View;
-    // Near ones are out of focus, and far ones smaller than a pixel.
-    float blur = 0.0090 * saturate(1.7 / away - 0.10), w = sqrt(size * size + blur * blur) + px * 0.62;
-    float d = length((frac(q) - at) * cell);
-    float k = d / w, soft = smoothstep(1.35, 0.25, k);
-    return min(soft, 1) * min(1, (size * size * 1.7) / (w * w)) * smoothstep(0.23, 0.17, d / cell);
+    float cell = 0.30 / pow(away, 0.80), high = away * View; // One cell, and how many metres the picture is high there.
+    // Air that swirls bends the way of all of them a little.
+    float2 q = float2(p.x - blown(t, layer, 0.55) / high + 0.010 * sin(p.y * 6.3 + t * 0.33 + layer * 2.1) / sqrt(away), p.y) / cell + layer * float2(3.7, 0);
+    float column = floor(q.x);
+    float2 own = hash2(float2(column, layer * 17.3 + 5));
+    float speed = 0.70 + 0.65 * own.x; // Metres in a second.
+    q.y -= frac(t * speed / (high * cell * 64) + own.y) * 64;
+    float2 i = float2(column, floor(q.y)); i.y -= 64 * floor(i.y / 64);
+    float2 r = hash2(i + layer * 57.3), r2 = hash2(i.yx + layer * 23.1 + 40);
+    // They come in flurries, thicker here and thinner there.
+    if (r2.x > Falls * (0.55 + 0.75 * noise(float2(p.x * 1.6 - t * 0.05 + layer * 3, p.y * 1.1 - t * 0.09)))) return 0;
+    float2 at = 0.5 + (r - 0.5) * float2(0.40, 0.44) + float2(0.13 * sin(t * (0.7 + 0.9 * r.x) + r.y * 40), 0.05 * sin(t * (1.1 + r.y) + r.x * 40));
+    float2 d = (frac(q) - at) * cell;
+    float size = 0.0062 * (0.40 + 1.10 * r2.y * r2.y) / high;
+    // Near ones are out of focus and drawn out by their fall. Far ones are smaller than a pixel.
+    float blur = 0.0052 * saturate(2.2 / away - 0.16), way = speed / 105 / high;
+    d = mul(turn(0.25 * sin(t * 0.3 + layer)), d);
+    d.y = sign(d.y) * max(abs(d.y) - way * 0.5, 0);
+    // Several crystals that hang together: never a round dot.
+    float2 e = mul(turn(r.x * 6.28 + t * (r.y - 0.5) * 1.6), d);
+    float w = sqrt(size * size + blur * blur) + px * 0.55, k = 1 / (w * w);
+    float2 e1 = e - float2(0.55, 0.20) * size, e2 = e - float2(-0.40, 0.45) * size;
+    float soft = 0.62 * exp(-dot(e, e) * k * 1.5) + 0.42 * exp(-dot(e1, e1) * k * 2.6) + 0.36 * exp(-dot(e2, e2) * k * 3.2);
+    float thin = min(1, size * size * 1.9 / (w * w)) * w / (w + way * 0.35);
+    // They turn their flat side to the light now and then.
+    return soft * thin * (0.72 + 0.28 * sin(t * (1.3 + 2 * r2.y) + r.x * 60)) * smoothstep(0.25, 0.17, length(d) / cell);
 }
 
 /// Petals or leaves that many metres away, tumbling as they fall: how much of the pixel they cover, which one it is, and how it is turned to the light.
 float3 leaf(float2 p, float away, float t, float layer, float px)
 {
-    float cell = 0.46 / pow(away, 0.78), breeze = 0.55 + 0.30 * sin(t * 0.17 + layer) + 0.25 * Wind.x;
-    float2 q = p + float2(-t * breeze - 0.8 * sin(t * 0.23 + layer * 1.7), -t * (Air == 1 ? 0.42 : 0.62)) / (away * View);
-    q += (sin(p.yx * float2(5.1, 4.3) + float2(t * 0.41, t * -0.33) + layer * 2.1)) * 0.030 / pow(away, 0.5);
-    q = mul(turn(layer * 0.9), q) / cell;
-    float2 i = floor(q), r = hash2(i + layer * 57.3), r2 = hash2(i.yx + layer * 23.1 + 40);
+    float cell = 0.46 / pow(away, 0.78), high = away * View;
+    float2 q = float2(p.x - blown(t * 1.6, layer, 0.85) / high + 0.016 * sin(p.y * 4.3 + t * 0.41 + layer * 2.1) / sqrt(away), p.y) / cell + layer * float2(3.7, 0);
+    float column = floor(q.x);
+    float2 own = hash2(float2(column, layer * 17.3 + 5));
+    q.y -= frac(t * (Air == 1 ? 0.34 : 0.50) * (0.75 + 0.6 * own.x) / (high * cell * 64) + own.y) * 64;
+    float2 i = float2(column, floor(q.y)); i.y -= 64 * floor(i.y / 64);
+    float2 r = hash2(i + layer * 57.3), r2 = hash2(i.yx + layer * 23.1 + 40);
     [branch] if (r2.x > Falls) return 0;
     float2 at = 0.5 + (r - 0.5) * 0.36 + 0.13 * float2(sin(t * (0.9 + r.x) + r.y * 40), cos(t * (0.7 + r.y) + r.x * 40));
     float size = min((Air == 1 ? 0.024 : 0.050) * (0.7 + 0.6 * r2.y) / away / View, 0.17 * cell);
@@ -420,7 +438,7 @@ float4 Show(Point v) : SV_Target
         float2 q = at * 620 * float2(1, 1.5), i = floor(q), r = hash2(i);
         float turned = frac(r.x * 7 + t * (0.05 + 0.08 * r.y) + sway.x * 60 * r.y);
         float spark = step(0.955, r.y) * smoothstep(0.10, 0.0, abs(turned - 0.5)) * smoothstep(0.45, 0.1, length(frac(q) - 0.5));
-        c += spark * marks.x * (day * 3.5 + (warm + coloured) * 5) * smoothstep(0.38, 0.6, near);
+        c += spark * marks.x * (day * 1.1 + (warm + coloured) * 4) * smoothstep(0.38, 0.6, near);
     }
     // The clock shows what time it is.
     {
@@ -500,7 +518,7 @@ float4 Show(Point v) : SV_Target
     }
     [branch] if (Air == 3) c += flies(p, metres, t, px);
     // Snow falls between here and there, and takes the colour of the light it comes past.
-    static const float Away[9] = { 2.3, 3.4, 5.2, 8.0, 12.5, 19, 29, 44, 66 };
+    static const float Away[9] = { 2.6, 3.9, 5.8, 8.6, 12.5, 18, 26, 40, 62 };
     float3 flake = Night * 1.05 + around * 1.5 + flash * 2;
     int many = Holiday.z > 0.5 ? 6 : 9;
     [branch] if (Air == 1 || Air == 2)
@@ -518,8 +536,8 @@ float4 Show(Point v) : SV_Target
     {
         float a = Away[l];
         if (metres < a * 0.9) break;
-        float k = flakes(p, a, t, l, px) * smoothstep(a * 0.9, a * 1.05, metres);
-        c = lerp(c, flake * lerp(1.15, 0.9, l / 8.0), k * lerp(0.42, 0.88, saturate(l / 4.0)));
+        float k = saturate(flakes(p, a, t, l, px)) * smoothstep(a * 0.9, a * 1.05, metres);
+        c = lerp(c, flake * lerp(1.25, 0.95, l / 8.0), k * lerp(0.50, 0.92, saturate(l / 3.0)));
     }
 
     // ---- As a camera sees it ----

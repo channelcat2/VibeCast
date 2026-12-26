@@ -88,6 +88,8 @@ The controls are there as soon as you open an episode, while it still loads. Ski
 
 The subtitles button changes them at once, without loading the episode again. An English dub can have two kinds: everything that is said, or only signs and titles. Press it again for the next kind. Some dubs only come with the signs. The audio button swaps between Japanese and English and continues at the same spot, after a moment of dark picture.
 
+The website stays out of sight until the episode plays. If it does not start, VibeCast says so, and OK tries again. When the second try fails too, the website shows, in case it asks for something.
+
 When Crunchyroll refuses to play, VibeCast says why, such as too many streams on one account. Press OK to try again. In a party on one shared account, each person counts as a stream of their own.
 
 Crunchyroll sends a code to your email to sign in. To use the password instead, close the keyboard and choose **Log in with password**.

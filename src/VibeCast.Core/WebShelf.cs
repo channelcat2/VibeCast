@@ -10,6 +10,8 @@ public sealed partial record WebPlace(string App, string Id, string Title, strin
     [JsonIgnore] public string Key => $"{App}:{Id}";
     /// <summary>Where it goes on. Built here, so that a page can never choose the address.</summary>
     [JsonIgnore] public string Url => App == "youtube" ? $"https://www.youtube.com/watch?v={Id}{(At >= 1 ? $"&t={(long)At}s" : "")}" : App == "crunchyroll" ? $"https://www.crunchyroll.com/watch/{Id}" : $"https://www.netflix.com/watch/{Id}";
+    /// <summary>What it says about itself, only when it comes from a search. It is not kept.</summary>
+    [JsonIgnore] public string About { get; init; } = "";
     /// <summary>The service called it a series. Older versions did not keep that.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Series { get; init; }
     /// <summary>The series an episode belongs to, for a service whose episodes have ids of their own. Only the last one of each series is kept.</summary>

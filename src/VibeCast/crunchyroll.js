@@ -972,6 +972,7 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
     /** Where a title leads besides its film. An episode on the page of its own series leads nowhere else. */
     pageOf: (v, { screen, arg }) => v.from && !(screen === 'series' && arg?.id === v.from.series_id) ? { name: v.from.film ? 'film' : 'series', there: () => seriesSoon(v.from.id, v.from) } : null,
     closes: true, // Every film has a page of its own, so closing one loads the first page anew.
+    covers: true, // Its page is there seconds before its player, so it stays covered until the film moves.
     leadIn: 0, // go() waits for the zoom itself, while it asks for the stream. The picture stays while the player starts.
     async go(url) {
       // The film's page asks for its stream early only with a sign-in that still holds, which runs out after five minutes on this screen.

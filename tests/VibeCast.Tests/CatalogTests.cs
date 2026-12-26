@@ -118,4 +118,33 @@ public class CatalogTests
         Assert.Equal(3723, v[1].Length);
         Assert.Equal("https://www.youtube.com/watch?v=n9xhJrPXop4", v[0].Url);
     }
+
+    [Fact]
+    public void ReadsWhatIsLiveAndWhatVideosSayOfThemselves()
+    {
+        const string yt = """
+            {"contents":[
+              {"videoRenderer":{"videoId":"n9xhJrPXop4","title":{"runs":[{"text":"A talk"}]},"lengthText":{"simpleText":"3:05"},"detailedMetadataSnippets":[{"snippetText":{"runs":[{"text":"About "},{"text":"bread"}]}}]}},
+              {"videoRenderer":{"videoId":"livelivelive","title":{"runs":[{"text":"Bad id"}]}}},
+              {"videoRenderer":{"videoId":"livelivelv1","title":{"runs":[{"text":"Rockets"}]},"shortViewCountText":{"runs":[{"text":"2K"},{"text":" watching"}]}}},
+              {"videoRenderer":{"videoId":"laterlater1","title":{"runs":[{"text":"Tomorrow"}]},"upcomingEventData":{}}}
+            ]}
+            """;
+        var root = JsonDocument.Parse(yt).RootElement;
+        Assert.Equal("About bread", Assert.Single(VideoSearch.Parse(root)).About);
+        var live = Assert.Single(VideoSearch.Parse(root, live: true));
+        Assert.Equal(("Rockets", "2K watching", 0.0), (live.Title, live.Detail, live.Length));
+    }
+
+    /// <summary>As YouTube's own page writes the choices of its filters.</summary>
+    [Fact]
+    public void AsksYouTubeForAPartOfItsVideos()
+    {
+        Assert.Equal("EgIQAQ==", VideoSearch.Filter(new("x")));
+        Assert.Equal("CAISAhAB", VideoSearch.Filter(new("x") { Order = VideoOrder.Newest }));
+        Assert.Equal("CAMSBhABGAJwAQ==", VideoSearch.Filter(new("x") { Order = VideoOrder.MostSeen, Length = VideoLength.Long, Sharp = true }));
+        Assert.Equal("EgQIAxAB", VideoSearch.Filter(new("x") { Since = VideoAge.Week }));
+        Assert.Equal("EgQQAUAB", VideoSearch.Filter(new("x") { Live = true, Length = VideoLength.Long }));
+        Assert.Equal([21, 0.5, null], new[] { "Somebody · 3K views · 3 weeks ago", "Streamed 12 hours ago", "Nobody" }.Select(VideoSearch.Days));
+    }
 }

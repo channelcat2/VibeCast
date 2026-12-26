@@ -16,7 +16,7 @@ void lights()
     L.warm = lerp(float3(1.0, 0.44, 0.16), float3(1.0, 0.93, 0.82), saturate(h / 25)) * smoothstep(-6, 4, h) * (1 - 0.85 * L.grey);
     L.zenith = lerp(rgb(0x040817), rgb(0x1F62B8), L.day); L.low = lerp(rgb(0x0B1B33), rgb(0xAFD4EC), L.day);
     L.zenith = lerp(L.zenith, rgb(0x2B2F6B), L.dusk * 0.7);
-    L.low = lerp(L.low, rgb(0xFFA068), L.dusk * 0.72 * (1 - 0.7 * L.grey));
+    L.low = lerp(L.low, rgb(0xF2A07C), L.dusk * 0.60 * (1 - 0.7 * L.grey));
     float3 dull = lerp(rgb(0x0A101C), rgb(0x8796A6), L.day) * (1 - 0.35 * Wind.y - 0.2 * Weather.y);
     L.zenith = lerp(L.zenith, dull * 0.8, L.grey); L.low = lerp(L.low, dull * 1.15, L.grey);
 }
@@ -60,7 +60,10 @@ float cloud(float3 p, int n)
     float high = saturate((p.y - Base) / (Top - Base));
     p.x -= Time.x * (0.006 + 0.022 * Wind.w) * (Wind.x < 0 ? -1 : 1);
     float wide = noise(p.xz * 0.42 + 3.7);
-    float n3 = clouds(p * float3(1.0, 1.35, 1.0) * 1.15, n);
+    float3 z = p * float3(1.0, 1.35, 1.0) * 1.15;
+    float n3 = clouds(z, n);
+    // Air eats into them from outside, in small rounds above and in wisps below.
+    if (n > 3) { float e = noise(z * 8.3 + float3(0, Time.x * 0.010, 0)) * 0.6 + noise(z * 17.0 + 5) * 0.4; n3 -= (high > 0.35 ? abs(e * 2 - 1) : 1 - e) * 0.085 * (1 - 0.5 * L.grey); }
     float cover = lerp(0.86, 0.36, pow(Weather.x, 0.8)) - (wide - 0.5) * 0.42 * (1 - 0.35 * L.grey);
     float shape = smoothstep(0, 0.16, high) * smoothstep(1, lerp(0.35, 0.75, Weather.x), high);
     return saturate((n3 * (0.45 + 0.55 * shape) + shape * 0.16 - cover) * lerp(5.5, 3.2, L.grey)) * shape;
@@ -72,7 +75,7 @@ float4 over(float3 o, float3 d, float chance, float2 lit)
     if (d.y < 0.012 || Weather.x < 0.02) return float4(0, 0, 0, 1);
     float s0 = (Base - o.y) / d.y, s1 = min((Top - o.y) / d.y, s0 + 6);
     if (s0 > 34) return float4(0, 0, 0, 1);
-    const int steps = 20;
+    const int steps = 24;
     float ds = (s1 - s0) / steps, s = s0 + ds * chance, through = 1;
     float3 c = 0;
     float to = saturate(dot(d, Sun.xyz));
@@ -84,12 +87,12 @@ float4 over(float3 o, float3 d, float chance, float2 lit)
         float a = cloud(p, 4);
         if (a > 0.01)
         {
-            float shade = cloud(p + way * 0.16, 3) + cloud(p + way * 0.42, 2) * 1.4;
+            float shade = cloud(p + way * 0.13, 3) * 0.9 + cloud(p + way * 0.40, 2) * 1.5;
             float high = saturate((p.y - Base) / (Top - Base));
-            float sun = exp(-shade * 1.5) * (0.65 + 0.9 * pow(to, 6));
+            float sun = (exp(-shade * 1.7) + 0.22 * exp(-shade * 0.45)) * (0.70 + 1.1 * pow(to, 6)) * (1 - 0.55 * exp(-a * 3.2) * (1 - to));
             // Under a grey sky the heavy places are dark and light comes through the thin ones.
             float heavy = noise(p.xz * 0.9 + 17) * 0.65 + noise(p.xz * 2.6 - Time.x * 0.004) * 0.35;
-            float3 k = L.warm * sun * 1.25 + above * lerp(0.42 - 0.22 * max(Weather.y, Wind.y), 1.0, lerp(high, saturate((1 - heavy) * 1.7 - 0.25 + (0.5 - a) * 0.5), L.grey * 0.85));
+            float3 k = L.warm * sun * 1.08 + above * lerp(0.42 - 0.22 * max(Weather.y, Wind.y), 1.0, lerp(high, saturate((1 - heavy) * 1.7 - 0.25 + (0.5 - a) * 0.5), L.grey * 0.85));
             k += float3(0.40, 0.50, 0.80) * L.night * pow(saturate(dot(d, Moon.xyz)), 5) * exp(-shade) * 0.35;
             k += float3(0.75, 0.8, 1.1) * lit.x * exp(-pow((p.x / max(p.z, 0.4) - lit.y) * 1.7, 2)) * (0.4 + a);
             float part = 1 - exp(-a * ds * 7.5);
@@ -125,10 +128,12 @@ float grown(float2 p, float h, float woods, out float tree)
     float w = woods * smoothstep(Lake + 0.004, Lake + 0.02, h);
     if (w > 0.01)
     {
-        float2 q = p * 34, i = floor(q), r = hash2(i);
-        float b = saturate(1 - length(frac(q) - 0.5 - (r - 0.5) * 0.4) * 2.1);
+        // Slim ones that stand close, each in a place of its own, and never in rows.
+        float2 q = mul(Askew, p) * 46, i = floor(q), r = hash2(i);
+        float b = saturate(1 - length(frac(q) - 0.5 - (r - 0.5) * 0.55) * (2.5 - 0.7 * r.x));
         tree = step(r.x * 0.75 + 0.12, w); // Fewer at the edge of the wood, and none of them half as high.
-        h += tree * (0.012 + 0.026 * r.y) * sqrt(b);
+        bool fir = r.y > 0.42;
+        h += tree * (0.014 + 0.030 * r.y * r.y + 0.006 * r.x) * (fir ? b * (1.12 - 0.12 * b) : sqrt(b) * 0.80);
         tree *= saturate(b * 3);
     }
     return h;
@@ -176,12 +181,12 @@ float4 Show(Point v) : SV_Target
     if (d.y < 0.24)
     {
         float before = s;
-        for (int i = 0; i < 84 && s < 16; i++)
+        for (int i = 0; i < 92 && s < 16; i++)
         {
             float3 q = o + d * s;
             float gap = q.y - land(q.xz);
             if (gap < 0.0011 * s) { hit = true; break; }
-            before = s; s += max(gap * (s > 3.4 ? 0.36 : 0.55), 0.004 * s);
+            before = s; s += max(gap * (s > 3.4 ? 0.36 : 0.50), 0.0036 * s);
         }
         if (hit) for (int j = 0; j < 4; j++) { float m = (before + s) * 0.5; float3 q = o + d * m; if (q.y < land(q.xz)) s = m; else before = m; }
     }
@@ -200,11 +205,13 @@ float4 Show(Point v) : SV_Target
         {
             // Water: the sky the other way round, broken by the wind and the rain.
             float w = 0.012 + 0.05 * Wind.w + 0.05 * wet;
-            float2 a = q.xz * float2(26, 60);
-            float3 n = normalize(float3((noise(a + t * 0.8) - 0.5) * w, 1, (noise(a.yx * 0.8 - t * 0.7) - 0.5) * w * 2));
+            float deep = saturate((Lake - hills(q.xz, 5)) * 30), breeze = 0.35 + 0.9 * smoothstep(0.3, 0.7, noise(q.xz * 1.3 + float2(t * 0.03, 0)));
+            float2 a = q.xz * float2(30, 85); w *= breeze * (0.35 + 0.65 * deep);
+            float2 rip = float2(noise(a + t * 0.8) + 0.5 * noise(a * 2.3 - t * 1.1) - 0.75, noise(a.yx * 0.8 - t * 0.7) + 0.5 * noise(a.yx * 1.9 + t) - 0.75) * saturate(3.4 / s);
+            float3 n = normalize(float3(rip.x * w, 1, rip.y * w * 2));
             float3 r = reflect(d, n); r.y = abs(r.y) + 0.02; r = normalize(r);
             float4 m = over(q, r, 0.5, lit);
-            g = (sky(r, false) * m.w + m.rgb) * 0.72 + rgb(0x0A2A38) * L.day * 0.25;
+            g = (sky(r, false) * m.w + m.rgb) * 0.72 + lerp(rgb(0x4E8E86), rgb(0x0A2A38), deep) * L.day * 0.25;
             g += L.warm * pow(saturate(dot(r, Sun.xyz)), 300) * 4;
             // The far shore stands on its head.
             float rs = 0.03; bool shore = false;
@@ -224,23 +231,35 @@ float4 Show(Point v) : SV_Target
             grass = lerp(grass, rgb(0x6FB04A), spring * 0.6); grass = lerp(grass, lerp(rgb(0xA0843E), rgb(0xB89A50), patch1), autumn * 0.65); grass = lerp(grass, rgb(0x7E7A54), winter * 0.7);
             grass *= 0.75 + 0.5 * fine;
             // Fields between the woods.
-            float2 f = floor(q.xz * 1.9 + noise(q.xz * 1.1) * 0.7);
-            grass = lerp(grass, lerp(rgb(0xC8B458), rgb(0x5E9A44), hash(f + 3)) * lerp(1, 0.7, winter), step(0.62, hash(f)) * 0.55 * smoothstep(4.5, 2.5, q.z));
-            float3 leaf = lerp(rgb(0x1E4A2A), rgb(0x3C7034), hash(floor(q.xz * 34)));
-            float kind = hash(floor(q.xz * 34) + 9);
-            leaf = lerp(leaf, lerp(rgb(0xC8501E), rgb(0xE0A030), kind), autumn * step(0.35, kind));
-            leaf = lerp(leaf, rgb(0xE8A8BE), spring * step(0.86, kind));
+            float2 f0 = mul(turn(0.35), q.xz) * 1.9 + (float2(noise(q.xz * 1.1), noise(q.xz * 1.1 + 9)) - 0.5) * 0.8, f = floor(f0), f1 = abs(frac(f0) - 0.5);
+            float sown = step(0.60, hash(f)) * smoothstep(4.6, 2.6, q.z), hedge = smoothstep(0.462, 0.485, max(f1.x, f1.y) + (fine - 0.5) * 0.03);
+            float row = 0.5 + 0.5 * sin((hash(f + 1) > 0.5 ? f0.x : f0.y) * 90); row = lerp(0.5, row, saturate(1.6 - s * 0.9));
+            float3 crop = lerp(lerp(rgb(0xBCA452), rgb(0x6C9C46), step(0.45, hash(f + 3))), rgb(0x9A7A50), step(0.82, hash(f + 5)));
+            crop = lerp(crop, rgb(0x8A7C5C), winter * 0.7) * (0.78 + 0.30 * row) * (0.80 + 0.4 * fine);
+            grass = lerp(grass, crop, sown * 0.80);
+            grass = lerp(grass, rgb(0x2E5230) * (0.7 + 0.6 * fine), sown * hedge * 0.75);
+            grass *= 0.88 + 0.24 * clouds(q.xz * 14, 3);
+            float2 one = floor(mul(Askew, q.xz) * 46); float2 grew = hash2(one); bool fir = grew.y > 0.42; float kind = hash(one + 9);
+            float3 leaf = fir ? lerp(rgb(0x16402C), rgb(0x2C5F3A), hash(one)) : lerp(rgb(0x3F6F2E), rgb(0x6C9440), hash(one));
+            leaf = lerp(leaf, lerp(rgb(0xC04A1C), rgb(0xE8AC38), kind), fir ? 0 : autumn);
+            leaf = lerp(leaf, lerp(rgb(0x9FBF58), rgb(0xE8A8BE), step(0.80, kind)), fir ? 0 : spring * 0.7);
+            leaf = lerp(leaf, rgb(0x6E6250), fir ? 0 : winter * 0.8);
+            leaf *= 0.62 + 0.55 * saturate((h - hills(q.xz, 6)) * 34); // Dark below, and lighter where the tops are.
+            float wetland = smoothstep(Lake + 0.011, Lake + 0.001, h);
+            grass = lerp(grass, lerp(rgb(0xB8A67E), rgb(0x7A6C50), smoothstep(Lake + 0.005, Lake, h)), wetland * 0.85);
             g = lerp(grass, leaf, tree);
             float high = smoothstep(0.42, 0.62, h + (fine - 0.5) * 0.12);
-            g = lerp(g, rgb(0x77787C) * (0.7 + 0.5 * noise(q.xz * 24)), high * 0.9);
+            float strata = noise(float2(h * 34 + noise(q.xz * 3) * 3, 2)), steep = smoothstep(0.92, 0.66, n.y);
+            g = lerp(g, lerp(rgb(0x5E6068), rgb(0x9C948C), strata) * (0.62 + 0.60 * clouds(q.xz * 16, 3)), max(high * 0.9, steep * smoothstep(0.22, 0.36, h) * 0.85));
             // Snow on the peaks always, and everywhere when it lies.
-            float white = max(smoothstep(0.76, 0.92, h + (noise(q.xz * 7) - 0.5) * 0.24 + (noise(q.xz * 0.9 + 40) - 0.5) * 0.55 + (noise(q.xz * 2.6 + 11) - 0.5) * 0.22 + (fine - 0.5) * 0.18 + n.z * 0.10) * smoothstep(0.35, 0.62, n.y), saturate(snowy * 1.5 - (1 - n.y) * 1.6 - tree * 0.35 * (1 - snowy) + (fine - 0.5) * 0.25 * (1 - snowy)) * step(0.02, snowy));
+            float white = max(smoothstep(0.76, 0.92, h + (noise(q.xz * 7) - 0.5) * 0.24 + (noise(q.xz * 0.9 + 40) - 0.5) * 0.55 + (noise(q.xz * 2.6 + 11) - 0.5) * 0.22 + (fine - 0.5) * 0.18 + n.z * 0.10) * smoothstep(0.35, 0.62, n.y), saturate(snowy * 1.5 - (1 - n.y) * 1.6 - tree * (0.30 + 0.35 * step(0.42, hash2(floor(mul(Askew, q.xz) * 46)).y)) + (fine - 0.5) * 0.25 * (1 - snowy)) * step(0.02, snowy));
             g = lerp(g, rgb(0xE9F0FA), white * 0.92);
             g *= 1 - 0.28 * wet * (1 - white);
             // Shadows of the clouds run over the land.
             float shadow = cloud(float3(q.x, 0, q.z) + back * float3(1, 1, -1) * ((Base + 0.4) / max(back.y, 0.25)), 3);
             float l = saturate(dot(n, back)) * (1 - 0.75 * saturate(shadow * 1.4));
-            g *= L.warm * l * 1.5 + round * (0.45 + 0.55 * n.y) * (0.85 + 0.55 * white * L.grey);
+            float3 shady = lerp(round, float3(0.30, 0.36, 0.62) * (0.35 + 0.5 * L.day), L.dusk * 0.62 * (1 - L.grey)); // Away from a low sun the land is blue.
+            g *= L.warm * l * 1.75 + shady * (0.45 + 0.55 * n.y) * (0.85 + 0.55 * white * L.grey);
             g += float3(0.30, 0.42, 0.75) * L.night * 0.012 * n.y * (1 + white * 3);
             g *= 0.72 + 0.28 * saturate(tree < 0.05 ? 1 : (h - hills(q.xz, 6)) * 42);
             // Somebody lives here: lit windows when it gets dark.
@@ -253,7 +272,7 @@ float4 Show(Point v) : SV_Target
             }
         }
         float haze = 1 - exp(-pow(s * 0.082, 1.7) * (1 + 0.8 * L.grey + 1.1 * wet));
-        float3 air = lerp(L.low, L.zenith, 0.22) * (1 + 0.0 * s) + L.warm * pow(saturate(dot(d, Sun.xyz)), 8) * 0.25;
+        float3 air = lerp(lerp(L.low, L.zenith, 0.22), rgb(0x8E86B4) * (0.25 + 0.6 * L.day), L.dusk * 0.45 * (1 - L.grey)) + L.warm * pow(saturate(dot(d, Sun.xyz)), 8) * 0.25;
         c = lerp(g, lerp(air, c, smoothstep(9, 16, s) * 0.6), saturate(haze));
     }
 
@@ -328,12 +347,16 @@ float4 Show(Point v) : SV_Target
         float sum = 0;
         for (int i = 0; i < 6; i++)
         {
-            float z = 3.2 + i * 2.7;
-            float2 q = float2(p.x + slant * (0.10 * p.y - 0.10 * t / (1 + i * 0.35)), p.y - t * (0.115 - 0.010 * i)) * z;
-            q.x += 0.16 * sin(t * 0.7 + q.y * 1.7 + i * 2);
-            float2 j = floor(q) + i * 31, r = hash2(j), f = frac(q) - 0.5 - (hash2(j + 5) - 0.5) * 0.62;
-            float size = (0.035 + 0.055 * r.y);
-            sum += smoothstep(size, size * 0.2, length(f)) * step(r.x, 0.25 + 0.7 * Weather.z) * (0.95 - 0.09 * i);
+            float z = 3.2 + i * 2.9;
+            // Each column of air falls at its own speed, and what they show is never a round dot.
+            float2 q = float2(p.x + slant * (0.16 * p.y - 0.10 * t / (1 + i * 0.35)) + 0.02 * sin(t * 0.31 + p.y * 5 + i * 2), p.y) * z + i * 5.3;
+            float column = floor(q.x), own = hash1(column + i * 31);
+            q.y -= frac(t * (0.105 - 0.008 * i) * (0.75 + 0.6 * own) * z / 64 + own) * 64;
+            float2 j = float2(column, floor(q.y)); j.y -= 64 * floor(j.y / 64);
+            float2 r = hash2(j + i * 57), r2 = hash2(j.yx + 40 + i * 7), f = frac(q) - 0.5 - (r2 - 0.5) * 0.44 - float2(0.12 * sin(t * (0.7 + r.y) + r2.y * 40), 0);
+            float size = 0.022 + 0.040 * r.y * r.y, blur = 0.030 * saturate(1 - i * 0.6), w = sqrt(size * size + blur * blur) + Size.w * z * 0.55;
+            f.y = sign(f.y) * max(abs(f.y) - 0.012, 0); float2 e = f - (r2.yx - 0.5) * size * 1.6;
+            sum += (0.70 * exp(-dot(f, f) * 1.6 / (w * w)) + 0.55 * exp(-dot(e, e) * 2.6 / (w * w))) * min(1, size * size * 1.8 / (w * w)) * step(r.x, 0.20 + 0.65 * Weather.z) * (1 - 0.05 * i);
         }
         flakes = saturate(sum);
         float3 flake = lerp(rgb(0x5A6C92), rgb(0xFFFFFF), 0.25 + 0.75 * L.day);

@@ -7,7 +7,7 @@ description: Find your way around the home page, search everything, and switch b
 
 ## The home page
 
-Left and Right choose an app, and OK opens it. Steam, Xbox games and Retro games, once you add them, have a row of their own below the other apps. Down leads there, and then to what you were watching in Plex, where OK continues from where you stopped. Up leads to Search and to your own icon, which opens the [quick menu](#the-quick-menu) with the settings. It has a bell on it while an invitation to a [party](server.md) is waiting.
+Left and Right choose an app, and OK opens it. Steam, Xbox games and Retro games, once you add them, have a row of their own below the other apps. Down leads there, and then to what you were watching in Plex, where OK continues from where you stopped. Up leads to Search, to the settings, a round button beside your icon, and to your own icon, which opens the [quick menu](#the-quick-menu). It has a bell on it while an invitation to a [party](server.md) is waiting.
 
 Below that is **[Discover](discover.md)**, an app for finding something new to watch. Further down are rows of films and series that are trending, new, coming soon or most watchlisted, and those recommended for you, based on what you watched lately. They need only your Plex sign-in. **From your Plex** suggests titles from your own library.
 
@@ -29,9 +29,13 @@ Hold OK on an app or a title of a row. On a keyboard, hold Enter. It is Y or △
 | --- | --- | --- |
 | **Classic** | Soft light and artwork from your titles | The highlighted app |
 | **Silk** | Folds of silk | The highlighted app |
-| **Northern lights** | Curtains of light over a still lake | |
+| **Northern lights** | Curtains of light over a still lake, with a cabin at its shore | |
 | **Paper valley** | A valley cut out of paper | Time of day, seasons and the moon |
 | **Holiday town** | A small town in the mountains that decorates, in 3D | Nine holidays, and the seasons in between |
+| **Fireside** | A cabin with a fire, a sleeping cat and a window | Time of day, and the weather of the season |
+| **Pixel quest** | A game from the nineties that plays itself | Time of day and the moon |
+| **Neon drive** | An endless road into a sunset of the eighties | |
+| **Arcade** | A walk through an arcade after closing time, in 3D | |
 | **Lighthouse** | Open sea, in 3D | Time of day and the moon |
 | **Mountain lake** | A lake among hills, windmills and mountains, in 3D | Weather, time of day, seasons and the moon |
 | **Airplanes** | The aircraft around you right now, above clouds, mountains and sea in 3D | Flights, weather and time of day |
@@ -39,7 +43,7 @@ Hold OK on an app or a title of a row. On a keyboard, hold Enter. It is Y or △
 
 ![Airplanes](pictures/flights.webp)
 
-**Mountain lake** shows the live weather outside, with clouds, rain, snow, fog and thunderstorms, at the current time of day. It and **Airplanes** find your location by themselves: from Windows when its location services are on for desktop apps, and otherwise roughly, from the city of your time zone. Settings > Apps > Location chooses a city instead, or turns it off. Airplanes shows each aircraft where it really flies, with the names of some of them. Aircraft of well-known airlines wear their colors. The camera flies along with one for a while, then goes on to another, and a card says what it is, how high and fast it flies and, when that is known, where it comes from and goes to. Where few aircraft fly, it looks further away.
+**Mountain lake** shows the live weather outside, with clouds, rain, snow, fog and thunderstorms, at the current time of day. It and **Airplanes** find your location by themselves: from Windows when its location services are on for desktop apps, and otherwise roughly, from the city of your time zone. Settings > Apps > Location chooses a city instead, or turns it off. Airplanes shows each aircraft where it really flies, with the names of some of them. Aircraft of well-known airlines wear their colors. The camera flies along with one for a while, then goes on to another, and a card says what it is, how high and fast it flies and, when that is known, where it comes from and goes to. Where few aircraft fly, it looks further away. The yellow light on the ground, with a ring that spreads from it, is your location, and the faint blue rings show how far away things are.
 
 ## Airplanes
 

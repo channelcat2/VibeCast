@@ -1574,6 +1574,72 @@ public class CrunchyrollLoadingTests(HeadlessEdge edge) : CrunchyrollScreenTests
         Assert.Empty(page.Errors);
     }
 
+    /// <summary>VibeCast's own home page opens the page of an episode directly. However slow its player is, the website below is never seen.</summary>
+    [Fact]
+    public async Task AnEpisodeOpenedDirectlyStaysCoveredUntilItPlays()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await OpenDirectly(end.Token);
+        Assert.Equal("true", await page.Evaluate(Covered));
+        await page.Evaluate("window.later = 20000"); // Long after everything else was given up.
+        await page.Evaluate("new Promise(r => setTimeout(r, 300))");
+        Assert.Equal("true", await page.Evaluate($"{Covered} && __vibecastTv.loads && !__vibecastTv.stuck"));
+        await page.Evaluate("deliver()");
+        await page.Wait("!told().covering && !told().busy && !__vibecastTv.loads && document.querySelector('video').currentTime > 300");
+        Assert.Empty(page.Errors);
+    }
+
+    /// <summary>One that never comes says so over the website, and still plays when it was only slow.</summary>
+    [Fact]
+    public async Task AnEpisodeOpenedDirectlySaysWhenItDoesNotStart()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await OpenDirectly(end.Token);
+        await page.Evaluate("window.later = 46000");
+        await page.Wait("__vibecastTv.stuck && /start playback/.test(told().late)");
+        Assert.Equal("true", await page.Evaluate($"{Covered} && !__vibecastTv.loads"));
+        await page.Evaluate("deliver()");
+        await page.Wait("!told().covering && !__vibecastTv.stuck");
+        Assert.Empty(page.Errors);
+    }
+
+    /// <summary>A page that wants something first, such as a subscription, is let through.</summary>
+    [Fact]
+    public async Task AnEpisodeOpenedDirectlyLetsAQuestionThrough()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await OpenDirectly(end.Token);
+        await page.Evaluate("document.getElementById('content').innerHTML = '<button data-t=\"upsell-btn\">Join</button>', 0");
+        await page.Wait("!told().covering && !__vibecastTv.loads");
+        Assert.Empty(page.Errors);
+    }
+
+    /// <summary>Back leads out of the app, and the website is not seen on the way.</summary>
+    [Fact]
+    public async Task BackFromAnEpisodeOpenedDirectlyDoesNotShowTheWebsite()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await OpenDirectly(end.Token);
+        await page.Evaluate("__vibecast.back()");
+        Assert.Equal("true", await page.Evaluate("document.querySelector('vibecast-tv').matches(':popover-open')"));
+        await page.Wait("/\"vibecast\":\"(back|start)\"/.test(localStorage.told)");
+        Assert.Empty(page.Errors);
+    }
+
+    private const string Covered = "(told().covering && [[300, 300], [innerWidth / 2, innerHeight / 2], [innerWidth - 60, 60]].every(([x, y]) => /^vibecast-/.test(document.elementFromPoint(x, y)?.localName)))";
+    private async Task<SamplePage> OpenDirectly(CancellationToken end)
+    {
+        var page = await edge.Open("crunchyroll-film", end);
+        await page.AddScript("const clock = performance.now.bind(performance); performance.now = () => clock() + (window.later || 0);" + SlowPlayer
+            + "(window.chrome ??= {}).webview = { postMessage: m => localStorage.setItem('told', (localStorage.getItem('told') || '') + JSON.stringify(m)), addEventListener() {} };");
+        await page.AddScript(AppScripts.Of("crunchyroll", AppScreenTests.Read));
+        await page.AddScript(AppScreenTests.Read("remote.js"));
+        await page.Go("https://www.crunchyroll.com/watch/E23EN");
+        await page.Wait(AtFilm);
+        await page.Evaluate("window.__vibecastDirect = true"); // As the app says of it.
+        return page;
+    }
+
     /// <summary>Without any press it starts as ever, and the controls go by themselves.</summary>
     [Fact]
     public async Task AnEpisodeThatIsLeftAloneStartsAsEver()

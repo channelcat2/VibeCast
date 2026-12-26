@@ -311,7 +311,7 @@ public sealed class WebHost : Grid
 
     /// <summary>
     /// Waits until a title opened aside plays and fills its page, or the page clearly wants something else first, such as a sign-in or a profile.
-    /// True when it plays.
+    /// True when it plays. A page that covers itself meanwhile says when it gives up, so it gets longer.
     /// </summary>
     /// <param name="direct">Back leads out of the app and not to its list.</param>
     public async Task<bool> Playing(WebApp app, bool direct = true)
@@ -323,14 +323,16 @@ public sealed class WebHost : Grid
               const f = window.__vibecastTv?.now?.(); // Finds a player also where the page hides it from others.
               if (f && !f.paused && !f.busy && f.at > 0 && !window.__vibecastTv.covering) { window.__vibecast?.lay(); return 'plays'; }
               const v = [...document.querySelectorAll('video')].filter(v => v.currentSrc || v.srcObject).sort((a, b) => b.clientWidth * b.clientHeight - a.clientWidth * a.clientHeight)[0];
-              if (!v || v.paused || v.readyState < 3 || !(v.currentTime > 0)) return 'waits';
+              const waits = window.__vibecastTv?.loads ? 'loads' : 'waits';
+              if (!v || v.paused || v.readyState < 3 || !(v.currentTime > 0)) return waits;
               window.__vibecast?.lay();
-              if (window.__vibecastTv?.covering) return 'waits'; // Its picture is still over the film.
+              if (window.__vibecastTv?.covering) return waits; // Its picture is still over the film.
               return 'plays';
             })()
             """;
         await Task.WhenAny(Drawn(app), Task.Delay(8000));
-        for (var since = Stopwatch.StartNew(); since.ElapsedMilliseconds < 8000 && App == app; await Task.Delay(80))
+        var loads = false;
+        for (var since = Stopwatch.StartNew(); since.ElapsedMilliseconds < (loads ? 60_000 : 8000) && App == app; await Task.Delay(80))
         {
             try
             {
@@ -338,6 +340,7 @@ public sealed class WebHost : Grid
                 var now = await core.ExecuteScriptAsync(state);
                 if (now == "\"plays\"") { await Task.Delay(150); return true; }
                 if (now == "\"asks\"") return false;
+                loads = now == "\"loads\"";
             }
             catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException or ObjectDisposedException) { return false; }
         }

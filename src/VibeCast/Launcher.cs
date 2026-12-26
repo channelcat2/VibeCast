@@ -994,7 +994,7 @@ public sealed partial class Launcher : Grid
     }
 
     /// <summary>
-    /// Search, and the quick menu with everything else, which is one's own icon. A sign on that says when somebody invites or wrote something.
+    /// Search, all settings, and the quick menu with everything else, which is one's own icon. A sign on that says when somebody invites or wrote something.
     /// </summary>
     internal void BuildChips()
     {
@@ -1014,6 +1014,10 @@ public sealed partial class Launcher : Grid
         {
             var planes = _topChips.Add(PlanesScreen.Title, () => (_shell as MainWindow)?.ChoosePlanes(), 22);
             (planes.Only(PlaneLook.Shape).Padding, planes.CornerRadius, planes.Rest) = (new Thickness(13), new CornerRadius(27), Glassy);
+        }
+        {
+            var settings = _topChips.Add("Settings", OpenSettings, 22);
+            (settings.Only(MenuIcons.Settings).Padding, settings.CornerRadius, settings.Rest) = (new Thickness(13), new CornerRadius(27), Glassy);
         }
         {
             var party = _topChips.Add("Menu", _shell.OpenMenu, 22);

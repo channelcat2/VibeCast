@@ -1,4 +1,5 @@
 using System.Windows.Media.Imaging;
+using VibeCast.Core;
 
 namespace VibeCast;
 
@@ -163,6 +164,11 @@ public interface IGuide
 {
     /// <summary>By name, or for videos by any words.</summary>
     Task<IReadOnlyList<Pick>> Find(string words, PickKind? kind, int most, CancellationToken ct = default);
+    /// <summary>
+    /// Videos of YouTube, by any words, and by how new, how long or how well known they are. The detail says who made it, how often it was watched and how
+    /// long ago it came out, and about is the beginning of its description. Throws when YouTube does not answer. Since version 36.
+    /// </summary>
+    Task<IReadOnlyList<Pick>> Videos(VideoWish wish, CancellationToken ct = default) => Find(wish.Words, PickKind.Video, wish.Most, ct);
     /// <summary>Films and series that fit a mood. All of it is worked out on this PC.</summary>
     Task<IReadOnlyList<Pick>> Suggest(PickWish wish, CancellationToken ct = default);
     /// <summary>One episode of a series in their own library. Null when the series isn't there or has no such episode. Since version 33.</summary>

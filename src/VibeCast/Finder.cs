@@ -68,6 +68,9 @@ internal sealed class Finder(MainWindow window) : IGuide
         }
     }
 
+    public async Task<IReadOnlyList<Pick>> Videos(VideoWish wish, CancellationToken ct = default) =>
+        string.IsNullOrWhiteSpace(wish.Words) || wish.Most <= 0 ? [] : [.. (await VideoSearch.SearchAsync(wish, ct).WaitAsync(Patience, ct)).Take(wish.Most).Select(OfWeb)];
+
     public async Task<Pick?> Episode(Pick series, int season, int episode, CancellationToken ct = default) =>
         window.Server is { } server && _known.TryGetValue(series.Id, out var k) && k.Plex is { Type: "show" } show
             ? (await server.GetEpisodesAsync(show.RatingKey, ct)).FirstOrDefault(e => e.ParentIndex == season && e.Index == episode) is { } one ? OfPlex(one, null) : null : null;
@@ -432,7 +435,7 @@ internal sealed class Finder(MainWindow window) : IGuide
 
     private Pick OfWeb(WebPlace p) => Keep(p.Key, id => new Pick(id, p.App == "youtube" ? PickKind.Video : p.IsSeries ? PickKind.Series : PickKind.Film, p.Title)
     {
-        Detail = p.Detail, Minutes = (int)Math.Round(p.Length / 60), Where = WebApp.All.FirstOrDefault(a => a.Id == p.App)?.Name ?? "", Wide = true, Picture = Web(p.Image),
+        Detail = p.Detail, About = p.About, Minutes = (int)Math.Round(p.Length / 60), Where = WebApp.All.FirstOrDefault(a => a.Id == p.App)?.Name ?? "", Wide = true, Picture = Web(p.Image),
         Progress = p is { At: > 0, Length: > 0 } ? Math.Clamp(p.At / p.Length, 0, 1) : null,
     }, () => Do(() => Shell.Watch(p)), () => Do(() => Shell.Watch(p)), () => Task.FromResult(Together.Of(p)), web: p);
 
