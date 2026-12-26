@@ -10,6 +10,7 @@ The app shows this list when a new version is ready, after an update, and under 
 - Northern lights: a true night sky with the Big Dipper, fewer stars, each as bright as it really is, and a soft Milky Way
 - YouTube: 5.1 also plays when the TV or receiver is switched on after VibeCast
 - YouTube: the player shows 5.1 surround beside the channel, and Details says why a video plays in stereo
+- Fireside: the cat now sleeps curled up with its nose under its tail. It breathes, and once in a while an ear or the tip of its tail moves
 
 ## 0.1.264
 - Play for it: videos and games you win always open, also with a large library of retro games
