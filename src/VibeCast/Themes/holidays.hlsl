@@ -735,37 +735,6 @@ void sunny(out float3 to, out float3 tone, out float fill)
     tone *= power / PI;
 }
 
-struct Quad { float4 at : SV_Position; nointerpolation uint who : WHO; };
-Quad Place(uint i : SV_VertexID, uint who : SV_InstanceID)
-{
-    dress();
-    One o = Ones[who];
-    Quad q; q.who = who;
-    int kind = (int)(o.kind + 0.5);
-    float3 b = kind == 3 ? float3(0.62, 0.62, 0.85) * o.size : kind == 4 ? float3(5, 5, 9) : kind == 5 ? float3(0.75, 0.75, 0.6) : kind == 6 ? float3(1.2, 1.2, 1.0) : float3(0.85, 0.85, 2.05) * o.size;
-    float low = kind == 2 ? -b.z : kind == 4 ? -5 : kind == 5 ? -0.5 : kind == 6 ? -1 : -0.12;
-    float2 from = 9, to = -9;
-    [unroll] for (int k = 0; k < 8; k++)
-    {
-        float3 s = seenAt(o.at + float3(k & 1 ? b.x : -b.x, k & 2 ? b.y : -b.y, k & 4 ? b.z : low));
-        from = min(from, s.xy); to = max(to, s.xy);
-    }
-    if (kind < 4)
-    {
-        // Their shadow on the ground.
-        float3 sun, tone; float fill; sunny(sun, tone, fill);
-        float3 s = seenAt(o.at - float3(sun.xy / max(sun.z, 0.3), 0) * 1.8 * o.size);
-        from = min(from, s.xy - 0.012); to = max(to, s.xy + 0.012);
-    }
-    float2 way = moved(length(o.at - EyeAt), swayed(Time.x));
-    float2 a = unframed(from - way) - 2 * Size.zw, z = unframed(to - way) + 2 * Size.zw;
-    static const float2 Corners[6] = { float2(0, 0), float2(1, 0), float2(0, 1), float2(0, 1), float2(1, 0), float2(1, 1) };
-    float2 uv = lerp(a, z, Corners[i]);
-    if (z.x < 0 || a.x > 1 || o.solid <= 0) uv = -1;
-    q.at = float4(uv * float2(2, -2) + float2(-1, 1), 0, 1);
-    return q;
-}
-
 // How a body stands. x is ahead, y to the left, z up, for somebody 1.72 m tall.
 static float3 Hip[2], Knee[2], Foot[2], Toe[2], Shoulder[2], Elbow[2], Hand[2];
 static float3 Pelvis, Chest, Head; static float2 Nod;
@@ -987,7 +956,7 @@ float4 follow(float3 from, float3 to, float start, float stop, float cone2, bool
         if (s > stop)
         {
             if (back || !ice || best < 0.9) break;
-            back = true; from.z = -from.z; to.z = -to.z; s = start; stop += 0.5; best = 9;
+            back = true; from.z = -from.z; to.z = -to.z; s = start; stop += 0.2; best = 9;
         }
     }
     return float4(at, what, best, back ? 1 : 0);
@@ -1001,6 +970,71 @@ float3 Coat(float u)
 {
     static const float3 All2[9] = { float3(0.42, 0.030, 0.025), float3(0.030, 0.060, 0.170), float3(0.55, 0.26, 0.035), float3(0.040, 0.150, 0.060), float3(0.46, 0.34, 0.20), float3(0.22, 0.025, 0.070), float3(0.020, 0.170, 0.190), float3(0.62, 0.56, 0.48), float3(0.09, 0.05, 0.16) };
     return All2[(int)(u * 8.99)];
+}
+
+/// What the weather and the day make them wear.
+void clothes(int kind)
+{
+    Cold = Day == 4 || Day == 5 || Day == 6 || Day == 10 || Day == 11 ? 0 : 1;
+    Skirt = frac(Who.style * 3.7) > 0.55 && kind != 2 && Child < 0.5 ? 1 : 0;
+}
+
+/// How somebody stands is worked out once for each of them and not for each pixel, and so is where the lamps are. Round: how far they reach from their middle.
+struct Quad
+{
+    float4 at : SV_Position; nointerpolation uint who : WHO; nointerpolation float round : ROUND; nointerpolation float3 lamp : LAMP; nointerpolation float2 nod : NOD;
+    nointerpolation float3 body[3] : BODY; nointerpolation float3 legs[8] : LEGS; nointerpolation float3 arms[6] : ARMS;
+};
+Quad Place(uint i : SV_VertexID, uint who : SV_InstanceID)
+{
+    dress();
+    One o = Ones[who];
+    Quad q = (Quad)0; q.who = who;
+    int kind = (int)(o.kind + 0.5);
+    float reach = kind == 3 ? 0.62 : 0.75;
+    [branch] if (kind < 3)
+    {
+        Who = o; Child = o.size < 0.8 ? 1 : 0; clothes(kind);
+        stand();
+        q.body[0] = Pelvis; q.body[1] = Chest; q.body[2] = Head; q.nod = Nod;
+        reach = 0.30;
+        [unroll] for (int m = 0; m < 2; m++)
+        {
+            q.legs[m] = Hip[m]; q.legs[2 + m] = Knee[m]; q.legs[4 + m] = Foot[m]; q.legs[6 + m] = Toe[m];
+            q.arms[m] = Shoulder[m]; q.arms[2 + m] = Elbow[m]; q.arms[4 + m] = Hand[m];
+            reach = max(reach, max(max(length(Toe[m].xy) + 0.12, length(Foot[m].xy) + 0.16), max(length(Hand[m].xy) + (m == 1 && kind == 0 ? 0.17 : 0.11), length(Elbow[m].xy) + 0.09)));
+        }
+        reach = max(reach, length(Head.xy) + 0.30);
+    }
+    q.round = reach;
+    [branch] if (kind < 4 || kind == 5)
+    {
+        float3 lamp = 0, here = o.at + float3(0, 0, 1) * o.size; float all = 1e-4;
+        [loop] for (int l = 0; l < 17; l++) { float3 d = LampsAt[l] - here; float w = dot(d, d), k2 = 1 / (w * w + 2); lamp += d / sqrt(w) * k2; all += k2; }
+        q.lamp = lamp / all;
+    }
+    float3 b = kind == 3 ? float3(0.62, 0.62, 0.85) * o.size : kind == 4 ? float3(5, 5, 9) : kind == 5 ? float3(0.75, 0.75, 0.6) : kind == 6 ? float3(1.2, 1.2, 1.0) : float3(reach, reach, 2.0) * o.size;
+    float low = kind == 2 ? -b.z : kind == 4 ? -5 : kind == 5 ? -0.5 : kind == 6 ? -1 : -0.12;
+    float2 from = 9, to = -9;
+    [unroll] for (int k = 0; k < 8; k++)
+    {
+        float3 s = seenAt(o.at + float3(k & 1 ? b.x : -b.x, k & 2 ? b.y : -b.y, k & 4 ? b.z : low));
+        from = min(from, s.xy); to = max(to, s.xy);
+    }
+    if (kind < 4)
+    {
+        // Their shadow on the ground.
+        float3 sun, tone; float fill; sunny(sun, tone, fill);
+        float3 s = seenAt(o.at - float3(sun.xy / max(sun.z, 0.3), 0) * 1.8 * o.size);
+        from = min(from, s.xy - 0.012); to = max(to, s.xy + 0.012);
+    }
+    float2 way = moved(length(o.at - EyeAt), swayed(Time.x));
+    float2 a = unframed(from - way) - 2 * Size.zw, z = unframed(to - way) + 2 * Size.zw;
+    static const float2 Corners[6] = { float2(0, 0), float2(1, 0), float2(0, 1), float2(0, 1), float2(1, 0), float2(1, 1) };
+    float2 uv = lerp(a, z, Corners[i]);
+    if (z.x < 0 || a.x > 1 || o.solid <= 0) uv = -1;
+    q.at = float4(uv * float2(2, -2) + float2(-1, 1), 0, 1);
+    return q;
 }
 
 /// The rope of the cable car and one of its cabins.
@@ -1066,17 +1100,32 @@ float4 Thing(Quad v) : SV_Target
     }
 
     Child = kind != 3 && o.size < 0.8 ? 1 : 0;
-    Cold = Day == 4 || Day == 5 || Day == 6 || Day == 10 || Day == 11 ? 0 : 1;
-    Skirt = frac(o.style * 3.7) > 0.55 && kind != 2 && Child < 0.5 ? 1 : 0;
+    clothes(kind);
+    // Nothing of it shows where something stands nearer. What the ice throws back does: it is seen where the ice is nearer.
+    [branch] if (kind != 2 && metres < middle - 3.2) discard;
     float3 to = lookAt(at), sun, tone; float fill; sunny(sun, tone, fill);
-    if (kind < 3) stand();
+    if (kind < 3)
+    {
+        Pelvis = v.body[0]; Chest = v.body[1]; Head = v.body[2]; Nod = v.nod;
+        [unroll] for (int m = 0; m < 2; m++) { Hip[m] = v.legs[m]; Knee[m] = v.legs[2 + m]; Foot[m] = v.legs[4 + m]; Toe[m] = v.legs[6 + m]; Shoulder[m] = v.arms[m]; Elbow[m] = v.arms[2 + m]; Hand[m] = v.arms[4 + m]; }
+    }
     // To where they are: ahead of them is x, and one is as tall as they are.
     float2 h; sincos(o.heading, h.x, h.y);
     float3 e = (EyeAt - o.at) / o.size, r = to;
     e.xy = float2(e.x * h.y + e.y * h.x, e.y * h.y - e.x * h.x); r.xy = float2(r.x * h.y + r.y * h.x, r.y * h.y - r.x * h.x);
-    float reach = kind < 3 ? 1.35 : 0.8, mid = -dot(e - float3(0, 0, -(kind < 3 ? 0.95 : 0.3)), r), cone2 = px * View * 1.0;
-    float far = middle / o.size;
-    float4 hit = follow(e, r, max(mid - reach, 0), mid + reach, cone2, kind == 2);
+    float cone2 = px * View * 1.0;
+    // The ray crosses a post around them that is as thick as they reach, or it never comes near.
+    float flat = length(r.xy), mid = -dot(e.xy, r.xy) / (flat * flat), aside = abs(e.x * r.y - e.y * r.x) / flat, wide1 = v.round + cone2 * mid;
+    float4 hit = float4(mid, 0, 9, 0);
+    [branch] if (aside < wide1)
+    {
+        float half1 = sqrt(wide1 * wide1 - aside * aside) / flat, start = mid - half1, stop = mid + half1;
+        // And only between its top and the ground.
+        float top = kind < 3 ? 2.02 : 0.95, falls = min(r.z, -1e-4);
+        if (kind != 2) stop = min(stop, (-0.12 - e.z) / falls);
+        start = max(start, (top - e.z) / falls);
+        [branch] if (start < stop) hit = follow(e, r, start, stop, cone2, kind == 2);
+    }
     bool mirrored = hit.w > 0.5;
     float s = hit.x, cover = saturate(hit.z < 0.25 ? 1 : 0.9 - hit.z), cast = mirrored ? cover : 0; // The last bit of an edge.
     float3 from = mirrored ? float3(e.xy, -e.z) : e, way = mirrored ? float3(r.xy, -r.z) : r;
@@ -1139,10 +1188,7 @@ float4 Thing(Quad v) : SV_Target
     }
     bool snowy = Air == 0;
     foot = foot / count * (snowy ? 1.15 : 5.0);
-    float3 lamp = 0; float all = 1e-4;
-    float3 here = o.at + float3(0, 0, 1) * o.size;
-    [loop] for (int l = 0; l < 17; l++) { float3 d = LampsAt[l] - here; float q = dot(d, d), k2 = 1 / (q * q + 2); lamp += d / sqrt(q) * k2; all += k2; }
-    lamp /= all; lamp.xy = float2(lamp.x * h.y + lamp.y * h.x, lamp.y * h.y - lamp.x * h.x);
+    float3 lamp = v.lamp; lamp.xy = float2(lamp.x * h.y + lamp.y * h.x, lamp.y * h.y - lamp.x * h.x);
     float3 day = SkyLit.SampleLevel(Clamp, spot(seenAt(o.at + float3(0, -0.4, 0)).xy), 0).rgb;
     float3 sky = lerp(lerp(Low, Top, 0.45), Low * (snowy ? 0.85 : 0.35), 0.5 - 0.5 * n.z) * fill;
     // How much sun gets to where they stand.
