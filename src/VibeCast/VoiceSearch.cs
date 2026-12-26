@@ -86,7 +86,7 @@ public sealed class VoiceSearch
         if (!_message) _resume ??= _window.HoldAll();
         _speech.Warm();
         if (_message) Say("Listening…", _window.Together.Quick.IsOpen ? "Say your message. It's sent when you're done" : "Say your message. You can read it before it's sent");
-        else if (box is not null && !(box.Searches && Hint() is not null)) Say("Listening…", "Say what to type");
+        else if (box is not null && !(box.Searches && Hint() is not null)) Say("Listening…", box.Says ?? "Say what to type");
         else Say("Listening…", Hint() is { Length: > 0 } hint ? $"Say a title, “pause”, or “{hint}”" : "Say a title, or “open Netflix”, “pause”, “cats on YouTube”");
     }
 
@@ -171,7 +171,7 @@ public sealed class VoiceSearch
             return;
         }
         if (_message) { Close(); return; } // What it was for has gone, and a message is no search.
-        if (_window.TypingBox is { } box)
+        if (_window.TypingBox is { } box && !(box.Commands && asked.Kind != SpokenKind.Search))
         {
             if (box.Field == SpokenField.Secret) { Refuse(); return; }
             if (box.Searches && asked.Kind == SpokenKind.Search && Asks(heard.Trim(), sound)) return;

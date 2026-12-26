@@ -97,7 +97,7 @@ internal static class Dev
                 switch (name)
                 {
                     case "wait": await Task.Delay(int.Parse(arg)); break;
-                    case "shot": Shot(w, arg); break;
+                    case "shot": if (w.Page is FairScreen games) { await games.Still(true); Shot(w, arg); await games.Still(false); } else Shot(w, arg); break;
                     case "draw":
                         // draw:x.png lets WPF paint its own page once more, with everything where it is now. On the unseen desktop shot: shows moved things in old places.
                         // Without films and web pages.
@@ -296,6 +296,7 @@ internal static class Dev
                         break;
                     case "discover" when arg == "bare": (w.Page as DiscoverScreen)?.Bare(); break; // Only the posters, for the picture of its card.
                     case "discover": Out((w.Page as DiscoverScreen)?.Describe() ?? "discover: not open"); break;
+                    case "fair": Out(w.Page is FairScreen fair ? fair.Try(arg) : "fair: not open"); break; // fair:hub, fair:packs, fair:darts and so on go there at once.
                     case "anime": Out(w.Page switch { AnimeScreen all => all.Describe(), AnimeTitleScreen one => one.Describe(), _ => "anime: not open" }); break;
                     case "store":
                         // store tells about the video store, store:shop.png keeps what its window shows, store:to,120 goes to a box, and store:click,0.1,-0.2 clicks there.
