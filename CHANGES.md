@@ -3,8 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
-- Discover: Play for it lets you win what to watch, with card packs to rip open, balloon darts, a bottle toss, a prize wheel, a prize drop and a high striker
-- Play for it: choose what you play for, or hold the microphone button and say it, such as "funny films from the eighties"
+- Discover: Play for it has card packs to rip open and five carnival games. What you win is what you watch
+- Play for it: hold the microphone button and say what you want to win, such as "funny films from the eighties"
 - Play for it: up to six players take turns, and then you choose, spin the wheel or let the party vote
 - Play for it: the Assistant can add titles that fit what you ask for, with its next version
 
