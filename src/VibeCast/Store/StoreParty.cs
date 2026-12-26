@@ -123,12 +123,12 @@ internal sealed class StoreParty
     // ---- Who is where ----
 
     /// <summary>The box somebody stands before, for the others: in which library, in which section, and which title.</summary>
-    public static Browsing At(string server, int section, StoreTitle title, string sign, bool held, StorePose? walks = null) =>
-        new(StoreScreen.AppId) { Name = StoreScreen.Card.Name, Place = held ? "held" : walks?.Say() ?? "shelf", Item = $"{server}/{section}/{title.Id}", Title = title.Name, Detail = sign };
+    public static Browsing At(string server, int section, StoreTitle title, string sign, bool held, StorePose? walks = null, bool shows = false) =>
+        new(StoreScreen.AppId) { Name = StoreScreen.Card.Name, Place = shows ? StoreShow.Place : held ? "held" : walks?.Say() ?? "shelf", Item = $"{server}/{section}/{title.Id}", Title = title.Name, Detail = sign };
 
     /// <summary>What such a message says, or null when it is about another store than this.</summary>
     public static (int Section, string Title, bool Held, StorePose? Walks)? Read(Browsing? b, string server) =>
-        b is { App: StoreScreen.AppId } && b.Item?.Split('/') is [var s, var section, var id] && s == server && int.TryParse(section, out var n) ? (n, id, b.Place == "held", StorePose.Read(b.Place)) : null;
+        b is { App: StoreScreen.AppId } && b.Item?.Split('/') is [var s, var section, var id] && s == server && int.TryParse(section, out var n) ? (n, id, b.Place is "held" or StoreShow.Place, StorePose.Read(b.Place)) : null;
 
     /// <summary>Everybody else of the party who is in this store, and where.</summary>
     public IEnumerable<(Person Who, Browsing Sees, int Section, string Title, bool Held, StorePose? Walks)> Others(string server) =>

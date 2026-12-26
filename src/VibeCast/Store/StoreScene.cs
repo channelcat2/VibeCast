@@ -6,7 +6,7 @@ using VibeCast.Core;
 namespace VibeCast;
 
 /// <summary>The words that lie over the picture.</summary>
-internal enum StoreText { Plate, Aside, Hints }
+internal enum StoreText { Plate, Aside, Hints, Show }
 
 /// <summary>
 /// Walks through the store and draws it, on a thread of its own. The page says which box is chosen, and this one goes there. It draws only while something
@@ -153,6 +153,110 @@ internal sealed class StoreScene : IDisposable
     }
     private (Matrix4x4 View, Vector3 Eye, Vector4 Hand) _shown;
     private float _aspect = 16f / 9;
+
+    // ---- The viewing room ----
+
+    /// <summary>From here on the picture of the television fills the window, and waits for the film. All is black now.</summary>
+    public event Action? Whole, Black;
+    /// <summary>Takes the box to the viewing room and puts the film into its player.</summary>
+    public void Show(StoreShowing s) => Order(() =>
+    {
+        (_show, _showFor, _fades, _faded, _wholeSaid, _landed) = (new(_plan.Formats[s.Place].Medium, s.Guests.Count), s.Late, false, 0, false, 0);
+        (_shows, _sat) = (s, false);
+        _painter?.Backdrop(null);
+        _art = false;
+    });
+    /// <summary>The picture for the menu of a disc.</summary>
+    public void Backdrop(StorePainting art) => Order(() => { if (_show is null || _painter is null) return; _painter.Backdrop(_painter.Sheet(art.Pixels, art.Width, art.Height, true)); _art = true; });
+    /// <summary>The film is there: the room gets dark, from wherever they are in it.</summary>
+    public void Darken() => Order(() => _fades = true);
+    /// <summary>Back in the store, where the box goes to its place.</summary>
+    public void Return() => Order(() =>
+    {
+        if (_show is null) return;
+        (_show, _shows, _taken, _in, _fades, _faded) = (null, null, false, 0, false, 0);
+        _painter?.Backdrop(null);
+        _room.Invite([]);
+        _fresh = true;
+    });
+    /// <summary>It draws, so there is somebody to put a film into its player.</summary>
+    public bool Runs => _painter is not null && _visible;
+    private StoreShow? _show;
+    private StoreShowing? _shows;
+    private float _showFor, _faded;
+    private bool _fades, _wholeSaid, _art, _sat, _roomIn;
+    private int _landed;
+    private StoreRoom _room = null!;
+    private Task<StoreLight>? _roomLight;
+
+    /// <summary>One picture further. True while they are in the room, and not in the store.</summary>
+    private bool Watches(float t)
+    {
+        if (_show is not { } show) return false;
+        var was = _showFor;
+        // The room itself is made in the meantime.
+        _showFor = !_roomIn && was < StoreShow.Leave ? Math.Min(StoreShow.Leave - 0.001f, was + t) : was + t;
+        if (_fades && _faded < 1) { _faded = Math.Min(1, _faded + t / 0.28f); if (_faded >= 1) Black?.Invoke(); }
+        if (!_wholeSaid && _showFor >= show.Whole) { _wholeSaid = true; Whole?.Invoke(); }
+        var sit = StoreShow.Leave;
+        var insert = sit + show.Sit;
+        var watch = insert + show.Insert;
+        void Cue(float at, string name, float loud) { if (was < at && _showFor >= at && !_fades) Toys.Video(name, 0.5, loud); }
+        if (show.People == 0) for (var i = 0; i < 3; i++) Cue(sit + 0.25f + i * 0.42f, "step", 0.15f);
+        Cue(insert + 0.05f, "take", 0.22f);
+        switch (show.Medium)
+        {
+            case StoreMedium.Vhs: Cue(insert + 0.80f, "slide", 0.34f); Cue(insert + 2.10f, "tape", 0.55f); break;
+            case StoreMedium.Clamshell: Cue(insert + 0.70f, "open", 0.42f); Cue(insert + 2.30f, "tape", 0.55f); break;
+            default: Cue(insert + 0.70f, "open", 0.40f); Cue(insert + 0.95f, "tray", 0.36f); Cue(insert + 1.22f, "pop", 0.34f); Cue(insert + 2.24f, "disc", 0.34f); Cue(insert + 2.42f, "tray", 0.36f); Cue(insert + 3.05f, "spin", 0.45f); break;
+        }
+        Cue(watch + 0.45f, "on", 0.42f);
+        Cue(watch + 0.62f, "lamp", 0.24f);
+        if (show.Medium is StoreMedium.Vhs or StoreMedium.Clamshell) Cue(watch + 0.50f, "snow", 0.20f); else Cue(watch + 0.65f, "menu", 0.50f);
+        Cue(watch + StoreShow.Watch - 1.35f, "soar", 0.40f);
+        if (was < watch + 0.8f && _showFor >= watch + 0.8f) _room.Cheer("🎉");
+        return _roomIn && _showFor >= StoreShow.Leave;
+    }
+
+    /// <summary>The room at this moment, into the picture.</summary>
+    private void Draw(StorePainter painter, double now, int wide, int high, float t)
+    {
+        var show = _show!;
+        var (act, s) = show.At(_showFor);
+        if (!_sat) { _sat = true; _room.Invite(_shows!.Guests); }
+        var landed = _room.Sit(now, act, s);
+        for (; _landed < landed && act == StoreAct.Sit; _landed++) Toys.Video("sit", 0.35 + 0.3 * _landed / Math.Max(1, landed), 0.34f, 0.06);
+        painter.People(_room.Shown, _room.Feet);
+        var place = _shows!.Place;
+        var box = _base[place];
+        var (near, small, nearIn, smallIn) = _pictures.Of(place);
+        box.Slots = new(near, small, nearIn, smallIn);
+        if (_pictures.Tone(place) is { } tone) box.Tint = new(tone, 0);
+        box.Tint.W = _front ? _back : 0;
+        var m = _room.See(show, act, s, box, _plan.Formats[place], _aspect, Lens, new(box.Tint.X, box.Tint.Y, box.Tint.Z), _art);
+        var ahead = Vector3.Normalize(m.To - m.Eye);
+        var view = Matrix4x4.CreateLookAt(m.Eye, m.Eye + ahead, Vector3.UnitY) * Seen(_aspect);
+        for (var i = 0; i < m.Cases.Count; i++) _cases[i] = m.Cases[i];
+        _shown = (view, m.Eye, Vector4.Zero);
+        _panels.Clear();
+        var unit = high / 1080f;
+        var light = Math.Clamp(1 - m.Black, 0, 1) * (1 - Soft(_faded));
+        if (_sheets[(int)StoreText.Show] is { } words)
+        {
+            var seen = m.Words * light;
+            _panels.Add(new(null, new(0, high * 0.55f, wide, high * 0.45f), 0.90f * seen, 1, Colour: new(0.004f, 0.002f, 0.004f)));
+            _panels.Add(new(words, new(MathF.Round((wide - words.Width) / 2f), MathF.Round(high - 84 * unit - words.Height), words.Width, words.Height), seen));
+        }
+        _hinted = Math.Clamp(_hinted + (act < StoreAct.Watch ? t : -t) / 0.3f, 0, 1);
+        if (_sheets[(int)StoreText.Hints] is { } hints)
+        {
+            var page = Math.Min(wide, high * 16f / 9);
+            _panels.Add(new(hints, new(MathF.Round((wide + page) / 2 - 64 * unit - hints.Width), MathF.Round(high - 32 * unit - hints.Height), hints.Width, hints.Height), 0.8f * _hinted * light));
+        }
+        painter.Draw(new() { ViewProj = view, Eye = m.Eye, Time = (float)(now % 1000), Mood = new(0, 1.42f, light, 0), Cases = _cases.AsSpan(0, m.Cases.Count), Fine = m.Cases.Count, Place = 1, Glows = _room.Glows, Props = m.Props, Tv = m.Tv, Panels = _panels });
+    }
+    private float _hinted;
+    private static Matrix4x4 Seen(float aspect) => new(1 / (Lens * aspect), 0, 0, 0, 0, 1 / Lens, 0, 0, 0, 0, 0, -1, 0, 0, 0.05f, 0);
 
     // ---- Walking ----
 
@@ -389,7 +493,7 @@ internal sealed class StoreScene : IDisposable
         }
         for (var i = 0; i < _seen.Length; i++)
         {
-            var to = (StoreText)i switch { StoreText.Plate => _taken || _free && !_aimed ? 0f : 1, StoreText.Aside => _taken ? 1 : 0, _ => 1 };
+            var to = (StoreText)i switch { StoreText.Plate => _taken || _free && !_aimed ? 0f : 1, StoreText.Aside => _taken && _show is null ? 1 : 0, _ => 1 };
             _seen[i] = Math.Clamp(_seen[i] + (to > _seen[i] ? t / 0.28f : -t / 0.16f), 0, 1);
             moves += Math.Abs(to - _seen[i]);
         }
@@ -489,9 +593,9 @@ internal sealed class StoreScene : IDisposable
 
     // ---- The thread ----
 
-    private readonly StorePainting?[] _words = new StorePainting?[3];
-    private readonly StoreSheet?[] _sheets = new StoreSheet?[3];
-    private readonly float[] _seen = new float[3];
+    private readonly StorePainting?[] _words = new StorePainting?[4];
+    private readonly StoreSheet?[] _sheets = new StoreSheet?[4];
+    private readonly float[] _seen = new float[4];
 
     private void Run()
     {
@@ -501,6 +605,8 @@ internal sealed class StoreScene : IDisposable
             // The light and the signs take a moment, so they are made beside each other.
             _building = new(_plan);
             var light = Task.Run(() => new StoreLight(_plan, _building));
+            _room = new();
+            _roomLight = Task.Run(() => new StoreLight(_room));
             var marks = StoreWords.Marks();
             Toys.ReadyForStore();
             var signs = Task.WhenAll(new[] { StoreWords.NameSign(), StoreWords.CounterSign() }.Concat(_plan.Sections.Select(s => StoreWords.Sign(s.Name, s.Kind))));
@@ -595,11 +701,15 @@ internal sealed class StoreScene : IDisposable
 
             // The first shelves get their pictures while it is still dark.
             var ready = opened || _pictures.Ready is var (there, all) && all > 0 && there >= Math.Min(all, 90) && now - began > 0.15 || now - began > 1.4;
-            var moves = false;
+            var (moves, watches) = (false, false);
             if (ready)
             {
                 if (!opened) { opened = true; _in = 0; _way = []; _log($"the store is open after {clock.ElapsedMilliseconds} ms"); Opened?.Invoke(); }
-                moves = Step(t);
+                watches = Watches(t);
+                if (_show is not null) moves = true;
+                if (!watches) moves |= Step(t);
+                if (_back < 1 && _front && watches) _back = Math.Min(1, _back + t / 0.25f);
+                if (!_roomIn && _in >= 1 && _roomLight!.IsCompleted) { _room.Fill(painter, _roomLight.GetAwaiter().GetResult()); _roomIn = true; }
             }
             if (_people.Any && opened) Live(now); else _lived = now;
             painter.People(_people.Shown, _people.Feet);
@@ -610,12 +720,13 @@ internal sealed class StoreScene : IDisposable
             if (!painter.Fit(_scale)) { Lost(); continue; }
             var (wide, high) = painter.Size;
             _aspect = (float)wide / high;
+            if (watches) { Draw(painter, now, wide, high, t); goto drawn; }
             var eye = _at + new Vector3(0, EyeHigh + _bob.Y, 0) + new Vector3(-MathF.Cos(_yaw), 0, MathF.Sin(_yaw)) * _bob.X;
             var (yaw, pitch) = (_yaw + _asideYaw * (1 - _hand), _pitch + _asidePitch * (1 - _hand));
             var ahead = new Vector3(MathF.Sin(yaw) * MathF.Cos(pitch), MathF.Sin(pitch), MathF.Cos(yaw) * MathF.Cos(pitch));
             var right = Vector3.Normalize(Vector3.Cross(ahead, Vector3.UnitY));
             var up = Vector3.Cross(right, ahead);
-            var view = Matrix4x4.CreateLookAt(eye, eye + ahead, Vector3.UnitY) * new Matrix4x4(1 / (Lens * _aspect), 0, 0, 0, 0, 1 / Lens, 0, 0, 0, 0, 0, -1, 0, 0, 0.05f, 0);
+            var view = Matrix4x4.CreateLookAt(eye, eye + ahead, Vector3.UnitY) * Seen(_aspect);
             var many = Boxes(view, eye, ahead);
             var fine = many;
             // Which posters are needed changes only when one goes on.
@@ -650,8 +761,9 @@ internal sealed class StoreScene : IDisposable
 #endif
 
             var spot = _focus >= 0 ? _plan.Middle(_plan.Places[_focus]) : Vector3.Zero;
-            painter.Draw(new() { ViewProj = view, Eye = eye, Time = (float)now, Mood = new(_dark, 1.42f, Soft(_in), 0), Spot = new(spot, _lifts.GetValueOrDefault(_focus)), Cases = _cases.AsSpan(0, many), Fine = many - fine, Glows = _building.Glows, Shades = _shades, Panels = Panels(wide, high, view, eye) });
+            painter.Draw(new() { ViewProj = view, Eye = eye, Time = (float)now, Mood = new(_dark, 1.42f, Lit, 0), Spot = new(spot, _lifts.GetValueOrDefault(_focus)), Cases = _cases.AsSpan(0, many), Fine = many - fine, Glows = _building.Glows, Shades = _shades, Panels = Panels(wide, high, view, eye) });
             moves |= _crowd;
+        drawn:
             if (_shoot) { _shoot = false; _photo?.TrySetResult(painter.Photo()); }
             if (!painter.Present()) { Lost(); continue; }
             _fresh = false;
@@ -674,7 +786,7 @@ internal sealed class StoreScene : IDisposable
     /// <summary>For checks: when each picture was, how much time it stood for, and from where one looked in it.</summary>
     internal List<(double At, float For, Vector3 Eye, float Yaw, float Pitch)>? Trace;
 #endif
-    public string Describe() => $"store: at {_at.X:0.00},{_at.Z:0.00} looking {_yaw:0.00},{_pitch:0.00}, {(_free ? $"walking by {_by}{(_lead is null ? "" : " led")}, in reach {(_aimed ? _focus : -1)}" : "at the shelves")}, box {_focus}, hand {_hand:0.00}, {Drawn} pictures, {Late} late, worst {Worst * 1000:0} ms, {_painter?.Took:0.00} ms each at {_scale:0.00}, posters {_pictures.Ready}, others: {_people.Describe()}";
+    public string Describe() => $"store: at {_at.X:0.00},{_at.Z:0.00} looking {_yaw:0.00},{_pitch:0.00}, {(_free ? $"walking by {_by}{(_lead is null ? "" : " led")}, in reach {(_aimed ? _focus : -1)}" : "at the shelves")}, box {_focus}, hand {_hand:0.00}, {Drawn} pictures, {Late} late, worst {Worst * 1000:0} ms, {_painter?.Took:0.00} ms each at {_scale:0.00}, posters {_pictures.Ready}, others: {_people.Describe()}{(_show is null ? "" : $", shows {_show.Medium} for {_showFor:0.0} of {_show.Whole:0.0} s to {_show.People}")}";
 
     private IEnumerable<int> Beside(int place)
     {
@@ -710,16 +822,18 @@ internal sealed class StoreScene : IDisposable
         return many + 1;
     }
 
+    /// <summary>How much of the store is seen: it comes when one enters, and goes when one leaves for the viewing room.</summary>
+    private float Lit => Soft(_in) * (_show is null ? 1 : 1 - Soft(_showFor, 0, StoreShow.Leave)) * (1 - Soft(_fades ? _faded : 0));
     private readonly List<StorePanel> _panels = [];
     private List<StorePanel> Panels(int wide, int high, in Matrix4x4 view, Vector3 eye)
     {
         _panels.Clear();
         var unit = high / 1080f;
-        _crowd = _people.Any && _people.Names(_painter!, _panels, view, eye, wide, high, unit, Soft(_in) * (1 - Soft(_hand)));
+        _crowd = _people.Any && _people.Names(_painter!, _panels, view, eye, wide, high, unit, Lit * (1 - Soft(_hand)));
         // On a very wide screen the words stay in the middle, as on the pages.
         var page = Math.Min(wide, high * 16f / 9);
         var left = (wide - page) / 2;
-        var seen = Soft(_in);
+        var seen = Lit;
         _panels.Add(new(null, new(0, high * 0.60f, wide, high * 0.40f), 0.93f * seen * (1 - 0.35f * _hand), 1, Colour: new(0.006f, 0.004f, 0.010f)));
         void Put(StoreText which, float x, float y) { if (_sheets[(int)which] is { } s) _panels.Add(new(s, new(MathF.Round(x), MathF.Round(y), s.Width, s.Height), Soft(_seen[(int)which]) * seen)); }
         Put(StoreText.Plate, left + 64 * unit, high - 236 * unit);
@@ -747,7 +861,7 @@ internal sealed class StoreScene : IDisposable
         _painter = new(_window);
         _pictures.Forget();
         _people.Forget();
-        _front = false;
+        (_front, _roomIn, _art) = (false, false, false);
         Fill();
     }
 

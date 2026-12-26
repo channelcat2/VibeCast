@@ -175,6 +175,59 @@ float3 Street(float3 at, float3 way)
     return c;
 }
 
+/// How much of a printed word is there. The places go from 0 to 1.
+float Mark(float2 uv, float row) { return all(uv > 0) && all(uv < 1) ? Marks.Sample(Fine, float2(uv.x, (row + clamp(uv.y, 0.02, 0.98)) / 8)).r : 0; }
+float Inside(float2 p, float2 low, float2 high, float soft) { float2 d = min(p - low, high - p); return saturate(min(d.x, d.y) / soft + 0.5); }
+
+
+/// The title of the film in light letters: on the side of its box it goes from the top down.
+float Title(float2 uv)
+{
+    if (any(uv < 0) || any(uv > 1)) return 0;
+    float3 t = HeldSpine.Sample(Fine, float2(1 - (0.14 + 0.72 * uv.y), 0.050 + 0.735 * uv.x)).rgb, back = HeldSpine.SampleLevel(Fine, float2(0.03, 0.02), 0).rgb;
+    float3 d = t - back;
+    return saturate(max(d.r, max(d.g, d.b)) * 1.6);
+}
+
+/// What is on the television. Told: 1 for a cassette and 2 for a disc, the seconds since it went on, and whether there is a picture for the menu.
+float3 OnScreen(float2 uv, float2 half_)
+{
+    float on = Told.y, now = Eye.w;
+    if (on < 0) return 0;
+    float shape = half_.x / half_.y;
+    if (Told.x < 1.5)
+    {
+        // The beam opens from a line. Snow, and then the blue of an empty tape.
+        float opens = saturate(on / 0.20), line_ = saturate((opens * opens * 0.52 + 0.004 - abs(uv.y - 0.5)) * 160);
+        float2 dots = floor(uv * float2(300, 225));
+        float snow = Hash(dots + frac(floor(now * 60) * 0.137) * 911), band = smoothstep(0.10, 0, abs(frac(uv.y + now * 0.9) - 0.5));
+        float3 c = float3(0.80, 0.90, 1.0) * snow * snow * (0.85 + 0.5 * band);
+        float still = smoothstep(0.80, 0.92, on), wobble = (Noise(float2(uv.y * 34, now * 20)) - 0.5) * 0.004 + (Hash(float2(dots.y, floor(now * 24))) - 0.5) * 0.05 * smoothstep(0.94, 0.985, uv.y);
+        float2 q = uv + float2(wobble, 0);
+        float play = Mark((q - float2(-0.06, 0.055)) / float2(0.56, 0.093), 4), name = Title((q - float2(0.075, 0.79)) / float2(0.60, 0.116));
+        float3 blue = lerp(float3(0.006, 0.020, 0.42), 0.85, saturate(play + name));
+        blue += (snow - 0.5) * 0.05 * blue + 0.35 * snow * smoothstep(0.965, 0.99, uv.y) * step(0.4, Noise(float2(uv.x * 30, floor(now * 24))));
+        c = lerp(c, blue, still) * line_ * (1 + 2.5 * (1 - opens));
+        c *= 0.86 + 0.14 * sin(uv.y * 225 * 6.283) * saturate(1.5 - fwidth(uv.y) * 420);
+        float2 round_ = abs(uv - 0.5) * 2;
+        return c * smoothstep(1.02, 0.90, pow(pow(round_.x, 7) + pow(round_.y, 7), 1 / 7.0)) * 1.35;
+    }
+    // The menu of a disc: a picture that comes slowly nearer, the name of the film, and the first line chosen.
+    float zoom = 1 - 0.018 * min(on, 12);
+    float2 q = (uv - 0.5) * zoom + 0.5;
+    float3 art = Told.z > 0.5 ? Backdrop.Sample(Fine, q).rgb : HeldFront.SampleLevel(Fine, float2(q.x, 0.30 + 0.38 * q.y), 4).rgb;
+    float dark = smoothstep(0.75, 0.05, uv.x);
+    float3 c = art * lerp(0.95, 0.10, dark) * (0.7 + 0.3 * smoothstep(1.05, 0.55, uv.y));
+    float in_ = smoothstep(0.25, 0.8, on);
+    c = lerp(c, 0.95, Title((uv - float2(0.065 - 0.02 * (1 - in_), 0.36)) / float2(0.52, 0.52 * shape * 0.088)) * in_);
+    float2 p = (uv - float2(0.066, 0.52)) / float2(0.24, 0.076);
+    float chosen = Inside(p, 0, 1, max(fwidth(p.x), 0.002)) * in_;
+    c = lerp(c, Gold * 0.95, chosen);
+    c = lerp(c, 0.02, Mark((uv - float2(0.022, 0.526)) / float2(0.33, 0.33 * shape / 8), 4) * chosen);
+    c = lerp(c, 0.75, (Mark((uv - float2(0.022, 0.612)) / float2(0.33, 0.33 * shape / 8), 5) + Mark((uv - float2(0.022, 0.692)) / float2(0.33, 0.33 * shape / 8), 6)) * in_);
+    return c * smoothstep(0, 0.45, on) * 1.1;
+}
+
 float4 ShowWall(W v) : SV_Target
 {
     Surface s;
@@ -260,6 +313,92 @@ float4 ShowWall(W v) : SV_Target
             s.glow = t * lines * edge * 1.25; s.colour = 0.01; s.rough = 0.05;
             break;
         }
+        case 14: // The wall of the viewing room: dark panels of wood below, and a paper with leaves above.
+        {
+            float along = abs(v.Normal.x) > 0.5 ? v.At.z : v.At.x, y = v.At.y;
+            if (y < 0.90)
+            {
+                float2 q = float2(frac(along / 0.62) * 0.62, y);
+                float in_ = Inside(q, float2(0.07, 0.20), float2(0.55, 0.82), max(wide, 0.001)), deep = Inside(q, float2(0.085, 0.215), float2(0.535, 0.805), max(wide, 0.001));
+                s.colour = lerp(float3(0.17, 0.066, 0.026), float3(0.090, 0.034, 0.014), Noise(float2(along * 40, y * 3))) * (1 - 0.55 * (in_ - deep)); s.rough = 0.35;
+                break;
+            }
+            float2 cell = float2(along, y) / float2(0.30, 0.42), i = floor(cell);
+            cell.x += 0.5 * fmod(abs(i.y), 2);
+            float2 q = frac(cell) - 0.5;
+            q.x = abs(q.x);
+            float leaf = length(float2(q.x * 1.5 - 0.10 * cos(q.y * 9), q.y)) - 0.24, stem = abs(q.x - 0.13 - 0.07 * sin(q.y * 11)) - 0.012, eye_ = length(q * float2(1.3, 1)) - 0.07;
+            float soft = max(fwidth(cell.y), 0.01), shape_ = saturate(0.5 - min(max(leaf, -(leaf + 0.045)), min(stem + step(0.44, abs(q.y)), eye_)) / soft);
+            s.colour = lerp(float3(0.115, 0.018, 0.030), float3(0.23, 0.060, 0.045), shape_ * 0.75); s.rough = lerp(0.85, 0.42, shape_); s.coat = 0.7;
+            break;
+        }
+        case 15: // Velvet.
+        {
+            float nap = Noise(v.At.xz * 90 + v.At.y * 70) * 0.5 + Noise(v.At.xy * 23 + v.At.z * 19) * 0.5;
+            s.colour *= 0.42 + 0.20 * nap; s.rough = 1; s.coat = 0;
+            s.glow = s.colour * Around(v.At, s.normal) * pow(1 - saturate(dot(s.normal, look)), 2.5) * 1.3;
+            s.open *= smoothstep(-0.05, 0.42, v.At.y);
+            break;
+        }
+        case 16: s.colour = 0.004; s.rough = 0.05; s.coat = 0.7; s.glow = OnScreen(v.Uv, TvHalf.xy); break;
+        case 17: // The shade of a lamp, brightest where the bulb is.
+            s.colour = float3(0.62, 0.50, 0.34); s.coat = 0; s.rough = 1;
+            s.glow = float3(1.0, 0.62, 0.28) * (0.55 + 1.05 * exp(-pow((v.Uv.y - 0.55) * 2.6, 2))) * (v.What.z == 1 ? 1.5 : 1) * TvHalf.w;
+            break;
+        case 18: // A disc: the film is printed on one side, and all colours are in the other.
+        {
+            float r = length(v.Uv);
+            if (r < 0.125) clip(-1);
+            if (v.What.z == 0)
+            {
+                float3 art = HeldFront.Sample(Fine, float2(0.5 + v.Uv.x * 0.5, 0.42 - v.Uv.y * 0.3333)).rgb;
+                float clear_ = saturate((0.30 - r) / max(fwidth(r), 0.004) + 0.5), rim = saturate((r - 0.965) / max(fwidth(r), 0.004) + 0.5);
+                s.colour = lerp(lerp(art, 0.55, rim), 0.42, clear_); s.rough = 0.12;
+            }
+            else { s.colour = 0.35; s.rough = 0.05; }
+            float2 t = normalize(float2(-v.Uv.y, v.Uv.x));
+            float3 way = normalize(t.x * MoveX.xyz + t.y * MoveY.xyz);
+            float a = dot(way, look) + 0.6 * dot(way, reflect(-look, s.normal));
+            float3 all = saturate(0.5 + 0.5 * cos(6.283 * (a * 2.2 + r * 0.8 + float3(0, 0.33, 0.67))));
+            s.glow = all * all * (v.What.z == 0 ? 0.045 : 0.42) * Around(v.At, s.normal);
+            break;
+        }
+        case 19: // The display of a player. Told: which words, and 1 when they don't blink.
+        {
+            s.colour = 0.006; s.rough = 0.06;
+            float lit = Told.y > 0.5 || frac(Eye.w * 0.9) < 0.6;
+            s.glow = float3(0.10, 0.95, 0.75) * Mark(v.Uv * float2(1.0, 1.16) - float2(0, 0.08), Told.x) * lit * 1.3;
+            break;
+        }
+        case 20: // The labels of a cassette: its name on the edge, and the picture on top.
+            if (v.What.z == 0) s.colour = lerp(Cream * 0.95, 0.03, Title((v.Uv - float2(0.17, 0.08)) / float2(0.66, 0.84)));
+            else
+            {
+                s.colour = HeldFront.Sample(Fine, float2(v.Uv.x, 0.02 + v.Uv.y * 0.815)).rgb;
+            }
+            s.rough = 0.5;
+            break;
+        case 21: // A floor of planks.
+        {
+            float2 q = float2(v.At.x / 0.115, v.At.z / 1.15);
+            float row = floor(q.x); q.y += Hash(float2(row, 3)); float2 id = float2(row, floor(q.y));
+            float2 f = min(frac(q), 1 - frac(q)) * float2(0.115, 1.15);
+            float gap = saturate((min(f.x, f.y) - 0.0012) / max(wide * 0.7, 0.0008) + 0.5), grain = Noise(float2(v.At.x * 130 + Hash(id) * 90, v.At.z * 3.5 + 2 * Noise(v.At.xz * 9)));
+            s.colour = lerp(float3(0.21, 0.092, 0.036), float3(0.115, 0.045, 0.018), grain) * (0.75 + 0.5 * Hash(id + 7)) * lerp(0.35, 1, gap); s.rough = 0.28; s.coat = 0.8;
+            break;
+        }
+        case 22: // The rug under the chairs.
+        {
+            float2 q = v.Uv - 0.5, m = abs(q) * float2(3.9, 3.5);
+            float edge = max(m.x - 1.95 + 0.22, m.y - 1.75 + 0.22), soft = max(wide, 0.003);
+            s.colour = Teal * 0.36;
+            float2 dia = abs(frac(v.At.xz / 0.46) - 0.5);
+            s.colour = lerp(s.colour, Gold * 0.26, saturate((0.035 - abs(dia.x + dia.y - 0.36)) / (soft * 2.2) + 0.5));
+            s.colour = lerp(s.colour, Plum * 1.1, saturate(edge / soft + 0.5)); s.colour = lerp(s.colour, Gold * 0.40, saturate((0.018 - abs(edge - 0.05)) / soft + 0.5));
+            s.colour *= 0.7 + 0.6 * Noise(v.At.xz * 210) * saturate(1.5 - wide * 160); s.rough = 1; s.coat = 0;
+            [unroll] for (int n = 0; n < 8; n++) { float2 d = (v.At.xz - Feet[n].xy) / max(Feet[n].z, 0.01); s.open *= 1 - 0.62 * Feet[n].w * exp(-dot(d, d) * 1.6); }
+            break;
+        }
     }
     // Everything near the floor and in corners gets a little less light.
     float3 c = Lit(v.At, s) + s.colour * Spotted(v.At, s.normal) * 0.5;
@@ -298,10 +437,6 @@ float3 Art(Case c, float2 uv, bool held)
     if (held) t = lerp(t, HeldFront.Sample(Fine, uv).rgb, c.Tint.w);
     return t;
 }
-/// How much of a printed word is there. The places go from 0 to 1.
-float Mark(float2 uv, float row) { return all(uv > 0) && all(uv < 1) ? Marks.Sample(Fine, float2(uv.x, (row + clamp(uv.y, 0.02, 0.98)) / 8)).r : 0; }
-float Inside(float2 p, float2 low, float2 high, float soft) { float2 d = min(p - low, high - p); return saturate(min(d.x, d.y) / soft + 0.5); }
-
 float4 ShowCase(C v) : SV_Target
 {
     Case c = Cases[v.What.y];
@@ -330,7 +465,8 @@ float4 ShowCase(C v) : SV_Target
         if (part == 1 && kind != CLAM)
         {
             float leaf = Inside(q, -h.xy + float2(0.012, 0.012), h.xy - float2(0.010, 0.014), aa); // The booklet.
-            s.colour = lerp(s.colour, lerp(deep, 0.75, 0.10), leaf); s.rough = lerp(0.35, 0.5, leaf);
+            float2 at = (q + h.xy - float2(0.012, 0.012)) / (2 * h.xy - float2(0.022, 0.026));
+            s.colour = lerp(s.colour, HeldFront.Sample(Fine, float2(at.x, 1 - at.y)).rgb * 0.92, leaf); s.rough = lerp(0.35, 0.5, leaf);
         }
         if (part == 2 && kind != CLAM)
         {
@@ -344,8 +480,8 @@ float4 ShowCase(C v) : SV_Target
     else if (side == 1) // Its front.
     {
         float2 uv = (p.xy - low) / (high - low);
-        // A poster is half as high again as it is wide. What is too much of it is cut off at the top and at the bottom.
-        uv = float2(uv.x, 0.5 - (uv.y - 0.5) * (high.y - low.y) / ((high.x - low.x) * 1.5));
+        // A poster is half as high again as it is wide. A little of what is too much is cut off at the top and at the bottom, and the rest is made to fit.
+        uv = float2(uv.x, 0.5 - (uv.y - 0.5) * lerp((high.y - low.y) / ((high.x - low.x) * 1.5), 1, 0.7));
         printed = kind == VHS ? step(p.y, high.y) : Inside(p.xy, low, high, aa);
         s.colour = lerp(s.colour, Art(c, uv, held), printed);
         if (kind == VHS)
@@ -364,7 +500,9 @@ float4 ShowCase(C v) : SV_Target
     }
     else if (side == 3) // The side with its name.
     {
-        float2 a = float2(-h.z, -h.y) + (kind == VHS ? 0 : float2(0.0022, 0.0036)), b = -a, q = float2(p.z, p.y);
+        // Half of it belongs to the lid of one that is open, and half to what lies under it.
+        float full = part == 0 ? h.z : 2 * h.z;
+        float2 a = float2(-full, -h.y) + (kind == VHS ? 0 : float2(0.0022, 0.0036)), b = -a, q = float2(p.z + (part == 1 ? h.z : part == 2 ? -h.z : 0), p.y);
         if (kind >= BLURAY) b.y -= 0.0134;
         printed = Inside(q, a, b, aa);
         float2 uv = (q - a) / (b - a);

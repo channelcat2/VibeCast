@@ -146,6 +146,10 @@ internal static class StoreWords
         Row(1, "DVD VIDEO", 84, Fat, false, 10);
         Row(2, "Blu-ray Disc", 88, Round, false, 6);
         Row(3, "4K ULTRA HD", 84, Round, true, 16);
+        Row(4, "PLAY  \u25B6", 96, Round, true, 6);
+        Row(5, "Scenes", 74, Round, true, 2);
+        Row(6, "Languages", 74, Round, true, 2);
+        Row(7, "12:00", 104, Round, true, 14);
     });
 
     /// <summary>The side of a box with its name.</summary>
@@ -242,6 +246,21 @@ internal static class StoreWords
         d.DrawText(Text(t.Name, 52, Colors.White, bold: true, wide: PlateWide - 10), new(-2, 30));
         d.DrawText(Text(Facts(t), 26, Rgb(0xD8D3CB), wide: PlateWide - 10), new(0, 108));
     });
+
+    /// <summary>In the viewing room: what is on, and who has chosen it.</summary>
+    public static async Task<StorePainting> Showing(StoreTitle t, string? by, double scale)
+    {
+        const int most = 1300;
+        FormattedText[] Lines() => [Text("Now showing", 27, Gold, bold: true, wide: most), Text(t.Name, 66, Colors.White, bold: true, wide: most), Text(by is null ? Facts(t) : $"Chosen by {by}", 27, Rgb(0xD8D3CB), wide: most)];
+        var (wide, high) = (0.0, 0.0);
+        await Paint(8, 8, _ => { var l = Lines(); (wide, high) = (l.Max(x => x.WidthIncludingTrailingWhitespace) + 8, l.Sum(x => x.Height) + 16); });
+        return await Paint((int)Math.Ceiling(wide * scale), (int)Math.Ceiling(high * scale), d =>
+        {
+            d.PushTransform(new ScaleTransform(scale, scale));
+            var y = 0.0;
+            foreach (var l in Lines()) { d.DrawText(l, new((wide - l.WidthIncludingTrailingWhitespace) / 2, y)); y += l.Height + 6; }
+        });
+    }
 
     /// <summary>Beside the box in the hand.</summary>
     public const int AsideWide = 760, AsideHigh = 700;
