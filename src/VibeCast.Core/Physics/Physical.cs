@@ -51,9 +51,7 @@ public sealed class Physical
         if (what is Solid s) { s.Index = Solids.Count; Solids.Add(s); s.Lay(); } else if (what is Link l) Links.Add(l);
         return what;
     }
-    public void Remove(Solid s) { Solids.Remove(s); _order = []; for (var i = 0; i < Solids.Count; i++) Solids[i].Index = i; _manyWere = _many = _count = 0; _known.Clear(); foreach (var o in Solids) o.Wake(); }
-
-    public void Remove(Link l) => Links.Remove(l);
+    public void Remove(Solid s) { Solids.Remove(s); Links.RemoveAll(l => l.Both.A == s || l.Both.B == s); _order = []; for (var i = 0; i < Solids.Count; i++) Solids[i].Index = i; _manyWere = _many = _count = 0; _known.Clear(); foreach (var o in Solids) o.Wake(); }
 
     /// <summary>Where something soft is pressed in just now: a place between the two, the way from the first to the second, and how deep.</summary>
     public void Pressed(Action<Solid, Solid, Part, Part, Vector3, Vector3, float> tell)

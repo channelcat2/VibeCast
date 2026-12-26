@@ -13,7 +13,7 @@ internal static class CraneBot
         public int Stuck { get; set; }
     }
 
-    public static Result Play(CraneKind kind, int tries, float help, float miss, int seed, bool loud = false, IReadOnlyList<CranePrize>? prizesIn = null)
+    public static Result Play(CraneKind kind, int tries, float help, float miss, int seed, bool loud = false, IReadOnlyList<CranePrize>? prizesIn = null, CraneRules? rules = null)
     {
         var chance = new Random(seed + 100);
         var clock = Stopwatch.StartNew();
@@ -21,6 +21,7 @@ internal static class CraneBot
         var (ids, stuck) = (new List<string>(), 0);
         var fill = clock.Elapsed.TotalMilliseconds;
         game.Help = help;
+        if (rules is not null) game.Rules = rules;
         var (wins, prizes, escaped, dry, most, steps, worst, played) = (0, 0, 0, 0, 0, 0L, 0.0, false);
         IReadOnlyList<CranePrize> got = [];
         game.Played += g => { played = true; got = g; };

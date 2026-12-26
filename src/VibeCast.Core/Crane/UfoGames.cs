@@ -97,14 +97,16 @@ public abstract class UfoGame : CraneGame
     protected abstract CraneThing Set(Stand on);
     protected override void After()
     {
+        var refills = Refills;
+        if (Stands.All(s => s.On is { Won: false })) Full();
         foreach (var s in Stands)
         {
             if (s.On is { Won: false }) continue;
             s.Free += Dt;
-            if (Stage != CraneStage.Ready || s.Free < 0.7f) continue;
+            if (Stage != CraneStage.Ready || s.Free < 0.7f || !refills) continue;
             // Others may lie where the next one belongs.
             if (Things.Any(t => !t.Won && t != s.On && Math.Abs(t.Body.At.X - s.At.X) < 0.10f && Math.Abs(t.Body.At.Z - s.At.Z) < 0.10f)) continue;
-            if (s.On is { } old) { World.Remove(old.Body); Things.Remove(old); }
+            if (s.On is { } old) Remove(old);
             (s.On, s.Free) = (Set(s), 0);
             Events.Add(new(CraneNote.Refill, s.On.Body.At, 0, s.On));
         }
@@ -112,7 +114,7 @@ public abstract class UfoGame : CraneGame
     protected override void Fill() { foreach (var s in Stands) s.On = Set(s); Settle(2); }
     protected override void Again()
     {
-        foreach (var s in Stands) if (s.On is { Won: false } on) { World.Remove(on.Body); Things.Remove(on); var p = on.Prize!; _again = p; s.On = Set(s); _again = null; }
+        foreach (var s in Stands) if (s.On is { Won: false } on) { Remove(on); var p = on.Prize!; _again = p; s.On = Set(s); _again = null; }
         Settle(1);
     }
     private CranePrize? _again;
@@ -198,8 +200,13 @@ public sealed class TowerGame : UfoGame
     }
     protected override void After()
     {
-        if (Stage != CraneStage.Ready || Things.Count(t => !t.Won) > Layers * 4 * 0.45f) return;
+        if (Stage != CraneStage.Ready) return;
+        var (left, all) = (Things.Count(t => !t.Won), Layers * 4);
+        if (left == all) Full();
+        // One box here and there is no tower any more, so it is built up anew before the last ones are gone.
+        if (left == all || !Refills && left > all * 0.12f || Rules.Refill && left > all * 0.45f) return;
         Again();
+        Full();
         Events.Add(new(CraneNote.Refill, new(0.1f, 0.2f, 0)));
     }
     protected override void Again()
