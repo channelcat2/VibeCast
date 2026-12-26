@@ -2325,7 +2325,7 @@ public sealed partial class MainWindow : Window, IShell
     private void Surround()
     {
         var colour = (_stack.Count > 0 ? _stack.Peek().Background : null) ?? Ui.Background;
-        var whole = _stack.Count > 0 && _stack.Peek() is DiscoverScreen or FairScreen or StoreScreen or CranePage or FoundScreen or AnimeScreen or AnimeTitleScreen; // Its picture goes on beside the page.
+        var whole = _stack.Count > 0 && _stack.Peek() is DiscoverScreen or FairScreen or StoreScreen or CranePage or FoundScreen or AnimeScreen or AnimeTitleScreen or CableScreen { Choosing: true }; // Its picture goes on beside the page.
         if (colour == _surrounded && whole == _whole) return;
         _whole = whole;
         _behind.Fill = _surrounded = colour;

@@ -3,6 +3,9 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Cable TV: each TV provider has its own emblem and a TV set of its time, which shows what its channels have
+- Cable TV: choosing a provider goes right into its set, and changing it later comes back out of it
+- Cable TV: icons say what each channel is about, in the guide and when you change channels
 
 ## 0.1.272
 - Play for it: a ticket in your own words always gets prizes, and says it when nothing fits exactly

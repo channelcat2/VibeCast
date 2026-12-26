@@ -20,7 +20,9 @@ internal sealed class CableScreen : Screen
     private readonly CableGrid _grid = new() { VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(Side, GridTop, Side, 0) };
     private readonly OneRating _rating = new(29, 48);
     private readonly TextBlock _channel = Ui.Label("", 24, Ui.Accent, true), _title = Ui.Label("", 48, bold: true, maxWidth: 1080), _meta = Ui.Label("", 22, Showcase.Soft, maxWidth: 1080), _times = Ui.Label("", 22, bold: true), _summary = Ui.Label("", 22, maxWidth: 1060),
-        _clock = Ui.Label("", 22, Showcase.Soft), _digits = Ui.Label("", 44, bold: true), _hint = Ui.Label("", 19, Ui.Dim);
+        _clock = Ui.Label("", 22, Showcase.Soft), _digits = Ui.Label("", 44, bold: true), _hint = Ui.Label("", 19, Ui.Dim), _provider = Ui.Label("", 21, bold: true), _breaks = Ui.Label("", 19, Ui.Dim);
+    private readonly CableDrawing _emblem = CableDrawing.Emblem(CableProvider.Usual, 46);
+    private readonly System.Windows.Shapes.Path _sort = MenuIcons.Draw(CableIcons.Tv, 28, Ui.Accent, 2.1), _breaksMark = MenuIcons.Draw(CableIcons.Horn, 24, Ui.Dim);
     private readonly ImageBrush _print = new() { Stretch = Stretch.UniformToFill };
     private readonly System.Windows.Shapes.Rectangle _art = new() { Width = ArtWide, Height = ArtHigh, RadiusX = 10, RadiusY = 10, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, ArtTop, Side, 0) };
     private readonly Grid _all = new() { Visibility = Visibility.Collapsed };
@@ -40,11 +42,14 @@ internal sealed class CableScreen : Screen
         _title.MaxHeight = 118;
         _summary.MaxHeight = 122;
         _art.Fill = _print;
-        var words = Ui.Stack(_channel, RatingMarks.Beside(_title, _rating).Margin(0, 6, 0, 6), _meta, _times.Margin(0, 10, 0, 0), _summary.Margin(0, 12, 0, 0)).Margin(Side, ArtTop - 6, 0, 0);
+        var words = Ui.Stack(new StackPanel { Orientation = Orientation.Horizontal, Children = { _sort.Margin(0, 3, 12, 0), _channel } }, RatingMarks.Beside(_title, _rating).Margin(0, 6, 0, 6), _meta, _times.Margin(0, 10, 0, 0), _summary.Margin(0, 12, 0, 0)).Margin(Side, ArtTop - 6, 0, 0);
         (words.HorizontalAlignment, words.VerticalAlignment) = (HorizontalAlignment.Left, VerticalAlignment.Top);
         _typed = new Border { Background = Ui.PanelHigh, CornerRadius = new CornerRadius(14), Padding = new Thickness(26, 4, 26, 10), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Child = _digits, Visibility = Visibility.Collapsed };
         (_clock.VerticalAlignment, _hint.VerticalAlignment, _hint.HorizontalAlignment) = (VerticalAlignment.Top, VerticalAlignment.Bottom, HorizontalAlignment.Center);
-        foreach (var e in new UIElement[] { words, _art, _grid, _clock.Margin(Side + 4, GridTop + 9, 0, 0), _hint.Margin(0, 0, 0, 24), _typed.Margin(0, ArtTop + 18, Side + 18, 0) }) _all.Children.Add(e);
+        _provider.VerticalAlignment = _breaks.VerticalAlignment = VerticalAlignment.Center;
+        var whose = new StackPanel { Orientation = Orientation.Horizontal, Children = { _emblem, _provider.Margin(14, 0, 0, 2) }, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(Side + 2, 0, 0, 14) };
+        var ads = new StackPanel { Orientation = Orientation.Horizontal, Children = { _breaksMark, _breaks.Margin(10, 0, 0, 1) }, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, Side, 24) };
+        foreach (var e in new UIElement[] { words, _art, _grid, whose, ads, _clock.Margin(Side + 4, GridTop + 9, 0, 0), _hint.Margin(0, 0, 0, 24), _typed.Margin(0, ArtTop + 18, Side + 18, 0) }) _all.Children.Add(e);
         Children.Add(_all);
         _grid.Focused += Follow;
         _grid.Pressed += Choose;
@@ -74,7 +79,9 @@ internal sealed class CableScreen : Screen
             if (_window.Settings.CableProvider is null && _choice is null) Providers(); // The first time one chooses.
             _grid.Guide = Tv.Guide;
             _grid.Skin(Tv.Guide.Provider);
-            _channel.Foreground = _grid.Accent;
+            _channel.Foreground = _sort.Stroke = _grid.Accent;
+            (_emblem.Drawing, _provider.Text) = (CableArt.EmblemOf(Tv.Guide.Provider.Id), Tv.Guide.Provider.Name);
+            (_breaks.Text, _breaksMark.Opacity) = (_window.Settings.CableBreaks == CableBreaks.Off ? "No commercials" : "Commercials", _window.Settings.CableBreaks == CableBreaks.Off ? 0.6 : 1);
             _grid.Take(channels, Tv.Channel?.Id);
         }
         catch (Exception e) when (Errors.IsNetwork(e)) { if (!_closed) Say("Can't reach the server.", null, ("Try again", Load)); return; }
@@ -88,17 +95,32 @@ internal sealed class CableScreen : Screen
     /// <summary>The page where one chooses the provider.</summary>
     private void Providers()
     {
-        Children.Remove(_choice);
+        var left = _all.Visibility == Visibility.Visible || _message is not null; // It comes out of what was there.
+        if (_choice is not null) { _choice.Close(); Children.Remove(_choice); }
         Children.Remove(_message);
         _message = null;
         _turn++;
         _window.Preview.Stop();
         var s = _window.Settings;
-        _choice = new(s.CableProvider ?? CableProvider.Usual, s.CableBreaks, (id, breaks) => { (s.CableProvider, s.CableBreaks) = (id, breaks); _window.SaveSoon(); Done(); });
+        _choice = new(s.CableProvider, s.CableBreaks, _window.Images, left, (id, breaks) =>
+        {
+            (s.CableProvider, s.CableBreaks) = (id, breaks);
+            _window.SaveSoon();
+            Ahead();
+        }, _ => Done());
         Children.Add(_choice);
-        Ui.Animate(_choice, OpacityProperty, 1, 260, 0);
         _all.Visibility = Visibility.Collapsed;
         _choice.Count(Tv.Guide);
+    }
+
+    /// <summary>Its page is up, whose picture goes on beside it on a wide screen.</summary>
+    internal bool Choosing => _choice is not null;
+
+    /// <summary>Reads the channels while the page still goes into the set. Load says what went wrong, if anything did.</summary>
+    private async void Ahead()
+    {
+        try { await Tv.Channels(); }
+        catch (Exception e) when (Errors.IsNetwork(e)) { }
     }
 
     private void Done()
@@ -132,6 +154,7 @@ internal sealed class CableScreen : Screen
     public override void Close()
     {
         _closed = true;
+        _choice?.Close();
         _turn++;
         _tick.Stop();
         _number.Stop();
@@ -162,6 +185,7 @@ internal sealed class CableScreen : Screen
         _window.Preview.Stop();
         if (_grid.Channel is not { } channel || _choice is not null) return;
         _channel.Text = $"{channel.Number}   {channel.Name}";
+        _sort.Data = Geometry.Parse(CableIcons.Of(channel));
         if (_grid.Now is not { } on) { _rating.Of(null); (_title.Text, _meta.Text, _times.Text, _summary.Text) = ("", "", "", ""); return; }
         var item = on.Item;
         _title.Text = item.DisplayTitle;
@@ -210,13 +234,13 @@ internal sealed class CableScreen : Screen
         yield return new($"Watch channel {channel.Number}", () => Tv.Tune(channel)) { Icon = MenuIcons.Play, Help = on.Start > DateTime.UtcNow ? $"{channel.Name}, with what is on now. This title starts at {CableBanner.Clock(on.Start)}." : $"{channel.Name}, where the program is now." };
         yield return new("Watch from the beginning", () => _window.Play(on.Item, true)) { Icon = MenuIcons.Restart, Help = "Plays this title as in Plex, not as part of the channel. Plex saves your position." };
         if (on.Item.Type == "movie") yield return new("Details", () => Details.Open(_window, on.Item)) { Icon = MenuIcons.About };
-        yield return new("TV provider", Providers) { Icon = MenuIcons.Screen, Value = () => Tv.Guide.Provider.Name, Help = "Each provider has its own channels and schedule, such as cable of the 90s or whole series in order." };
-        yield return new("Commercials", () => { }) { Icon = MenuIcons.Clock, Value = () => _window.Settings.CableBreaks switch { CableBreaks.Off => "Off", CableBreaks.Short => "Short breaks", _ => "Like real TV" }, Sub = Kinds, Help = "Breaks with commercials that fit the channel and its time. They come from YouTube." };
+        yield return new("TV provider", Providers) { Icon = CableIcons.Dish, Value = () => Tv.Guide.Provider.Name, Help = "Each provider has its own channels and schedule, such as cable of the 90s or whole series in order." };
+        yield return new("Commercials", () => { }) { Icon = CableIcons.Horn, Value = () => _window.Settings.CableBreaks switch { CableBreaks.Off => "Off", CableBreaks.Short => "Short breaks", _ => "Like real TV" }, Sub = Kinds, Help = "Breaks with commercials that fit the channel and its time. They come from YouTube." };
     }
 
     private IEnumerable<MenuItem> Kinds()
     {
-        MenuItem One(CableBreaks kind, string name, string help) => new(name, () => Breaks(kind), Current: _window.Settings.CableBreaks == kind) { Radio = true, Help = help };
+        MenuItem One(CableBreaks kind, string name, string help) => new(name, () => Breaks(kind), Current: _window.Settings.CableBreaks == kind) { Radio = true, Icon = CableIcons.Of(kind), Help = help };
         yield return One(CableBreaks.Off, "Off", "Programs follow each other closely.");
         yield return One(CableBreaks.Short, "Short breaks", "A short break now and then.");
         yield return One(CableBreaks.Real, "Like real TV", "A half hour show takes half an hour, and programs begin on time.");
@@ -243,7 +267,7 @@ internal sealed class CableScreen : Screen
         {
             if (_choice.OnNav(key)) return true;
             if (key != Nav.Back || _window.Settings.CableProvider is null) return false;
-            Done();
+            _choice.Leave(false);
             return true;
         }
         switch (key)
@@ -297,7 +321,7 @@ internal sealed class CableScreen : Screen
 internal sealed class CableGrid : FrameworkElement
 {
     public const int Rows = 7;
-    private const double Names = 290, Head = 48, High = 72, Gap = 5, Minutes = 120;
+    private const double Names = 336, Head = 48, High = 72, Gap = 5, Minutes = 120;
     /// <summary>A screen that is not as wide as 16:9 has less room.</summary>
     private double Wide => ActualWidth;
     private double PerMinute => Math.Max(1, Wide - Names) / Minutes;
@@ -503,9 +527,10 @@ internal sealed class CableGrid : FrameworkElement
             dc.DrawRoundedRectangle(mine ? Ui.PanelHigh : Ui.Panel, null, new Rect(0, y, Names - Gap, High - Gap), 8, 8);
             var number = Text($"{c.Number}", 25, mine ? Accent : Ui.Text, 60, true);
             dc.DrawText(number, new Point(18, y + (High - Gap - number.Height) / 2 - 1));
-            var name = Text(c.Name, 19, mine ? Ui.Text : Showcase.Soft, Names - Gap - 92, lines: 2);
+            var name = Text(c.Name, 19, mine ? Ui.Text : Showcase.Soft, Names - Gap - 134, lines: 2);
+            CableIcons.Draw(dc, CableIcons.Of(c), new Point(76, y + (High - Gap - 30) / 2), 30, mine ? Accent : Ui.Dim);
             if (c.Color is { } own) dc.DrawRoundedRectangle(Fill(0xFF000000 | own), null, new Rect(0, y + 12, 5, High - Gap - 24), 2.5, 2.5);
-            dc.DrawText(name, new Point(80, y + (High - Gap - name.Height) / 2 - 1));
+            dc.DrawText(name, new Point(122, y + (High - Gap - name.Height) / 2 - 1));
             foreach (var a in Seen(c))
             {
                 var (l, r) = (Math.Max(Names, X(a.Start)), Math.Min(Wide, X(a.Next)));
@@ -518,9 +543,10 @@ internal sealed class CableGrid : FrameworkElement
                 if (box.Width < 46) continue;
                 var early = a.Start < _from ? "‹ " : "";
                 var title = Text(early + a.Item.DisplayTitle, 20, here ? Ui.OnAccent : Ui.Text, box.Width - 26, true);
-                var sub = Text(a.Item.Type == "episode" ? a.Item.Title : $"{a.Item.Year}", 16, here ? Ink : Ui.Dim, box.Width - 26);
+                var sub = Text(a.Item.Type == "episode" ? a.Item.Title : $"{a.Item.Year}", 16, here ? Ink : Ui.Dim, box.Width - (box.Width < 110 ? 26 : 50));
                 dc.DrawText(title, new Point(l + 14, y + 9));
-                dc.DrawText(sub, new Point(l + 14, y + 37));
+                if (box.Width >= 110) CableIcons.Draw(dc, a.Item.Type == "episode" ? CableIcons.Tv : CableIcons.Film, new Point(l + 14, y + 40), 17, here ? Ink : Ui.Dim);
+                dc.DrawText(sub, new Point(l + (box.Width < 110 ? 14 : 38), y + 37));
             }
         }
     }

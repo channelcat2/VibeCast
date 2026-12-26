@@ -7,7 +7,11 @@ namespace VibeCast;
 
 /// <summary>What the banner of a channel says.</summary>
 /// <param name="On">What it is about, with its times. Null while only the title is known, as on the channel of the host.</param>
-internal sealed record CableWords(string Number, string Name, PlexItem? Item, Airing? On, Airing? Next, string? Heading, string State, bool Paused);
+internal sealed record CableWords(string Number, string Name, PlexItem? Item, Airing? On, Airing? Next, string? Heading, string State, bool Paused)
+{
+    /// <summary>A drawing of what the channel is about. Null when that is not known, as on the channel of the host.</summary>
+    public string? Icon { get; init; }
+}
 
 /// <summary>The banner at the bottom of a channel, as the boxes of cable TV had it: channel, programme, how far it is, and what comes next. Above it the number that is typed.</summary>
 internal sealed class CableBanner
@@ -19,6 +23,7 @@ internal sealed class CableBanner
     private readonly OneRating _rating = new(24, 38);
     private readonly TextBlock _number = Ui.Label("", 76, bold: true), _name = Ui.Label("", 25, Showcase.Soft, maxWidth: 270), _heading = Ui.Label("", 18, Ui.Accent, true), _title = Line(38, true), _sub = Line(22, false),
         _times = Ui.Label("", 21, Showcase.Soft), _state = Ui.Label("", 21, Ui.Accent, true), _clock = Ui.Label("", 38, bold: true), _next = Ui.Label("", 20, Showcase.Soft, maxWidth: 290), _digits = Ui.Label("", 84, bold: true);
+    private readonly System.Windows.Shapes.Path _sort = MenuIcons.Draw(CableIcons.Tv, 54, Ui.Accent, 1.8);
     private readonly Border _fill = new() { Background = Ui.Accent, CornerRadius = new CornerRadius(3) };
     private readonly ColumnDefinition _done = new() { Width = new GridLength(0, GridUnitType.Star) }, _rest = new() { Width = new GridLength(1, GridUnitType.Star) };
     private readonly Border _track;
@@ -39,7 +44,7 @@ internal sealed class CableBanner
         _next.MaxHeight = 82;
         System.Windows.Documents.Typography.SetNumeralAlignment(_clock, FontNumeralAlignment.Tabular);
         _track = new Border { Background = Showcase.Glassy, CornerRadius = new CornerRadius(3), Height = 6, Margin = new Thickness(0, 0, 40, 0), Child = new Grid { ColumnDefinitions = { _done, _rest }, Children = { _fill } } };
-        var left = Ui.Stack(_number.Margin(0, -14, 0, 0), _name);
+        var left = Ui.Stack(new StackPanel { Orientation = Orientation.Horizontal, Children = { _number, _sort.Margin(20, 12, 0, 0) } }.Margin(0, -14, 0, 0), _name);
         var middle = Ui.Stack(_heading, RatingMarks.Beside(_title, _rating), _sub.Margin(0, 2, 0, 16), _track, new StackPanel { Orientation = Orientation.Horizontal, Children = { _times, _state.Margin(22, 0, 0, 0) } }.Margin(0, 10, 0, 0));
         middle.VerticalAlignment = left.VerticalAlignment = VerticalAlignment.Center;
         _clock.HorizontalAlignment = _next.HorizontalAlignment = HorizontalAlignment.Right;
@@ -100,6 +105,8 @@ internal sealed class CableBanner
         var now = DateTime.UtcNow;
         _number.Text = w.Number;
         _name.Text = w.Name;
+        _sort.Visibility = w.Icon is null ? Visibility.Collapsed : Visibility.Visible;
+        if (w.Icon is { } icon) _sort.Data = Geometry.Parse(icon);
         _heading.Text = w.Heading ?? "";
         _heading.Visibility = w.Heading is null ? Visibility.Collapsed : Visibility.Visible;
         _title.Text = w.Item?.DisplayTitle ?? "";

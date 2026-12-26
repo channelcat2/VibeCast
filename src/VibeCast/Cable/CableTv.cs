@@ -606,7 +606,7 @@ internal sealed class CableTv
         var starts = on is not null && on.Start > now ? $"Starts in {Ui.Time((long)(on.Start - now).TotalMilliseconds + 999)}" : "";
         var rest = _break;
         var state = _wrong ?? (rest is not null && ahead == 0 ? $"Commercials   ·   {Ui.Time((long)Math.Max(0, (rest.Until - now).TotalMilliseconds) + 999)}" : ahead > 0 || starts.Length > 0 ? starts : Player.Paused ? "Paused" : Behind.TotalSeconds > 15 ? $"{Ui.Duration((long)Behind.TotalMilliseconds)} behind live" : "");
-        _banner.Say(new($"{channel.Number}", channel.Name, on?.Item, on, next, ahead > 0 ? "Later on this channel" : null, state, Player.Paused));
+        _banner.Say(new($"{channel.Number}", channel.Name, on?.Item, on, next, ahead > 0 ? "Later on this channel" : null, state, Player.Paused) { Icon = CableIcons.Of(channel) });
         var back = rest is null ? starts : (rest.Until - now).TotalSeconds < 3 ? rest.Inside ? "And now, back to the program" : "Coming up now" : rest.Inside ? "We'll be right back" : starts.Length > 0 ? starts : "In a moment";
         if (ahead == 0) _veil.Say($"{channel.Number}", channel.Name, on?.Item, _wrong ?? back, _wrong is null ? "" : "The next program starts at " + on?.Next.ToLocalTime().ToString("t"), _window, channel.Color);
     }

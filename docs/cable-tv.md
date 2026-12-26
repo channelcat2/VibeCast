@@ -11,6 +11,8 @@ Cable TV turns your Plex library into channels that run around the clock. Tune i
 
 The first time, you choose a TV provider, as when you got cable at home. Each one has its own channels, its own schedule and its own colors, all made from the same library. Change it at any time in the menu of the guide, under **TV provider**.
 
+The provider you move to appears on a TV set of its time, which shows a little of what its channels have. Press **OK** to choose it. Below are the [commercials](#commercials).
+
 ![Choosing a TV provider](pictures/cable-providers.webp)
 
 | Provider | What it is like |
