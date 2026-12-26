@@ -257,8 +257,16 @@ internal sealed class CableTv
     private (DateTime Start, long At) _readied;
     /// <summary>This break had one that did not play.</summary>
     private bool _again;
+    private static Func<VideoWish, Task<List<WebPlace>>>? Search()
+    {
+#if DEBUG
+        if (Dev.Size is not null) return _ => Task.FromResult<List<WebPlace>>([]);
+#endif
+        return null;
+    }
+
     // Scripted checks never ask YouTube. They bring notes of their own.
-    private readonly CableAds _ads = new(Dev.Size is null ? null : _ => Task.FromResult<List<WebPlace>>([]), System.IO.Path.Combine(Settings.Folder, "cable-ads.json"));
+    private readonly CableAds _ads = new(Search(), System.IO.Path.Combine(Settings.Folder, "cable-ads.json"));
     private readonly DispatcherTimer _watch = new(DispatcherPriority.Normal) { Interval = TimeSpan.FromMilliseconds(200) };
     private readonly HashSet<long> _over = []; // The breaks of the programme that have been.
     private Rest? _break;
