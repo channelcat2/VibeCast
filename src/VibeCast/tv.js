@@ -1769,6 +1769,14 @@ function vibecastScreen(service) {
     .line b { font-weight: 700 }
     .toast { position: absolute; left: 50%; top: 48px; transform: translate(-50%, -16px); padding: 14px 26px; border-radius: 30px; background: #14171cf0; font-size: 22px; font-weight: 600; opacity: 0; transition: opacity .2s, transform .25s var(--ease) }
     .toast.in { opacity: 1; transform: translate(-50%, 0) }
+    /* What the service offers at this place, such as Skip intro: at the right above the bar, or alone in the corner. White while OK presses it. */
+    .offer { position: absolute; right: calc(64px + var(--beside, 0px)); bottom: 64px; display: flex; align-items: center; gap: 12px; height: 60px; padding: 0 28px 0 22px; border-radius: 30px; background: #14171ce6; font-size: 22px; font-weight: 600; cursor: pointer; opacity: 0; visibility: hidden;
+      transition: opacity .2s, visibility .2s, bottom .3s var(--ease), background .15s, color .15s }
+    .offer.in { opacity: var(--vibecast-bar, 1); visibility: var(--vibecast-bar-seen, visible); pointer-events: auto }
+    .offer.on { background: #f3f4f6; color: #111; box-shadow: 0 6px 24px #000a }
+    .offer svg { fill: currentColor; stroke: none }
+    .bar.in ~ .offer { bottom: 310px }
+    .bar.in ~ .offer.high { bottom: 450px } /* Not over the picture or the time above the knob. */
     ${vibecastWideWatch(side)}
   `);
   const glass = document.createElement('vibecast-watch');
@@ -1778,7 +1786,8 @@ function vibecastScreen(service) {
   const name = el('div', 'name'), by = el('div', 'by'), done = el('div', 'done'), knob = el('div', 'knob'), still = el('div', 'still'), spotTime = el('div'), spot = el('div', 'spot', still, spotTime);
   const line = el('div', 'timeline', el('div', 'rest'), done, knob, spot), time = el('div', 'time'), underBar = el('div', 'under'), bar = el('div', 'bar', name, by, line, underBar);
   const panelName = el('div', 'name2'), list = el('div', 'list'), body = el('div', 'body', list), panel = el('div', 'panel', panelName, body), toast = el('div', 'toast');
-  pane.append(bar, panel, toast);
+  const offerName = el('span'), offerButton = el('div', 'offer', icon('M4 5.5l8 6.5l-8 6.5zM12.5 5.5l8 6.5l-8 6.5z'), offerName);
+  pane.append(bar, offerButton, panel, toast);
 
   // The player's own controls, which this bar takes the place of. They are put out of sight at the end of this script, before the page has any,
   // so they stay when something here fails. "ours" is false while they are needed after all.
@@ -1827,7 +1836,7 @@ function vibecastScreen(service) {
   }
   function lower() {
     clearTimeout(lowering);
-    lowering = setTimeout(() => { if (!mode && !toast.classList.contains('in') && glass.matches(':popover-open')) glass.hidePopover(); }, 400);
+    lowering = setTimeout(() => { if (!mode && !offered && !toast.classList.contains('in') && glass.matches(':popover-open')) glass.hidePopover(); }, 400);
   }
   function say(words) {
     toast.textContent = words;
@@ -1844,6 +1853,49 @@ function vibecastScreen(service) {
     if (l) { l.paused = !l.paused; if (mode) tell(); return; }
     if (service.toggle) service.toggle(); else window.__vibecast?.toggle(undefined, true);
     setTimeout(() => { if (mode) tell(); }, 150);
+  }
+
+  // ---- What the service offers at this place of the film, such as Skip intro: OK alone does it, without the bar ----
+
+  let offered = null, offerRests = 0;
+  const offerNow = () => {
+    if (!ours || !service.offer || starting() || service.holding?.() || mode === 'panel' || dragging || tiny || performance.now() < offerRests || barred() || !filmOn() || !canSeek()) return null;
+    return service.offer(target ?? (seeker.at() || 0), seeker.length(), tools);
+  };
+  /** While the film is paused OK is for going on, and a button of the bar that is chosen comes first. */
+  const offerChosen = () => !!offered && !(mode === 'bar' && pick >= 0) && (!isPaused() || !!service.film()?.ended);
+  function paintOffer() {
+    const o = offerNow(), was = offered;
+    // The site's own buttons for the same make way only while it is known here where they belong.
+    document.documentElement.toggleAttribute('vibecast-offers', ours && !!service.offersKnown?.());
+    offered = o;
+    if (o) {
+      if (offerName.textContent !== o.label) offerName.textContent = o.label;
+      if (!was || !glass.matches(':popover-open')) lift();
+    }
+    offerButton.classList.toggle('in', !!o);
+    offerButton.classList.toggle('on', offerChosen());
+    offerButton.classList.toggle('high', !!o && spot.classList.contains('in') && (target ?? 0) / seeker.length() > .7);
+    if (!o && was) lower();
+  }
+  function takeOffer() {
+    const o = offered;
+    if (!o) return;
+    if (o.to !== undefined) {
+      if (window.__vibecast?.refuses()) return;
+      if (mode) leaveFilm();
+      seeker.to(o.to);
+    } else o.run();
+    offerRests = performance.now() + (o.to !== undefined ? 1500 : 4000); // Until the film is there.
+    paintOffer();
+  }
+  offerButton.onclick = takeOffer;
+  if (service.offer) {
+    setInterval(paintOffer, 250);
+    // What becomes full screen, or is laid over the page instead, lies in front of all that was there before.
+    const again = () => { if (offered && glass.matches(':popover-open')) { glass.hidePopover(); lift(); } };
+    document.addEventListener('fullscreenchange', again);
+    document.addEventListener('toggle', e => { const v = service.film(); if (e.newState === 'open' && e.target !== glass && v && e.target.contains?.(v)) again(); }, true);
   }
 
   /** A button that can't do anything before the film is there. It looks so, and one that is pressed does its work as soon as it can. */
@@ -1943,6 +1995,7 @@ function vibecastScreen(service) {
     service.bar?.(barOn ? 310 : 0);
     buttons.forEach((b, i) => b.e.classList.toggle('on', mode === 'bar' && i === pick));
     front();
+    if (offered) paintOffer();
     if (barOn) tell();
     const v = service.film();
     if (mode === 'panel' && v) {
@@ -2165,7 +2218,9 @@ function vibecastScreen(service) {
       if (e.key === 'Enter' && !(mode === 'bar' && pick >= 0) && !e.repeat && service.chose?.(tools)) return true;
     }
     if (ours && (e.key === ' ' || (e.key === 'Enter' && !(mode === 'bar' && pick >= 0)))) { // OK is for a skip button that is offered, unless one of the bar's own is chosen.
-      if (!e.repeat && !(e.key === 'Enter' && !starting() && window.__vibecast?.skip())) togglePlay();
+      if (e.repeat) return true;
+      if (e.key === 'Enter' && offerChosen()) takeOffer();
+      else if (!(e.key === 'Enter' && !starting() && window.__vibecast?.skip())) togglePlay();
       return true;
     }
     if (mode === 'bar') {
@@ -2298,7 +2353,7 @@ function vibecastScreen(service) {
     chosen() { if (service.offered) return tiny ? null : service.offered(); const o = open && !busy && screen !== 'search' ? item() : null; return o?.url ? { url: new URL(o.url, location.href).href, title: o.title || '', image: o.image } : null; },
     describe: () => JSON.stringify({ open, leaving, covering, busy, site, late: late.classList.contains('in') ? late.innerText : '', screen, theme: themes?.theme, zone, at, top, index: row()?.index, trail: trail.length, rows: rows.map(r => `${r.title.textContent}:${r.items.length}`), title: item()?.title, playing, banner: bannerOn && { seen: host.classList.contains('clear'), at: service.banner.film()?.currentTime, paused: service.banner.film()?.paused },
       account: account.inside && account.shown().map(m => (m.person?.on ? '*' : '') + m.name),
-      load: starting() ? { ...load, waits: buttons.filter(b => waits(b.id)).map(b => b.id) } : null, buttons: buttons.map(b => b.id), labels: buttons.map(b => b.e.textContent), clock: time.textContent, name: name.textContent, mode, button: buttons[pick]?.e.textContent, chosen, entries: entries.length, panel: mode === 'panel' ? list.innerText.slice(0, 200) : '' }),
+      load: starting() ? { ...load, waits: buttons.filter(b => waits(b.id)).map(b => b.id) } : null, buttons: buttons.map(b => b.id), labels: buttons.map(b => b.e.textContent), offer: !offered ? '' : offered.label + (offerChosen() ? ', chosen' : ''), clock: time.textContent, name: name.textContent, mode, button: buttons[pick]?.e.textContent, chosen, entries: entries.length, panel: mode === 'panel' ? list.innerText.slice(0, 200) : '' }),
   }) });
   if (ours) document.adoptedStyleSheets.push(unseen);
   if (service.able) {

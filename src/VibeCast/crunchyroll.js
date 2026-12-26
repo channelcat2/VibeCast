@@ -844,6 +844,50 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
     if (watched() !== id) return; // It went on by itself.
     if (next) goTo(episode(next)); else say('This is the last episode');
   });
+
+  // ---- Skip intro and Next episode, offered at their place in the film ----
+
+  // Crunchyroll keeps where the opening and the credits are in a small file for each episode, in seconds of the episode. Its own button
+  // for them is only there for some seconds, and none leads to the next episode.
+  const siteSkips = new CSSStyleSheet();
+  siteSkips.replaceSync('html[vibecast-offers] :is([data-testid="skipButton"], [data-testid="skipIntroIcon"], [data-testid="player-controls-root"] button:has([data-testid^="skip-"])) { opacity: 0 !important; pointer-events: none !important }');
+  document.adoptedStyleSheets.push(siteSkips);
+  let marks = null; // { id, intro, recap, credits, preview, known, next, asked }
+  const skipFile = async id => { const r = await window.fetch(`https://static.crunchyroll.com/skip-events/production/${id}.json`); return r.ok ? r.json() : null; };
+  function marksNow() {
+    const id = watched();
+    if (!id) return marks = null;
+    if (marks?.id === id) return marks;
+    const mine = marks = { id };
+    skipFile(id).then(f => {
+      for (const k of ['recap', 'intro', 'credits', 'preview']) { const p = f?.[k]; if (p && p.end > p.start && p.start >= 0) { mine[k] = { from: p.start, to: p.end }; mine.known = true; } }
+      note(['recap', 'intro', 'credits', 'preview'].map(k => mine[k] ? `${k} ${mine[k].from}-${mine[k].to}` : '').filter(Boolean).join(', ') || 'nothing is known', 'skips: ');
+    }).catch(e => console.warn('VibeCast', e)); // Many episodes have none. The end is offered all the same.
+    return mine;
+  }
+  /** The episode after this one, asked for shortly before it is offered. Undefined until that is known, null after the last one. */
+  function nextSoon(mine) {
+    if (mine.asked) return;
+    mine.asked = true;
+    (async () => {
+      const o = await now(), m = o?.episode_metadata;
+      if (o?.id !== mine.id || !m) throw new Error('Crunchyroll says nothing about this episode');
+      mine.next = isFilm(o) ? null : await after(mine.id, m);
+    })().catch(e => { console.warn('VibeCast', e); setTimeout(() => { mine.asked = false; }, 10000); });
+  }
+  function offer(at, long, tools) {
+    const mine = marksNow();
+    if (!mine) return null;
+    for (const k of ['recap', 'intro']) { const p = mine[k]; if (p && at >= p.from && at < p.to - 1) return { label: 'Skip ' + k, to: Math.min(p.to, long - 1) }; }
+    const c = mine.credits && mine.credits.from > long / 2 ? mine.credits : null; // Now and then they are at the start instead.
+    if (at > (c?.from ?? long) - 90 || at > long - 120) nextSoon(mine);
+    // What follows the credits is a scene when it is long, and that is left alone until its end.
+    const scene = c && long - c.to > 45 && !(mine.preview && mine.preview.from - c.to < 15);
+    if (!(at >= long - 20 || (c && at >= c.from && !(scene && at >= c.to)))) return null;
+    if (mine.next) return { label: 'Next episode', run: () => tools.goTo(episode(mine.next)) };
+    return scene && at < c.to - 1 && mine.next === null ? { label: 'Skip credits', to: c.to } : null;
+  }
+
   async function after(id, m) {
     const { seasons, i, all, e } = await findIn(id, m) || {};
     if (!e) throw new Error('Crunchyroll does not list this episode');
@@ -994,7 +1038,7 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
       length: () => { const v = film(); return held ? held.length : v && Number.isFinite(v.duration) ? lengthOf(v) : NaN; },
       to: s => { if (held) held.at = s; else { const v = film(); if (v) go(v, s); } },
     },
-    begins, gaveUp,
+    begins, gaveUp, offer, offersKnown: () => !!marks?.known && marks.id === watched(),
     /** Its player gives up a long pause, and its page then leaves for the one of the series. It does the latter after a last episode too. */
     rests: true, toPage,
     /** Subtitles need the answer about the stream, and those that only the player can change need the player. The rest needs the episode's facts. */

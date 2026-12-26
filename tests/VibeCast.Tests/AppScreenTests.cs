@@ -2194,6 +2194,88 @@ public class CrunchyrollScreenTests(HeadlessEdge edge) : CrunchyrollScreenTestsS
         Assert.Empty(page.Errors);
     }
 
+    /// <summary>What Crunchyroll's file for the episode says: nothing for null. The film is as long as the episode, and starts at 300 s.</summary>
+    private async Task<SamplePage> OpenWithSkips(string id, string? marks, CancellationToken end)
+    {
+        var page = await edge.Open("crunchyroll-film", end);
+        await page.AddScript(SlowPlayer + $$"""
+            const before = window.fetch;
+            window.fetch = (what, o) => /skip-events/.test(what?.url || what) ? Promise.resolve({{(marks is null ? "new Response('', { status: 403 })" : $"new Response(JSON.stringify({marks}))")}}) : before(what, o);
+            """);
+        await page.AddScript(AppScripts.Of("crunchyroll", AppScreenTests.Read));
+        await page.AddScript(AppScreenTests.Read("remote.js"));
+        await page.Go("https://www.crunchyroll.com/watch/" + id);
+        await page.Wait("document.getElementById('content')");
+        await page.Evaluate("deliver(), window.film = () => document.querySelector('video'), 0");
+        await page.Wait("film()?.currentTime > 300 && !told().load && !told().covering");
+        return page;
+    }
+
+    /// <summary>OK alone skips the opening for as long as it runs. Paused, it goes on, and a chosen button of the bar comes first.</summary>
+    [Fact]
+    public async Task OkSkipsTheOpening()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await OpenWithSkips("E22", "{ intro: { start: 600, end: 690 }, credits: { start: 1290, end: 1380 } }", end.Token);
+        Assert.Equal("\"\"", await page.Evaluate("told().offer"));
+        await page.Evaluate("film().currentTime = 660, 0");
+        await page.Wait("told().offer.startsWith('Skip intro')");
+        Assert.Equal("true", await page.Evaluate("document.documentElement.hasAttribute('vibecast-offers')"));
+        await page.Wait("told().mode === '' && told().offer === 'Skip intro, chosen'");
+        // The player is laid over the page while it is offered. The button comes back in front of it.
+        await page.Evaluate("Object.assign(film(), { popover: 'manual' }).showPopover(), 0");
+        await page.Wait("document.elementFromPoint(innerWidth - 100, innerHeight - 90)?.localName === 'vibecast-watch'");
+        await page.Press("ArrowDown", 40);
+        await page.Wait("told().mode === 'bar' && told().offer === 'Skip intro'");
+        await page.Press("Enter", 13);
+        await page.Wait("film().paused");
+        await page.Press("ArrowDown", 40);
+        await page.Wait("told().mode === '' && told().offer === 'Skip intro'");
+        await page.Press("Enter", 13);
+        await page.Wait("!film().paused && film().currentTime < 690 && told().offer === 'Skip intro, chosen'");
+        await page.Press("Enter", 13);
+        await page.Wait("film().currentTime >= 690 && film().currentTime < 700 && told().offer === ''");
+        await page.Press("Enter", 13);
+        await page.Wait("film().paused");
+        Assert.Empty(page.Errors);
+    }
+
+    /// <summary>From the credits on, OK alone goes on to the next episode. Without word of the credits it is offered at the end.</summary>
+    [Theory, InlineData("{ credits: { start: 1290, end: 1380 } }", 1250, 1300), InlineData(null, 1360, 1385)]
+    public async Task OkGoesOnToTheNextEpisodeAtTheEnd(string? marks, int before, int from)
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await OpenWithSkips("E22", marks, end.Token);
+        await page.Evaluate($"film().currentTime = {before}, 0");
+        await Task.Delay(1500, end.Token);
+        Assert.Equal("\"\"", await page.Evaluate("told().offer"));
+        await page.Evaluate($"film().currentTime = {from}, 0");
+        await page.Wait("told().mode === '' && told().offer === 'Next episode, chosen'");
+        await page.Press("Enter", 13);
+        await page.Wait("location.pathname === '/watch/E23'");
+        Assert.Empty(page.Errors);
+    }
+
+    /// <summary>After the last episode there is nothing to go on to. A scene after the credits can be reached.</summary>
+    [Theory, InlineData(1300, "Skip credits"), InlineData(1390, "")]
+    public async Task TheLastEpisodeOffersNoOther(int until, string offer)
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await OpenWithSkips("E23EN", $"{{ credits: {{ start: 1200, end: {until} }} }}", end.Token);
+        await page.Evaluate("film().currentTime = 1250, 0");
+        await Task.Delay(3000, end.Token);
+        Assert.Equal($"\"{offer}\"", await page.Evaluate("told().offer.replace(', chosen', '')"));
+        if (offer != "")
+        {
+            await page.Wait("told().mode === ''");
+            await page.Press("Enter", 13);
+            await page.Wait("film().currentTime >= 1300");
+            await Task.Delay(2000, end.Token);
+            Assert.Equal("\"\"", await page.Evaluate("told().offer"));
+        }
+        Assert.Empty(page.Errors);
+    }
+
     /// <summary>In a party only the host goes on. The page that comes next knows it too, and it ends with the party.</summary>
     [Fact]
     public async Task AGuestStaysAtTheEpisodeOfTheParty()
