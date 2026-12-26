@@ -7,6 +7,7 @@ The app shows this list when a new version is ready, after an update, and under 
 - Paper valley: folded mountains with snow on top, soft layered clouds and a sun with rays
 - Paper valley is calmer: fewer people, little right in front or high up, and one or two small things to discover at a time
 - Paper valley: the train has real wheels with spokes, and they turn as it goes
+- Mountain lake: the mountains stand on the land instead of floating, and no stars or clouds shine through them
 
 ## 0.1.262
 - Plex: on the page of a film the time left no longer lies under the buttons
