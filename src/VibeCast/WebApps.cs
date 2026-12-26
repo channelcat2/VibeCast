@@ -925,7 +925,7 @@ public sealed partial class WebHost : Grid
 
     private static Watched WatchedOf(WebApp app, JsonElement o)
     {
-        return Watched.FromPage(app.Id, Text("video"), Text("series"));
+        return VibeCast.Watched.FromPage(app.Id, Text("video"), Text("series"));
         string? Text(string name) => o.ValueKind == JsonValueKind.Object && o.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
     }
 
