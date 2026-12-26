@@ -65,9 +65,49 @@ public class CableAdsTests
             Assert.Equal(spot, CableSpot.Parse(spot.ToString()));
         }
         Assert.Single(asked);
-        for (var i = 1; i < 7; i++) ads.Bad($"video{i}-----"[..11]);
+        for (var i = 1; i < 7; i++) { ads.Bad($"video{i}-----"[..11]); ads.Good(); }
         Assert.Null(await ads.Pick(Nick, t, t.AddSeconds(170)));
         Assert.Null(await new CableAds(_ => throw new HttpRequestException()).Pick(Nick, t, t.AddSeconds(60)));
+    }
+
+    [Fact]
+    public async Task YouTube_is_hardly_asked_and_left_alone_after_a_refusal()
+    {
+        var file = Path.Combine(Path.GetTempPath(), $"cable-ads-{Guid.NewGuid():N}.json");
+        var now = new DateTime(2026, 12, 26, 20, 0, 0, DateTimeKind.Utc);
+        var (asked, refuse) = (0, false);
+        CableAds Fresh() => new(w =>
+        {
+            asked++;
+            if (refuse) throw new HttpRequestException("", null, System.Net.HttpStatusCode.TooManyRequests);
+            return Task.FromResult<List<WebPlace>>([.. Enumerable.Range(0, 7).Select(i => new WebPlace("youtube", $"video{i}{asked:00000}", $"{w.Words} 1995", "", "", 0, 900, 0))]);
+        }, file, () => now);
+        Task<CableSpot?> Pick(CableAds ads, string says) => ads.Pick(Nick with { Says = says }, now, now.AddSeconds(100));
+        try
+        {
+            Assert.NotNull(await Pick(Fresh(), "Nickelodeon"));
+            now = now.AddDays(30);
+            Assert.NotNull(await Pick(Fresh(), "Nickelodeon")); // Also after a restart.
+            Assert.Equal(1, asked);
+            // Whoever flips through the channels asks once, not for each.
+            var ads = Fresh();
+            for (var i = 0; i < 20; i++) await Pick(ads, $"Channel{i}");
+            Assert.Equal(2, asked);
+            for (var i = 0; i < 40; i++) { now = now.AddMinutes(5); await Pick(ads, $"Other{i}"); }
+            Assert.Equal(1 + CableAds.MostInADay, asked);
+            now = now.AddDays(2);
+            (refuse, asked) = (true, 0);
+            await Pick(ads, "One");
+            for (var i = 0; i < 20; i++) { now = now.AddHours(1); Assert.Null(await Pick(i % 2 == 0 ? ads : Fresh(), "Two")); }
+            Assert.Equal(1, asked);
+            // Three that do not play say the same.
+            (now, refuse) = (now.AddDays(1), false);
+            ads = Fresh();
+            Assert.NotNull(await Pick(ads, "Nickelodeon"));
+            for (var i = 0; i < 3; i++) ads.Bad($"none{i}------"[..11]);
+            Assert.Null(await Pick(ads, "Nickelodeon"));
+        }
+        finally { File.Delete(file); }
     }
 
     [Fact]

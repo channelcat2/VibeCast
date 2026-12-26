@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 
 namespace VibeCast.Core;
@@ -22,14 +23,39 @@ public sealed partial record CableSpot(string Video, int From, long Start, long 
 /// <summary>Which commercials belong to a channel: of its network, of its years, and for those who watch it.</summary>
 public sealed record CableAdWish(string? Says, int From, int To, CableCrowd Crowd, bool Trailers);
 
-/// <summary>Finds recordings of old commercials on YouTube that fit a channel, and gives each break a piece of one. Only their addresses are used, and nothing is kept.</summary>
-public sealed partial class CableAds(Func<VideoWish, Task<List<WebPlace>>>? search = null)
+/// <summary>What was found so far, and when to leave YouTube alone. Kept on this PC, so that hardly anything has to be looked for again.</summary>
+public sealed class CableAdNotes
 {
+    public sealed record Video(string Id, string Title, double Length);
+    public sealed class Search { public DateTime At { get; set; } public int Tried { get; set; } public List<Video> Videos { get; set; } = []; }
+
+    public Dictionary<string, Search> Found { get; set; } = [];
+    public HashSet<string> Bad { get; set; } = [];
+    /// <summary>When it was asked, during the last day.</summary>
+    public List<DateTime> Asked { get; set; } = [];
+    /// <summary>Nothing is asked or played before this, because YouTube refused.</summary>
+    public DateTime Until { get; set; }
+}
+
+/// <summary>
+/// Finds recordings of old commercials on YouTube that fit a channel, and gives each break a piece of one. It asks as little as it can: one search at a time,
+/// only when a break is near, a few in a day, and what it finds stays for months. At the first refusal it stops for a day.
+/// </summary>
+/// <param name="file">Where the notes are kept, or null to keep nothing.</param>
+public sealed partial class CableAds(Func<VideoWish, Task<List<WebPlace>>>? search = null, string? file = null, Func<DateTime>? clock = null)
+{
+    public const int MostInADay = 10;
+    private const int Plenty = 6, Strikes = 3;
+    private static readonly TimeSpan Keep = TimeSpan.FromDays(90), Apart = TimeSpan.FromSeconds(30), Rest = TimeSpan.FromDays(1), Offline = TimeSpan.FromMinutes(10);
     private readonly Func<VideoWish, Task<List<WebPlace>>> _search = search ?? (w => VideoSearch.SearchAsync(w));
-    private readonly Dictionary<CableAdWish, Task<List<WebPlace>>> _found = [];
+    private readonly Func<DateTime> _now = clock ?? (() => DateTime.UtcNow);
     private readonly Dictionary<string, int> _place = []; // Where the next break goes on in each of them.
-    private readonly HashSet<string> _bad = [];
+    private CableAdNotes? _notes;
+    private bool _asking;
+    private int _failed;
     private string? _last;
+
+    private CableAdNotes Notes => _notes ??= Read();
 
     /// <summary>What a channel wants during this programme.</summary>
     public static CableAdWish WishOf(CableChannel channel, PlexItem? item, DateTime now)
@@ -69,35 +95,54 @@ public sealed partial class CableAds(Func<VideoWish, Task<List<WebPlace>>>? sear
         bool In(int d) => d <= w.To && d + 9 >= w.From;
     }
 
-    /// <summary>Looks for them ahead of time.</summary>
-    public Task<List<WebPlace>> Ready(CableAdWish wish)
+    /// <summary>Those that fit, with one more search at the most.</summary>
+    private async Task<List<CableAdNotes.Video>> Ready(CableAdWish wish)
     {
-        if (_found.TryGetValue(wish, out var known) && !known.IsFaulted && !(known.IsCompletedSuccessfully && known.Result.Count == 0)) return known;
-        return _found[wish] = Look();
-
-        async Task<List<WebPlace>> Look()
+        var (now, key) = (_now(), $"{wish.Says}|{wish.From}|{wish.To}|{wish.Crowd}|{wish.Trailers}");
+        if (!Notes.Found.TryGetValue(key, out var known) || now - known.At > Keep) known = new();
+        // Too few of them wait a day for the next words.
+        if (known.Tried == 0 || known.Videos.Count < Plenty && now - known.At > Rest)
         {
-            var (all, turn) = (new List<WebPlace>(), Random.Shared.Next(1000));
-            Exception? wrong = null;
-            foreach (var words in Words(wish, turn))
-            {
-                try { all.AddRange((await _search(new VideoWish(words))).Where(v => Fits(wish, v.Title, v.Length))); }
-                catch (Exception e) when (e is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException) { wrong = e; }
-                if (all.Count >= 6) break;
-            }
-            if (all.Count == 0 && wrong is not null) throw new HttpRequestException("Nothing could be looked for.", wrong);
-            return [.. all.DistinctBy(v => v.Id)];
+            var words = Words(wish, Random.Shared.Next(1000));
+            if (known.Tried < words.Count && MayAsk(now)) await Ask(words[known.Tried]);
         }
+        List<CableAdNotes.Video> good = [.. known.Videos.Where(v => !Notes.Bad.Contains(v.Id))];
+        // Those of other channels do as well when they are of the same kind.
+        return good.Count > 0 ? good : [.. Notes.Found.Values.SelectMany(f => f.Videos).Where(v => !Notes.Bad.Contains(v.Id) && Fits(wish, v.Title, v.Length)).DistinctBy(v => v.Id)];
+
+        async Task Ask(string words)
+        {
+            _asking = true;
+            Notes.Asked.Add(now);
+            Save(); // Also when VibeCast ends before the answer.
+            try
+            {
+                var all = await _search(new VideoWish(words));
+                known.Videos = [.. known.Videos.Concat(all.Where(v => Fits(wish, v.Title, v.Length)).Select(v => new CableAdNotes.Video(v.Id, v.Title, v.Length))).DistinctBy(v => v.Id)];
+                (known.At, known.Tried) = (now, known.Tried + 1);
+                Notes.Found[key] = known;
+            }
+            // An answer that is no answer is a refusal. Without any the internet is away.
+            catch (HttpRequestException e) { Notes.Until = now + (e.StatusCode is null ? Offline : Rest); }
+            catch (TaskCanceledException) { Notes.Until = now + Offline; }
+            catch (Exception e) when (e is JsonException or InvalidOperationException or KeyNotFoundException) { Notes.Until = now + Rest; }
+            finally { _asking = false; Save(); }
+        }
+    }
+
+    private bool MayAsk(DateTime now)
+    {
+        Notes.Asked.RemoveAll(t => now - t > Rest || t > now);
+        return !_asking && Notes.Asked.Count < MostInADay && Notes.Asked.TrueForAll(t => now - t >= Apart);
     }
 
     /// <summary>A piece for a break, or null when there is none.</summary>
     public async Task<CableSpot?> Pick(CableAdWish wish, DateTime start, DateTime end)
     {
-        List<WebPlace> all;
-        try { all = await Ready(wish); }
-        catch (HttpRequestException) { return null; }
+        if (_now() < Notes.Until) return null;
+        var all = await Ready(wish);
         var length = (int)Math.Ceiling((end - start).TotalSeconds);
-        var good = all.Where(v => !_bad.Contains(v.Id) && v.Length > length + 10).ToList();
+        var good = all.Where(v => v.Length > length + 10).ToList();
         if (good.Count == 0) return null;
         if (good.Count > 1) good.RemoveAll(v => v.Id == _last);
         var video = good[Random.Shared.Next(good.Count)];
@@ -108,8 +153,35 @@ public sealed partial class CableAds(Func<VideoWish, Task<List<WebPlace>>>? sear
         return new(video.Id, from, new DateTimeOffset(start).ToUnixTimeMilliseconds(), new DateTimeOffset(end).ToUnixTimeMilliseconds());
     }
 
-    /// <summary>This one can't be played here.</summary>
-    public void Bad(string video) => _bad.Add(video);
+    /// <summary>It plays, so YouTube has nothing against it.</summary>
+    public void Good() => _failed = 0;
+
+    /// <summary>This one can't be played here. After a few in a row it is not the video, and YouTube is left alone for a day.</summary>
+    /// <param name="said">The player said so. Without that nothing came at all, and the video itself may be fine.</param>
+    public void Bad(string video, bool said = true)
+    {
+        if (said) Notes.Bad.Add(video);
+        _failed += said ? 1 : 2;
+        if (_failed >= Strikes) (_failed, Notes.Until) = (0, _now() + Rest);
+        Save();
+    }
+
+    private CableAdNotes Read()
+    {
+        try { return file is not null && File.Exists(file) ? JsonSerializer.Deserialize<CableAdNotes>(File.ReadAllText(file)) ?? new() : new(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { return new(); }
+    }
+
+    private void Save()
+    {
+        if (file is null) return;
+        try
+        {
+            File.WriteAllText(file + ".new", JsonSerializer.Serialize(Notes));
+            File.Move(file + ".new", file, true);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
 
     [GeneratedRegex(@"\b(commercials?|adverts?|advertisements?|ads|ad breaks?)\b", RegexOptions.IgnoreCase)] private static partial Regex Commercial();
     [GeneratedRegex(@"\b(trailers?|tv spots?|previews|coming attractions)\b", RegexOptions.IgnoreCase)] private static partial Regex Trailer();

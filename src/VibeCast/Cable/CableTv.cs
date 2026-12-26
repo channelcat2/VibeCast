@@ -41,7 +41,12 @@ internal sealed class CableTv
         _watch.Tick += (_, _) => Watch();
         _breaks = new(window, () => _veil.Window);
         _breaks.Playing += Plays;
-        _breaks.Failed += spot => { _ads.Bad(spot.Video); _next = null; if (_break is { } b && Player.Air is not null) Commercials(b); };
+        _breaks.Failed += (spot, said) =>
+        {
+            _ads.Bad(spot.Video, said);
+            _next = null;
+            if (said && _break is { } b && Player.Air is not null && !_again) { _again = true; Commercials(b); } // One more, and then the card stays.
+        };
         window.Playback.PictureReady += () => { if (window.Playback.OnAir) _veil.Vanish(260); };
     }
 
@@ -191,7 +196,6 @@ internal sealed class CableTv
             var at = air.At(DateTime.UtcNow);
             _over.Clear();
             _over.UnionWith(air.Breaks.Where(b => b.At <= at + 500).Select(b => b.At));
-            if (_guide?.Breaks is not (null or CableBreaks.Off) && Channel is { } channel) _ = Warm(channel, item);
         }
         Party.SeeNow();
         Party.Picked(Party.Of(item), air.At(DateTime.UtcNow), aside);
@@ -251,7 +255,10 @@ internal sealed class CableTv
     /// <summary>The commercials of the next break, loaded ahead, and which break that is.</summary>
     private CableSpot? _next;
     private (DateTime Start, long At) _readied;
-    private readonly CableAds _ads = new();
+    /// <summary>This break had one that did not play.</summary>
+    private bool _again;
+    // Scripted checks never ask YouTube. They bring notes of their own.
+    private readonly CableAds _ads = new(Dev.Size is null ? null : _ => Task.FromResult<List<WebPlace>>([]), System.IO.Path.Combine(Settings.Folder, "cable-ads.json"));
     private readonly DispatcherTimer _watch = new(DispatcherPriority.Normal) { Interval = TimeSpan.FromMilliseconds(200) };
     private readonly HashSet<long> _over = []; // The breaks of the programme that have been.
     private Rest? _break;
@@ -268,12 +275,6 @@ internal sealed class CableTv
         var fitted = air.Fitted([.. full.Chapter?.Select(c => c.StartTimeOffset) ?? []]);
         if (On?.Start == air.Start) On = fitted;
         return fitted;
-    }
-
-    private async Task Warm(CableChannel channel, PlexItem item)
-    {
-        try { await _ads.Ready(CableAds.WishOf(channel, item, DateTime.Now)); }
-        catch (System.Net.Http.HttpRequestException) { } // The break itself tries again.
     }
 
     private void Watch()
@@ -322,7 +323,7 @@ internal sealed class CableTv
 
     private async void Begin(Rest rest)
     {
-        _break = rest;
+        (_break, _again) = (rest, false);
         Cover(false);
         if (rest.Inside)
         {
@@ -350,6 +351,7 @@ internal sealed class CableTv
     /// <summary>There they are, so the card goes.</summary>
     private void Plays(CableSpot spot)
     {
+        _ads.Good();
         if (!Resting) { _breaks.Stop(); return; }
         if (_break is not null)
         {

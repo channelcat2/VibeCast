@@ -28,7 +28,7 @@ internal sealed class CableBreakWindow(MainWindow main, Func<Window> under)
 
     /// <summary>The one that plays now, with the moment when it really began.</summary>
     public event Action<CableSpot>? Playing;
-    public event Action<CableSpot>? Failed;
+    public event Action<CableSpot, bool>? Failed; // And whether the player said so.
     public CableSpot? Now { get; private set; }
     public Window? Window => _box;
 
@@ -59,7 +59,7 @@ internal sealed class CableBreakWindow(MainWindow main, Func<Window> under)
         if (turn == _turn && Now is null) Fail(spot);
     }
 
-    private void Fail(CableSpot spot) { InputLog.Note($"Commercials {spot.Video} do not play"); Failed?.Invoke(spot); }
+    private void Fail(CableSpot spot, bool said = false) { InputLog.Note($"Commercials {spot.Video} do not play"); Failed?.Invoke(spot, said); }
 
     /// <summary>Silent and gone. The browser waits for the next break.</summary>
     public void Stop()
@@ -151,10 +151,10 @@ internal sealed class CableBreakWindow(MainWindow main, Func<Window> under)
         if (m.TryGetProperty("ready", out _)) { there.TrySetResult(true); return; }
         if (_spot is not { } spot)
         {
-            if (_loaded is { } next && m.TryGetProperty("failed", out var none) && none.GetString() == next.Video) { _loaded = null; Fail(next); }
+            if (_loaded is { } next && m.TryGetProperty("failed", out var none) && none.GetString() == next.Video) { _loaded = null; Fail(next, true); }
             return;
         }
-        if (m.TryGetProperty("failed", out var bad) && bad.GetString() == spot.Video) { _turn++; Fail(spot); }
+        if (m.TryGetProperty("failed", out var bad) && bad.GetString() == spot.Video) { _turn++; Fail(spot, true); }
         else if (m.TryGetProperty("playing", out var on) && on.GetString() == spot.Video && m.TryGetProperty("start", out var start)) Playing?.Invoke(Now = spot with { Start = start.GetInt64() });
     }
 
