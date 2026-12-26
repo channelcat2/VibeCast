@@ -253,12 +253,14 @@ internal sealed class FairPrizes(MainWindow window, Finds finds, Taste taste)
     {
         var f = finds[title];
         var genres = f.Atlas is { } a ? Enumerable.Range(0, finds.Atlas.Genres.Length).Where(g => (a.Genres >> g & 1) != 0).OrderByDescending(g => g == a.Main).Take(2).Select(g => finds.Atlas.Genres[g]) : [];
+        var line = new[] { !f.Series && f.Atlas is { Minutes: > 0 } m ? Ui.Duration(m.Minutes * 60000L) : "" }.Concat(genres).Where(s => s.Length > 0).ToList();
         if (!_pictures.TryGetValue(title, out var picture))
             _pictures[title] = picture = new(async ct => await _posters.LoadAsync(title, true, ct) is { } p ? FairArt.Poster(p) : await _posters.LoadAsync(title, false, ct) is { } small ? FairArt.Poster(small) : null);
         return new()
         {
             Key = $"title:{title}", Name = f.Found?.Title ?? f.Name, Title = title, Rarity = rarity, Colour = f.Colour, Why = why, Reason = reason, App = app, Code = f.PlexId.Length > 0 ? f.PlexId : "", Picture = picture, Poster = ct => _posters.LoadAsync(title, true, ct),
-            Detail = string.Join("   ·   ", new[] { f.Series ? "Series" : "Film", f.Year > 0 ? f.Year.ToString() : "", !f.Series && f.Atlas is { Minutes: > 0 } m ? Ui.Duration(m.Minutes * 60000L) : "" }.Concat(genres).Append(name.Length > 0 ? app == PrizeSources.Plex ? "In your Plex" : $"On {name}" : "").Where(s => s.Length > 0)),
+            Detail = string.Join("   ·   ", new[] { f.Series ? "Series" : "Film", f.Year > 0 ? f.Year.ToString() : "" }.Concat(line).Append(name.Length > 0 ? app == PrizeSources.Plex ? "In your Plex" : $"On {name}" : "").Where(s => s.Length > 0)),
+            Kind = f.Series ? CraneKindOf.Series : CraneKindOf.Film, Year = f.Year > 0 ? f.Year : null, Story = f.Found?.Overview ?? "", Line = string.Join(" · ", line),
         };
     }
 
@@ -272,7 +274,8 @@ internal sealed class FairPrizes(MainWindow window, Finds finds, Taste taste)
         async Task<BitmapSource?> Load(CancellationToken ct) => g.Game.Picture is null ? null : await g.Game.Picture(480, ct);
         return new()
         {
-            Key = $"game:{g.App}:{g.Game.Id}", Name = g.Game.Title, Video = g.Pick, Rarity = rarity, Colour = colour, Reason = reason, App = g.App, Poster = Load,
+            Key = $"game:{g.App}:{g.Game.Id}", Name = g.Game.Title, Video = g.Pick, Rarity = rarity, Colour = colour, Reason = reason, App = g.App, Poster = Load, Box = async ct => await Load(ct) is { } box ? FairArt.Jpeg(box) : null,
+            Kind = CraneKindOf.Game, Year = g.Game.Year, Story = g.Game.About, Line = g.Game.Detail,
             Detail = string.Join("   ·   ", new[] { "Game", g.Game.Detail, g.Game.Year?.ToString() ?? "", g.Game.Genre }.Where(s => s.Length > 0)),
             Picture = new(async ct => await FairArt.Game(await Load(ct), g.Game.Title, g.Game.Detail, colour, ct)),
         };
@@ -283,6 +286,6 @@ internal sealed class FairPrizes(MainWindow window, Finds finds, Taste taste)
         var r = new Random(v.Title.Sum(c => c));
         Vector3 colour = new(0.35f + r.NextSingle() * 0.5f, 0.15f + r.NextSingle() * 0.35f, 0.25f + r.NextSingle() * 0.5f);
         async Task<BitmapSource?> Load(CancellationToken ct) => v.Picture is null ? null : await v.Picture(480, ct);
-        return new() { Key = $"video:{v.Id}", Name = v.Title, Video = v, Rarity = rarity, Colour = colour, Reason = reason, App = PrizeSources.YouTube, Detail = string.Join("   ·   ", new[] { "Video", v.Detail }.Where(s => s.Length > 0)), Poster = Load, Picture = new(async ct => await FairArt.Video(await Load(ct), v.Title, v.Detail, colour, ct)) };
+        return new() { Key = $"video:{v.Id}", Name = v.Title, Video = v, Rarity = rarity, Colour = colour, Kind = CraneKindOf.Video, Year = v.Year, Story = v.About, Line = v.Detail, Reason = reason, App = PrizeSources.YouTube, Detail = string.Join("   ·   ", new[] { "Video", v.Detail }.Where(s => s.Length > 0)), Poster = Load, Picture = new(async ct => await FairArt.Video(await Load(ct), v.Title, v.Detail, colour, ct)) };
     }
 }

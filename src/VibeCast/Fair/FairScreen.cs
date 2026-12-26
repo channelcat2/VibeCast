@@ -286,7 +286,11 @@ internal sealed class FairScreen : Screen, ITakesSpeech
         var some = PrizeOdds.Some([.. _prizes.Select(p => p.Rarity)], 24, Random.Shared, Taken(_prizes)).Select(i => _prizes[i]).ToDictionary(p => p.Key);
         _caught.Clear();
         CraneScreen? page = null;
-        page = new(_window, new(kind, [.. some.Values.Select(p => new CranePrize(p.Key, p.Name) { About = p.Detail, Rarity = (CraneRarity)p.Rarity, Form = kind == CraneKind.Capsules ? CraneForm.Capsule : CraneForm.Auto })])
+        page = new(_window, new(kind, [.. some.Values.Select(p => new CranePrize(p.Key, p.Name)
+        {
+            About = p.Detail, Rarity = (CraneRarity)p.Rarity, Form = kind == CraneKind.Capsules ? CraneForm.Capsule : CraneForm.Auto,
+            Kind = p.Kind, Year = p.Year, Story = p.Story.Length > 0 ? p.Story : null, Detail = p.Line.Length > 0 ? p.Line : null,
+        })])
         {
             Picture = (p, ct) => Cover(some[p.Id], ct), Tries = 5, Player = () => _players > 1 ? $"Player {_turn + 1}" : null,
             Shows = Caught, Played = got => { foreach (var g in got) Caught(g); }, // Whichever is first.

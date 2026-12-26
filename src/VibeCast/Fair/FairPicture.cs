@@ -23,8 +23,14 @@ internal sealed class Prize
     public string Reason { get; init; } = "";
     /// <summary>The app or service it is in, or empty.</summary>
     public string App { get; init; } = "";
-    /// <summary>By which another VibeCast finds the same one, or empty: "m603" and "s1396" are films and series by their number in TMDB.</summary>
+    /// <summary>By which another VibeCast finds the same one, or empty.</summary>
     public string Code { get; init; } = "";
+    public CraneKindOf Kind { get; init; }
+    public int? Year { get; init; }
+    /// <summary>What it is about. Empty when that isn't known here.</summary>
+    public string Story { get; init; } = "";
+    /// <summary>Such as "2 h 5 min · Crime · Drama", for the back of its case.</summary>
+    public string Line { get; init; } = "";
     public Rarity Rarity { get; set; }
     public Vector3 Colour { get; init; } = new(0.3f, 0.3f, 0.5f);
     /// <summary>Its number in Discover, or -1 for a video or game.</summary>
