@@ -111,6 +111,8 @@ public sealed class TakoyakiGame : DropGame
             var l = o.Length();
             return p.Y < -0.05f || l < 1e-5f ? new(0, 1, 0, 1) : new(o / l, l);
         }
+        // What fell beside the plate may roll on under it. Were it still in the plate there, it would be shot up through it.
+        if (p.Y < -0.03f) return new(0, 1, 0, 1);
         var i = Math.Clamp((int)MathF.Floor(x / Pitch + Wide / 2f), 0, Wide - 1) + Wide * Math.Clamp((int)MathF.Floor(z / Pitch + Deep / 2f), 0, Deep - 1);
         var d = p - At(i);
         var flat = MathF.Sqrt(d.X * d.X + d.Z * d.Z);
