@@ -147,4 +147,28 @@ public class WebFilterTests(HeadlessEdge edge) : IClassFixture<HeadlessEdge>
         var c = got.GetProperty("c").EnumerateArray().Select(v => v.GetInt32()).ToArray();
         Assert.True(c[0] > 250 && c[1] is > 186 and < 196 && c[2] > 250, string.Join(' ', c));
     }
+
+    /// <summary>The graphics card says that it needs 30 ms for a picture, and there are 30 of them in a second. So the page asks for less, and no more often than that helps.</summary>
+    [Fact]
+    public async Task AsksForLessWhenTheGraphicsCardIsTooSlow()
+    {
+        var got = await Run("""
+            const real = WebGL2RenderingContext.prototype.getExtension;
+            Object.assign(WebGL2RenderingContext.prototype, {
+              getExtension(n) { return n === 'EXT_disjoint_timer_query_webgl2' ? { TIME_ELAPSED_EXT: 1, GPU_DISJOINT_EXT: 2 } : real.call(this, n); },
+              createQuery: () => ({}), beginQuery() {}, endQuery() {}, deleteQuery() {}, getQueryParameter(q, what) { return what === this.QUERY_RESULT_AVAILABLE ? true : heard.at(-1).slow ? 2e6 : 30e6; },
+            });
+            const parameter = WebGL2RenderingContext.prototype.getParameter;
+            WebGL2RenderingContext.prototype.getParameter = function (n) { return n === 2 ? false : parameter.call(this, n); };
+            run();
+            const less = await wait(() => heard.some(m => m.slow > 0), 15000);
+            await new Promise(r => setTimeout(r, 2500));
+            const s = window.__vibecastFilter.state(), slow = heard.filter(m => m.size).map(m => m.slow);
+            window.__vibecastFilter.again();
+            return { less, slow, wrong: s.wrong, afresh: heard.at(-1).slow };
+            """);
+        Assert.True(got.GetProperty("less").GetBoolean(), got.GetRawText());
+        Assert.Equal("[0,1]", got.GetProperty("slow").GetRawText());
+        Assert.Equal(0, got.GetProperty("afresh").GetInt32()); // Another filter or preset begins again with all it can do.
+    }
 }
