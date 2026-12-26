@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.258
 - Arcade: the button takes you into the arcade behind the home page, up to the machines, and Home brings you back the same way
 - Arcade: the machines have running lights, mascots, coin doors and painted cabinets, and the toys are soft and flop about
 - Arcade: claws grip like real ones, firmly only now and then. The menu sets how strong, and brings back the landing marker
