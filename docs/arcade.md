@@ -30,7 +30,7 @@ The toys are soft: they squash, bend and flop, and each one moves on its own wei
 
 ## How strong the claw is
 
-The three claw machines grip as real ones do. The claw always closes firmly, but on most tries it goes weak on the way up. On about one try in six it holds on all the way. A good grab can still win without that. Hold OK in the row of machines for the menu to change it:
+The three claw machines grip as real ones do. The claw always closes firmly, but on most tries it goes weak on the way up. On about one try in six it holds on all the way. A good grab can still win without that. To change it, hold OK in the row of machines and choose **Arcade**, then **More**:
 
 | Setting | What it does |
 |---|---|

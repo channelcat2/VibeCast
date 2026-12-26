@@ -9,6 +9,12 @@ The app shows this list when a new version is ready, after an update, and under 
 - Neon drive looks real now: motels, shops, a pier, a tunnel by the sea, palms and other cars pass by as you drive
 - Neon drive: the car steers, leans and brakes in curves, and its wheels have tires, spokes that blur and brakes
 
+## 0.1.259
+- Quick menu: a new look, with more color and movement, the picture of what is on and how far it is, and centered icons
+- Quick menu: it moves much more smoothly, above all on 4K screens
+- Quick menu: films and videos go on while it is open, and Pause is the first button. Games still pause
+- Quick menu: the volume and Update VibeCast are under Settings now, one press away
+
 ## 0.1.258
 - Arcade: the button takes you into the arcade behind the home page, up to the machines, and Home brings you back the same way
 - Arcade: the machines have running lights, mascots, coin doors and painted cabinets, and the toys are soft and flop about
