@@ -4,6 +4,7 @@ The app shows this list when a new version is ready, after an update, and under 
 
 ## Next
 - The menus fade to the colors of another theme instead of jumping to them
+- Remote: when its Bluetooth connection breaks while you use it, a small message says so until it is back
 
 ## 0.1.274
 - Cable TV: each TV provider has its own emblem and a TV set of its time, which shows what its channels have

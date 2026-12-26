@@ -653,6 +653,7 @@ internal static class Dev
                         while (w.Voice.Describe().Contains("One moment") && thinking.ElapsedMilliseconds < 20000) await Task.Delay(10);
                         Out($"understood after {thinking.ElapsedMilliseconds} ms");
                         break;
+                    case "broke": w.Remotes.PretendBreak(arg == "back"); break; // The connection of the remote broke, or with broke:back is there again.
                     case "silent": w.Remotes.PretendSilence(); break; // The microphone button came, and no sound.
                     case "ask": await w.Voice.Follow(arg); break;
                     case "voice": Out(w.Voice.Describe() + $", speech {w.Speech.Status}, trying={w.RemoteActions.Trying}"); break;
