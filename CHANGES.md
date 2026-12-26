@@ -3,6 +3,9 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Paper valley: folded mountains with snow on top, soft layered clouds and a sun with rays
+- Paper valley is calmer: fewer people, little right in front or high up, and one or two small things to discover at a time
+- Paper valley: the train has real wheels with spokes, and they turn as it goes
 
 ## 0.1.262
 - Plex: on the page of a film the time left no longer lies under the buttons
