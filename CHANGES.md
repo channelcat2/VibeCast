@@ -3,12 +3,13 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
-- Paper valley: houses, trees and hills fit together in depth, balloons fly high before the mountains, and little paper people live there: they walk their dogs, play, fish and picnic, a train crosses the valley, and by night lanterns rise
+- Paper valley: houses and trees stand properly on the hills, and balloons fly high in front of the mountains
+- Paper valley is full of little paper people who walk dogs, fish, picnic and fly kites, and a train crosses the valley
 - Holiday town is alive: people walk about, stand at the stalls and skate on the pond, children play and dogs come along
 - Holiday town: windows go on and off with people behind the curtains, garlands swing, and a cable car goes up the mountain
 - Neon drive looks real now: motels, shops, a pier, a tunnel by the sea, palms and other cars pass by as you drive
 - Neon drive: the car steers, leans and brakes in curves, and its wheels have tires, spokes that blur and brakes
-- Fireside: the cat looks like a real one now, with soft fur. It breathes, and now and then an ear twitches, its tail moves or it turns its head
+- Fireside: the cat looks like a real one now, with soft fur. It breathes, twitches an ear and turns its head
 
 ## 0.1.259
 - Quick menu: a new look, with more color and movement, the picture of what is on and how far it is, and centered icons
