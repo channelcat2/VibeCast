@@ -59,6 +59,7 @@ internal sealed partial class FairScreen
             case "players": if (int.TryParse(rest, out var n)) { _players = n; Fresh(); } else ShowPlayers(); break;
             case "table": Table(); break;
             case "from": _window.Settings.FairFrom = [.. rest.Split(' ')]; Changed(true); Home(); break;
+            case "deal": return _pack is { } deals && Get(deals) is { IsCompletedSuccessfully: true, Result: var from } ? string.Join("\n", Enumerable.Range(0, int.Parse(rest)).Select(_ => "   pack: " + string.Join(" / ", from.Open(new HashSet<int>(), PrizeLuck.Normal).Select(p => $"{p.Rarity} {p.Name}")))) : "nothing to deal";
             case "list": return string.Join("\n", _filled.OrderByDescending(p => p.Rarity).Select(p => $"   {p.Rarity}: {p.Name} | {p.Detail} | {p.Why} | {p.Reason}"));
             case "point": var v = rest.Split(' ').Select(s => float.Parse(s, System.Globalization.CultureInfo.InvariantCulture)).ToArray(); Do(s => s.Point(new(v[0], v[1]))); break;
         }

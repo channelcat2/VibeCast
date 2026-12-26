@@ -92,13 +92,20 @@ public static partial class VideoSearch
             ["params"] = Filter(wish),
         });
         using var content = new StringContent(body, Encoding.UTF8, "application/json");
-        using var r = await Http.PostAsync("https://www.youtube.com/youtubei/v1/search?prettyPrint=false", content).ConfigureAwait(false);
+        using var r = await Http.PostAsync(Address + "/youtubei/v1/search?prettyPrint=false", content).ConfigureAwait(false);
         r.EnsureSuccessStatusCode();
         using var doc = JsonDocument.Parse(await r.Content.ReadAsStreamAsync().ConfigureAwait(false));
         var found = Parse(doc.RootElement, wish.Live);
         // The newest first, also if YouTube should not go by that any more.
         return wish.Order == VideoOrder.Newest ? [.. found.OrderBy(p => Days(p.Detail) ?? double.MaxValue)] : found;
     }
+
+#if DEBUG
+    /// <summary>Another one than YouTube itself, for tests on this PC.</summary>
+    private static string Address => Environment.GetEnvironmentVariable("VIBECAST_YOUTUBE") is { Length: > 0 } a ? a : "https://www.youtube.com";
+#else
+    private const string Address = "https://www.youtube.com";
+#endif
 
     private static string Country()
     {

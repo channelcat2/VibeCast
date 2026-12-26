@@ -5,6 +5,7 @@ The app shows this list when a new version is ready, after an update, and under 
 ## Next
 - Play for it: tickets you make are kept, and show only with the source they were made for, such as Retro games or YouTube
 - Play for it: Down on a ticket you made has Delete ticket, and Undo brings it back
+- Play for it: the Assistant decides what is rare by your wish, such as an award-winning short among terrible videos
 - Voice: say "never mind" or "cancel" and nothing happens. If you correct yourself, the last thing you said counts
 
 ## 0.1.272

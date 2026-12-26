@@ -164,7 +164,7 @@ internal sealed partial class FairScreen
             // A ticket with sources of its own stays as it is.
             foreach (var (id, t) in _packs.ToList()) if (!t.IsCompletedSuccessfully || PackKind.Asks(id).From.Count == 0) _packs.Remove(id);
         }
-        else if (_find is { } find) foreach (var t in _packs.Values) if (t.IsCompletedSuccessfully) find.Rate(t.Result.All);
+        else if (_find is { } find) foreach (var t in _packs.Values) if (t.IsCompletedSuccessfully) find.Rate(t.Result);
         Options();
     }
 
@@ -211,10 +211,9 @@ internal sealed partial class FairScreen
         _game = game;
         Tell((Prize?)null);
         var luck = PrizeRules.Luck(_window.Settings.FairLuck);
-        var rarity = filled.All.Select(p => p.Rarity).ToList();
-        if (rip is not null) { lock (rip) rip.Fill([.. PrizeOdds.Open(rarity, Random.Shared, Taken(filled.All), luck).Select(i => filled.All[i])]); return; }
+        if (rip is not null) { lock (rip) rip.Fill(filled.Open(Taken(filled.All), luck)); return; }
         Sounds.Play(Cue.Select);
-        List<Prize> some = [.. PrizeOdds.Some(rarity, game.Places, Random.Shared, Taken(filled.All), luck).Select(i => filled.All[i])];
+        List<Prize> some = filled.Some(game.Places, Taken(filled.All), luck);
         if (game.Begin is null) { Cranes(some); return; }
         Enter(At.Game, game.Begin(some));
         Head(Turn(game.Name), pack.Name);

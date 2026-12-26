@@ -85,7 +85,11 @@ Up from the tickets is a button with the icons of the services. Take **Everythin
 
 ### What makes a prize rare
 
-The button with the diamonds shows it, with an example for each of the five steps from common to legendary. Choose what counts: **Best for you**, **Most awards**, **Your taste**, **Most famous**, **Hidden gems** or **Newest**. Below, **Hard to get**, **Normal** and **Lucky** set how often rare prizes come. Each prize says why it is as rare as it is. Games have no ratings here, so for them it is mostly luck, their year, or whether you have played them.
+The button with the diamonds shows it, with an example for each of the five steps from common to legendary. Choose what counts: **Best for you**, **Most awards**, **Your taste**, **Most famous**, **Hidden gems** or **Newest**. Below, **Hard to get**, **Normal** and **Lucky** set how often rare prizes come. Each prize says why it is as rare as it is.
+
+With the [Assistant](assistant.md) plugin, a ticket in your own words has rarities that fit your wish. Ask for "90% terrible videos and 10% critically acclaimed shorts", and the shorts are the epic and legendary cards, about one in every second pack. In a ticket with only terrible videos, the most gloriously terrible one is legendary. A rule you choose yourself still counts for films, series and games.
+
+Games have no ratings here, so for them it is mostly luck, their year, or whether you have played them.
 
 ### Together
 
