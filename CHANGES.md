@@ -8,6 +8,9 @@ The app shows this list when a new version is ready, after an update, and under 
 - Video store: a film you choose goes into its player in a viewing room before it begins. OK skips that, and the store's menu turns it off
 - Video store in a party: everybody sits down in the viewing room together and sees the film go in
 
+## 0.1.256
+- Continue watching: Plex titles have the Plex icon, like those of the other services, and no title in the row shows a rating
+
 ## 0.1.255
 - Pixel quest: gems only go when the fox touches them, and blobs only when it lands on them
 
