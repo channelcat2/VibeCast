@@ -7,6 +7,7 @@ The app shows this list when a new version is ready, after an update, and under 
 - Video store: after a film the tape or disc goes back into its box, and you stand at your shelf again. OK skips it
 - Video store: the Play button on a shelf goes through the viewing room too, and a button held too long no longer skips it
 - Video store: with HDR films, the screen changes over before the viewing room appears, not in the middle of it
+- Netflix: ratings for many more titles, such as Daybreak and Dr. Seuss' The Grinch, and they come by themselves after a hiccup
 
 ## 0.1.262
 - Plex: on the page of a film the time left no longer lies under the buttons

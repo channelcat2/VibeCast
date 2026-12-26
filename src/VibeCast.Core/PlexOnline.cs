@@ -196,7 +196,7 @@ public sealed class PlexOnline(HttpClient http, string clientId, Func<string?> t
                 string? Text(string name) => m.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
                 double Number(string name) => m.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetDouble() : 0;
                 if (Text("type") is not ("movie" or "show") || IdOf(Text("guid")) is not { } id || Text("title") is not { Length: > 0 } title) continue;
-                list.Add(new(id, title, Text("type") == "show", (int)Number("year"), (int)Math.Round(Number("duration") / 60_000), (int)Number("childCount")));
+                list.Add(new(id, title, Text("type") == "show", (int)Number("year"), (int)Math.Round(Number("duration") / 60_000), (int)Number("childCount"), (int)Number("leafCount")));
             }
         }
         return list;

@@ -182,6 +182,7 @@ if (window === window.top && location.hostname === 'www.netflix.com' && !window.
   /** What tells a title apart from others of its name, to find its ratings. The year of a series is that of its newest season. */
   const rating = (title, series, year, seconds, seasons = '') => ({
     title, series, year: year || 0, minutes: Math.round((seconds || 0) / 60), seasons: +seasons.match(/^(\d+) (?:Season|Part|Volume|Collection|Chapter|Book)/)?.[1] || (/Limited|Episode/.test(seasons) ? 1 : 0),
+    episodes: +seasons.match(/^(\d+) Episodes?/)?.[1] || 0,
   });
   async function films(list, going = false) {
     const ids = [...new Set(list.map(v => v.id))];
