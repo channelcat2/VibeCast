@@ -3,6 +3,7 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Neon drive: the sun, the city and the hills now turn together with the road, and move much less
 
 ## 0.1.246
 - YouTube: the list stays as you left it after a video, also when YouTube loads its page again by itself
