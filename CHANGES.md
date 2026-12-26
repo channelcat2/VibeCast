@@ -21,6 +21,8 @@ The app shows this list when a new version is ready, after an update, and under 
 - Netflix: more titles have their rating, such as Lupin, and Rogue Heroes under its longer name
 - Arcade: rich new sounds for motors, claws, prizes, coins and buttons, and a tune and jingles for each machine
 - Arcade: sounds come from where they happen, with glass, echo and other players around you, also in surround
+
+## 0.1.265
 - Cable TV: choose a TV provider, each with its own channels, schedule and colors
 - Cable TV: networks of the 90s or 2000s, an antenna of the 70s and 80s, whole series in order, only films, or a bit of everything
 - Cable TV: channels have a rhythm like real TV, with kids in the morning and films in the evening
