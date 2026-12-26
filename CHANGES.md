@@ -3,6 +3,7 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Pixel quest: gems only go when the fox touches them, and blobs only when it lands on them
 
 ## 0.1.254
 - Play for it, Discover and Arcade: Back from a YouTube video or another app returns to them, as you left them, not to Plex
