@@ -4,6 +4,7 @@ The app shows this list when a new version is ready, after an update, and under 
 
 ## Next
 - Netflix and Crunchyroll: your watch history is read once, in about half an hour, and then remembered. Discover shows how far it is
+- Netflix: more titles have their rating, such as Lupin, and Rogue Heroes under its longer name
 
 ## 0.1.264
 - Play for it: videos and games you win always open, also with a large library of retro games
