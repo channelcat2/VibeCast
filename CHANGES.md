@@ -4,6 +4,7 @@ The app shows this list when a new version is ready, after an update, and under 
 
 ## Next
 - Netflix: ratings for many more titles, such as Daybreak and Dr. Seuss' The Grinch, and they come by themselves after a hiccup
+- Netflix and Crunchyroll: what you watched is read little by little over days, with far fewer requests to the service
 
 ## 0.1.262
 - Plex: on the page of a film the time left no longer lies under the buttons
