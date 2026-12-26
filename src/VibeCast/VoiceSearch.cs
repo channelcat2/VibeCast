@@ -208,6 +208,7 @@ public sealed class VoiceSearch
         if (asked.Kind is not (SpokenKind.Pause or SpokenKind.Stop or SpokenKind.Open or SpokenKind.Home or SpokenKind.Settings) || !_window.Playback.Active) resume?.Invoke();
         if (asked.Kind is (SpokenKind.Play or SpokenKind.Pause or SpokenKind.Stop or SpokenKind.Next or SpokenKind.Previous or SpokenKind.Forward or SpokenKind.Rewind) && _window.AtHome && !_window.Playback.Active && !_window.Together.Corner.IsOpen)
         {
+            if (asked.Kind == SpokenKind.Stop) { NeverMind(); return; }
             Fail("Nothing is playing", $"“{heard.Trim()}” works while something plays");
             return;
         }

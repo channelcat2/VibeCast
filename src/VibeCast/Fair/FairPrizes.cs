@@ -14,7 +14,7 @@ internal enum Helped { Not, Nobody, Failed, Yes, TakenBack }
 internal sealed record Filled(List<Prize> All, Helped How, string Name, string? Wrong, string? Said = null);
 
 /// <summary>The assistant understood that they don't want it any more.</summary>
-internal sealed class WishTakenBack : OperationCanceledException;
+internal sealed class WishTakenBack : Exception; // No cancelled request, which would count as a network that failed.
 
 /// <summary>Finds what can be won: titles of the map of Discover, what is in the library, videos and games. An assistant can choose too.</summary>
 internal sealed class FairPrizes(MainWindow window, Finds finds, Taste taste)
