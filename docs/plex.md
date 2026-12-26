@@ -64,6 +64,22 @@ Where Plex has found the intro of an episode, a button offers to skip it. Press 
 
 At the credits, and in the last seconds, the next episode shows up. OK starts it at once. In the last seconds it counts down, and Back keeps the next episode from starting by itself. **Settings > Playback** can turn that off for good.
 
+## Your server
+
+Open the [quick menu](getting-started.md#the-quick-menu) on a Plex page. The card above **Plex** leads to the parts of your server.
+
+- **Server** has its version, whether an update is available, remote access, Plex Pass, and what it is busy with.
+- **Now playing** shows who is watching what, on which device, and whether it plays directly or is transcoded. Press OK on one to stop it.
+- **People** has everyone you share libraries with, and pending invitations. Choose **Invite someone**, enter their Plex username or email address, and choose the libraries. Nothing is sent before **Send invitation**. Press OK on a person to change their libraries or remove their access, or on an invitation to cancel it.
+- **Libraries** shows how much is in each one. Press OK to scan it for new files or refresh its metadata.
+- **Watch history** is what was watched last, by everyone or one person.
+
+Removing access only stops sharing this server. The person stays your friend on Plex. **Refresh metadata** is also in the menu of a title.
+
+Only the owner of a server can invite, stop, scan and refresh. Everyone else sees the server, its libraries and their own watch history.
+
+**Playlists** has your video playlists and the collections of your libraries. Install updates of Plex Media Server and empty its trash in Plex itself.
+
 ## Who is watching
 
 Your name is at the end of the bar at the top. Choose it to change to another person of your Plex Home, with their PIN if they have one, or to sign out.

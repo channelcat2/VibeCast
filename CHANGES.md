@@ -9,6 +9,11 @@ The app shows this list when a new version is ready, after an update, and under 
 - Quick menu: it moves much more smoothly, above all on 4K screens
 - Quick menu: films and videos go on while it is open, and Pause is the first button. Games still pause
 - Quick menu: the volume and Update VibeCast are under Settings now, one press away
+- Plex: the quick menu has a Plex card on its pages, with your server, who is watching, people and playlists
+- Plex: invite friends to your server, choose their libraries, and change or remove their access
+- Plex: see who is watching and how it plays, stop a playback, and look through the watch history
+- Plex: scan libraries for new files, and refresh the metadata of a title or a library
+- Plex: playlists and collections have a page of their own
 
 ## 0.1.258
 - Arcade: the button takes you into the arcade behind the home page, up to the machines, and Home brings you back the same way
