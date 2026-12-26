@@ -93,3 +93,18 @@ public static class SoundFormat
         return f;
     }
 }
+
+/// <summary>Why a YouTube video plays in stereo, as surround.js tells it.</summary>
+public static class SurroundReason
+{
+    public static string Tell(string why) => why switch
+    {
+        "none" => "the video has no 5.1",
+        "failed" => "5.1 did not play before",
+        "decoder" => "this browser decodes no Dolby",
+        "format" => "its 5.1 is in no format that this browser decodes",
+        "output" => "the sound output or the settings allow only stereo",
+        "youtube" => "YouTube's player chose stereo",
+        _ => "it is not known",
+    };
+}
