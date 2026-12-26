@@ -24,9 +24,21 @@ Add **Video filters** under **Settings > Plugins**. During a film, open the [qui
 
 ![The picture tube close up](pictures/tube.webp)
 
+## For one video, a series or an app
+
+A filter is only for the film, episode or video you're watching, and VibeCast remembers it there. To use it for more, open **Filter** in the quick menu and choose **Applies to**:
+
+- **This video**, or **This episode** in a series.
+- **This series** in Plex, or **This channel** in YouTube and Twitch.
+- **All Plex videos**, or all videos of YouTube, Twitch or Instagram.
+
+The narrowest choice counts. An episode with a filter of its own keeps it, whatever its series has, and **Off** is a choice too: you can switch a series' filter off for one episode. **Reset filter** removes the choice that counts now, so that the next wider one is used. VibeCast remembers the last 400 videos and the last 400 series or channels with a filter, and each profile has its own.
+
+Earlier versions had one filter for everything. If you had chosen one, it is now set for all videos of the app.
+
 ## YouTube, Twitch and Instagram
 
-Their videos can have a filter too. While one plays, open the quick menu, go to the app's card and choose **Filter**. It is a choice of its own for all three apps, apart from the one for films and those for games, and VibeCast remembers it.
+Their videos can have a filter too. While one plays, open the quick menu, go to the app's card and choose **Filter**.
 
 - HDR videos play in SDR while a filter is on, as the browser has no HDR for changed pictures.
 - Netflix, Crunchyroll, Disney+, Hulu, HBO Max, Prime Video and Apple TV have no filters. Their videos are copy-protected, and VibeCast leaves that alone.

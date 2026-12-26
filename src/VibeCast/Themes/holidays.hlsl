@@ -694,7 +694,7 @@ float4 Show(Point v) : SV_Target
 
 // ---- Who is out: TownLife.cs says where, and each is drawn over the picture, behind whatever stands nearer ----
 
-struct One { float3 at; float heading; float kind, phase, gait, size; float3 coat; float style; float3 legs; float solid; };
+struct One { float3 at; float heading; float kind, phase, gait, size; float3 coat; float style; float3 more; float solid; }; // more: with which hand they hold somebody, 1 the left and -1 the right one.
 cbuffer All : register(b1) { One Ones[128]; };
 
 static const float3 EyeAt = float3(0, 0, 12);
@@ -735,10 +735,36 @@ void sunny(out float3 to, out float3 tone, out float fill)
     tone *= power / PI;
 }
 
-// How a body stands. x is ahead, y to the left, z up, for somebody 1.72 m tall.
+// How a body stands. x is ahead, y to the left, z up, for somebody 1.72 m tall. They are a bit stout with large heads, like the houses, which are not quite real either.
 static float3 Hip[2], Knee[2], Foot[2], Toe[2], Shoulder[2], Elbow[2], Hand[2];
 static float3 Pelvis, Chest, Head; static float2 Nod;
-static One Who; static float Skirt, Cold, Child;
+static One Who; static float Cold, Child;
+/// What they wear: 0 a long coat, 1 a jacket, 2 a long skirt with a shawl, 3 a cape, 4 leather trousers with a waistcoat, 5 a dress with an apron, 6 a shirt.
+/// Then how it hangs: how high it ends, how wide it is there, where it begins to widen and how wide it is there.
+static int Wear; static float Hem, HemWide, Waist, WaistWide; static float3 Falls2; // Where it hangs to, and how much the legs push it out.
+
+/// By chance from 0 to 1 for each of them, another one for each k.
+float own(float k) { return frac(Who.style * (7.3 + 6.7 * k) + 0.37 * k); }
+
+void clothes(int kind)
+{
+    Cold = Day == 4 || Day == 5 || Day == 6 || Day == 10 || Day == 11 ? 0 : 1;
+    float u = own(0);
+    if (Cold > 0.5) Wear = kind == 2 ? (u < 0.5 ? 1 : 0) : Child > 0.5 ? (u < 0.5 ? 1 : 0) : u < 0.36 ? 0 : u < 0.60 ? 1 : u < 0.84 ? 2 : Who.more.x != 0 || kind == 1 ? 0 : 3;
+    else Wear = u < 0.36 ? 4 : u < 0.70 ? 5 : 6;
+    static const float4 Cut[7] = { float4(0.40, 0.225, 0.95, 0.140), float4(0.70, 0.185, 0.95, 0.148), float4(0.12, 0.270, 0.95, 0.135), float4(0.50, 0.300, 1.30, 0.075), float4(0.76, 0.160, 0.94, 0.138), float4(0.33, 0.275, 0.96, 0.118), float4(0.72, 0.170, 0.94, 0.138) };
+    float4 c = Cut[Wear]; Hem = c.x; HemWide = c.y; Waist = c.z; WaistWide = c.w;
+    if (kind == 2 && Wear == 0) { Hem = 0.52; HemWide = 0.215; }
+}
+
+/// Once it is known how they stand: the cloth hangs around the legs, and gives way to them.
+void drape()
+{
+    float low = saturate((0.45 - Hem) * 4);
+    float a = lerp(Knee[0].x, Foot[0].x, low), b = lerp(Knee[1].x, Foot[1].x, low), out2 = 0.5 * abs(a - b);
+    if (Hem > 0.6) { a *= 0.3; b *= 0.3; out2 *= 0.25; }
+    Falls2 = float3(lerp(Pelvis.x, 0.5 * (a + b), 0.75), lerp(Pelvis.y, 0.5 * (Knee[0].y + Knee[1].y), 0.5), out2 * 0.80 / HemWide);
+}
 
 float3 bent(float3 a, float3 b, float l1, float l2, float3 pole)
 {
@@ -747,63 +773,106 @@ float3 bent(float3 a, float3 b, float l1, float l2, float3 pole)
     return a + d * x + normalize(pole - d * dot(pole, d)) * h;
 }
 
+/// Somebody looks somewhere for a while and then somewhere else, from -1 to 1.
+float glance(float t, float seed)
+{
+    float i = floor(t), a = hash2(float2(i, seed)).x, b = hash2(float2(i + 1, seed)).x;
+    return lerp(a, b, smoothstep(0.72, 1.0, t - i)) * 2 - 1;
+}
+
+static const float Half = 0.29, Rest = 0.62; // Half a step, and how much of the time a foot is on the ground. TownLife.cs has the length of both steps that comes of it.
+
 void stand()
 {
-    int kind = (int)(Who.kind + 0.5); float g = kind == 1 ? 0 : Who.gait, f = Who.phase;
-    float lean = 0.03 + 0.05 * g;
-    Pelvis = float3(0, 0, 0.90 - 0.022 * g * cos(4 * PI * f + 0.6)); Pelvis.y = 0.022 * g * sin(2 * PI * f);
-    float headTurn = 0;
-    if (kind == 1)
+    float f = Who.phase; int kind = (int)(Who.kind + 0.5);
+    float g = kind == 1 ? 0 : Who.gait, idle = 1 - g, now = Time.x + Who.style * 300;
+    // Whoever stands puts the weight on one leg, and after a while on the other. The hips go there, and the shoulders a bit the other way.
+    float leans = glance(now * 0.13, Who.style * 91) , on = clamp(leans * 2.2, -1, 1) * idle * (kind == 2 ? 0 : 1);
+    float breath = sin(now * 1.5) * 0.004;
+    float c0 = frac(f);
+    // Walking: highest while a leg stands straight below, lowest while both feet are on the ground, and always over the foot that carries.
+    float up = cos(4 * PI * (f - Rest * 0.5)), aside = cos(2 * PI * (f - Rest * 0.5));
+    Pelvis = float3(0, 0.026 * g * aside + 0.040 * on, 0.815 + (0.014 * up - 0.016) * g - 0.010 * abs(on));
+    float lean = 0.035 + 0.045 * g, bank = 0, push = 0;
+    if (kind == 2)
     {
-        // The weight goes from one leg to the other, and the head turns.
-        Pelvis.y = 0.045 * sin(f * 2 * PI); Pelvis.z = 0.905 - 0.012 * abs(sin(f * 2 * PI));
-        headTurn = 0.55 * sin(f * 9.1 + Who.style * 20) * sin(f * 3.7);
+        // Skating: over the leg that glides, the other one pushes to the side and comes back in a bow. In between they just glide on.
+        aside = -cos(2 * PI * (f - 0.27)); push = g; bank = 0.055;
+        Pelvis = float3(-0.05, 0.085 * g * aside + 0.03, 0.770 - 0.035 * g + 0.018 * g * cos(4 * PI * (f - 0.02)));
+        lean = 0.20 + 0.10 * g;
     }
-    if (kind == 2) { lean = 0.13 + 0.25 * g; Pelvis = float3(-0.08 * g, 0.07 * g * sin(2 * PI * f), 0.89 - 0.10 * g); }
     [unroll] for (int k = 0; k < 2; k++)
     {
         float side = k ? -1 : 1, c = frac(f + 0.5 * k), pitch = 0;
         float3 foot;
         if (kind == 2)
         {
-            // One leg pushes to the side and back while the other glides.
-            float e = smoothstep(0.02, 0.40, c) * smoothstep(0.62, 0.44, c) * g, up = smoothstep(0.42, 0.52, c) * smoothstep(0.92, 0.6, c) * g;
-            foot = float3(0.05 - 0.42 * e - 0.10 * up, side * (0.09 + 0.36 * e), 0.10 + 0.13 * up); pitch = -0.4 * up;
+            float e = smoothstep(0.06, 0.44, c) * (1 - smoothstep(0.50, 0.92, c)), lifted = smoothstep(0.42, 0.56, c) * (1 - smoothstep(0.70, 0.95, c));
+            foot = float3(0.03 - 0.24 * e * g - 0.05 * lifted * g + side * 0.05 * (1 - g), side * (0.080 + 0.27 * e * g), 0.105 + 0.075 * lifted * g); pitch = -0.32 * lifted * g;
         }
         else
         {
-            float x, z = 0;
-            if (c < 0.6) { x = lerp(0.40, -0.40, c / 0.6); pitch = 0.30 * smoothstep(0.10, 0, c) - 0.55 * smoothstep(0.42, 0.6, c); z = 0.07 * smoothstep(0.42, 0.6, c); }
-            else { float u = (c - 0.6) / 0.4; x = lerp(-0.40, 0.40, u * u * (3 - 2 * u)); z = 0.07 + 0.09 * sin(PI * u) - 0.07 * u; pitch = lerp(-0.75, 0.30, u); }
-            foot = float3(x * g + 0.02, side * lerp(0.115, 0.085, g), 0.085 + z * g); pitch *= g;
+            float x, z;
+            if (c < Rest)
+            {
+                // The heel comes down first, the whole foot carries, then it rolls off over the toes.
+                float u = c / Rest; x = lerp(Half, -Half, u);
+                pitch = 0.36 * (1 - smoothstep(0, 0.16, u)) - 0.72 * pow(smoothstep(0.58, 1.0, u), 1.4); z = 0;
+            }
+            else
+            {
+                // It swings on as fast as it left, passes low, and reaches out before it lands.
+                float u = (c - Rest) / (1 - Rest), m = -2 * Half * (1 - Rest) / Rest, u2 = u * u, u3 = u2 * u;
+                x = (2 * u3 - 3 * u2 + 1) * -Half + (u3 - 2 * u2 + u) * m + (3 * u2 - 2 * u3) * Half + (u3 - u2) * m;
+                pitch = lerp(-0.72, 0.36, smoothstep(0.05, 0.75, u)); z = 0.045 * sin(PI * pow(u, 0.75));
+            }
+            // It turns over the toes when the heel is up, and over the heel when the toes are.
+            z += pitch < 0 ? 0.135 * sin(-pitch) : 0.030 * sin(pitch); x += pitch < 0 ? 0.135 * (1 - cos(pitch)) : 0;
+            foot = float3(x * g, side * lerp(0.105, 0.070, g), 0.085 + z * g); pitch *= g;
+            foot.x += idle * (side * on < 0 ? 0.055 * abs(on) : -0.015 * abs(on)); foot.y += idle * side * 0.02;
         }
-        Hip[k] = Pelvis + float3(0, side * 0.085, -0.02);
+        // Hips turn with the legs, and sink a little on the side that swings.
+        Hip[k] = Pelvis + float3(0.032 * g * cos(2 * PI * c) * (kind == 2 ? 0 : 1), side * 0.080, -0.015 + 0.012 * g * cos(2 * PI * (c - Rest * 0.5)) + 0.014 * on * side);
         Foot[k] = foot;
-        Knee[k] = bent(Hip[k], foot, 0.425, 0.425, float3(1, side * 0.12, 0));
-        Toe[k] = foot + float3(0.150 * cos(pitch), side * 0.02, 0.150 * sin(pitch) - 0.035);
+        Knee[k] = bent(Hip[k], foot, 0.365, 0.365, float3(1, side * (kind == 2 ? 0.30 : 0.14), 0));
+        Toe[k] = foot + float3(0.135 * cos(pitch), side * (kind == 2 ? 0.02 + 0.05 * push : 0.025), 0.135 * sin(pitch) - 0.030);
     }
-    Chest = Pelvis + float3(sin(lean) * 0.44, -Pelvis.y * 0.7, cos(lean) * 0.44);
-    float twist = 0.10 * g * cos(2 * PI * f);
+    Chest = float3(Pelvis.x + sin(lean) * 0.40, Pelvis.y * 0.35 + bank, Pelvis.z + cos(lean) * 0.40 + breath);
+    // Arms hang from the shoulders and swing against the legs, the lower half a little later.
     [unroll] for (int a = 0; a < 2; a++)
     {
-        float side = a ? -1 : 1;
-        Shoulder[a] = Chest + float3(-side * twist, side * 0.172, 0.005);
-        float swing = -0.50 * g * cos(2 * PI * f) * side, out2 = 0.10;
-        float bend = 0.30 + 0.25 * g + 0.25 * max(swing, 0);
-        if (kind == 2) { swing = -0.95 * g * sin(2 * PI * f + 0.4) * side; bend = 0.7; out2 = 0.35; }
-        if (kind == 1)
+        float side = a ? -1 : 1, c = f + 0.5 * a;
+        float mine = 0.75 + 0.5 * own(5); // Some swing them more than others.
+        Shoulder[a] = Chest + float3(-0.034 * g * cos(2 * PI * c), side * 0.158, 0.005 - 0.010 * on * side);
+        float swing = 0.06 - 0.36 * mine * g * cos(2 * PI * (c - 0.03)), bend = 0.24 + 0.16 * g - 0.20 * mine * g * cos(2 * PI * (c - 0.10)), wide = 0.13;
+        if (kind == 2)
         {
-            // A cup in one hand, that is lifted now and then, or both hands in the pockets.
-            float cup = smoothstep(0.55, 0.9, sin(f * 7.0 + Who.style * 40));
-            if (Who.style > 0.35 && a == 1) { swing = lerp(0.35, 0.95, cup); bend = lerp(1.35, 1.95, cup); out2 = -0.12; }
-            else { swing = -0.12; bend = 0.65; out2 = 0.16; }
+            swing = 0.10 - 0.42 * g * aside * side; bend = 0.45 + 0.15 * g; wide = 0.42 - 0.10 * g;
+            if (own(5) < 0.35) { swing = -0.42; bend = -0.95; wide = -0.05; } // Hands behind the back.
         }
-        else if (kind == 0 && Who.style < 0.30 && Cold > 0.5 && Child < 0.5) { swing *= 0.2; swing -= 0.15; bend = 0.75; out2 = 0.18; } // Hands in the pockets.
-        Elbow[a] = Shoulder[a] + 0.275 * normalize(float3(sin(swing), side * out2, -cos(swing)));
-        Hand[a] = Elbow[a] + 0.255 * normalize(float3(sin(swing + bend), side * (kind == 2 ? 0.1 : -0.12), -cos(swing + bend)));
+        else if (kind == 1)
+        {
+            // A cup that is lifted now and then, hands in front, or one that helps along with the talking.
+            float cup = smoothstep(0.35, 0.75, glance(now * 0.21, 3 + Who.style * 57)), talks = smoothstep(0.1, 0.6, glance(now * 0.16, 9 + Who.style * 31));
+            if (own(5) > 0.45 && a == 1) { swing = lerp(0.22, 0.78, cup); bend = lerp(1.45, 1.90, cup); wide = lerp(-0.05, -0.18, cup); }
+            else if (own(5) < 0.2) { swing = 0.16; bend = 1.10; wide = 0.02; }
+            else { swing = 0.05 + 0.40 * talks; bend = 0.35 + (0.95 + 0.12 * sin(now * 3.1)) * talks; wide = 0.14; }
+        }
+        else if (own(5) < 0.22 && Cold > 0.5 && Child < 0.5) { swing = lerp(-0.10, swing, 0.15); bend = 0.62; wide = 0.20; } // Hands in the pockets.
+        else if (a == 1 && own(6) > 0.60 && Child < 0.5) { swing *= 0.3; bend = 0.30; wide = 0.20; } // A basket weighs something.
+        Elbow[a] = Shoulder[a] + 0.245 * normalize(float3(sin(swing), side * wide, -cos(swing)));
+        Hand[a] = Elbow[a] + 0.225 * normalize(float3(sin(swing + bend), side * (kind == 2 && own(5) < 0.35 ? -0.75 : -0.10), -cos(swing + bend)));
+        // Hand in hand.
+        if (Who.more.x * side > 0.5)
+        {
+            float3 to = float3(0.05 + 0.05 * g * sin(2 * PI * f), side * 0.30, 0.76) / float3(1, Who.size, Who.size);
+            Elbow[a] = bent(Shoulder[a], to, 0.245, 0.245, float3(-0.6, side, -0.3)); Hand[a] = to;
+        }
     }
-    Head = Chest + float3(0.035 + lean * 0.12, 0, 0.275);
-    sincos(headTurn, Nod.x, Nod.y);
+    // The head stays calmer than the body, and looks around: a little on the way, more when they stand.
+    float look = kind == 2 ? 0.25 : glance(now * 0.27, 1 + Who.style * 77) * lerp(0.75, 0.22, g);
+    Head = float3(Chest.x + 0.030 + lean * 0.10, Chest.y * 0.75 + bank * 0.3, Chest.z - 0.008 * g * up + 0.268);
+    sincos(look, Nod.x, Nod.y);
 }
 
 float cone(float3 p, float3 a, float3 b, float r1, float r2)
@@ -812,88 +881,123 @@ float cone(float3 p, float3 a, float3 b, float r1, float r2)
     return length(q - d * h) - lerp(r1, r2, h);
 }
 float rounded(float3 p, float3 b, float r) { float3 d = abs(p) - b + r; return length(max(d, 0)) + min(max(d.x, max(d.y, d.z)), 0) - r; }
-void nearer(inout float2 d, float e, float m) { if (e < d.x) d = float2(e, m); }
+/// What is nearest, and in Next what comes after it.
+static float2 Next, Beside;
+void nearer(inout float2 d, float e, float m)
+{
+    if (e < d.x) { if (m != d.y) Next = d; d = float2(e, m); }
+    else if (e < Next.x && m != d.y) Next = float2(e, m);
+}
 
-/// How far it is to somebody, and what of them is nearest: 0 coat, 1 legs, 2 skin, 3 boots, 4 scarf, 5 hat, 6 hair, 7 trim, 8 bag, 9 white.
+/// How far it is to somebody, and what of them is nearest: 0 coat, 1 legs, 2 skin, 3 boots, 4 scarf, 5 hat, 6 hair, 7 fur, 8 basket, 9 linen, 10 red, 14 leather.
+/// What is far below or above is only as near as where it begins, so most of it is left out most of the time.
 float2 person(float3 p)
 {
     float2 d = float2(9, 0);
-    float2 legs = 9;
-    [unroll] for (int k = 0; k < 2; k++)
+    [branch] if (Day == 7 && Child > 0.5 && Who.style < 0.5 && Who.kind < 1.5)
     {
-        float l = min(cone(p, Hip[k], Knee[k], 0.082, 0.060), cone(p, Knee[k], Foot[k], 0.058, 0.044));
-        nearer(d, l, Skirt > 0.5 && Cold < 0.5 ? 2 : 1);
-        nearer(d, min(cone(p, Foot[k] + float3(-0.035, 0, -0.035), Toe[k], 0.050, 0.042), Cold > 0.5 ? cone(p, Foot[k], lerp(Foot[k], Knee[k], 0.45), 0.055, 0.060) : 9), 3);
-    }
-    // The body is wider than deep. A coat goes down over the hips, a long one or a skirt to the knees.
-    float3 mid = (Knee[0] + Knee[1]) * 0.5, axis = Chest - Pelvis;
-    float3 q = p; float h = saturate((p.z - Pelvis.z) / (Chest.z - Pelvis.z)); q.x = (q.x - lerp(Pelvis.x, Chest.x, h)) * 1.38 + lerp(Pelvis.x, Chest.x, h);
-    float body = cone(q, Pelvis + float3(0, 0, -0.03), Chest + float3(0, 0, -0.01), Cold > 0.5 ? 0.168 : 0.148, Cold > 0.5 ? 0.172 : 0.158) * 0.80;
-    float hem = Who.kind > 1.5 ? Pelvis.z - 0.09 : Skirt > 0.5 ? 0.50 : Cold > 0.5 ? 0.76 : 0.88;
-    float3 foot = float3(mid.x * 0.55, mid.y * 0.5, hem), s = p - lerp(foot, Pelvis, saturate((p.z - hem) / (Pelvis.z - hem)));
-    float wide = lerp(Skirt > 0.5 ? 0.215 : 0.185, 0.155, saturate((p.z - hem) / (Pelvis.z - hem)));
-    float flare = max(length(s.xy * float2(1.15, 1)) - wide - 0.006 * sin(atan2(s.y, s.x) * 7), max(hem - p.z, p.z - Pelvis.z - 0.08)) * 0.70;
-    body = max(smin(body, flare, 0.05), (hem - p.z) * 0.7);
-    nearer(d, cone(p, Pelvis + float3(0, 0.05, -0.02), Pelvis + float3(0, -0.05, -0.02), 0.100, 0.100), 1);
-    body = smin(body, min(cone(p, Shoulder[0], Chest + float3(0, 0, 0.075), 0.066, 0.062), cone(p, Shoulder[1], Chest + float3(0, 0, 0.075), 0.066, 0.062)), 0.05);
-    [unroll] for (int a = 0; a < 2; a++)
-    {
-        float up = cone(p, Shoulder[a], Elbow[a], Cold > 0.5 ? 0.072 : 0.056, Cold > 0.5 ? 0.058 : 0.043), low = cone(p, Elbow[a], Hand[a], Cold > 0.5 ? 0.058 : 0.040, Cold > 0.5 ? 0.048 : 0.030);
-        body = smin(body, up, 0.03);
-        if (Cold > 0.5) body = smin(body, low, 0.02); else nearer(d, low, 2);
-        nearer(d, length(p - Hand[a] - normalize(Hand[a] - Elbow[a]) * 0.045) - 0.046, Cold > 0.5 ? 4 : 2);
-    }
-    nearer(d, body, 0);
-    float3 z = p - Head; z.xy = float2(z.x * Nod.y + z.y * Nod.x, z.y * Nod.y - z.x * Nod.x);
-    float big = 1 + 0.32 * Child;
-    z /= big;
-    float skull = length(z * float3(1.0, 1.14, 0.90)) - 0.108;
-    nearer(d, min(smin(skull, length(z - float3(0.105, 0, -0.020)) - 0.016, 0.02), cone(p, Chest, Head, 0.055, 0.05)) * 0.9, 2);
-    if (Day == 7 && Child > 0.5 && Who.style < 0.5)
-    {
-        // A ghost, under a sheet.
-        float3 g = p - float3(0, 0, 0); float r = lerp(0.33, 0.17, saturate((p.z - 0.25) / 1.1)) + 0.012 * sin(atan2(g.y, g.x) * 9 + p.z * 4);
-        nearer(d, min(max(length(p.xy - Head.xy * saturate(p.z / Head.z)) - r, max(0.16 - p.z, p.z - Head.z)), length((p - Head) * float3(1, 1, 0.9)) - 0.172) * 0.8, z.x > 0.09 && length(float2(abs(z.y) - 0.05, z.z - 0.02)) < 0.028 ? 3 : 9);
+        // A ghost: a child under a sheet, with two holes to look through.
+        float3 g = p - Head; g.xy = float2(g.x * Nod.y + g.y * Nod.x, g.y * Nod.y - g.x * Nod.x);
+        float t = saturate((Head.z - p.z) / 1.15), r = lerp(0.150, 0.330, pow(t, 0.75)) + 0.020 * t * sin(atan2(p.y, p.x) * 8 + Who.style * 40);
+        float sheet = min(max(length(p.xy - lerp(Head.xy, Falls2.xy, t)) - r, max(0.17 + 0.025 * sin(atan2(p.y, p.x) * 8) - p.z, p.z - Head.z)), length(g * float3(1, 1, 0.92)) - 0.165) * 0.75;
+        d = float2(sheet, g.x > 0.05 && length(float2(abs(g.y) - 0.058, (g.z - 0.005) * 0.7)) < 0.028 ? 3 : 9);
+        [unroll] for (int s = 0; s < 2; s++) nearer(d, cone(p, Foot[s] + float3(-0.040, 0, -0.030), Toe[s], 0.056, 0.050), 3);
         return d;
     }
-    // Eyes. One sees them only of those who come close.
-    if (z.x > 0.07 && length(float2(abs(z.y) - 0.040, z.z - 0.004)) < 0.013 && d.y == 2) d.y = 13;
-    // Hair, longer for some.
-    float hair = max(length((z - float3(-0.014, 0, 0.010)) * float3(1, 1.08, 0.92)) - 0.120, z.x * 0.9 + z.z * -0.35 - 0.045);
-    if (Who.style > 0.5) hair = smin(hair, cone(z, float3(-0.055, 0, 0), float3(-0.085, 0, -0.17), 0.085, 0.055), 0.03);
-    nearer(d, hair, 6);
-    float hat = frac(Who.style * 7.3);
-    if (Cold > 0.5)
+    if (p.z > 0.98) d = float2(p.z - 0.87, 0);
+    else
     {
-        // A scarf with one end that hangs, and a cap of wool with a bobble, or a hat with a brim.
-        float3 n = p - (Chest + float3(0.02, 0, 0.135)); n.z += n.x * 0.25;
-        nearer(d, length(float2(length(n.xy * float2(0.95, 1)) - 0.080, n.z)) - 0.047, 4);
-        nearer(d, rounded(p - Chest - float3(0.155, 0.055, -0.07), float3(0.022, 0.045, 0.17), 0.02), 4);
-        if (Day == 9 && hat < 0.34 || hat < 0.72)
+        [unroll] for (int k = 0; k < 2; k++)
         {
-            float cap = max(length((z - float3(-0.008, 0, 0.022)) * float3(1, 1.05, 0.86)) - 0.128, -z.z + 0.026 + z.x * 0.25);
-            bool santa = Day == 9 && hat < 0.34;
-            if (santa) cap = min(cap, min(cone(z, float3(-0.01, 0, 0.10), float3(-0.09, 0.03, 0.22), 0.095, 0.045), cone(z, float3(-0.09, 0.03, 0.22), float3(-0.17, 0.06, 0.14), 0.045, 0.022)));
-            nearer(d, cap, santa ? 10 : 5);
-            nearer(d, length(z - (santa ? float3(-0.18, 0.065, 0.12) : float3(-0.02, 0, 0.180))) - 0.040, santa ? 9 : 7);
-            float3 e = z - float3(-0.004, 0, 0.040); e.z -= e.x * 0.25;
-            nearer(d, (length(float2(length(e.xy * float2(0.97, 1.02)) - 0.114, e.z * 0.75)) - 0.022), santa ? 9 : 7);
-        }
-        else if (hat < 0.88 || Day == 7)
-        {
-            float crown = rounded(z - float3(-0.005, 0, 0.115), float3(0.105, 0.098, 0.062), 0.05), brim = max(length(z.xy * float2(0.9, 1)) - 0.185, abs(z.z - 0.060 - 0.6 * z.y * z.y) - 0.008);
-            if (Day == 7) crown = cone(z, float3(0, 0, 0.07), float3(-0.05, 0, 0.36), 0.105, 0.008);
-            nearer(d, min(crown, brim * 0.8), 5);
+            if (Hem > 0.2) nearer(d, cone(p, Hip[k], Knee[k], 0.086, 0.066), p.z > Hem ? 0 : Wear == 4 ? 14 : Wear == 5 ? 2 : 1); // What is above the hem is under the cloth, which gives way.
+            nearer(d, cone(p, Knee[k], Foot[k], Cold > 0.5 ? 0.068 : 0.058, Cold > 0.5 ? 0.058 : 0.044), p.z > Hem ? 0 : Cold > 0.5 ? 3 : Wear == 6 ? 1 : 9);
+            nearer(d, cone(p, Foot[k] + float3(-0.040, 0, -0.030), Toe[k], 0.056, 0.050), 3);
+            if (Who.kind > 1.5) nearer(d, max(cone(p, Foot[k] + float3(-0.09, 0, -0.092), Toe[k] + float3(0.05, 0, -0.062), 0.012, 0.012), 0), 7);
         }
     }
-    else if (hat > 0.72 || Day == 4 && hat > 0.4) nearer(d, min(rounded(z - float3(-0.005, 0, 0.105), float3(0.108, 0.100, 0.055), 0.05), max(length(z.xy) - 0.215, abs(z.z - 0.055) - 0.007) * 0.8), 5);
-    // A bag at the hand, or on the back.
-    if (Who.kind < 0.5 && frac(Who.style * 13.7) > 0.62 && Child < 0.5) nearer(d, rounded(p - Hand[1] - float3(0, 0, -0.26), float3(0.14, 0.055, 0.15), 0.02), 8);
-    else if (Who.kind < 0.5 && frac(Who.style * 13.7) < 0.16) nearer(d, rounded(p - lerp(Pelvis, Chest, 0.62) + float3(0.215, 0, 0), float3(0.085, 0.13, 0.19), 0.07), 8);
-    // A cup.
-    if (Who.kind > 0.5 && Who.kind < 1.5 && Who.style > 0.35) nearer(d, max(length((p - Hand[1]).xy - float2(0.05, 0.0)) - 0.034, abs(p.z - Hand[1].z - 0.02) - 0.05), 9);
-    // Blades under the boots.
-    if (Who.kind > 1.5) [unroll] for (int b = 0; b < 2; b++) nearer(d, max(cone(p, Foot[b] + float3(-0.09, 0, -0.082), Foot[b] + float3(0.18, 0, -0.082), 0.012, 0.012), 0), 7);
+    // The body is wider than deep, and what hangs from it falls in folds.
+    float3 q = p; float h = saturate((p.z - Pelvis.z) / (Chest.z - Pelvis.z)), mid = lerp(Pelvis.x, Chest.x, h); q.x = (q.x - mid) * 1.30 + mid;
+    float body = cone(q, lerp(Pelvis, Chest, 0.30), Chest + float3(0, 0, -0.03), WaistWide + 0.004, Cold > 0.5 ? 0.158 : 0.146) * 0.82;
+    if (p.z < Waist + 0.35)
+    {
+        float t = saturate((Waist - p.z) / (Waist - Hem));
+        float3 high = lerp(Pelvis, Chest, saturate((Waist - Pelvis.z) / 0.40));
+        float2 s = p.xy - lerp(high.xy, Falls2.xy, t * (0.4 + 0.6 * t)); s.x *= 1.16 / (1 + Falls2.z * t);
+        float turned = atan2(s.y, s.x), wide = lerp(WaistWide, HemWide, pow(t, Wear == 3 ? 0.62 : 0.80)) + (Hem < 0.6 ? 0.011 * t * sin(turned * 9 + Who.style * 40) : 0);
+        float flare = max(length(s) - wide, max(Hem - p.z, p.z - Waist - 0.04)) * 0.72;
+        body = smin(body, flare, 0.045);
+    }
+    body = max(body, (Hem - p.z) * 0.8);
+    if (Wear != 3)
+    {
+        body = smin(body, min(cone(p, Shoulder[0], Chest + float3(0, 0, 0.060), 0.066, 0.064), cone(p, Shoulder[1], Chest + float3(0, 0, 0.060), 0.066, 0.064)), 0.06);
+        [unroll] for (int a = 0; a < 2; a++)
+        {
+            float up = cone(p, Shoulder[a], Elbow[a], Cold > 0.5 ? 0.068 : 0.062, Cold > 0.5 ? 0.060 : 0.052), low = cone(p, Elbow[a], Hand[a], Cold > 0.5 ? 0.060 : 0.046, Cold > 0.5 ? 0.056 : 0.032);
+            if (Wear == 4 || Wear == 5) { nearer(d, up, 9); nearer(d, low, Wear == 4 ? 9 : 2); }
+            else { body = smin(body, up, 0.025); if (Cold > 0.5) body = smin(body, low, 0.02); else nearer(d, low, 2); }
+            nearer(d, length(p - Hand[a] - normalize(Hand[a] - Elbow[a]) * 0.040) - (Cold > 0.5 ? 0.052 : 0.044), Cold > 0.5 ? 4 : 2);
+        }
+    }
+    nearer(d, body, 0);
+    // A basket or a parcel.
+    if (Who.kind < 0.5 && own(6) > 0.60 && Child < 0.5 && Wear != 3)
+    {
+        float3 b = p - Hand[1] - float3(0, 0, -0.235);
+        nearer(d, max(length(b * float3(0.72, 1.15, 1)) - 0.115, b.z - 0.035) * 0.8, 8);
+        nearer(d, length(float2(length(b.xz * float2(0.95, 0.60) - float2(0, 0.02)) - 0.110, b.y)) - 0.012, 8);
+    }
+    if (Who.kind > 0.5 && Who.kind < 1.5 && own(5) > 0.45) nearer(d, max(length((p - Hand[1]).xy - float2(0.06, 0.01)) - 0.036, abs(p.z - Hand[1].z - 0.03) - 0.050), 9);
+    if (p.z < 1.06) { nearer(d, 1.19 - p.z, 0); return d; }
+
+    // Around the neck: a scarf with an end that hangs, a collar of fur, or a shawl over the shoulders.
+    if (Cold > 0.5)
+    {
+        float3 n = p - (Chest + float3(0.012, 0, 0.115)); n.z += n.x * 0.22;
+        bool fur = Wear == 0 && own(3) < 0.45 || Wear == 3;
+        nearer(d, length(float2(length(n.xy) - 0.086, n.z)) - 0.052, fur ? 7 : 4);
+        if (!fur && Wear != 2) nearer(d, rounded(p - Chest - float3(0.150, 0.055, -0.05), float3(0.022, 0.044, 0.15), 0.02), 4);
+        if (Wear == 2) { float t = saturate((Chest.z + 0.13 - p.z) / 0.34); nearer(d, max(length((p.xy - Chest.xy) * float2(1.22, 1)) - lerp(0.085, 0.262, pow(t, 0.7)), max(Chest.z - 0.21 + 0.10 * abs(p.y) - p.z, p.z - Chest.z - 0.13)) * 0.72, 4); }
+    }
+    float3 z = p - Head; z.xy = float2(z.x * Nod.y + z.y * Nod.x, z.y * Nod.y - z.x * Nod.x);
+    z /= 1 + 0.20 * Child;
+    float skull = smin(length(z * float3(1.0, 1.07, 0.94)) - 0.128, length(z - float3(0.128, 0, -0.018)) - 0.014, 0.022);
+    nearer(d, min(skull, cone(p, Chest, Head, 0.055, 0.052)) * 0.9, 2);
+    float kind = own(1), hat = own(2);
+    bool shawled = Wear == 2 && hat < 0.45;
+    // Hair: short, down to the shoulders, or in a bun. Some have a beard.
+    if (!shawled)
+    {
+        float hair = max(length((z - float3(-0.014, 0, 0.012)) * float3(1, 1.03, 0.95)) - 0.142, z.x * 0.9 - z.z * 0.42 - 0.052);
+        if (Wear == 2 || Wear == 5 || kind > 0.62) hair = kind < 0.45 ? min(hair, length(z - float3(-0.135, 0, 0.045)) - 0.062) : smin(hair, cone(z, float3(-0.060, 0, -0.01), float3(-0.085, 0, -0.17), 0.100, 0.070), 0.03);
+        else if (kind < 0.17 && Child < 0.5) hair = min(hair, max(length((z - float3(0.060, 0, -0.085)) * float3(1, 0.92, 0.80)) - 0.078, z.z + 0.040));
+        nearer(d, hair, 6);
+    }
+    else nearer(d, max(length((z - float3(-0.012, 0, 0.004)) * float3(1, 1.02, 0.92)) - 0.152, z.x * 0.95 - z.z * 0.18 - 0.070), 4);
+    if (Cold > 0.5 && !shawled)
+    {
+        bool santa = Day == 9 && own(4) < 0.24;
+        if (santa || Child > 0.5 || kind > 0.62 || hat < 0.50)
+        {
+            // A cap that somebody knitted.
+            float cap = max(length((z - float3(-0.010, 0, 0.026)) * float3(1, 1.02, 0.90)) - 0.150, -z.z + 0.034 + z.x * 0.25);
+            if (santa) cap = min(cap, min(cone(z, float3(-0.01, 0, 0.12), float3(-0.10, 0.03, 0.235), 0.105, 0.050), cone(z, float3(-0.10, 0.03, 0.235), float3(-0.19, 0.06, 0.14), 0.050, 0.026)));
+            nearer(d, cap, santa ? 10 : 5);
+            if (santa || own(4) < 0.7) nearer(d, length(z - (santa ? float3(-0.20, 0.065, 0.115) : float3(-0.02, 0, 0.200))) - 0.046, 7);
+            float3 e = z - float3(-0.006, 0, 0.046); e.z -= e.x * 0.25;
+            nearer(d, length(float2(length(e.xy) - 0.134, e.z * 0.72)) - 0.025, santa ? 7 : 5);
+        }
+        else if (hat < 0.80 || Day == 7)
+        {
+            // Felt, with a brim.
+            float crown = cone(z, float3(-0.004, 0, 0.085), float3(-0.012, 0, 0.165), 0.122, 0.082), brim = max(length(z.xy * float2(0.94, 1)) - 0.215, abs(z.z - 0.072 - 0.55 * z.y * z.y) - 0.010);
+            if (Day == 7) crown = cone(z, float3(0, 0, 0.08), float3(-0.07, 0, 0.38), 0.120, 0.010);
+            nearer(d, min(max(crown, 0.066 - z.z), brim * 0.8), 5);
+        }
+        else nearer(d, max(length((z - float3(-0.008, 0, 0.060)) * float3(1, 1, 0.92)) - 0.158, 0.030 + z.x * 0.2 - z.z), 7); // Of fur.
+    }
+    else if (Cold < 0.5 && (hat > 0.66 || Day == 4 && hat > 0.30))
+        nearer(d, min(max(cone(z, float3(-0.004, 0, 0.080), float3(-0.008, 0, Day == 4 ? 0.200 : 0.130), 0.122, Day == 4 ? 0.112 : 0.108), 0.066 - z.z), max(length(z.xy) - (Day == 4 ? 0.205 : 0.250), abs(z.z - 0.066 - 0.4 * z.y * z.y) - 0.009) * 0.8), 5);
     return d;
 }
 
@@ -948,14 +1052,14 @@ float4 follow(float3 from, float3 to, float start, float stop, float cone2, bool
     float s = start, best = 9, at = start, what = 0; bool back = false;
     [loop] for (int k = 0; k < 64; k++)
     {
-        float2 d = map(from + to * s);
+        Next = 9; float2 d = map(from + to * s);
         float q = d.x / (cone2 * s);
-        if (q < best) { best = q; at = s; what = d.y; }
+        if (q < best) { best = q; at = s; what = d.y; Beside = float2(Next.x - d.x, Next.y); }
         if (q < 0.25) break;
         s += d.x * 0.92;
         if (s > stop)
         {
-            if (back || !ice || best < 0.9) break;
+            if (back || !ice || best < 1.35) break;
             back = true; from.z = -from.z; to.z = -to.z; s = start; stop += 0.2; best = 9;
         }
     }
@@ -968,15 +1072,9 @@ static const float3 LampsAt[17] = { float3(-5.4, 52, 3.7), float3(-5.8, 63, 3.7)
 /// Colours of coats, caps and bags.
 float3 Coat(float u)
 {
-    static const float3 All2[9] = { float3(0.42, 0.030, 0.025), float3(0.030, 0.060, 0.170), float3(0.55, 0.26, 0.035), float3(0.040, 0.150, 0.060), float3(0.46, 0.34, 0.20), float3(0.22, 0.025, 0.070), float3(0.020, 0.170, 0.190), float3(0.62, 0.56, 0.48), float3(0.09, 0.05, 0.16) };
+    // Bricks, shutters, plaster and timber: what the houses are painted with.
+    static const float3 All2[9] = { float3(0.330, 0.066, 0.041), float3(0.045, 0.122, 0.064), float3(0.494, 0.259, 0.062), float3(0.619, 0.511, 0.339), float3(0.160, 0.074, 0.036), float3(0.089, 0.157, 0.251), float3(0.205, 0.055, 0.078), float3(0.263, 0.247, 0.227), float3(0.470, 0.125, 0.046) };
     return All2[(int)(u * 8.99)];
-}
-
-/// What the weather and the day make them wear.
-void clothes(int kind)
-{
-    Cold = Day == 4 || Day == 5 || Day == 6 || Day == 10 || Day == 11 ? 0 : 1;
-    Skirt = frac(Who.style * 3.7) > 0.55 && kind != 2 && Child < 0.5 ? 1 : 0;
 }
 
 /// How somebody stands is worked out once for each of them and not for each pixel, and so is where the lamps are. Round: how far they reach from their middle.
@@ -995,16 +1093,16 @@ Quad Place(uint i : SV_VertexID, uint who : SV_InstanceID)
     [branch] if (kind < 3)
     {
         Who = o; Child = o.size < 0.8 ? 1 : 0; clothes(kind);
-        stand();
+        stand(); drape();
         q.body[0] = Pelvis; q.body[1] = Chest; q.body[2] = Head; q.nod = Nod;
         reach = 0.30;
         [unroll] for (int m = 0; m < 2; m++)
         {
             q.legs[m] = Hip[m]; q.legs[2 + m] = Knee[m]; q.legs[4 + m] = Foot[m]; q.legs[6 + m] = Toe[m];
             q.arms[m] = Shoulder[m]; q.arms[2 + m] = Elbow[m]; q.arms[4 + m] = Hand[m];
-            reach = max(reach, max(max(length(Toe[m].xy) + 0.12, length(Foot[m].xy) + 0.16), max(length(Hand[m].xy) + (m == 1 && kind == 0 ? 0.17 : 0.11), length(Elbow[m].xy) + 0.09)));
+            reach = max(reach, max(max(length(Toe[m].xy) + 0.12, length(Foot[m].xy) + 0.16), max(length(Hand[m].xy) + (m == 1 && kind == 0 ? 0.19 : 0.11), length(Elbow[m].xy) + 0.09)));
         }
-        reach = max(reach, length(Head.xy) + 0.30);
+        reach = max(max(reach, HemWide * (1 + Falls2.z) + 0.05 + length(Falls2.xy)), length(Head.xy) + (kind == 0 && Day == 7 ? 0.34 : 0.29));
     }
     q.round = reach;
     [branch] if (kind < 4 || kind == 5)
@@ -1108,6 +1206,7 @@ float4 Thing(Quad v) : SV_Target
     {
         Pelvis = v.body[0]; Chest = v.body[1]; Head = v.body[2]; Nod = v.nod;
         [unroll] for (int m = 0; m < 2; m++) { Hip[m] = v.legs[m]; Knee[m] = v.legs[2 + m]; Foot[m] = v.legs[4 + m]; Toe[m] = v.legs[6 + m]; Shoulder[m] = v.arms[m]; Elbow[m] = v.arms[2 + m]; Hand[m] = v.arms[4 + m]; }
+        drape();
     }
     // To where they are: ahead of them is x, and one is as tall as they are.
     float2 h; sincos(o.heading, h.x, h.y);
@@ -1127,7 +1226,7 @@ float4 Thing(Quad v) : SV_Target
         [branch] if (start < stop) hit = follow(e, r, start, stop, cone2, kind == 2);
     }
     bool mirrored = hit.w > 0.5;
-    float s = hit.x, cover = saturate(hit.z < 0.25 ? 1 : 0.9 - hit.z), cast = mirrored ? cover : 0; // The last bit of an edge.
+    float s = hit.x, cover = saturate((1.35 - hit.z) / 1.1), cast = mirrored ? cover : 0; // The last bit of an edge.
     float3 from = mirrored ? float3(e.xy, -e.z) : e, way = mirrored ? float3(r.xy, -r.z) : r;
     if (mirrored) cover = 0;
 
@@ -1167,38 +1266,85 @@ float4 Thing(Quad v) : SV_Target
         float d = map(at3 + (f == 4 ? n * 0.10 : k3 * eps)).x;
         if (f == 4) open = saturate(0.35 + 0.65 * d / 0.10); else n += k3 * d; // Folds and creases are darker.
     }
-    float3 paint = o.coat * 0.92 + 0.012; int m = (int)(hit.y + 0.5);
-    float3 second = Coat(frac(o.style * 23.7)), skin = lerp(float3(0.80, 0.52, 0.40), float3(0.16, 0.085, 0.055), pow(frac(o.style * 31.3), 1.8));
-    if (kind == 3) { paint *= 0.75 + 0.5 * noise(at3 * 9 + o.style * 40); if (m == 4) paint = float3(0.55, 0.03, 0.02); if (m == 3) paint = 0.01; }
-    else if (m == 1) paint = o.legs; else if (m == 2) paint = skin; else if (m == 3) paint = o.legs * 0.35 + float3(0.030, 0.018, 0.010); else if (m == 4) paint = second;
-    else if (m == 5) paint = Day == 7 ? 0.012 : Day == 4 ? float3(0.02, 0.22, 0.06) : Cold > 0.5 ? Coat(frac(o.style * 23.7 + 0.31)) : float3(0.62, 0.48, 0.27);
-    else if (m == 6) paint = lerp(float3(0.035, 0.020, 0.012), float3(0.42, 0.26, 0.10), pow(frac(o.style * 17.9), 2.5));
-    else if (m == 7) paint = kind == 2 && at3.z < 0.2 ? 0.5 : 0.62; else if (m == 8) paint = Coat(frac(o.style * 41.1)) * 0.8 + 0.03; else if (m == 9) paint = 0.72; else if (m == 10) paint = float3(0.52, 0.016, 0.014);
-    else if (m == 13) paint = skin * 0.22; else if (m == 11) paint = float3(0.015, 0.11, 0.050); else if (m == 12) paint = float3(0.62, 0.34, 0.03);
-    if (kind == 0 && m == 0 && Cold > 0.5) paint *= 0.92 + 0.16 * step(0.012, abs(at3.y)) * step(0, at3.x);
+    // Where two things meet, a pixel has some of both.
+    float3 colour = 0; float both = Beside.y != hit.y && !mirrored ? 0.5 * saturate(1 - Beside.x / (cone2 * s * 0.8)) : 0; int m = 0;
+    [loop] for (int w = both > 0.03 ? 1 : 0; w >= 0; w--)
+    {
+    float3 paint = o.coat; m = (int)((w ? Beside.y : hit.y) + 0.5);
+    float3 second = Coat(own(7)), skin = lerp(float3(0.80, 0.50, 0.36), float3(0.20, 0.105, 0.066), pow(own(8), 2.6));
+    if (kind == 3) { paint = lerp(paint, dot(paint, 0.333), 0.2) * (0.62 + 0.38 * noise(at3 * 9 + o.style * 40) + 0.38 * noise(at3 * 45)) * lerp(1.25, 0.8, smoothstep(0.25, 0.50, at3.z)); if (m == 4) paint = float3(0.42, 0.05, 0.035); if (m == 3) paint = 0.012; }
+    else if (kind < 3)
+    {
+        static const float3 Trousers[4] = { float3(0.060, 0.058, 0.066), float3(0.050, 0.070, 0.110), float3(0.120, 0.070, 0.042), float3(0.130, 0.115, 0.090) };
+        static const float3 Fur = float3(0.60, 0.54, 0.45), Linen = float3(0.66, 0.60, 0.49), Leather = float3(0.155, 0.075, 0.034);
+        float fine = smoothstep(0.022, 0.010, cone2 * s); // Far away nobody sees a stitch.
+        float3 z = at3 - Head; z.xy = float2(z.x * Nod.y + z.y * Nod.x, z.y * Nod.y - z.x * Nod.x); z /= 1 + 0.20 * Child;
+        if (m == 0)
+        {
+            bool front2 = at3.x > Pelvis.x + 0.03; float to2 = lerp(Pelvis.y, Chest.y, saturate((at3.z - Pelvis.z) / 0.4)), y = abs(at3.y - to2);
+            float up = at3.z - Hem;
+            // Woven at the hem and at the cuffs, a belt, and buttons.
+            if (Wear == 0 || Wear == 3) { if (own(3) < 0.45) paint = lerp(paint, Fur, smoothstep(0.062, 0.050, up)); else paint *= 1 - 0.35 * smoothstep(0.045, 0.035, up); }
+            if (Wear == 2 || Wear == 5) { paint = lerp(paint, second, smoothstep(0.018, 0.010, abs(up - 0.075))); if (Wear == 2) paint = at3.z < Waist ? paint * 0.80 : paint; }
+            if (Wear == 5 && at3.z < Waist && front2) paint = lerp(paint, Linen, smoothstep(0.012, 0, y - lerp(0.075, 0.135, saturate((Waist - at3.z) / 0.5))) * smoothstep(0.10, 0.12, up));
+            if (Wear == 5 && at3.z > Waist) paint = front2 && y < 0.035 ? Linen : paint * 0.55;
+            if (Wear == 4 && front2 && y < 0.030) paint = Linen;
+            if (Wear < 2 && at3.x > Pelvis.x) { paint *= 1 - 0.40 * smoothstep(0.012, 0.004, y) * fine; paint = lerp(paint, Leather, smoothstep(0.024, 0.016, length(float2(y - 0.030, frac(at3.z * 7.5) / 7.5 - 0.066))) * fine); }
+            if ((Wear == 0 && own(9) < 0.5) || Wear == 2 || Wear == 5) paint = lerp(paint, Leather, smoothstep(0.024, 0.017, abs(at3.z - Waist + 0.01)));
+            if (kind == 1 && o.gait > 0.5 && front2) paint = lerp(paint, Linen, smoothstep(0.125, 0.115, y) * step(at3.z, 1.13)); // Who sells wears an apron.
+            // Cuffs.
+            int nearest = length(at3 - Hand[0]) < length(at3 - Hand[1]) ? 0 : 1;
+            if (Wear < 3 && length(at3 - Hand[nearest]) < 0.080 && cone(at3, Elbow[nearest], Hand[nearest], 0.060, 0.056) < 0.006) paint = own(3) < 0.45 && Wear == 0 ? Fur : paint * 0.65;
+        }
+        else if (m == 1) paint = Trousers[(int)(own(10) * 3.99)]; else if (m == 3) paint = float3(0.072, 0.040, 0.024) * (0.7 + 0.8 * own(11));
+        else if (m == 2)
+        {
+            // Rosy cheeks, and eyes for those who come close.
+            paint = skin * lerp(1, float3(1.12, 0.78, 0.74), 0.75 * smoothstep(0.050, 0.015, length(float2(abs(z.y) - 0.066, z.z + 0.030))) * step(0, z.x));
+            paint *= lerp(1, 0.12, smoothstep(0.019, 0.011, length(float2(abs(z.y) - 0.046, (z.z - 0.010) * 0.8))) * step(0.05, z.x) * fine);
+        }
+        else if (m == 4) { paint = second; paint = lerp(paint, Wear == 2 ? o.coat * 0.7 : Linen, 0.75 * smoothstep(0.35, 0.50, abs(frac((at3.z + 0.35 * abs(at3.y)) * 9) - 0.5) * 1.6 - 0.12) * step(0.4, own(12)) * fine); }
+        else if (m == 5)
+        {
+            paint = Day == 7 ? 0.020 : Day == 4 ? float3(0.045, 0.190, 0.070) : Cold > 0.5 ? Coat(own(13)) * (own(2) < 0.5 || Child > 0.5 ? 1 : 0.55) : own(4) < 0.6 ? float3(0.56, 0.42, 0.21) : float3(0.11, 0.15, 0.085);
+            if (own(1) <= 0.62 && (Cold < 0.5 || own(2) >= 0.5) && Child < 0.5) paint = lerp(paint, second * 0.8, smoothstep(0.022, 0.016, abs(z.z - 0.112)) * step(length(z.xy), 0.150));
+            else paint = lerp(paint, second, 0.7 * smoothstep(0.020, 0.010, abs(z.z - 0.115)) * step(0.5, own(12)));
+        }
+        else if (m == 6) paint = lerp(float3(0.085, 0.048, 0.028), own(14) < 0.22 ? float3(0.42, 0.40, 0.37) : float3(0.36, 0.20, 0.080), pow(own(9), 1.7));
+        else if (m == 7) paint = kind == 2 && at3.z < 0.2 ? 0.42 : Fur; else if (m == 8) paint = float3(0.30, 0.165, 0.070) * (0.70 + 0.45 * step(0.5, frac(at3.z * 26))); else if (m == 9) paint = Linen; else if (m == 10) paint = float3(0.40, 0.030, 0.024); else if (m == 14) paint = Leather;
+        // Wool is never of one colour, and what is knitted has rows.
+        if (m != 2) paint = lerp(dot(paint, float3(0.3, 0.5, 0.2)), paint, 0.82) * 0.88; // Worn, and dyed with plants.
+        if (m != 2 && m != 3) paint *= 0.74 + 0.52 * noise(at3 * float3(26, 26, 17) + o.style * 90);
+        if (m == 5 || m == 4 || m == 6) paint *= 1 - 0.16 * fine * (0.5 + 0.5 * sin(at3.z * 118 + 1.5 * sin(at3.y * 60)));
+    }
+    else if (m == 11) paint = float3(0.015, 0.11, 0.050); else if (m == 12) paint = float3(0.62, 0.34, 0.03);
+    colour += paint * (w ? both : 1 - both);
+    }
+    float3 paint = colour;
 
     // The light of the town at their feet was worked out with it. Snow gives nearly all of it back, grass and stones only some.
     float3 foot = 0; float count = 1e-3;
     [unroll] for (int a = 0; a < 5; a++)
     {
-        float2 f = spot(seenAt(o.at + float3((a - 2) * 0.35, a & 1 ? 0.5 : -0.5, 0)).xy);
-        float4 w = WarmLit.SampleLevel(Clamp, f, 0); float ok = smoothstep(4, 1.5, abs(36 / max(w.a, 1e-3) - middle));
+        // Ice throws back a lamp here and a bulb there, and whoever skates across would change colour all the time: they get the light of the shore.
+        float3 there2 = kind == 2 ? float3(o.at.x * 0.6 + 5 + (a - 2) * 2.0, a & 1 ? 56.4 : 44.6, 0.1) : o.at + float3((a - 2) * 0.35, a & 1 ? 0.5 : -0.5, 0);
+        float2 f = spot(seenAt(there2).xy);
+        float4 w = WarmLit.SampleLevel(Clamp, f, 0); float ok = smoothstep(4, 1.5, abs(36 / max(w.a, 1e-3) - length(there2 - EyeAt)));
         float4 b = BulbLit.SampleLevel(Clamp, f, 0); b = float4(light(b.rgb), light1(b.a));
         foot += ok * (light(w.rgb) * Lamps + (b.w * Tone[3] + (Fires ? 0 : b.x * Tone[0] + b.y * Tone[1] + b.z * Tone[2])) * lerp(1, Lamps, 0.6)); count += ok;
     }
     bool snowy = Air == 0;
-    foot = foot / count * (snowy ? 1.15 : 5.0);
+    foot = foot / count * (snowy ? 1.15 : 5.0); foot = lerp(dot(foot, float3(0.3, 0.5, 0.2)), foot, 0.72); // From all sides it is whiter than where one lamp shines.
     float3 lamp = v.lamp; lamp.xy = float2(lamp.x * h.y + lamp.y * h.x, lamp.y * h.y - lamp.x * h.x);
     float3 day = SkyLit.SampleLevel(Clamp, spot(seenAt(o.at + float3(0, -0.4, 0)).xy), 0).rgb;
     float3 sky = lerp(lerp(Low, Top, 0.45), Low * (snowy ? 0.85 : 0.35), 0.5 - 0.5 * n.z) * fill;
     // How much sun gets to where they stand.
     float3 ground2 = light(day), dark = lerp(Low, Top, 0.4) * fill * (snowy ? 0.8 : 0.12);
     float sunlit = smoothstep(0.1, 0.8, (dot(ground2, 0.333) - dot(dark, 0.333)) / max(dot(tone, 0.333) * sun.z * (snowy ? 0.8 : 0.12), 1e-4));
-    float3 c = paint * (sky * open + tone * saturate(dot(n, ls)) * lerp(0.25, 1, sunlit) * 1.1 + foot * (0.34 + 2.1 * saturate(dot(n, lamp) * 0.8 + 0.2)) * lerp(0.7, 1, open));
+    float3 c = paint * (sky * open + tone * saturate(dot(n, ls) * 0.85 + 0.15) * lerp(0.25, 1, sunlit) * lerp(0.6, 1, open) + foot * (0.50 + 1.7 * saturate(dot(n, lamp) * 0.7 + 0.3) + 0.35 * saturate(-n.z)) * lerp(0.45, 1, open));
     // Wool and fur are bright at their edges, against the light.
-    float rim = pow(saturate(1 + dot(n, way)), 3);
+    float rim = 0.16 * pow(saturate(1 + dot(n, way)), 2);
     c += paint * rim * (sky * 0.9 + foot * 0.8 + tone * 0.5 * saturate(dot(way, ls)));
-    if (m == 9 && kind == 1) c += 0;
     float a2 = (mirrored ? cast * 0.42 * smoothstep(0.35, 0.6, Marks.SampleLevel(Clamp, uv, 0).g) * (0.7 + 0.3 * noise(p * float2(300, 90))) : cover) * front;
     [branch] if (a2 < 0.004) discard;
     // The breath of somebody in the cold.

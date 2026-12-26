@@ -290,8 +290,9 @@ public sealed partial class Remotes
 
     // ---- Buttons ----
 
-    private void Report(Link link, RemoteButton? button, bool fromWindows, RemoteButton? second = null)
+    private void Report(Link link, RemoteButton? button, bool fromWindows, RemoteButton? second = null, string? by = null)
     {
+        if (button is not null && link.Presses.Came(by ??= fromWindows ? "Windows" : "the helper", Environment.TickCount64) is { } news) Note(news); // Never which button.
         if (fromWindows) link.WindowsDelivers = true;
         if (button is not null) link.Heard(button.Value);
         if (button is not null && !link.Remote.Pressed) { link.Remote.Pressed = true; Changed?.Invoke(); }
@@ -344,6 +345,7 @@ public sealed partial class Remotes
     {
         Untrace(link);
         _traced[words[1]] = link;
+        link.Founds++;
         if (words.Length > 2) _tracedBefore[words[2]] = link;
     }
 
@@ -545,7 +547,7 @@ public sealed partial class Remotes
             if (_closed) return;
             Remote.Connected = d.ConnectionStatus == BluetoothConnectionStatus.Connected;
             _owner.Note(Remote.Connected ? "connected" : "connection lost");
-            if (Remote.Connected) { _connection++; SetUp(); }
+            if (Remote.Connected) { _connection++; Presses.Connected(Environment.TickCount64); SetUp(); Probe(); }
             else
             {
                 _owner.Report(this, null, WindowsDelivers); // Nothing stays held down.
@@ -650,6 +652,41 @@ public sealed partial class Remotes
         }
         private int _begun; // How often sound began.
 
+        /// <summary>When presses came and by which way, for the log.</summary>
+        public PressLog Presses { get; } = new();
+        /// <summary>How often the helper said that it follows this remote.</summary>
+        public int Founds { get; set; }
+        private int _answers; // How often the microphone said what it can do.
+        private const int ProbeMs = 2500, AnswerMs = 2000;
+        /// <summary>
+        /// A moment after a connection without a press, greets once more. A remote was silent for a while on 2026-12-26 after it had come back within the same second, and nothing told
+        /// whether the remote, Windows or the helper was deaf. The answer also shows the helper again which connection is this remote's. A microphone that doesn't answer is set up anew.
+        /// </summary>
+        private async void Probe()
+        {
+            var connection = _connection;
+            await Task.Delay(ProbeMs);
+            bool Same() => !_closed && connection == _connection && Remote.Connected;
+            for (var i = 0; i < 20 && Same() && (_setting || _greeting); i++) await Task.Delay(500);
+            if (!Same() || _setting || _greeting || _command is null || Voice.Waiting || Presses.Any) return;
+            var (founds, answers, helper) = (Founds, _answers, _owner.Helper.Ready && _keys.First > 0);
+            if (_owner._greeted is { } other && other != this && other._greeting) return; // One at a time.
+            _greeting = true;
+            try
+            {
+                if (helper) { _owner._greeted = this; await _owner.Helper.Expect(_keys.First, _keys.Last, Label).WaitAsync(Patience); }
+                if (Voice.Waiting) return;
+                Voice.Hello();
+                for (var i = 0; i < AnswerMs / 100 && Same() && (_answers == answers || helper && Founds == founds); i++) await Task.Delay(100);
+                if (!Same() || Voice.Waiting) return;
+                var (heard, followed) = (_answers != answers, !helper || Founds != founds);
+                _owner.Note($"no press yet, asked again: the microphone {(heard ? "answered" : "DID NOT ANSWER")}{(!helper ? "" : followed ? ", the helper heard it" : ", the helper HEARD NOTHING")}");
+                if (!heard) { Voice.Lost(); _done = false; } // The next look after it subscribes anew. A deaf helper is only noted: more greetings would not help it, and they keep the remote awake.
+            }
+            catch (Exception e) when (Expected(e)) { Debug.WriteLine(e); }
+            finally { _greeting = false; }
+        }
+
         private bool _greeting, _noKeys;
         private int _connection; // Counts how often it came back.
         private int _answered = -1; // The connection on which it answered the last greeting.
@@ -724,7 +761,7 @@ public sealed partial class Remotes
                 var parts = (await Soon(() => voice.Services[0].GetCharacteristicsAsync(mode))).Characteristics;
                 GattCharacteristic? Part(Guid id) => parts.FirstOrDefault(c => c.Uuid == id);
                 if (Part(VoiceCommand) is { } command && Part(VoiceSound) is { } sound && Part(VoiceControl) is { } control
-                    && await Listen(control, b => { _owner.Note("microphone: " + Convert.ToHexString(b)); Voice.OnControl(b, Environment.TickCount64); if (Voice.Waiting) _clock.Start(); }))
+                    && await Listen(control, b => { if (b is [0x0B, ..]) _answers++; _owner.Note("microphone: " + Convert.ToHexString(b)); Voice.OnControl(b, Environment.TickCount64); if (Voice.Waiting) _clock.Start(); }))
                 {
                     _command = command;
                     if (_owner.Helper.Ready) Greet(); // The buttons need no more than this, and each of the steps below takes the remote a while.
@@ -739,7 +776,7 @@ public sealed partial class Remotes
                 _services.Add(service);
                 foreach (var c in (await Soon(() => service.GetCharacteristicsAsync(mode))).Characteristics)
                     if (c.CharacteristicProperties.HasFlag(GattCharacteristicProperties.Notify))
-                        await Listen(c, b => { _owner.Note("key service: " + Convert.ToHexString(b)); if (RemoteButtons.TryReadTvKey(b, out var button)) _owner.Report(this, button, false); });
+                        await Listen(c, b => { _owner.Note("key service: " + Convert.ToHexString(b)); if (RemoteButtons.TryReadTvKey(b, out var button)) _owner.Report(this, button, false, by: "the key service"); });
             }
 
             var power = await Soon(() => _device.GetGattServicesForUuidAsync(GattServiceUuids.Battery, mode));

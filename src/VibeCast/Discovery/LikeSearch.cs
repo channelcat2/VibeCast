@@ -21,7 +21,7 @@ internal sealed class LikeSearch : Grid
 
     public LikeSearch(Action open, Action changed, Action done)
     {
-        Pad = new WordPad("Search for a title", "Results", 60, false, _ => done());
+        Pad = new WordPad("Search for a title", "Results", 60, false, _ => done()) { Keys = KeyField.Search };
         Pad.Changed += changed;
         _button = new Border
         {

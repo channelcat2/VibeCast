@@ -182,8 +182,8 @@ public sealed partial record PrizeWish(string Name)
 
     [GeneratedRegex(@"\b(?:like|similar to|in the style of|such as)\b (?!that\b|this\b|to\b)(.+)$")] private static partial Regex Similar();
     [GeneratedRegex(@"\b(?:under|less than|below|shorter than|at most|up to|within) (?:an? )?(\w+) (min\w*|hours?)( and a half)?\b")] private static partial Regex Under();
-    [GeneratedRegex(@"\b(?:some|something|any|a|an|the|me|us|give|show|find|get|make|want|would|like|i|we|to|play|for|watch|please|can|you|videos?|youtube|clips?|on|from|let|lets|s|pack|of|with)\b")] private static partial Regex Fillers();
-    [GeneratedRegex(@"^(?:(?:hey|ok|okay|please|can you|could you|i want|i'd like|i would like|we want|we'd like|give me|give us|show me|show us|find me|find us|find|make me|make us|get me|get us|let's play for|let's watch|play for|to watch|to see|some|a pack of|a pack with)\s+)+", RegexOptions.IgnoreCase)] private static partial Regex Polite();
+    [GeneratedRegex(@"\b(?:some|something|any|a|an|the|me|us|give|show|find|get|make|want|would|like|i|we|to|play|for|watch|please|can|you|videos?|youtube|clips?|on|from|let|lets|s|pack|tickets?|of|with)\b")] private static partial Regex Fillers();
+    [GeneratedRegex(@"^(?:(?:hey|ok|okay|please|can you|could you|i want|i'd like|i would like|we want|we'd like|give me|give us|show me|show us|find me|find us|find|make me|make us|get me|get us|let's play for|let's watch|play for|to watch|to see|some|a pack of|a pack with|a tickets? (?:to|for|of|with))\s+)+", RegexOptions.IgnoreCase)] private static partial Regex Polite();
     [GeneratedRegex(@"\b(?:(?:video|retro|console|computer|old|classic) )?games?\b|\bconsoles?\b|\bsomething to play\b|\b(?:good|best|fun|great|random)\b")] private static partial Regex GameWord();
     [GeneratedRegex(@"\b(?:between|before|until|till|after|since|from|and|early|late)\b|\b\d{2,4} ?s?\b|\b(?:seventies|eighties|nineties|noughties|aughts|two thousands)\b")] private static partial Regex YearWord();
     [GeneratedRegex(@"\b(?:that|which|have not|have|haven t|havent|never|played|unplayed|new)\b")] private static partial Regex PlayedWord();

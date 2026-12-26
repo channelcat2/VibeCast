@@ -15,7 +15,7 @@ internal sealed class FairPrizes(MainWindow window, Finds finds, Taste taste)
     private readonly PrizePool _pool = new(finds.Atlas, taste);
     private readonly Lazy<AtlasSearch> _names = new(() => new(finds.Atlas));
     private readonly Posters _posters = new(finds, window.Online);
-    private readonly Dictionary<int, FairPicture> _pictures = [];
+    private readonly Dictionary<(int Title, string App, bool Middle), FairPicture> _pictures = [];
     private Task<HashSet<int>>? _mine;
     private PlexServer? _mineOf;
 
@@ -83,6 +83,10 @@ internal sealed class FairPrizes(MainWindow window, Finds finds, Taste taste)
             named = [.. named.Where(n => on.ContainsKey(n.Title))];
         }
 
+        // They may be anywhere, but what is in the own library is worth saying. Nobody waits long for that.
+        var plex = titled && on is null && there.Any(t => t.Id == PrizeSources.Plex) ? Mine(ct) : null;
+        string At(int title) => on?.GetValueOrDefault(title) ?? (plex is { IsCompletedSuccessfully: true } p && p.Result.Contains(title) ? PrizeSources.Plex : "");
+
         // Words that say nothing to the map may still be a name, or something that videos are about.
         var vague = !planned && !wish.Clear && wish.Words.Length > 0 && wish.Kind == PrizeKind.Any;
         if (vague && titled) named.AddRange(_names.Value.Find(wish.Words, 8).Where(t => on is null || on.ContainsKey(t)).Select(t => (t, "")));
@@ -132,8 +136,10 @@ internal sealed class FairPrizes(MainWindow window, Finds finds, Taste taste)
         var luck = new Random(shuffle);
         var worth = Ranks(titles.Select(t => _pool.Worth(t, rule) + (why.GetValueOrDefault(t, "").Length > 0 ? 0.06f : 0))).Concat(Ranks(videos.Select((v, i) => -(float)i))).Concat(Ranks(games.Select(g => Worth(g, rule, luck)))).Select(w => w + luck.NextSingle() * 0.01f).ToList();
         var rare = PrizeOdds.Rate(worth);
+        if (plex is { IsCompleted: false }) await Task.WhenAny(plex, Task.Delay(1500, ct));
+        ct.ThrowIfCancellationRequested();
         var best = planned && asked ? "the Assistant's choice" : "the search results";
-        var made = titles.Select((t, i) => OfTitle(t, rare[i], why.GetValueOrDefault(t, ""), _pool.Why(t, rule), on?.GetValueOrDefault(t) ?? "", on?.GetValueOrDefault(t) is { } a ? Of(a) : ""))
+        var made = titles.Select((t, i) => OfTitle(t, rare[i], why.GetValueOrDefault(t, ""), _pool.Why(t, rule), At(t), At(t) is { Length: > 0 } a ? Of(a) : ""))
             .Concat(videos.Select((v, i) => OfVideo(v, rare[titles.Count + i], i == 0 ? $"First in {best}" : $"Number {i + 1} in {best}")))
             .Concat(games.Select((g, i) => OfGame(g, rare[titles.Count + videos.Count + i], Why(g, rule)))).ToList();
         return (made, how, planned && asked ? plan!.Name : "", made.Count > 0 ? wrong : wrong ?? "Nothing fits that. Try fewer or other words.");
@@ -343,11 +349,15 @@ internal sealed class FairPrizes(MainWindow window, Finds finds, Taste taste)
         var f = finds[title];
         var genres = f.Atlas is { } a ? Enumerable.Range(0, finds.Atlas.Genres.Length).Where(g => (a.Genres >> g & 1) != 0).OrderByDescending(g => g == a.Main).Take(2).Select(g => finds.Atlas.Genres[g]) : [];
         var line = new[] { !f.Series && f.Atlas is { Minutes: > 0 } m ? Ui.Duration(m.Minutes * 60000L) : "" }.Concat(genres).Where(s => s.Length > 0).ToList();
-        if (!_pictures.TryGetValue(title, out var picture))
-            _pictures[title] = picture = new(async ct => await _posters.LoadAsync(title, true, ct) is { } p ? FairArt.Poster(p) : await _posters.LoadAsync(title, false, ct) is { } small ? FairArt.Poster(small) : null);
+        var mark = MarkOf(app);
+        FairPicture Picture(bool middle)
+        {
+            if (_pictures.TryGetValue((title, app, middle), out var there)) return there;
+            return _pictures[(title, app, middle)] = new(async ct => (await _posters.LoadAsync(title, true, ct) ?? await _posters.LoadAsync(title, false, ct)) is { } p ? await FairArt.Poster(p, mark, middle, ct) : null);
+        }
         return new()
         {
-            Key = $"title:{title}", Name = f.Found?.Title ?? f.Name, Title = title, Rarity = rarity, Colour = f.Colour, Why = why, Reason = reason, App = app, Code = f.PlexId.Length > 0 ? f.PlexId : "", Picture = picture, Poster = ct => _posters.LoadAsync(title, true, ct),
+            Key = $"title:{title}", Name = f.Found?.Title ?? f.Name, Title = title, Rarity = rarity, Colour = f.Colour, Why = why, Reason = reason, App = app, Code = f.PlexId.Length > 0 ? f.PlexId : "", Picture = Picture(false), Middle = Picture(true), Mark = mark, Poster = ct => _posters.LoadAsync(title, true, ct),
             Detail = string.Join("   ·   ", new[] { f.Series ? "Series" : "Film", f.Year > 0 ? f.Year.ToString() : "" }.Concat(line).Append(name.Length > 0 ? app == PrizeSources.Plex ? "In your Plex" : $"On {name}" : "").Where(s => s.Length > 0)),
             Kind = f.Series ? CraneKindOf.Series : CraneKindOf.Film, Year = f.Year > 0 ? f.Year : null, Story = f.Found?.Overview ?? "", Line = string.Join(" · ", line),
         };
@@ -356,17 +366,22 @@ internal sealed class FairPrizes(MainWindow window, Finds finds, Taste taste)
     /// <summary>The one that another VibeCast means, or null when this one doesn't know it.</summary>
     public Prize? OfCode(string code, Rarity rarity) => code.Length > 0 && finds.Atlas.OfPlex(code) is >= 0 and var i ? OfTitle(i, rarity) : null;
 
+    /// <summary>The sign of an app, or of the console of a game.</summary>
+    private FairMark? MarkOf(string app, string console = "") => FairMark.Of(app, window.Plugins.Apps.FirstOrDefault(a => a.Id == app)?.Look, console);
+
     private Prize OfGame(PlayPrize g, Rarity rarity, string reason)
     {
+        var mark = MarkOf(g.App, g.Game.Detail);
         var r = new Random(g.Game.Title.Sum(c => c));
         Vector3 colour = new(0.10f + r.NextSingle() * 0.3f, 0.20f + r.NextSingle() * 0.4f, 0.35f + r.NextSingle() * 0.5f);
         async Task<BitmapSource?> Load(CancellationToken ct) => g.Game.Picture is null ? null : await g.Game.Picture(480, ct);
+        FairPicture Picture(bool middle) => new(async ct => await FairArt.Game(await Load(ct), g.Game.Title, g.Game.Detail, colour, mark, middle, ct));
         return new()
         {
             Key = $"game:{g.App}:{g.Game.Id}", Name = g.Game.Title, Video = g.Pick, Start = window.Guide.Starts(g.Pick), Rarity = rarity, Colour = colour, Reason = reason, App = g.App, Poster = Load, Box = async ct => await Load(ct) is { } box ? FairArt.Jpeg(box) : null,
             Kind = CraneKindOf.Game, Year = g.Game.Year, Story = g.Game.About, Line = g.Game.Detail,
             Detail = string.Join("   ·   ", new[] { "Game", g.Game.Detail, g.Game.Year?.ToString() ?? "", g.Game.Genre }.Where(s => s.Length > 0)),
-            Picture = new(async ct => await FairArt.Game(await Load(ct), g.Game.Title, g.Game.Detail, colour, ct)),
+            Mark = mark, Picture = Picture(false), Middle = Picture(true),
         };
     }
 
@@ -374,7 +389,9 @@ internal sealed class FairPrizes(MainWindow window, Finds finds, Taste taste)
     {
         var r = new Random(v.Title.Sum(c => c));
         Vector3 colour = new(0.35f + r.NextSingle() * 0.5f, 0.15f + r.NextSingle() * 0.35f, 0.25f + r.NextSingle() * 0.5f);
+        var mark = MarkOf(PrizeSources.YouTube);
         async Task<BitmapSource?> Load(CancellationToken ct) => v.Picture is null ? null : await v.Picture(480, ct);
-        return new() { Key = $"video:{v.Id}", Name = v.Title, Video = v, Start = window.Guide.Starts(v), Rarity = rarity, Colour = colour, Kind = CraneKindOf.Video, Year = v.Year, Story = v.About, Line = v.Detail, Reason = reason, App = PrizeSources.YouTube, Detail = string.Join("   ·   ", new[] { "Video", v.Detail }.Where(s => s.Length > 0)), Poster = Load, Picture = new(async ct => await FairArt.Video(await Load(ct), v.Title, v.Detail, colour, ct)) };
+        FairPicture Picture(bool middle) => new(async ct => await FairArt.Video(await Load(ct), v.Title, v.Detail, colour, mark, middle, ct));
+        return new() { Key = $"video:{v.Id}", Name = v.Title, Video = v, Start = window.Guide.Starts(v), Rarity = rarity, Colour = colour, Kind = CraneKindOf.Video, Year = v.Year, Story = v.About, Line = v.Detail, Reason = reason, App = PrizeSources.YouTube, Detail = string.Join("   ·   ", new[] { "Video", v.Detail }.Where(s => s.Length > 0)), Poster = Load, Mark = mark, Picture = Picture(false), Middle = Picture(true) };
     }
 }

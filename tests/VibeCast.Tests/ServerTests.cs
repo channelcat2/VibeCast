@@ -37,8 +37,8 @@ public sealed class RunningServer : IAsyncLifetime
             var port = Random.Shared.Next(10_000, 30_000);
             if (!Given.TryAdd(port, true)) continue;
             // Something else may be there, or Windows may have set it aside.
-            try { using var l = new TcpListener(IPAddress.Loopback, port); l.Start(); return port; }
-            catch (SocketException) when (tries < 100) { }
+            if (Free(port)) return port;
+            if (tries > 100) throw new IOException("No free port was found.");
         }
     }
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<int, bool> Given = [];
@@ -85,6 +85,23 @@ public sealed class RunningServer : IAsyncLifetime
         await p.WaitForExitAsync();
         p.Dispose();
         _process = null;
+        // Windows goes on listening for a program that has ended, for up to a tenth of a second and longer on a busy PC. The next server would find its port in use.
+        var port = int.Parse(Address.Split(':')[1]);
+        for (var since = Stopwatch.StartNew(); !Free(port);)
+        {
+            if (since.Elapsed > TimeSpan.FromMinutes(1)) throw new TimeoutException($"Port {port} is still in use a minute after the server was stopped.");
+            await Task.Delay(10);
+        }
+    }
+
+    /// <summary>Whether a server could start there. It listens on both addresses of this PC.</summary>
+    private static bool Free(int port)
+    {
+        foreach (var at in new[] { IPAddress.Loopback, IPAddress.IPv6Loopback })
+            try { using var l = new TcpListener(at, port); l.Start(); }
+            catch (SocketException e) when (e.SocketErrorCode is not (SocketError.AddressNotAvailable or SocketError.AddressFamilyNotSupported)) { return false; }
+            catch (SocketException) { } // A PC without IPv6.
+        return true;
     }
 
     public async Task DisposeAsync()

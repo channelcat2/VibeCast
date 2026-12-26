@@ -35,7 +35,7 @@ public partial class MainWindow
         get
         {
             if (_closing || Over.IsOpen || Aside || Saver.On || _opening.Arriving || Carded || _playback.Active || _playback.Ending) return false;
-            if (_keyboard.IsOpen && _keyboard.Kind.Length > 0) return false;
+            if (_keyboard.IsOpen && _keyboard.Kind is not ("" or "search" or "url")) return false;
             if (_home.Covering) return _home.Sheet is null or PlanesScreen;
             if (_web.Active) return _web.ShowsOwn;
             if (_atHome) return _home.Sheet is null or PlanesScreen;

@@ -81,7 +81,9 @@ To come home from anywhere, choose **Home** in the quick menu, press Home on a C
 
 ## Search
 
-**Search**, at the top of the home page, finds films, series and YouTube videos at once. Type with the arrows and OK, or on a keyboard.
+**Search**, at the top of the home page, finds films, series and YouTube videos at once. Type with the arrows and OK, or on a keyboard. Titles that fit what you typed so far are beside the keys.
+
+The keys fit what a box is for. For an email address there are **@** and whole endings such as **@gmail.com**, which complete what you typed. Codes and phone numbers have digits, and web addresses have **https://** and **.com**. With a controller, X or □ deletes, and Start is Enter. Y or △ writes a space, or an @ in an email address.
 
 A film or series opens a page with its scores, reviews, cast, trailer and every service that has it: your own Plex first, then subscriptions, then stores with their prices. The prices come from [JustWatch](https://www.justwatch.com), for the country Windows is set to. VibeCast can't see what you already bought in a store.
 
@@ -97,7 +99,7 @@ A bar comes up at the bottom, with what belongs to it right above. Left and Righ
 - **Party** is your own character. Invite friends here, see what is next, and send emojis. See [Watch together](server.md#watch-together).
 - **What is on** has the name of the film, game or app you are in, with **Pause**, its subtitles, audio and settings. On the home page it is what you can continue.
 - **Search** looks for films, series and videos.
-- **Settings** has the volume, [Update VibeCast](install.md), the theme, [profiles](profiles.md), all settings and exit. Go to the volume and press Left or Right, or OK to mute. A small sign on **Settings** says that an update is ready.
+- **Settings** has the volume, all settings, the theme, [profiles](profiles.md), exit and [Update VibeCast](install.md). Go to the volume and press Left or Right, or OK to mute. A small sign on **Settings** says that an update is ready.
 
 ## Settings worth a look
 

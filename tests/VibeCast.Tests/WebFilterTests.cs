@@ -171,4 +171,47 @@ public class WebFilterTests(HeadlessEdge edge) : IClassFixture<HeadlessEdge>
         Assert.Equal("[0,1]", got.GetProperty("slow").GetRawText());
         Assert.Equal(0, got.GetProperty("afresh").GetInt32()); // Another filter or preset begins again with all it can do.
     }
+
+    /// <summary>The next video in the same player asks for its own filter, and doesn't keep the one of the video before.</summary>
+    [Fact]
+    public async Task EachVideoAsksForItsOwn()
+    {
+        var got = await Run("""
+            let id = 'one';
+            window.__vibecastWhich = () => ({ video: id, series: 'UC1' });
+            run();
+            const drew = await wait(shows);
+            window.quiet = true;
+            id = 'two';
+            const asked = await wait(() => heard.at(-1).of?.video === 'two');
+            const before = shows();
+            window.__vibecastFilter.rest();
+            await new Promise(r => setTimeout(r, 600));
+            const none = shows(), count = heard.filter(m => m.size).length;
+            window.quiet = false;
+            id = 'one';
+            const back = await wait(() => heard.at(-1).works) && await wait(shows);
+            return { drew, first: heard[0].of, asked, before, none, count, back, failed: heard.filter(m => m.failed).length };
+            """);
+        Assert.Equal("""{"drew":true,"first":{"video":"one","series":"UC1"},"asked":true,"before":false,"none":false,"count":2,"back":true,"failed":0}""", got.GetRawText());
+    }
+
+    /// <summary>What YouTube's player says about itself is all that is asked. The channel counts only once it belongs to the same video.</summary>
+    [Fact]
+    public async Task KnowsTheVideoAndItsChannel()
+    {
+        await using var page = await edge.Open("youtube", CancellationToken.None);
+        await page.Go("https://www.youtube.com/watch?v=dQw-1_x"); // Answered from the samples.
+        for (var i = 0; i < 200 && await page.Evaluate("location.hostname.endsWith('youtube.com') && document.readyState === 'complete'") != "true"; i++) await Task.Delay(50);
+        await page.Evaluate("""
+            document.querySelector('#movie_player')?.remove();
+            window.p = Object.assign(document.createElement('div'), { id: 'movie_player', getVideoData: () => ({ video_id: 'dQw-1_x' }), getPlayerResponse: () => ({ videoDetails: { videoId: window.other || 'dQw-1_x', channelId: 'UCabc' } }) });
+            document.body.append(p);
+            history.replaceState(null, '', '/watch?v=dQw-1_x'), 0
+            """);
+        await page.Evaluate($"{Source("which.js")}; 0");
+        Assert.Equal("""{"video":"dQw-1_x","series":"UCabc"}""", await page.Evaluate("window.__vibecastWhich()"));
+        Assert.Equal("""{"video":"dQw-1_x","series":null}""", await page.Evaluate("window.other = 'before', window.__vibecastWhich()"));
+        Assert.Equal("""{"video":null,"series":null}""", await page.Evaluate("history.replaceState(null, '', '/feed/you'), window.__vibecastWhich()"));
+    }
 }

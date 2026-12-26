@@ -351,8 +351,8 @@ public sealed class ChipRow : StackPanel
         chip.MouseLeftButtonUp += (_, e) =>
         {
             e.Handled = true;
+            Focus(Children.IndexOf(chip)); // First, so that the light doesn't start at the chip it was on last.
             Clicked?.Invoke();
-            Focus(Children.IndexOf(chip));
             chip.Activate();
         };
         if (HoverFocus) chip.MouseEnter += (_, _) => { if (!Pointer.Hidden) Focus(Children.IndexOf(chip)); };

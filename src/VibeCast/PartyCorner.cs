@@ -217,6 +217,7 @@ public sealed class PartyCorner
         if (WebApp.All.FirstOrDefault(a => a.Id == item.App) is not { } app || Together.Address(item, at) is not { } url) { Tell("This VibeCast may need an update for it"); return; }
         _web = new WebHost(_shelf) { Viewer = () => _window.Settings.Now, MayFocus = () => false, Subtitles = _window.Settings.Subtitles, OnlyFilm = true };
         _web.Failed += _ => Tell("Picture-in-picture isn't available right now");
+        _web.NotLoaded += () => Tell($"{app.Name} isn't responding");
         _in.Children.Add(_web);
         _own.UpdateLayout();
         _web.Refused += (_, _, _) => Tell($"{app.Name} won't play this here");

@@ -396,9 +396,9 @@ if only == ["cat"]:
         q = bpy.context.preferences.addons["cycles"].preferences; q.compute_device_type = os.environ["GPU"]; q.get_devices(); c.device = "GPU"
         for d in q.devices: d.use = d.type == os.environ["GPU"]
     u, v, _ = seen((CATX, -.30, SC + .07)); ww, hh = r.resolution_x, r.resolution_y; k = ww / 3840; X, Y = round(u * ww / k) - 268, round(v * hh / k) - 104
-    from cat import HEADS, TAILS
-    boxes = dict(whole=(X, Y, 448, 192), head=(X + 110, Y + 50, 128, 128), tail=(X + 242, Y + 90, 192, 96)); (work / "cat.json").write_text(json.dumps(boxes)); pick = [int(q) for q in os.environ["PICK"].split(",")] if os.environ.get("PICK") else None
-    for i, (part, how) in enumerate([("whole", {})] + [("head", q) for q in HEADS] + [("tail", q) for q in TAILS]):
+    from cat import EARS, TAILS
+    boxes = dict(whole=(X, Y, 448, 192), ear=(X + 186, Y + 46, 96, 80), tail=(X + 200, Y + 108, 144, 80)); (work / "cat.json").write_text(json.dumps(boxes)); pick = [int(q) for q in os.environ["PICK"].split(",")] if os.environ.get("PICK") else None
+    for i, (part, how) in enumerate([("whole", {})] + [("ear", q) for q in EARS] + [("tail", q) for q in TAILS]):
         if pick and i not in pick: continue
         x, y, w, h = boxes[part]; r.border_min_x, r.border_max_x, r.border_min_y, r.border_max_y = x * k / ww, (x + w) * k / ww, 1 - (y + h) * k / hh, 1 - y * k / hh; cat.pose(**how)
         for g in ("fire", "lamps", "bulbs", "day"): on(g); render(work, f"cat{i}-{g}", samples)

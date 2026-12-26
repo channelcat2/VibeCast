@@ -36,6 +36,13 @@ internal static class SurroundOutput
             return (Find(client, Format(output)) is not null, false);
         });
 
+    /// <summary>What Windows sends to its output now, for the log.</summary>
+    public static string Tell() =>
+#if DEBUG
+        Dev.Surround is { } fake ? $"{(fake.On ? 8 : 2)} channels, pretended" :
+#endif
+        Default() is { } output && Try("reading the output", () => Format(output)) is { } now ? SoundFormat.Tell(now) : "nothing";
+
     /// <summary>The output that has to be put back. Null when there is none, or when somebody has chosen another format in Windows since: then theirs stays.</summary>
     public static string? Owed(Settings settings)
     {

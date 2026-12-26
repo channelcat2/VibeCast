@@ -58,6 +58,50 @@ public class TitleRatingsTests
         Assert.Null(Pick(new("Schindler's List", false, 1993, 195, 0), Film("a", "List", 1993, 90)));
     }
 
+    /// <summary>Netflix often does not say how long an episode is.</summary>
+    [Fact]
+    public void YearsAndSeasonsTellSeriesOfOneNameApartWithoutALength()
+    {
+        TitleFound[] lupin = [new("fr", "Lupin", true, 2021, 45, 3, 25), Show("3rd", "Lupin the 3rd", 1971, 6, 25), new("ph", "Lupin (2007)", true, 2007, 45, 1, 95), Show("tv", "Arsène Lupin", 1971, 2, 55)];
+        Assert.Equal("fr", Pick(new("Lupin", true, 2023, 0, 3), lupin));
+        Assert.Equal("fr", Pick(new("Lupin", true, 2026, 0, 4), lupin)); // A part that the catalog does not have yet.
+        Assert.Equal("ph", Pick(new("Lupin", true, 2007, 0, 1, 95), lupin));
+        Assert.Null(Pick(new("Lupin", true, 2015, 0, 1), lupin));
+        Assert.Null(Pick(new("Lupin", true, 2023, 90, 3), lupin));
+        // Two that fit.
+        Assert.Null(Pick(new("Kingdom", true, 2020, 0, 2), Show("a", "Kingdom", 2019, 2, 45), Show("b", "Kingdom (2014)", 2014, 3, 43)));
+        // The other may be three seasons in one.
+        Assert.Null(Pick(new("Sample", true, 2024, 0, 3), Show("a", "Sample", 2021, 3, 45), new("b", "Sample", true, 2018, 25, 1, 60)));
+        TitleFound[] shameless = [Show("us", "Shameless (US)", 2011, 11, 60), Show("uk", "Shameless", 2004, 11, 90)];
+        Assert.Equal("us", Pick(new("Shameless (U.S.)", true, 2020, 0, 11), shameless));
+        Assert.Null(Pick(new("Shameless (U.S.)", true, 2020, 0, 11), shameless[1], Show("x", "Shameless", 2017, 1, 45)));
+        Assert.Null(Pick(new("Pluto", true, 2023, 0, 1, 8), new TitleFound("th", "Pluto", true, 2024, 45, 1, 12)));
+    }
+
+    [Fact]
+    public void ANameMayHaveMoreWordsElsewhere()
+    {
+        foreach (var name in new[] { "SAS: Rogue Heroes", "SAS Rogue Heroes", "SAS - Rogue Heroes" })
+        {
+            Assert.Equal("a", Pick(new("Rogue Heroes", true, 2025, 0, 2), Show("a", name, 2022, 2, 59), Show("b", "Heroes", 2006, 4, 43)));
+            Assert.Equal("a", Pick(new(name, true, 2025, 58, 2), Show("a", "Rogue Heroes", 2022, 2, 59)));
+        }
+        Assert.Equal("a", Pick(new("Rogue Heroes", true, 2025, 0, 2), Show("a", "SAS: Rogue Heroes", 2022, 3, 59))); // One more has been announced.
+        var heroes = Show("a", "SAS: Rogue Heroes", 2022, 2, 59);
+        Assert.Null(Pick(new("Rogue Heroes", true, 2025, 0, 2), heroes, Show("b", "Marvel: Rogue Heroes", 2023, 2, 24)));
+        Assert.Null(Pick(new("Rogue Heroes", true, 2025, 0, 2), heroes, Show("b", "Rogue Heroes", 1980, 1, 30))); // The very name is there, and does not fit.
+        Assert.Null(Pick(new("Rogue Heroes", true, 2025, 20, 2), heroes));
+        Assert.Null(Pick(new("Rogue Heroes", true, 2025, 0, 5), heroes));
+        Assert.Null(Pick(new("Rogue Heroes", true, 2022, 0, 1), Show("a", "The Making of: Rogue Heroes", 2022, 1)));
+        Assert.Null(Pick(new("Kingdom", true, 2022, 0, 6), Show("a", "Animal Kingdom", 2016, 6, 50)));
+        Assert.Null(Pick(new("Pluto", true, 2015, 0, 1), Show("a", "Destination: Pluto", 2015, 1, 8))); // One word without a length.
+        // An offshoot is not the series itself.
+        Assert.Null(Pick(new("Sample: Germany", true, 2023, 50, 1), Show("a", "Sample", 2023, 1, 50)));
+        Assert.Equal("a", Pick(new("Trollhunters", true, 2016, 24, 1, 26), new TitleFound("a", "Trollhunters: Tales of Arcadia", true, 2016, 24, 1, 26)));
+        Assert.Equal("a", Pick(new("Sample", false, 2022, 117, 0), Film("a", "Sample: The Whole Story", 2022, 116), Film("b", "Sample: Behind the Scenes", 2022, 117)));
+        Assert.Null(Pick(new("Sample", false, 2022, 0, 0), Film("a", "Sample: The Whole Story", 2022, 116)));
+    }
+
     [Fact]
     public async Task OneBadTitleHoldsUpNoOther()
     {

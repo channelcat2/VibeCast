@@ -65,6 +65,10 @@ internal sealed class DiscoverScreen : Screen, ITakesSpeech
         _hub.Children.Add(CentredLabel(Ui.Label("How do you want to find something?", 40, bold: true)).Margin(0, 0, 0, 26));
         _hub.Children.Add(_choices);
         _hub.Children.Add(CentredLabel(_about).Margin(0, 22, 0, 0));
+        // Suggestions are still getting better while a service's history is being read.
+        var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        foreach (var app in WebApp.All)
+            if (window.Seen.ReadingWords(app.Id, app.Name, now) is { } reading) _hub.Children.Add(CentredLabel(Ui.Label(reading, 20, Ui.Dim)).Margin(0, 10, 0, 0));
         _hub.Opacity = 0;
         _info.Children.Add(_why.Margin(2, 0, 0, 6));
         _info.Children.Add(RatingMarks.Beside(_title, _rating));

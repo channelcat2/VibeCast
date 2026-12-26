@@ -8,14 +8,14 @@ namespace VibeCast;
 /// <summary>Writes a line of text on one of VibeCast's own pages: with the arrows, a controller or a real keyboard.</summary>
 public sealed class WordPad : StackPanel
 {
-    private static readonly string[] Letters = ["1234567890", "qwertyuiop", "asdfghjkl'", "zxcvbnm,.?"], Symbols = ["1234567890", "!?#$%&*()=", "+-_:;/\\\"'@", "áäçéñöüß€~"];
-
+    private const double Wide = 852; // Of a line of keys, without the gap after it.
     private readonly int _most;
     private readonly bool _names;
     private readonly string _empty, _enter;
     private readonly TextBlock _typed = Ui.Label("", 44, bold: true, maxWidth: 1400);
     private readonly StackPanel _keys = new();
     private readonly List<ChipRow> _rows = [];
+    private readonly KeyRows _places = new();
     private readonly Action<string> _done;
     /// <summary>After each letter, for a page that shows what fits so far.</summary>
     internal event Action? Changed;
@@ -39,7 +39,28 @@ public sealed class WordPad : StackPanel
     }
 
     /// <summary>What it is for, when that is not words, so that spoken text is written the way it is meant.</summary>
-    internal SpokenField Field { get; init; }
+    internal SpokenField Field => Keys switch { KeyField.Email or KeyField.Web or KeyField.Host => SpokenField.Address, KeyField.Code => SpokenField.Code, KeyField.Token or KeyField.Password => SpokenField.Secret, _ => SpokenField.Words };
+    /// <summary>The keys that are there.</summary>
+    internal KeyField Keys
+    {
+        get;
+        init
+        {
+            field = value;
+            _layout = KeyLayout.Of(value);
+            Lay();
+        }
+    }
+    /// <summary>Whole pieces of text on keys of their own, in place of those of this kind of box.</summary>
+    internal string[] Quick { init { _layout = _layout with { Quick = value }; Lay(); } }
+    private KeyLayout _layout = KeyLayout.Of(KeyField.Words);
+    private void Lay()
+    {
+        _row = _layout.Start + (_layout.Quick.Length > 0 ? 1 : 0);
+        Build();
+    }
+    /// <summary>What the upper button of a controller writes, or null.</summary>
+    internal string? North => _layout.Space ? " " : Keys == KeyField.Email ? "@" : null;
     internal SpokenBox Box => new(Field, text =>
     {
         (Real, _symbols, _row) = (false, false, _rows.Count - 1);
@@ -71,48 +92,84 @@ public sealed class WordPad : StackPanel
     {
         _keys.Children.Clear();
         _rows.Clear();
-        foreach (var line in _symbols ? Symbols : Letters)
+        _quick = null;
+        if (_layout.Quick is { Length: > 0 } quick)
+        {
+            _quick = Row();
+            var each = Math.Min(264, (Wide + 8) / quick.Length - 8);
+            foreach (var q in quick) Key(_quick, KeyLayout.Label(Text, q), () => Put(q), each, 20);
+        }
+        foreach (var line in _symbols ? _layout.Symbols : _layout.Lines)
         {
             var row = Row();
             foreach (var c in line) { var s = (_shift ? char.ToUpperInvariant(c) : c).ToString(); Key(row, s, () => Type(s), 78); }
         }
         var last = Row();
-        Key(last, "Shift", () => { _shift = !_shift; Build(); }, 122).Current = _shift;
-        Key(last, _symbols ? "abc" : "#+=", () => { _symbols = !_symbols; _shift = false; Build(); }, 104);
-        Key(last, "Space", () => Type(" "), 190);
-        Key(last, "Delete", Erase, 140);
-        Key(last, _enter, Enter, 256).Current = true;
+        var room = Wide;
+        if (_layout.Shift) Plain("Shift", () => { _shift = !_shift; Build(); }, 122).Current = _shift;
+        if (_layout.Symbols.Length > 0) Plain(_symbols ? "abc" : "#+=", () => { _symbols = !_symbols; _shift = false; Build(); }, 104);
+        if (_layout.Space) Plain("Space", () => Type(" "), 190);
+        if (Keys == KeyField.Email) Plain(".com", () => Type(".com"), 122);
+        Plain("Delete", Erase, _layout.Space ? 140 : 190);
+        Plain(_enter, Enter, room).Current = true;
         Paint();
+
+        Chip Plain(string label, Action act, double width) { room -= width + 8; return Key(last, label, act, width); }
 
         ChipRow Row()
         {
             var row = new ChipRow { HoverFocus = true };
-            row.Clicked += () => { _row = _rows.IndexOf(row); Real = false; Paint(); };
+            row.Clicked += () => { (_row, _column, Real) = (_rows.IndexOf(row), row.Index, false); Paint(); };
             _rows.Add(row);
             _keys.Children.Add(row);
             return row;
         }
     }
 
-    private static Chip Key(ChipRow row, string label, Action act, double width)
+    private ChipRow? _quick;
+    /// <summary>A quick key. An ending completes the address that is there.</summary>
+    private void Put(string quick)
     {
-        var chip = row.Add(label, act, 25);
+        var from = _offered ? "" : Text;
+        if (KeyLayout.Add(from, quick) is var made && made.Length > _most) return;
+        (Text, _offered) = (made, false);
+        Paint();
+    }
+
+    private static Chip Key(ChipRow row, string label, Action act, double width, double size = 25)
+    {
+        var chip = row.Add(label, act, size);
+        if (size < 25) ((TextBlock)chip.Child).VerticalAlignment = VerticalAlignment.Center;
+        chip.Height = 58; // The same with small letters.
         (chip.Width, chip.Padding, chip.Margin) = (width, new Thickness(0, 11, 0, 13), new Thickness(0, 0, 8, 8));
         ((TextBlock)chip.Child).HorizontalAlignment = HorizontalAlignment.Center;
         return chip;
     }
 
+    /// <summary>For checks: the line and place of the key in focus, and the text.</summary>
+    internal string Describe() => $"line {_row} key {_rows[_row].Index} \u201c{Text}\u201d";
+
     private string _told = "";
     private void Paint()
     {
         if (_told != Text) { _told = Text; Changed?.Invoke(); }
-        for (var i = 0; i < _rows.Count; i++)
-        {
-            _rows[i].Active = _active && i == _row;
-            if (i == _row) _rows[i].Focus(_column);
-        }
-        Write(_typed, Text, _empty);
+        if (_quick is not null) for (var i = 0; i < _layout.Quick.Length; i++) ((TextBlock)((Chip)_quick.Children[i]).Child).Text = KeyLayout.Label(Text, _layout.Quick[i]);
+        KeyRows.Light(_rows, _row, _column, _active);
+        Write(_typed, Tail(Text), _empty);
         if (_offered && _typed.Inlines.FirstInline is Run all) (all.Background, all.Foreground) = (Ui.Accent, Ui.OnAccent);
+    }
+
+    /// <summary>The end of a text that is too long for the box, for that is where one writes.</summary>
+    private string Tail(string text)
+    {
+        var room = (_typed.Parent as FrameworkElement)?.ActualWidth - 48 - 24 ?? 0; // Without the margins and the caret.
+        if (room <= 0 || Wide(text) <= room) return text;
+        var from = 1;
+        while (from < text.Length && Wide("…" + text[from..]) > room) from++;
+        return "…" + text[from..];
+
+        double Wide(string s) => new System.Windows.Media.FormattedText(s, System.Globalization.CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
+            new System.Windows.Media.Typeface(_typed.FontFamily, _typed.FontStyle, _typed.FontWeight, _typed.FontStretch), _typed.FontSize, Ui.Text, 1).WidthIncludingTrailingWhitespace;
     }
 
     /// <summary>What was typed, with the caret after it. An empty box has the caret at its start, before the words that say what goes there.</summary>
@@ -172,7 +229,7 @@ public sealed class WordPad : StackPanel
     {
         Real = false;
         if (b == PadButton.West) Erase();
-        else if (b == PadButton.North) Type(" ");
+        else if (b == PadButton.North) { if (North is { } sign) Type(sign); }
         else if (b == PadButton.Menu) Enter();
         else return false;
         return true;
@@ -190,7 +247,7 @@ public sealed class WordPad : StackPanel
             case Nav.Up or Nav.Down:
                 var to = _row + (key == Nav.Up ? -1 : 1);
                 if (to < 0 || to >= _rows.Count) return false;
-                _column = row.Index * _rows[to].Children.Count / row.Children.Count; // The last line has fewer, wider keys.
+                _column = _places.Lead(row, _rows[to]);
                 _row = to;
                 Sounds.Play(Cue.Move);
                 Paint();

@@ -45,6 +45,15 @@ public class PadInputTests
     }
 
     [Fact]
+    public void A_stick_held_to_one_side_and_not_quite_straight_stays_with_it()
+    {
+        var p = new PadPresses();
+        Assert.Equal([PadButton.Right], p.Next(new(0, 0.8f, 0.3f), 1000));
+        for (var t = 1010; t < 1370; t += 10) Assert.Empty(p.Next(new(0, 0.55f, 0.45f + (t % 30) / 100f), t));
+        Assert.Equal([PadButton.Right], p.Next(new(0, 0.55f, 0.75f), 1390));
+    }
+
+    [Fact]
     public void The_stick_and_the_cross_together_press_once()
     {
         var p = new PadPresses();

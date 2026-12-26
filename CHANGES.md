@@ -6,8 +6,44 @@ The app shows this list when a new version is ready, after an update, and under 
 - Play for it: the crane machines are really easy now. The claw nearly always gets something, often several films or games at once
 - Arcade: Bridge Walk works like the real ones. The claw can't carry the box, so lift one end after the other
 - Arcade: the claw hangs firmly on its cable, calms down much faster, and casts a soft shadow that shows how far back it is
+
+## 0.1.266
+- Remote: after it reconnects, VibeCast checks that it answers, and sets up its microphone again if it doesn't
+- Quick menu: Update VibeCast is the last button under Settings now
+- Holiday town: the people are drawn anew in the style of the houses, with long coats, shawls, aprons and knitted caps
+- Holiday town: people walk slower and more naturally, children go hand in hand with adults, and skaters glide
+- Play for it: starts with tickets that say what you play for. Card packs are now one of the seven games
+- Play for it: each prize shows the icon of its app, and a retro game shows its console
+- Play for it: OK held a little too long on a ticket no longer starts a game by itself
+- On-screen keyboard: the selection goes straight to the next key, and up and down keep their place, also with a stick held
+- Netflix and Crunchyroll: your watch history is read once, in about half an hour, and then remembered. Discover shows how far it is
+- Video filters: a filter now applies only to the video you're watching, and is remembered for it
+- Video filters: Applies to, in the filter menu, uses it for the whole series, the channel or the app. Off works for one episode too
+- Video filters: the filter you had for all videos is now set for the app, and Reset filter removes it
+- On-screen keyboard: its keys fit the box, such as @gmail.com and .com for an email, and digits for a code or phone number
+- On websites, the on-screen keyboard also has the keys for an email, web address, number or search
+- Search: titles that fit what you typed so far are beside the keys, one press away
+- Netflix: more titles have their rating, such as Lupin, and Rogue Heroes under its longer name
 - Arcade: rich new sounds for motors, claws, prizes, coins and buttons, and a tune and jingles for each machine
 - Arcade: sounds come from where they happen, with glass, echo and other players around you, also in surround
+
+## 0.1.265
+- Cable TV: choose a TV provider, each with its own channels, schedule and colors
+- Cable TV: networks of the 90s or 2000s, an antenna of the 70s and 80s, whole series in order, only films, or a bit of everything
+- Cable TV: channels have a rhythm like real TV, with kids in the morning and films in the evening
+- Cable TV: channels no longer begin everything at the same moments
+- Cable TV: commercials, when you want them, from YouTube. In a party everybody sees the same ones
+- Cable TV: commercials fit the channel, its viewers and its time, so Nickelodeon of the 90s has those of the 90s
+- Northern lights: the mountains look real now, with ridges, rock and snow that take the colors of the lights
+- Northern lights: a true night sky with the Big Dipper, fewer stars, each as bright as it really is, and a soft Milky Way
+- YouTube: 5.1 also plays when the TV or receiver is switched on after VibeCast
+- YouTube: the player shows 5.1 surround beside the channel, and Details says why a video plays in stereo
+- Fireside: the cat now sleeps curled up with its nose under its tail
+- Fireside: the cat breathes, and once in a while an ear or the tip of its tail moves
+- Streaming apps: when a page doesn't load, a screen says what is wrong and has Try again, Home and Details
+- Streaming apps: that screen tells whether your internet is down or only the service isn't responding
+- Streaming apps: the page is tried again by itself, with growing pauses, and fades in once it loads
+- Streaming apps: a page that crashes or stops responding can be opened again from the same screen
 
 ## 0.1.264
 - Play for it: videos and games you win always open, also with a large library of retro games

@@ -75,8 +75,8 @@ public sealed class PadPresses
     private static uint Stick(float x, float y, uint was)
     {
         var (ax, ay) = (Math.Abs(x), Math.Abs(y));
-        // Near the diagonal it stays with the direction it has.
-        var across = (was & (1u << (int)PadButton.Left | 1u << (int)PadButton.Right)) != 0 ? ax * 1.3f > ay : (was & Directions) != 0 ? ax > ay * 1.3f : ax > ay;
+        // It stays with the direction it has, up to well past the diagonal: a thumb that holds it to the right rarely holds it straight.
+        var across = (was & (1u << (int)PadButton.Left | 1u << (int)PadButton.Right)) != 0 ? ax * 1.9f > ay : (was & Directions) != 0 ? ax > ay * 1.9f : ax > ay;
         if ((across ? ax : ay) < (was != 0 ? Straight : Tilted)) return 0;
         return 1u << (int)(across ? x < 0 ? PadButton.Left : PadButton.Right : y < 0 ? PadButton.Up : PadButton.Down);
     }

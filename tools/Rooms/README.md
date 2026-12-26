@@ -10,7 +10,7 @@ It needs Python with Blender as a module (`pip install bpy`), and numpy, scipy, 
 2. `python finish.py fire <work>/fire.raw ../../src/VibeCast/Themes` puts 192 moments of it into one picture.
 3. `python cabin.py <work> 2560 40` builds the room and renders its light, one group at a time: fire, lamps, small lamps, window. Then `python finish.py cabin <work> ../../src/VibeCast/Themes`.
 4. `python outside.py <work> ../../src/VibeCast/Themes 1100 20` makes the forest behind the window.
-5. `python cabin.py <work> 3840 300 cat`, then `python finish.py cat <work> ../../src/VibeCast/Themes`, after step 3. This renders the cat (`cat.py`) in 57 poses into one picture: all of it, then its head and its tail as they move. `fireside.hlsl` lays them over the room and decides when something moves. `GPU=OPTIX` in front makes it a matter of minutes. `PICK=0,12` renders only some poses, by their number.
+5. `python cabin.py <work> 3840 300 cat`, then `python finish.py cat <work> ../../src/VibeCast/Themes`, after step 3. This renders the cat (`cat.py`) in 32 poses into one picture: all of it, then its ears and its tail as they move. `fireside.hlsl` lays them over the room and decides when something moves. `GPU=OPTIX` in front makes it a matter of minutes. `PICK=0,12` renders only some poses, by their number.
 
 **Arcade**
 

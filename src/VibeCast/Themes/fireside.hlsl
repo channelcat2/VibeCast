@@ -62,50 +62,46 @@ float3 outside(float2 u, float t, float px)
 
 // ---- The cat ----
 
-struct Sleeper { float2 at; float inside, ear, turned, tail; int pose; };
+struct Sleeper { float2 at; float inside, ear, tail; int side; };
 
-/// What the cat does at this moment. It breathes, and now and then an ear twitches, the end of its tail rises, or it lays its head down the other way.
+/// What the cat does at this moment. It sleeps, curled up, and breathes. Now and then an ear twitches or the end of its tail stirs, and that is all.
 /// Time is cut into pieces, and chance says for each whether something happens in it, when and how much, so that it never repeats.
 Sleeper sleeper(float2 at, float t)
 {
-    Sleeper s; s.at = (at - CatBox.xy) / CatBox.zw * float2(448, 192); s.inside = 0; s.ear = s.turned = s.tail = 0; s.pose = 0;
+    Sleeper s; s.at = (at - CatBox.xy) / CatBox.zw * float2(448, 192); s.inside = 0; s.ear = s.tail = 0; s.side = 0;
     float2 e = min(s.at, float2(448, 192) - s.at); s.inside = min(smoothstep(1, 14, min(e.x, e.y)), smoothstep(1, 90, s.at.x)); if (s.inside <= 0) return s;
-    // The head: each piece of time has a side that it lies on.
-    float n = floor(t / 53), r = hash1(n + 3.7), u = t - n * 53 - 6 - 40 * r, way = u / (2.0 + 1.2 * hash1(n + 8.1)); way = saturate(way); way = way * way * way * (way * (way * 6 - 15) + 10);
-    s.turned = lerp(step(0.5, hash1(n - 1 + 0.31)), step(0.5, hash1(n + 0.31)), way);
-    // An ear, once or twice, quickly back and slower to the front.
-    float n1 = floor(t / 11), a = t - n1 * 11 - 1 - 8 * hash1(n1 + 5.3), twice = step(0.55, hash1(n1 + 6.7)); float2 j = float2(a, a - 0.34); j = smoothstep(0, 0.07, j) * smoothstep(0.30, 0.09, j);
-    s.ear = max(j.x, j.y * 0.8 * twice) * (0.45 + 0.55 * hash1(n1 + 9.9)) * step(hash1(n1 + 2.2), 0.55) * saturate(1 - 30 * min(s.turned, 1 - s.turned)); s.pose = (s.turned > 0.5 ? 2 : 0) + (hash1(n1 + 4.4) > 0.5 ? 1 : 0);
-    // The end of the tail, and sometimes once more after it.
-    float n2 = floor(t / 29), b = t - n2 * 29 - 1 - 22 * hash1(n2 + 1.9), again = step(0.45, hash1(n2 + 7.3)), slow = 0.75 + 0.7 * hash1(n2 + 3.1); float2 k = float2(b, b - 1.05 * slow) / slow; k = smoothstep(0, 0.45, k) * smoothstep(1.55, 0.50, k);
-    s.tail = max(k.x, k.y * 0.55 * again) * (0.35 + 0.65 * hash1(n2 + 6.1)) * step(hash1(n2 + 4.9), 0.62);
+    // An ear, a little back and slower to the front again.
+    float n = floor(t / 23), a = t - n * 23 - 1 - 19 * hash1(n + 5.3);
+    s.ear = smoothstep(0, 0.16, a) * smoothstep(0.95, 0.20, a) * (0.4 + 0.5 * hash1(n + 9.9)) * step(hash1(n + 2.2), 0.6); s.side = hash1(n + 4.4) > 0.5 ? 1 : 0;
+    // The end of the tail, out over the cushion and back.
+    float m = floor(t / 41), slow = 1.3 + 0.6 * hash1(m + 3.1), b = (t - m * 41 - 1 - 32 * hash1(m + 1.9)) / slow;
+    s.tail = smoothstep(0, 1.1, b) * smoothstep(3.4, 1.5, b) * (0.45 + 0.55 * hash1(m + 6.1)) * step(hash1(m + 4.9), 0.65);
     // Breath: in, a bit slower out, and a rest. Its side rises most, and its head a little.
-    float p = frac(t / 3.7 + 0.35 * noise(float2(t * 0.05, 17))), breath = smoothstep(0, 0.42, p) * smoothstep(0.95, 0.42, p) * (0.75 + 0.5 * noise(float2(t * 0.08, 31)));
-    float2 q = (s.at - float2(286, 100)) / float2(105, 62), h = (s.at - float2(171, 108)) / float2(42, 40); float side = exp(-dot(q, q) * 1.1), low = smoothstep(176, 120, s.at.y);
-    s.at += breath * low * (float2(-q.x * 0.9, 2.9) * side + float2(0, 0.7) * exp(-dot(h, h))); return s;
+    float p = frac(t / 4.3 + 0.35 * noise(float2(t * 0.05, 17))), breath = smoothstep(0, 0.42, p) * smoothstep(0.95, 0.42, p) * (0.75 + 0.5 * noise(float2(t * 0.08, 31)));
+    float2 q = (s.at - float2(312, 98)) / float2(84, 54), h = (s.at - float2(232, 108)) / float2(40, 40); float side = exp(-dot(q, q) * 1.1), low = smoothstep(150, 104, s.at.y);
+    s.at += breath * low * (float2(-q.x * 0.8, 2.5) * side + float2(0, 0.6) * exp(-dot(h, h))); return s;
 }
 
-/// One field of the picture of the cat: 0 is the whole cat, then come its heads and its tails.
+/// One field of the picture of the cat: 0 is the whole cat, then come its ears, five for each, and its tail.
 float3 field(int light_, int i, float2 u)
 {
-    float2 at = float2(light_ % 2, light_ / 2) * float2(1024, 1184), size = i == 0 ? float2(448, 192) : i < 33 ? float2(128, 128) : float2(192, 96);
-    if (i > 32) at += float2((i - 33) % 5 * 192, 704 + (i - 33) / 5 * 96); else if (i > 0) at += float2((i - 1) % 8 * 128, 192 + (i - 1) / 8 * 128);
-    return light(Cat.SampleLevel(Clamp, (at + clamp(u, 0.5, size - 0.5)) / float2(2048, 2368), 0).rgb);
+    float2 at = float2(light_ % 2, light_ / 2) * float2(1024, 512), size = i == 0 ? float2(448, 192) : i < 11 ? float2(96, 80) : float2(144, 80);
+    if (i > 10) at += float2((i - 11) % 7 * 144, 272 + (i - 11) / 7 * 80); else if (i > 0) at += float2((i - 1) * 96, 192);
+    return light(Cat.SampleLevel(Clamp, (at + clamp(u, 0.5, size - 0.5)) / float2(2048, 1024), 0).rgb);
 }
 float edge(float2 u, float2 size) { float2 e = min(u, size - u); return smoothstep(1, 9, min(e.x, e.y)); }
+
+/// What a part that is moved this far changes. Before its first field comes the cat at rest.
+float3 moved(int light_, float3 rest, int first, float k, float2 u) { int i = (int)k; float3 a = rest; if (i > 0) a = field(light_, first + i - 1, u); return lerp(a, field(light_, first + i, u), k - i) - rest; }
 
 /// The light on the cat and around it, instead of that on the empty room.
 float3 asleep(Sleeper s, int light_, float3 room)
 {
     if (s.inside <= 0) return room;
-    float3 c = field(light_, 0, s.at); float2 h = s.at - float2(110, 50), l = s.at - float2(242, 90); float on = edge(h, float2(128, 128)), end = edge(l, float2(192, 96));
-    [branch] if (on > 0 && s.ear + s.turned > 0)
-    {
-        float k = s.ear > 0 ? s.ear * 5 : s.turned * 11; int i = min((int)k, s.ear > 0 ? 4 : 10), first = 13 + s.pose * 5; // Before the first of a twitch comes the head as it lies.
-        float3 a = s.ear > 0 ? field(light_, i == 0 ? (s.turned > 0.5 ? 12 : 1) : first + i - 1, h) : field(light_, 1 + i, h), b = field(light_, s.ear > 0 ? first + i : 2 + i, h); c = lerp(c, lerp(a, b, k - i), on);
-    }
-    [branch] if (end > 0 && s.tail > 0) { float k = s.tail * 23; int i = min((int)k, 22); c = lerp(c, lerp(field(light_, 33 + i, l), field(light_, 34 + i, l), k - i), end); }
-    return lerp(room, c, s.inside);
+    float3 rest = field(light_, 0, s.at), c = rest; float2 h = s.at - float2(186, 46), l = s.at - float2(200, 108); float on = edge(h, float2(96, 80)), end = edge(l, float2(144, 80));
+    [branch] if (on > 0 && s.ear > 0) c += on * moved(light_, rest, 1 + s.side * 5, min(s.ear * 5, 4.999), h);
+    [branch] if (end > 0 && s.tail > 0) c += end * moved(light_, rest, 11, min(s.tail * 21, 20.999), l);
+    return lerp(room, max(c, 0), s.inside);
 }
 
 // ---- The fire ----

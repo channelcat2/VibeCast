@@ -650,7 +650,7 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
     if (!pass.account || !whose) return;
     await vibecastSeenGently({
       whose, when: h => Date.parse(h.date_played) || 0, stop: () => document.hidden, note: what => note(what, ''),
-      load: async at => { const all = (await ask('{account}/watch-history', { page_size: 100, page: at + 1 })).data || []; return { items: all, end: all.length < 100 }; },
+      load: async at => { const a = await ask('{account}/watch-history', { page_size: 100, page: at + 1 }), all = a.data || []; return { items: all, total: a.total, end: all.length < 100 }; },
       async tell(items) {
         const found = new Map(); // By series, the latest first.
         for (const h of items) {
@@ -666,6 +666,8 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
       },
     });
   }
+
+  setTimeout(() => { if (watched()) tellSeen(); }, 60000); // A film that is on has started well before.
 
   const genres = [['Action', 'action'], ['Fantasy', 'fantasy'], ['Comedy', 'comedy'], ['Romance', 'romance'], ['Adventure', 'adventure'], ['Drama', 'drama'], ['Sci-fi', 'sci-fi'], ['Slice of life', 'slice of life'], ['Sports', 'sports'], ['Supernatural', 'supernatural'], ['Thriller', 'thriller']];
   // ---- What goes on, for the home page of VibeCast ----
