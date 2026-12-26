@@ -188,7 +188,7 @@ public sealed class VoiceSearch
         else if (Asks(heard.Trim(), sound)) return;
         if (asked.Kind is SpokenKind.Search or SpokenKind.Open or SpokenKind.Home or SpokenKind.Settings) _window.Over.Close();
         // Somebody has the assistant, and gets a plain search: it is said why.
-        var alone = asked.Kind != SpokenKind.Search ? null : _lost ? "The Assistant stopped over an error, so this is a search" : Helper is { CanSuggest: { } can } && !can() ? "The Assistant isn't set up, so this is a search. Set it up in Settings > Assistant" : null;
+        var alone = asked.Kind != SpokenKind.Search ? null : _lost ? "The Assistant stopped over an error, so this is a search" : Helper is { CanSuggest: { } can } && !can() ? "The Assistant isn't set up, so this is a search. Set it up in Settings > Plugins" : null;
         Say(asked.Kind == SpokenKind.Search ? $"“{asked.Words}”" : heard.Trim(), alone ?? (asked.App is { } app ? AppLook.All.First(l => (l.App?.Id ?? "plex") == app).Name : ""), alone is null ? 1800 : 4500);
         var resume = _resume;
         _resume = null;

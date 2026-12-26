@@ -237,8 +237,8 @@ internal sealed partial class FairScreen : Screen, ITakesSpeech
         (_sub.Text, _sub.Visibility) = (line, line.Length > 0 ? Visibility.Visible : Visibility.Collapsed);
         var plays = _at is At.Rip or At.Game;
         // In a game it stands in the corner, where it covers nothing.
-        (_signBox.HorizontalAlignment, _signBox.VerticalAlignment, _signBox.Margin, _signBox.Padding, _signBox.Background, _signBox.CornerRadius) = plays ? (HorizontalAlignment.Left, VerticalAlignment.Top, new Thickness(Side - 40, 22, 0, 0), new Thickness(24, 10, 26, 13), HintBack, new CornerRadius(20)) : (HorizontalAlignment.Center, VerticalAlignment.Top, new Thickness(0, 112, 0, 0), default(Thickness), (Brush?)null, default(CornerRadius));
-        (_head.FontSize, _sub.FontSize, _sub.MaxWidth) = plays ? (28, 20, 420) : (44, bad ? 30 : 23, 1500);
+        (_signBox.HorizontalAlignment, _signBox.VerticalAlignment, _signBox.Margin, _signBox.Padding, _signBox.Background, _signBox.CornerRadius) = plays ? (HorizontalAlignment.Left, VerticalAlignment.Top, new Thickness(Side - 40, 22, 0, 0), new Thickness(24, 10, 26, 13), HintBack, new CornerRadius(20)) : (HorizontalAlignment.Center, VerticalAlignment.Top, new Thickness(0, bad ? 92 : 112, 0, 0), bad ? new Thickness(34, 8, 34, 14) : default, bad ? HintBack : null, bad ? new CornerRadius(24) : default); // Two lines reach over the tickets, so they need a ground of their own.
+        (_head.FontSize, _sub.FontSize, _sub.MaxWidth) = plays ? (28, 20, 420) : (44, bad ? 30 : 23, bad ? 1640 : 1500);
         _sub.Foreground = bad ? Warns : Ui.Text;
         foreach (var t in new[] { _head, _sub }) (t.HorizontalAlignment, t.TextAlignment) = plays ? (HorizontalAlignment.Left, TextAlignment.Left) : (HorizontalAlignment.Center, TextAlignment.Center);
     }

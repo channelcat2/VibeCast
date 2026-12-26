@@ -59,17 +59,19 @@ internal sealed class FairPrizes(MainWindow window, Finds finds, Taste taste)
     {
         var first = await FitsAsync(wish, shuffle, help, ct);
         if (first.All.Count > 0) return first;
+        (Filled Of, string Says)? best = null;
         if (wish.Asked.Length > 0)
             foreach (var (looser, says) in wish.Looser())
-                if (await FitsAsync(looser, shuffle, false, ct) is { All.Count: >= PrizeOdds.PackSize } found)
-                {
-                    VlcEngine.Log($"fair: nothing fit a wish for {wish.Kind}, so {found.All.Count} others came in its place");
-                    return found with { How = first.How, Said = first.Said, Wrong = $"{first.Wrong} {says}" };
-                }
-        VlcEngine.Log($"fair: nothing was found for a wish for {wish.Kind}");
-        return first with { Wrong = first.Wrong is Nothing or NoGame ? $"{first.Wrong} Try fewer or other words." : first.Wrong };
+            {
+                var found = await FitsAsync(looser, shuffle, false, ct);
+                if (found.All.Count > (best?.Of.All.Count ?? 0)) best = (found, says);
+                if (found.All.Count >= PrizeOdds.PackSize) break;
+            }
+        VlcEngine.Log($"fair: nothing fit a wish for {wish.Kind}, and {best?.Of.All.Count ?? 0} others came in its place");
+        if (best is { } b) return b.Of with { How = first.How, Said = first.Said, Wrong = $"{first.Wrong} {b.Says}" };
+        return first with { Wrong = first.Wrong switch { Nothing or NoGame => $"{first.Wrong} Try fewer or other words.", NotThere => $"{first.Wrong} Choose more under Prizes from, or try other words.", _ => first.Wrong } };
     }
-    private const string Nothing = "Nothing was found that fits that.", NoGame = "None of your games fit that.";
+    private const string Nothing = "Nothing was found that fits that.", NoGame = "None of your games fit that.", NotThere = "Nothing where your prizes come from fits that.";
 
     /// <returns>No prizes when nothing fits, with the reason.</returns>
     private async Task<Filled> FitsAsync(PrizeWish wish, int shuffle, bool help, CancellationToken ct)
@@ -150,8 +152,8 @@ internal sealed class FairPrizes(MainWindow window, Finds finds, Taste taste)
         if (titled && titles.Count + videos.Count + games.Count is < PrizeOdds.PackSize and var short_ && on is { Count: > 0 })
         {
             // Better the nearest there is than half a pack, and it is said.
-            wrong ??= short_ == 0 ? "Nothing there fits that exactly, so these are what comes closest." : $"Only {short_} fit exactly. The others come closest.";
             titles = [.. titles.Concat(await Task.Run(() => _pool.Fill(new(wish.Name) { Kind = wish.Kind == PrizeKind.Video ? PrizeKind.Any : wish.Kind, Light = wish.Light, Tense = wish.Tense, Hidden = wish.Hidden, Think = wish.Think }, 16, shuffle, on.Keys.ToHashSet()), ct)).Distinct()];
+            if (titles.Count > 0) wrong ??= short_ == 0 ? "Nothing there fits that exactly, so these are what comes closest." : $"Only {short_} fit exactly. The others come closest.";
         }
         var why = named.GroupBy(n => n.Title).ToDictionary(g => g.Key, g => g.First().Why);
 
@@ -165,7 +167,7 @@ internal sealed class FairPrizes(MainWindow window, Finds finds, Taste taste)
         var made = titles.Select((t, i) => OfTitle(t, rare[i], why.GetValueOrDefault(t, ""), _pool.Why(t, rule), At(t), At(t) is { Length: > 0 } a ? Of(a) : ""))
             .Concat(videos.Select((v, i) => OfVideo(v, rare[titles.Count + i], i == 0 ? $"First in {best}" : $"Number {i + 1} in {best}")))
             .Concat(games.Select((g, i) => OfGame(g, rare[titles.Count + videos.Count + i], Why(g, rule)))).ToList();
-        return new(made, how, planned && asked ? plan!.Name : "", made.Count > 0 ? wrong : wrong ?? Nothing, said);
+        return new(made, how, planned && asked ? plan!.Name : "", made.Count > 0 ? wrong : wrong ?? (on is null ? Nothing : NotThere), said);
     }
     private const int Enough = 12;
 

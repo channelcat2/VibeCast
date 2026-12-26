@@ -96,7 +96,7 @@ internal sealed partial class FairScreen
             _pack = k;
             Enter(At.Home, scene);
             // Both count: that nobody understood it, and that something else came in its place.
-            var how = filled.How == Helped.Failed ? $"{filled.Said ?? "The Assistant didn't answer."} This was found by its words only." : filled.Wrong is null ? How(filled.How) : "";
+            var how = filled.How == Helped.Failed ? $"{filled.Said ?? "The Assistant didn't answer."}{(filled.Wrong is null ? " This was found by its words only." : "")}" : filled.Wrong is null ? How(filled.How) : "";
             var line = $"{how} {filled.Wrong}".Trim();
             Head("Your ticket is ready", line, bad: filled.How == Helped.Failed || filled.Wrong is not null);
             if (filled.How == Helped.Failed || filled.Wrong is not null) find.Aloud(line);
