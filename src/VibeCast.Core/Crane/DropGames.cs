@@ -142,8 +142,8 @@ public sealed class TakoyakiGame : DropGame
     private void Place()
     {
         var p = Next();
-        var t = FormOf(p, CraneForm.Plush) == CraneForm.Plush ? Toy(p, 0.20f * SizeOf(p)) : Box(p, new Vector3(0.062f, 0.088f, 0.036f) * SizeOf(p), 150);
-        t.Body.Put(_stage + new Vector3(0, t.Toy is null ? t.Half.Y + 0.001f : t.High * 0.5f, 0), Quaternion.CreateFromAxisAngle(Vector3.UnitY, 0.25f));
+        var t = FormOf(p, CraneForm.Plush) == CraneForm.Plush ? Toy(p, 0.20f * SizeOf(p)) : Box(p, Sized(p, new Vector3(0.062f, 0.088f, 0.036f) * SizeOf(p)), 150);
+        t.Put(_stage + new Vector3(0, t.Toy is null ? t.Half.Y + 0.001f : t.High * 0.5f, 0), Quaternion.CreateFromAxisAngle(Vector3.UnitY, 0.25f));
         _prize = t;
     }
 
@@ -166,7 +166,7 @@ public sealed class TakoyakiGame : DropGame
         if (begins)
         {
             // The balls of the last try roll away, and the hollows are dealt anew.
-            foreach (var t in Things.Where(t => t.Prize is null && !Loaded.Contains(t)).ToList()) { World.Remove(t.Body); Things.Remove(t); }
+            foreach (var t in Things.Where(t => t.Prize is null && !Loaded.Contains(t)).ToList()) Remove(t);
             _counted.Clear();
             Balls = 3;
             return true;
@@ -204,7 +204,7 @@ public sealed class TakoyakiGame : DropGame
         _open += Dt;
         if (_open is > 0.5f and < 0.85f) _flap.Spin = new(0, 0, -MathF.PI / 2 / 0.35f);
         _flap.At = _stage + new Vector3(-0.10f, -0.008f, 0) + Vector3.Transform(_flap.Middle, _flap.Turn);
-        if (_open > 0.5f) _prize?.Body.Wake();
+        if (_open > 0.5f) foreach (var s in _prize?.Limbs ?? []) s.Wake();
         if (_open < 2.2f || _prize is { Won: false } && _open < 5) return;
         _flap.Put(_stage + new Vector3(-0.10f, -0.008f, 0), Quaternion.Identity);
         _open = 0;
@@ -215,7 +215,7 @@ public sealed class TakoyakiGame : DropGame
     {
         if (!_fresh || Stage != CraneStage.Ready || Since < 0.5f) return;
         _fresh = false;
-        if (_prize is { } old) { World.Remove(old.Body); Things.Remove(old); }
+        if (_prize is { } old) Remove(old);
         Deal();
         Place();
         Events.Add(new(CraneNote.Refill, _prize!.Body.At, 0, _prize));
@@ -281,7 +281,7 @@ public sealed class SweetsGame : DropGame
     private CraneThing Treat()
     {
         var p = Next();
-        return FormOf(p, CraneForm.Capsule) == CraneForm.Box ? Box(p, new Vector3(0.030f, 0.043f, 0.015f) * SizeOf(p), 210, 0.34f) : Capsule(p, 0.027f * SizeOf(p), ColourOf(p.Rarity), 170, 0.2f, 0.0016f);
+        return FormOf(p, CraneForm.Capsule) == CraneForm.Box ? Box(p, Sized(p, new Vector3(0.030f, 0.043f, 0.015f) * SizeOf(p)), 210, 0.34f) : Capsule(p, 0.027f * SizeOf(p), ColourOf(p.Rarity), 170, 0.2f, 0.0016f);
     }
 
     protected override void Fill()
@@ -290,7 +290,7 @@ public sealed class SweetsGame : DropGame
         for (var i = 0; i < Sweets_; i++) Sweet().Body.Put(new(Between(-w, w), 0.07f + i * 0.004f, Between(-0.10f, Edge - 0.02f)), Any());
         for (var i = 0; i < Prizes_; i++) Treat().Body.Put(new(-w + 0.03f + (i + 0.5f) * (2 * w - 0.06f) / Prizes_, 0.52f + 0.02f * i, 0.075f), Any());
         for (var i = 0; i < 900; i++) { Push(); Arm.Close(1); Arm.Hang(Carriage, default); World.Step(); }
-        foreach (var t in Things.Where(t => t.Body.At.Y < -0.02f).ToList()) { World.Remove(t.Body); Things.Remove(t); }
+        foreach (var t in Things.Where(t => t.Body.At.Y < -0.02f).ToList()) Remove(t);
         while (Things.Count(t => t.Prize is not null) < 3) Treat().Body.Put(new(Between(-w, w), 0.16f, 0.05f), Any());
         Load();
         for (var i = 0; i < 100; i++) { Push(); Arm.Close(1); Arm.Hang(Carriage, default); World.Step(); }
@@ -334,8 +334,10 @@ public sealed class SweetsGame : DropGame
     }
     protected override void After()
     {
-        foreach (var t in Things) if (t.Body.At.Y < -0.7f && t.Won) { World.Remove(t.Body); Things.Remove(t); break; }
-        if (Stage != CraneStage.Ready || Since < 0.6f || Things.Count(t => t.Prize is not null && !t.Won) >= Prizes_) return;
+        foreach (var t in Things) if (t.Body.At.Y < -0.7f && t.Won) { Remove(t); break; }
+        if (Stage != CraneStage.Ready || Since < 0.6f) return;
+        if (Things.Count(t => t.Prize is not null && !t.Won) >= Prizes_) { Full(); return; }
+        if (!Refills) return;
         // The next one comes down behind, so it takes its time to the edge.
         var made = Treat();
         made.Body.Put(new(Between(-0.2f, 0.2f), 0.24f, -0.06f), Any());

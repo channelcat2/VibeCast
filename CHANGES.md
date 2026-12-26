@@ -8,6 +8,14 @@ The app shows this list when a new version is ready, after an update, and under 
 - Quick menu: films and videos go on while it is open, and Pause is the first button. Games still pause
 - Quick menu: the volume and Update VibeCast are under Settings now, one press away
 
+## 0.1.258
+- Arcade: the button takes you into the arcade behind the home page, up to the machines, and Home brings you back the same way
+- Arcade: the machines have running lights, mascots, coin doors and painted cabinets, and the toys are soft and flop about
+- Arcade: claws grip like real ones, firmly only now and then. The menu sets how strong, and brings back the landing marker
+- Arcade: a machine is no longer refilled while you play, and falling toys and boxes sound cleaner
+- Play for it: in the crane games films are VHS, DVD, Blu-ray or 4K cases by their age, and easier to grab
+- Northern lights: the trees are true spruces now, with snow on their boughs, light from the sky and a little wind
+
 ## 0.1.257
 - Video store: you walk through it now. Up and Down walk, Left and Right turn to a shelf, and OK takes the box in front of you
 - Video store: boxes look like the real ones, as VHS, DVD, Blu-ray or 4K depending on the year of the film

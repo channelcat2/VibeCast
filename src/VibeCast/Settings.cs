@@ -167,6 +167,12 @@ public sealed class Settings
     [Personal] public Dictionary<string, int> CraneToys { get; set; } = [];
     /// <summary>The machine that was played last.</summary>
     [Personal] public string? CraneLast { get; set; }
+    /// <summary>How the claws in the arcade hold, and in one of how many tries they hold on all the way when it is as in a real one.</summary>
+    [Personal] public Core.CraneGrip CraneGrip { get; set; } = Core.CraneGrip.Real;
+    [Personal] public int CraneOnce { get; set; } = 6;
+    /// <summary>Whether a circle shows where the claw comes down, and whether won toys are replaced before one leaves the machine.</summary>
+    [Personal] public bool CraneRing { get; set; }
+    [Personal] public bool CraneRefill { get; set; }
     public bool CraneMusic { get; set; } = true;
     public bool CraneSounds { get; set; } = true;
 

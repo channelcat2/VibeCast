@@ -344,6 +344,7 @@ public sealed partial class Launcher : Grid
         var place = Ready(web, plugin, covered);
         if (_sheet is not null) { _theme.Held = false; return null; }
         _coming = true;
+        Uncover(); // Its shades may be gone, if somebody was on the way back from the arcade.
         return place;
     }
 
@@ -423,6 +424,7 @@ public sealed partial class Launcher : Grid
     public async void Arrive(int ms)
     {
         if (_sheet is not null) return; // Settings that were opened with it have a movement of their own.
+        if (_returns) { FlyIn(); return; }
         var turn = _sheetTurn;
         PageGoes(ms + 100);
         Step(_depth, 1, ms, from: Far);
@@ -1017,6 +1019,7 @@ public sealed partial class Launcher : Grid
         }
         if (_theme.Theme.Id == "arcade" && Kept.Theme == "arcade" && !ThemeView.Broken)
         {
+            CranePage.Ahead();
             var arcade = _topChips.Add(ArcadeScreen.Title, () => (_shell as MainWindow)?.ChooseArcade(), 22);
             (arcade.Only(ArcadeScreen.Shape).Padding, arcade.CornerRadius, arcade.Rest) = (new Thickness(13), new CornerRadius(27), Glassy);
         }

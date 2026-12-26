@@ -28,7 +28,7 @@ internal sealed record CraneSetup(CraneKind Kind, IReadOnlyList<CranePrize> Priz
     public int? Tries { get; init; }
     public Action? Ended { get; init; }
     /// <summary>From 0 for a machine as it stands in an arcade to 1 for one where hardly anybody goes away with nothing. It also gets easier by itself with each try that wins nothing.</summary>
-    public float Help { get; init; } = 0.35f;
+    public float Help { get; init; } = 0.7f;
     /// <summary>Whose turn it is, for a group. Asked before each try.</summary>
     public Func<string?>? Player { get; init; }
 }

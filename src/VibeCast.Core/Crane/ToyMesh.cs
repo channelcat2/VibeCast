@@ -5,7 +5,8 @@ namespace VibeCast.Core;
 
 /// <param name="Colour">Red, green, blue as they are written, and how long the fur is there, from 0 for none to 255.</param>
 [StructLayout(LayoutKind.Sequential)]
-public readonly record struct CraneVertex(Vector3 At, Vector3 Out, uint Colour);
+/// <param name="Bone">Of a toy: the piece it belongs to, the one it is sewn to there in the next 8 bits, and in the 8 after that how much it goes with that one, from 0 to 127 for half.</param>
+public readonly record struct CraneVertex(Vector3 At, Vector3 Out, uint Colour, uint Bone = 0);
 
 /// <summary>Triangles for the machines. Some meshes are only a pattern that the graphics card stretches, see PlaceThing in crane.hlsl.</summary>
 public sealed class CraneMesh(CraneVertex[] points, int[] corners)
@@ -160,7 +161,7 @@ public sealed class CraneMesh(CraneVertex[] points, int[] corners)
                     var n = Slope(blobs, p);
                     p -= n * Shape(blobs, p);
                     index[(z * ny + y) * nx + x] = points.Count;
-                    points.Add(new(p, n, Colour(blobs, p)));
+                    points.Add(new(p, n, Colour(blobs, p), Bones(toy, p)));
                 }
         void Side(int a, int b, int c, int d, bool turned)
         {
@@ -179,6 +180,20 @@ public sealed class CraneMesh(CraneVertex[] points, int[] corners)
                 }
         foreach (var b in blobs.Where(b => b.Hard)) Bead(b, points, corners);
         return new([.. points], [.. corners]);
+    }
+
+    /// <summary>Which pieces of the toy a place goes with. Around a seam it is some of both, so that the skin bends there.</summary>
+    private static uint Bones(ToyModel toy, Vector3 p)
+    {
+        Span<float> far = stackalloc float[toy.Bones];
+        far.Fill(9);
+        foreach (var b in toy.Blobs) if (!b.Hard) far[b.Bone] = Math.Min(far[b.Bone], Far(b, p));
+        var (one, two) = (0, -1);
+        for (var i = 1; i < far.Length; i++) if (far[i] < far[one]) one = i;
+        for (var i = 0; i < far.Length; i++) if (i != one && (i > 0 && toy.Seams[i - 1].To == one || one > 0 && toy.Seams[one - 1].To == i) && (two < 0 || far[i] < far[two])) two = i;
+        if (two < 0) return (uint)one;
+        var k = Math.Clamp((far[two] - far[one]) / 0.10f, 0, 1);
+        return (uint)one | (uint)two << 8 | (uint)(127 * (1 - k * k * (3 - 2 * k))) << 16;
     }
 
     private static Vector3 Slope(IReadOnlyList<Blob> all, Vector3 p)
@@ -216,7 +231,7 @@ public sealed class CraneMesh(CraneVertex[] points, int[] corners)
                 var (y, r) = MathF.SinCos((i / (float)up - 0.5f) * MathF.PI);
                 var (s, c) = MathF.SinCos(j * MathF.Tau / around);
                 var o = new Vector3(r * s, y, r * c);
-                points.Add(new((y > 0 ? b.B : b.A) + o * (y > 0 ? b.Rb : b.Ra), o, b.Colour & 0xFFFFFF));
+                points.Add(new((y > 0 ? b.B : b.A) + o * (y > 0 ? b.Rb : b.Ra), o, b.Colour & 0xFFFFFF, (uint)b.Bone));
             }
         for (var i = 0; i < up; i++) for (var j = 0; j < around; j++) { var p = from + i * (around + 1) + j; corners.AddRange([p, p + 1, p + around + 2, p, p + around + 2, p + around + 1]); }
     }
