@@ -512,6 +512,8 @@ internal static class Dev
                     case "words": w.Together.Talk.OnText(arg); break; // Into the messages, when they are open.
                     case "clip": // clip:aqz-KE-bpKQ opens that video of YouTube.
                         w.SwitchTo(WebApp.All.First(a => a.Id == "youtube"), new VibeCast.Core.WebPlace("youtube", arg, arg, "", null, 0, 0, 0)); await Task.Delay(300); break;
+                    case "prize": // prize:youtube,aqz-KE-bpKQ plays that as if it had been chosen on the page in front.
+                        w.Watch(new VibeCast.Core.WebPlace(arg.Split(',')[0], arg.Split(',')[1], "Prize", "", null, 0, 0, 0)); await Task.Delay(300); break;
                     case "react": w.React(); break;
                     case "gun": w.Together.Send(VibeCast.Core.Reaction.Gun); break; // Into the air.
                     case "emoji": w.Together.Send(arg); break;
