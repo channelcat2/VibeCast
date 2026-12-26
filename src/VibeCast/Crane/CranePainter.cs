@@ -40,7 +40,7 @@ internal struct CraneShape
 internal unsafe struct CraneFrameValues
 {
     public Matrix4x4 ViewProj;
-    public Vector4 Eye, Inside, GlowA, GlowB, Body, Aim, Shade, Fur, Place, RayX, RayY, RayZ;
+    public Vector4 Eye, Inside, GlowA, GlowB, Body, Aim, Shade, Fur, Place, RayX, RayY, RayZ, Claw;
     public fixed uint Marks[4];
     public fixed float RoomAt[32];
     public fixed float RoomGlow[32];

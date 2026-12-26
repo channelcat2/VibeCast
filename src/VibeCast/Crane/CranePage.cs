@@ -283,7 +283,7 @@ internal abstract class CranePage : Screen
     // ---- What the two pages do in their own way ----
 
     /// <summary>How the claws hold.</summary>
-    protected virtual CraneRules Rules => new();
+    protected virtual CraneRules Rules => new(CraneGrip.Easy);
     /// <summary>A setting of the machines was changed.</summary>
     protected void Changed() { Window.Settings.Save(); Scene?.Set(Rules, Window.Settings.CraneRing); }
     /// <summary>How many tries there are, or null.</summary>

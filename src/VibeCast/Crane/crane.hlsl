@@ -17,6 +17,7 @@ cbuffer Frame : register(b0)
     float4 Fur;     // Layers, a flash of light when something is won, how much it is one of those beside, and nothing.
     float4 Place;   // Where the machine stands in the room, and how large it is.
     float4 RayX, RayY, RayZ; // From the eye to the picture.
+    float4 Claw;    // The ends of the prongs, and how wide its shadow is when it is right over something.
     uint4 Marks;    // Which hollow of the takoyaki plate is which, two bits each.
     float4 RoomAt[8];   // The machines in the room, and half how wide they are.
     float4 RoomGlow[8];
@@ -127,6 +128,19 @@ float Lit(float3 p, float3 n)
     float all = 0;
     for (int k = 0; k < 12; k++) all += Above.SampleCmpLevelZero(Under, uv + Ring[k] * wide * Shade.xy, mine);
     return all / 12;
+}
+
+/// The claw's own soft shadow: how far away it is can be seen, but not to the centimetre. The lamps stand a little to the left and behind, so it falls a little
+/// to the right and to the front, less and less as the claw comes down, and it gets smaller and darker.
+float Hover(float3 p, float3 n)
+{
+    float h = Claw.y - p.y;
+    if (h < -0.03 * Shade.z) return 1;
+    float far = saturate(h / Shade.z);
+    float2 d = p.xz - Claw.xz - float2(0.13, 0.10) * max(h, 0);
+    float wide = Claw.w * (1 + 0.9 * far);
+    float dark = lerp(0.85, 0.70, far) * exp(-dot(d, d) / (wide * wide)) * smoothstep(-0.03 * Shade.z, 0.02 * Shade.z, h);
+    return 1 - dark * smoothstep(-0.5, 0.4, n.y);
 }
 
 /// How much of what is above is free, among the things of a heap.
@@ -647,7 +661,7 @@ float4 ShowThing(Solid i, bool front : SV_IsFrontFace) : SV_Target
     float3 n = normalize(i.N), v = normalize(Eye.xyz - i.P);
     Skin s = Painted(i, t, n);
     float lit = 1, open = 1;
-    if (Free == 0) { lit = Lit(i.P, n); open = Open(i.P, n); }
+    if (Free == 0) { lit = Lit(i.P, n); open = Open(i.P, n); s.Colour *= Hover(i.P, n); }
     float3 c = Light(i.P, n, v, s, lit, open);
     if (Free == 0) c += Ringed(i.P, n);
     return float4(min(c, 60), 1);
@@ -685,7 +699,7 @@ float4 ShowToy(Soft i) : SV_Target
     s.Colour = Lin(i.Colour.rgb);
     float alpha = 1;
     float lit = 1, open = 1;
-    if (Free == 0) { lit = Lit(i.P, n); open = Open(i.P, n); }
+    if (Free == 0) { lit = Lit(i.P, n); open = Open(i.P, n); s.Colour *= Hover(i.P, n); }
     if (hair < 0.02 && Layers == 0) { s.Rough = 0.12; s.Clear = 1; }
     else
     {
@@ -731,7 +745,7 @@ float4 ShowCup(Solid i, bool front : SV_IsFrontFace) : SV_Target
     s.Rough = 0.25; s.Clear = 1;
     s.Glow = t.Colour.rgb * 0.05;
     float lit = 1, open = 1;
-    if (Free == 0) { lit = Lit(i.P, n); open = Open(i.P, n); }
+    if (Free == 0) { lit = Lit(i.P, n); open = Open(i.P, n); s.Colour *= Hover(i.P, n); }
     float3 c = Light(i.P, n, v, s, lit, open);
     if (Free == 0) c += Ringed(i.P, n);
     return float4(c, 1);

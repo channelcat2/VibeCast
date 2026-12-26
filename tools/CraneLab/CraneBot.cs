@@ -13,11 +13,11 @@ internal static class CraneBot
         public int Stuck { get; set; }
     }
 
-    public static Result Play(CraneKind kind, int tries, float help, float miss, int seed, bool loud = false, IReadOnlyList<CranePrize>? prizesIn = null, CraneRules? rules = null)
+    public static Result Play(CraneKind kind, int tries, float help, float miss, int seed, bool loud = false, IReadOnlyList<CranePrize>? prizesIn = null, CraneRules? rules = null, bool middle = false)
     {
         var chance = new Random(seed + 100);
         var clock = Stopwatch.StartNew();
-        var game = CraneGame.Of(kind, prizesIn ?? [], prizesIn is not null, seed);
+        var game = CraneGame.Of(kind, prizesIn ?? [], prizesIn is not null, seed, rules);
         var (ids, stuck) = (new List<string>(), 0);
         var fill = clock.Elapsed.TotalMilliseconds;
         game.Help = help;
@@ -29,7 +29,7 @@ internal static class CraneBot
         for (var i = 0; i < tries; i++)
         {
             for (var k = 0; k < 150; k++) One(default);
-            var at = Aim(game, i, chance);
+            var at = Aim(game, i, chance, middle);
             at += new Vector2(chance.NextSingle() - 0.5f, chance.NextSingle() - 0.5f) * 2 * miss;
             if (loud) Console.WriteLine($"-- try {i} aims at {at}");
             played = false;
@@ -40,7 +40,7 @@ internal static class CraneBot
                 var near = d.Length() < 0.003f;
                 var go = near ? default : d / Math.Max(0.03f, d.Length());
                 var press = near && game.CarriageSpeed.Length() < 0.01f && k % 60 == 30;
-                if (press && game is DropGame) { at = Aim(game, i, chance) + new Vector2(chance.NextSingle() - 0.5f, chance.NextSingle() - 0.5f) * 2 * miss; }
+                if (press && game is DropGame) { at = Aim(game, i, chance, middle) + new Vector2(chance.NextSingle() - 0.5f, chance.NextSingle() - 0.5f) * 2 * miss; }
                 One(new(new(go.X, -go.Y), press && game.Stage == CraneStage.Steering));
                 if (loud && game.Stage != stage) { stage = game.Stage; var t = Target(game, i); Console.WriteLine($"   {stage} arm {game.TheArm.Tip} target {t?.Body.At} asleep {game.Things.Count(x => x.Body.Asleep)}/{game.Things.Count}"); }
             }
@@ -66,7 +66,7 @@ internal static class CraneBot
         _ => g.Things.FirstOrDefault(t => t.Prize is not null && !t.Won),
     };
 
-    static Vector2 Aim(CraneGame g, int i, Random chance)
+    static Vector2 Aim(CraneGame g, int i, Random chance, bool middle)
     {
         var t = Target(g, i);
         if (g is TakoyakiGame k) { var c = TakoyakiGame.At(Array.IndexOf(k.Hollows, 2)); return new(c.X, c.Z); }
@@ -76,7 +76,7 @@ internal static class CraneBot
         {
             // One end, then the other: whichever still lies on its bar.
             var way = Vector3.Transform(Vector3.UnitZ, t.Body.Turn);
-            var end = at + way * (i % 2 == 0 ? 0.055f : -0.055f);
+            var end = at + way * (middle ? 0 : i % 2 == 0 ? 0.055f : -0.055f);
             return new(end.X, end.Z);
         }
         if (g is RingGame) { var r = t.Body.Out(new(0, t.Half.Y + 0.034f, 0.004f)); return new(r.X, r.Z); }

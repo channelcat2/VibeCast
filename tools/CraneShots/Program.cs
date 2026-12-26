@@ -61,7 +61,7 @@ foreach (var shot in args.Skip(1))
     var row = Key("row", 0) > 0;
     var at = Array.FindIndex(CraneLook.All, l => l.Kind == kind);
     var stands = CraneLook.All.Index().Where(l => l.Item.Kind == kind || Math.Abs(l.Index - at) < (row ? 3 : 2) && Key("side", 0) == 0 && Key("alone", 0) == 0).AsParallel().AsOrdered()
-        .Select(l => new CraneStand(CraneGame.Of(l.Item.Kind, prizes, pictured, 5), l.Index * CraneCamera.Apart, l.Index) { CoverOf = p => prizes.IndexOf(p) + (filmed ? 37 : pictured ? 13 : 0), ToneOf = p => films.IndexOf(p) is >= 0 and var n ? tones[n] : new(0.03f) }).ToList();
+        .Select(l => new CraneStand(CraneGame.Of(l.Item.Kind, prizes, pictured, 5, new(Key("easy", 0) > 0 ? CraneGrip.Easy : CraneGrip.Kind)), l.Index * CraneCamera.Apart, l.Index) { CoverOf = p => prizes.IndexOf(p) + (filmed ? 37 : pictured ? 13 : 0), ToneOf = p => films.IndexOf(p) is >= 0 and var n ? tones[n] : new(0.03f) }).ToList();
     var stand = stands.First(s => s.Game.Kind == kind);
     var game = stand.Game;
     if (keys.TryGetValue("go", out var go))
@@ -79,7 +79,7 @@ foreach (var shot in args.Skip(1))
     var view = CraneWords.View(eye, look, CraneCamera.Lens, aspect);
     CraneFrameValues Frame(CraneStand s)
     {
-        var f = s.Frame(view, eye, right * CraneCamera.Lens * aspect, up * CraneCamera.Lens, ahead, 3 + Key("t", 0), s == stand && game.Stage is CraneStage.Steering or CraneStage.Dropping ? 1 : 0, 1, 0, 12);
+        var f = s.Frame(view, eye, right * CraneCamera.Lens * aspect, up * CraneCamera.Lens, ahead, 3 + Key("t", 0), Key("ring", 0), 1, 0, 12);
         unsafe { foreach (var o in stands) { var g = CraneShape.Lin(o.Look.A); (f.RoomAt[o.Number * 4], f.RoomAt[o.Number * 4 + 3]) = (o.X, o.Wide / 2); (f.RoomGlow[o.Number * 4], f.RoomGlow[o.Number * 4 + 1], f.RoomGlow[o.Number * 4 + 2]) = (g.X, g.Y, g.Z); } }
         return f;
     }

@@ -273,7 +273,7 @@ internal sealed class CraneScene(nint window, IReadOnlyList<CraneKind> kinds, IR
         if (_shown is not null)
         {
             _shownFor += t;
-            if (_shownFor > 3.4f + (_shown.Prize!.Rarity >= CraneRarity.Epic ? 1 : 0) + (_shown.Case is null ? 0 : 1.4f) || _skip && _shownFor > 0.7f) { _due.Add(_shown.Prize); _shown = null; }
+            if (_shownFor > 3.4f + (_shown.Prize!.Rarity >= CraneRarity.Epic ? 1 : 0) + (_shown.Case is null ? 0 : 1.4f) || _won.Count > 0 && _shownFor > 1.7f || _skip && _shownFor > 0.7f) { _due.Add(_shown.Prize); _shown = null; }
         }
         _skip = false;
         // Whoever listens hears of the try first.
@@ -354,7 +354,7 @@ internal sealed class CraneScene(nint window, IReadOnlyList<CraneKind> kinds, IR
             var filled = Task.Run(() => Parallel.ForEach(Enumerable.Range(0, kinds.Count).OrderBy(i => Math.Abs(i - from)), new ParallelOptions { MaxDegreeOfParallelism = Math.Max(2, Environment.ProcessorCount / 2) }, i =>
             {
                 if (_end) return;
-                var game = CraneGame.Of(kinds[i], prizes, pictured);
+                var game = CraneGame.Of(kinds[i], prizes, pictured, rules: _rules);
                 (game.Help, game.Rules) = (help, _rules);
                 game.Played += got => { _over = true; if (++_tried == Tries) (_locked, _ends) = (true, 1.2f); if (got.Count == 0) Toys.Crane("miss", 0.5, 0.35f, 0); Played?.Invoke(got); };
                 var stand = new CraneStand(game, i * CraneCamera.Apart, i) { CoverOf = p => _slots.TryGetValue(p.Id, out var s) && _covers[s] is not null ? s : -1, ToneOf = p => _slots.TryGetValue(p.Id, out var s) && _tones[s] is { } tone ? tone : new(0.03f) };

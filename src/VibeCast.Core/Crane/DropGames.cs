@@ -35,7 +35,7 @@ public sealed class BucketArm : CraneArm
             Pieces.Add(half);
             _halves[i] = world.Add(new Hinge(_head, half, _head.Origin + V(g * 0.050f, -0.016f, 0), new(0, 0, g)) { Least = 0, Most = 1.25f });
         }
-        _guide = world.Add(new Guide(_head, Vector3.Zero) { Side = (4, 0.35f, 40), Rise = (16, 1, 40), Lean = (4, 0.3f, 2) });
+        _guide = world.Add(new Guide(_head, Vector3.Zero) { Side = (4, 0.85f, 40), Rise = (16, 1, 40), Lean = (4, 0.9f, 2) });
     }
     public override Vector3 Tip => _head.Out(new(0, -0.084f * _k, 0));
     public override Vector3 Top => _head.Out(new(0, 0.03f * _k, 0));
@@ -72,7 +72,7 @@ public sealed class TakoyakiGame : DropGame
     public int[] Hollows { get; } = new int[Wide * Deep];
     private readonly Solid _flap;
     private readonly Vector3 _stage = new(-0.305f, 0.10f, -0.04f);
-    private CraneThing? _prize;
+    private readonly List<CraneThing> _prizes = [];
     private float _open, _next;
     private readonly HashSet<CraneThing> _counted = [];
 
@@ -135,16 +135,23 @@ public sealed class TakoyakiGame : DropGame
     {
         Array.Clear(Hollows);
         void Mark(int what) { for (var tries = 0; tries < 200; tries++) { var i = Chance.Next(1, Wide - 1) + Wide * Chance.Next(1, Deep - 1); if (Hollows[i] == 0) { Hollows[i] = what; return; } } }
-        for (var i = 0; i < (Luck > 0.75f ? 3 : Luck > 0.3f ? 2 : 1); i++) Mark(2);
+        for (var i = 0; i < (Easy ? 9 : Luck > 0.75f ? 3 : Luck > 0.3f ? 2 : 1); i++) Mark(2);
         for (var i = 0; i < 4; i++) Mark(1);
     }
 
     private void Place()
     {
+        _prizes.Clear();
+        // For easy wins there are two or three, one behind the other.
+        var many = Easy ? Chance.Next(2, 4) : 1;
+        for (var i = 0; i < many; i++) Place((i - (many - 1) / 2f) * 0.062f);
+    }
+    private void Place(float z)
+    {
         var p = Next();
         var t = FormOf(p, CraneForm.Plush) == CraneForm.Plush ? Toy(p, 0.20f * SizeOf(p)) : Box(p, Sized(p, new Vector3(0.062f, 0.088f, 0.036f) * SizeOf(p)), 150);
-        t.Put(_stage + new Vector3(0, t.Toy is null ? t.Half.Y + 0.001f : t.High * 0.5f, 0), Quaternion.CreateFromAxisAngle(Vector3.UnitY, 0.25f));
-        _prize = t;
+        t.Put(_stage + new Vector3(0, t.Toy is null ? t.Half.Y + 0.001f : t.High * 0.5f, z), Quaternion.CreateFromAxisAngle(Vector3.UnitY, 0.25f));
+        _prizes.Add(t);
     }
 
     /// <summary>One ball into the closed bucket.</summary>
@@ -168,7 +175,7 @@ public sealed class TakoyakiGame : DropGame
             // The balls of the last try roll away, and the hollows are dealt anew.
             foreach (var t in Things.Where(t => t.Prize is null && !Loaded.Contains(t)).ToList()) Remove(t);
             _counted.Clear();
-            Balls = 3;
+            Balls = Easy ? 4 : 3;
             return true;
         }
         if (Loaded.Count == 0) return true;
@@ -204,8 +211,8 @@ public sealed class TakoyakiGame : DropGame
         _open += Dt;
         if (_open is > 0.5f and < 0.85f) _flap.Spin = new(0, 0, -MathF.PI / 2 / 0.35f);
         _flap.At = _stage + new Vector3(-0.10f, -0.008f, 0) + Vector3.Transform(_flap.Middle, _flap.Turn);
-        if (_open > 0.5f) foreach (var s in _prize?.Limbs ?? []) s.Wake();
-        if (_open < 2.2f || _prize is { Won: false } && _open < 5) return;
+        if (_open > 0.5f) foreach (var s in _prizes.SelectMany(p => p.Limbs)) s.Wake();
+        if (_open < 2.2f || _prizes.Any(p => !p.Won) && _open < 5) return;
         _flap.Put(_stage + new Vector3(-0.10f, -0.008f, 0), Quaternion.Identity);
         _open = 0;
         _fresh = true;
@@ -215,10 +222,10 @@ public sealed class TakoyakiGame : DropGame
     {
         if (!_fresh || Stage != CraneStage.Ready || Since < 0.5f) return;
         _fresh = false;
-        if (_prize is { } old) Remove(old);
+        foreach (var old in _prizes) if (Things.Contains(old)) Remove(old);
         Deal();
         Place();
-        Events.Add(new(CraneNote.Refill, _prize!.Body.At, 0, _prize));
+        Events.Add(new(CraneNote.Refill, _prizes[0].Body.At, 0, _prizes[0]));
     }
     protected override void Again() => Deal();
 }
@@ -232,7 +239,9 @@ public sealed class SweetsGame : DropGame
     private float _time, _next;
     /// <summary>How many sweets went over the edge.</summary>
     public int Candy { get; private set; }
-    private const int Prizes_ = 5, Sweets_ = 96, Each = 9;
+    private const int Sweets_ = 96;
+    private int Prizes_ => Easy ? 12 : 5;
+    private int Each => Easy ? 15 : 9;
 
     public SweetsGame(IReadOnlyList<CranePrize> prizes, bool pictured, int seed) : base(prizes, pictured, seed)
     {
@@ -315,7 +324,7 @@ public sealed class SweetsGame : DropGame
     private float _since;
     protected override bool Release(bool begins)
     {
-        if (begins) { Balls = 3; return true; }
+        if (begins) { Balls = Easy ? 4 : 3; return true; }
         if (Loaded.Count == 0) return true;
         Balls--;
         Loaded.Clear();
