@@ -185,23 +185,22 @@
       "id": "retro",
       "versions": [
         {
-          "version": "1.91.0",
+          "version": "1.92.0",
           "api": 29,
-          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.91.0/retro-1.91.0.zip",
-          "sha256": "8ee689470a9e94d83cec38033b89f9f612e05d32f373e92896eced8287b4a4a2",
-          "size": 164207052,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.92.0/retro-1.92.0.zip",
+          "sha256": "aa70f095890c738bd08ab0534e5f9cfe031b92e04fd24bc62a6ce2f5e3e2cefd",
+          "size": 164207704,
           "requires": {
             "filters": "1.2.2"
           },
           "changes": [
-            "The menu while you play is regrouped: Save, load, reset; Filters for picture and sound; Players with the controllers and the party; Manual & guide",
-            "Game guides: opens StrategyWiki inside VibeCast, or a guide of your own beside the game",
-            "Manuals and game guides open at the page you last read, for each game and profile"
+            "Exit game is the second button now, right after Resume. PlayStation 3, Xbox 360 and Wii U games ask first",
+            "Filters: Applies to is one line now. It shows which games use the filter or sound, and OK opens the choices"
           ],
           "small": {
-            "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.91.0/retro-1.91.0-update.zip",
-            "sha256": "dc2dcd87e6e077485cb6fc367e0aeee5f72be2db34ed5ba9925b3650afbc8169",
-            "size": 20034902,
+            "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.92.0/retro-1.92.0-update.zip",
+            "sha256": "08c69da0b4fb15f4e1204ace94e1e17f0272bbb4ad161d69ccad40bd73eabe1f",
+            "size": 20035554,
             "parts": [
               {
                 "path": "blastem_libretro.dll",
@@ -338,6 +337,21 @@
               }
             ]
           }
+        },
+        {
+          "version": "1.91.0",
+          "api": 29,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.91.0/retro-1.91.0.zip",
+          "sha256": "8ee689470a9e94d83cec38033b89f9f612e05d32f373e92896eced8287b4a4a2",
+          "size": 164207052,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "The menu while you play is regrouped: Save, load, reset; Filters for picture and sound; Players with the controllers and the party; Manual & guide",
+            "Game guides: opens StrategyWiki inside VibeCast, or a guide of your own beside the game",
+            "Manuals and game guides open at the page you last read, for each game and profile"
+          ]
         },
         {
           "version": "1.90.0",
@@ -2507,22 +2521,20 @@
       "id": "assistant",
       "versions": [
         {
-          "version": "0.12.0",
+          "version": "0.12.1",
           "api": 39,
-          "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.12.0/assistant-0.12.0.zip",
-          "sha256": "3755d9e2327196779311010b99623bbe08db14bd912a6a62d9c77572583d6241",
-          "size": 21715654,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.12.1/assistant-0.12.1.zip",
+          "sha256": "3db7a6e494f96c5de088b35e98962d5432f82c66af006dab24f9cadd494c115d",
+          "size": 21716303,
           "requires": {},
           "changes": [
-            "Looks first in the app you are in: 5.1 test in YouTube brings up videos, and in Retro games your games",
-            "A film from your library, or an app you name, still wins wherever you are",
-            "Opens the search of an app when you ask for it, also in Twitch and Instagram",
-            "The name of the open app now goes along with each question, and the settings say so"
+            "Play for it: tickets in your own words work with a ChatGPT plan again",
+            "When an answer fails, the reason is read aloud if your answers are read aloud"
           ],
           "small": {
-            "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.12.0/assistant-0.12.0-update.zip",
-            "sha256": "678af9e6faf85b81369cdf439ee5d116a90491ed1fc7b9afb411e7f816c18ba2",
-            "size": 1255940,
+            "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.12.1/assistant-0.12.1-update.zip",
+            "sha256": "0470c01674ad61ed4fdc27b95f241b65aaab1578f31860b0283e7494e551d58e",
+            "size": 1256589,
             "parts": [
               {
                 "path": "Anthropic.dll",
@@ -2561,6 +2573,20 @@
               }
             ]
           }
+        },
+        {
+          "version": "0.12.0",
+          "api": 39,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.12.0/assistant-0.12.0.zip",
+          "sha256": "3755d9e2327196779311010b99623bbe08db14bd912a6a62d9c77572583d6241",
+          "size": 21715654,
+          "requires": {},
+          "changes": [
+            "Looks first in the app you are in: 5.1 test in YouTube brings up videos, and in Retro games your games",
+            "A film from your library, or an app you name, still wins wherever you are",
+            "Opens the search of an app when you ask for it, also in Twitch and Instagram",
+            "The name of the open app now goes along with each question, and the settings say so"
+          ]
         },
         {
           "version": "0.11.0",

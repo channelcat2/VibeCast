@@ -8,7 +8,8 @@ namespace VibeCast;
 /// <summary>
 /// Notes in input.log how smoothly the first movement after a rest went, and a little later one without a rest before it, to compare. Two seconds each: how evenly
 /// the page and Windows brought their pictures, and what could have held them up: the page itself, .NET, memory that had to come back, pictures to unpack, or a
-/// graphics card that had slowed down. Costs nothing in between.
+/// graphics card that had slowed down. Only what comes first, about the time in which something moved, says whether it stuttered (see <see cref="Motion"/>). The
+/// numbers after it are lower as soon as the page stands still for a part of the two seconds. Costs nothing in between.
 /// </summary>
 internal sealed class FirstMove
 {
@@ -20,6 +21,7 @@ internal sealed class FirstMove
     private readonly string _what;
     private readonly (double Spent, long Pictures, TimeSpan Stood, Memory Memory) _before = (WayHome.Spent, ImageLoader.Loaded, GC.GetTotalPauseDuration(), Memory.Now);
     private readonly Gaps _first = new(), _second = new();
+    private readonly Motion _motion = new();
     private readonly int[] _pages = new int[Rests.LastsMs / Part];
     private readonly Task<string> _screen, _card;
     private volatile bool _over;
@@ -53,6 +55,7 @@ internal sealed class FirstMove
         var at = ((RenderingEventArgs)e).RenderingTime;
         if (at == _last) return; // WPF sometimes says it twice for one picture.
         _last = at;
+        _motion.Add(now, Moves);
         _pages[(int)now / Part]++;
         if (now < 1000) _first.Add(now); else { if (_second.Empty) { _first.Until(1000); _second.From(1000); } _second.Add(now); }
     }
@@ -90,9 +93,26 @@ internal sealed class FirstMove
         var (pictures, stood) = (ImageLoader.Loaded - _before.Pictures, GC.GetTotalPauseDuration() - _before.Stood);
         var (screen, card) = (await _screen, await _card);
         _now = null;
-        InputLog.Note(FormattableString.Invariant($"{_what}: the page had {_first}, then {_second}; each quarter of a second {string.Join(" ", _pages)}. Windows {screen}. ")
+        InputLog.Note(FormattableString.Invariant($"{_what}: {_motion}. In all the page had {_first}, then {_second}; each quarter of a second {string.Join(" ", _pages)}. Windows {screen}. ")
             + FormattableString.Invariant($"The card ran at {card} MHz (memory after the stroke). The page was busy for {spent:0} ms, at most {longest.Ms:0} at once{(longest.What is null ? "" : $" ({longest.What})")}, .NET stood still for {stood.TotalMilliseconds:0} ms, {pictures} pictures were unpacked, ")
             + $"{memory.Faults - _before.Memory.Faults} pages of memory were fetched, in use {_before.Memory.Mb} to {memory.Mb} MB");
+    }
+
+    /// <summary>Whether a theme moves, or an animation of WPF needs another picture right away. Those that ask for fewer, such as the light around a frame, do not
+    /// count. WPF tells nobody outside, and when it no longer says so in this way only themes count.</summary>
+    internal static bool Moves => _next is not null && _next() == TimeSpan.Zero || ThemeView.Moving;
+    private static readonly Func<TimeSpan>? _next = Next();
+    private static Func<TimeSpan>? Next()
+    {
+        const System.Reflection.BindingFlags Any = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Instance;
+        try
+        {
+            var type = typeof(CompositionTarget).Assembly.GetType("System.Windows.Media.MediaContext");
+            var context = type?.GetMethod("From", Any)?.Invoke(null, [System.Windows.Threading.Dispatcher.CurrentDispatcher]);
+            var times = type?.GetProperty("TimeManager", Any)?.GetValue(context);
+            return times?.GetType().GetMethod("GetNextTickNeeded", Any)?.CreateDelegate<Func<TimeSpan>>(times);
+        }
+        catch (Exception e) when (e is System.Reflection.TargetInvocationException or System.Reflection.AmbiguousMatchException or ArgumentException) { return null; }
     }
 
     /// <summary>What Windows keeps ready of the memory of VibeCast, and how often something was not.</summary>

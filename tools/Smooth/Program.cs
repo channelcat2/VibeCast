@@ -1,3 +1,4 @@
+// Smooth ticks [times=3]: what WPF counts on a page that stands still and on one that moves, see Ticks.cs.
 // Smooth <seconds> [full|home] [theme=planes] [away=10] [menu=4] [cores=8] [busy=2] [heavy=8] [layers=20] [size=3840x2160] [page=<address of tools/DemoServer> [anew] [moves=1 [rest=20]] [shot=a.png]]: how evenly the pictures of Airplanes or another theme come
 // and how evenly it moves in them, and how many of them Windows really has to show. With away the page leaves for so many seconds again and again.
 // With page it is the whole home page that is measured, and anew draws all of it for each picture of the theme.
@@ -17,7 +18,8 @@ if (Environment.GetEnvironmentVariable("VIBECAST_DATA") is not { Length: > 0 }) 
 var tabs = args[0] is "plex" or "plexrest" ? args[1] : null; // See PlexTabs.cs.
 var bars = args[0] == "bar"; // See Bars.cs.
 var land = args[0] == "land"; // See Landing.cs.
-var seconds = tabs is not null || bars || land ? 0 : double.Parse(args[0], System.Globalization.CultureInfo.InvariantCulture);
+var ticks = args[0] == "ticks"; // See Ticks.cs.
+var seconds = tabs is not null || bars || land || ticks ? 0 : double.Parse(args[0], System.Globalization.CultureInfo.InvariantCulture);
 string Of(string key, string or) => args.FirstOrDefault(a => a.StartsWith(key + "=", StringComparison.Ordinal))?[(key.Length + 1)..] ?? or;
 var full = !args.Contains("home");
 var size = Of("size", "3840x2160").Split('x').Select(int.Parse).ToArray();
@@ -29,7 +31,7 @@ for (var i = 0; i < int.Parse(Of("busy", "0")); i++) new Thread(() => { lock (la
 ThemePainter.Heavy = int.Parse(Of("heavy", "0")); // The land so many times more for each picture, as on a slower card.
 bool Hide(HwndSource w) { var on = 1; return DwmSetWindowAttribute(w.Handle, 13, ref on, 4) == 0 && Cloaked(w.Handle); }
 void Show(HwndSource w) { SetWindowPos(w.Handle, 1, 0, 0, 0, 0, 0x1 | 0x2 | 0x10 | 0x40); if (!Cloaked(w.Handle)) ShowWindow(w.Handle, 0); }
-var page = new Thread(land ? () => Landing.Run(args[1], Rect.Parse(args[2]), Hide, Show) : bars ? () => Bars.Run(size, args.Contains("layered"), int.Parse(Of("times", "6")), Hide, Show) : tabs is null ? Run : args[0] == "plexrest" ? () => PlexTabs.Rest(tabs, size, Of, Hide, Show) : () => PlexTabs.Run(tabs, size, Hide, Show));
+var page = new Thread(ticks ? () => Ticks.Run(size, int.Parse(Of("times", "3")), Hide, Show) : land ? () => Landing.Run(args[1], Rect.Parse(args[2]), Hide, Show) : bars ? () => Bars.Run(size, args.Contains("layered"), int.Parse(Of("times", "6")), Hide, Show) : tabs is null ? Run : args[0] == "plexrest" ? () => PlexTabs.Rest(tabs, size, Of, Hide, Show) : () => PlexTabs.Run(tabs, size, Hide, Show));
 page.SetApartmentState(ApartmentState.STA);
 page.Start();
 page.Join();
