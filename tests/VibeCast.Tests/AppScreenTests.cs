@@ -2562,6 +2562,7 @@ public class CrunchyrollGuestTests(HeadlessEdge edge) : CrunchyrollScreenTestsSh
         }
         await Refused(() => page.Press(" ", 32));
         await Refused(() => page.Press("ArrowRight", 39));
+        await page.Wait("!JSON.parse(__vibecastTv.describe()).load"); // Until the film is really there, the screen keeps the player's own keys away without a word.
         await Refused(() => page.Press("k", 75));
         await Refused(() => page.Click(800, 300));
         await Refused(() => page.Evaluate("__vibecast.toggle()"));

@@ -3,7 +3,7 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
-- Crunchyroll: OK skips the intro for as long as it plays, not only in its first seconds. No need to open the controls
+- Crunchyroll: OK skips the intro at any time while it plays, without opening the controls
 - Crunchyroll: Next episode shows when the credits start. One press of OK goes on
 
 ## 0.1.243
