@@ -161,22 +161,21 @@
       "id": "retro",
       "versions": [
         {
-          "version": "1.89.0",
+          "version": "1.90.0",
           "api": 29,
-          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.89.0/retro-1.89.0.zip",
-          "sha256": "a00aa95ecc81e2b2b5088fbe97ed427611f6660e645ed64c202632d6b963d6ad",
-          "size": 163811617,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.90.0/retro-1.90.0.zip",
+          "sha256": "f5c056a4cfee0092224273b06168b882b054dfbe438aa15d3d4a4b55b72ce1ce",
+          "size": 163812050,
           "requires": {
             "filters": "1.2.2"
           },
           "changes": [
-            "The notes along the shelves of the game room are now tunes for the best known games of each console, most of them newly written in the mood of the game",
-            "DOS games that came on a CD have a disc in the game room, and the PC a tray for it"
+            "Game room: boxes, cartridges, discs and lids sound softer and more natural when they move"
           ],
           "small": {
-            "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.89.0/retro-1.89.0-update.zip",
-            "sha256": "ed2b5b6f5cc77bfde1d6c2b92c4bbfa8d67064e5f00a4039f167208eb8a96873",
-            "size": 19639467,
+            "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.90.0/retro-1.90.0-update.zip",
+            "sha256": "771d8a8d662e7f33a18758d38c34a21e2e43c823ff4574d8ea7ed872098f1390",
+            "size": 19639900,
             "parts": [
               {
                 "path": "blastem_libretro.dll",
@@ -313,6 +312,20 @@
               }
             ]
           }
+        },
+        {
+          "version": "1.89.0",
+          "api": 29,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.89.0/retro-1.89.0.zip",
+          "sha256": "a00aa95ecc81e2b2b5088fbe97ed427611f6660e645ed64c202632d6b963d6ad",
+          "size": 163811617,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "The notes along the shelves of the game room are now tunes for the best known games of each console, most of them newly written in the mood of the game",
+            "DOS games that came on a CD have a disc in the game room, and the PC a tray for it"
+          ]
         },
         {
           "version": "1.88.0",
