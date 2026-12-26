@@ -10,9 +10,9 @@ using Path = System.Windows.Shapes.Path;
 namespace VibeCast;
 
 /// <summary>
-/// Play for what to watch, in three steps. First comes a pack: one of those that lie there, or one that somebody asks for. Then a game: the pack is ripped open,
-/// or what is in it goes into a game of the fair or a crane machine. What is won can be watched or played. A group makes and chooses its packs together, and then
-/// one after the other takes a shot.
+/// Play for what to watch, in three steps. First comes a ticket, which says what one plays for: one of those there are, or one that somebody asks for. Then a game
+/// of the fair, a crane machine, or a card pack to rip. What is won can be watched or played. A group chooses its tickets together, and then one after the other
+/// takes a shot.
 /// </summary>
 internal sealed partial class FairScreen : Screen, ITakesSpeech
 {
@@ -37,6 +37,9 @@ internal sealed partial class FairScreen : Screen, ITakesSpeech
     // Below: what is in front.
     private readonly TextBlock _name = Centred(Ui.Label("", 44, bold: true)), _facts = Centred(Ui.Label("", 23)), _why = Centred(Ui.Label("", 21, Ui.Accent, true)), _rare = Centred(Ui.Label("", 20, bold: true));
     private readonly StackPanel _told = new();
+    /// <summary>The facts, with the sign of where it is.</summary>
+    private readonly StackPanel _line2 = new() { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
+    private readonly ContentControl _mark = new() { Focusable = false, VerticalAlignment = VerticalAlignment.Center };
     private readonly StackPanel _odds = new() { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
     private readonly ChipRow _after = new() { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Margin = new(0, 0, 0, 92) };
     private readonly FairTiles _games = new() { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Margin = new(0, 0, 0, 150) };
@@ -51,7 +54,7 @@ internal sealed partial class FairScreen : Screen, ITakesSpeech
     private At _at;
     private bool _closed, _onPills, _downHere;
     private Prize? _on;
-    private long _touched = Stopwatch.GetTimestamp();
+    private long _touched = Stopwatch.GetTimestamp(), _since, _pressedOk; // Since when the games are shown, and the last OK there.
     private Point _down;
     private bool _pressed, _pulls;
 
@@ -80,11 +83,14 @@ internal sealed partial class FairScreen : Screen, ITakesSpeech
         _wide.Children.Add(_shade = new() { Height = 250, VerticalAlignment = VerticalAlignment.Top, Background = shade, IsHitTestVisible = false });
         Children.Add(_wide);
 
+        _line2.Children.Add(_mark.Margin(0, 0, 14, 0));
+        _line2.Children.Add(_facts);
+        _facts.VerticalAlignment = VerticalAlignment.Center;
         _bar.Children.Add(_steps);
         _bar.Children.Add(_pills);
         _sign.Children.Add(_head);
         _sign.Children.Add(_sub.Margin(0, 6, 0, 0));
-        foreach (var t in new FrameworkElement[] { _rare, _name, _facts.Margin(0, 6, 0, 0), _why.Margin(0, 6, 0, 0), _odds.Margin(0, 16, 0, 0) }) _told.Children.Add(t);
+        foreach (var t in new FrameworkElement[] { _rare, _name, _line2.Margin(0, 6, 0, 0), _why.Margin(0, 6, 0, 0), _odds.Margin(0, 16, 0, 0) }) _told.Children.Add(t);
         (_name.TextWrapping, _name.TextTrimming, _name.MaxWidth) = (TextWrapping.NoWrap, TextTrimming.CharacterEllipsis, 1200);
         _games.Row(FairGame.All.Select(Tile));
         _games.Children.Add(_gameAbout.Margin(0, 16, 0, 0));
@@ -204,7 +210,7 @@ internal sealed partial class FairScreen : Screen, ITakesSpeech
         _steps.Children.Clear();
         _steps.Children.Add(Shape(FairWay.Ticket, 40, Ui.Accent).Margin(0, 0, 14, 0));
         _steps.Children.Add(Ui.Label("Play for it", 30, bold: true).Margin(0, 0, 30, 0));
-        string[] names = ["Pack", "Game", "Prize"];
+        string[] names = ["Ticket", "Game", "Prize"];
         for (var i = 0; i < names.Length; i++)
         {
             var (on, done) = (i == now, i < now);
@@ -258,20 +264,21 @@ internal sealed partial class FairScreen : Screen, ITakesSpeech
         if (p is null) { Ui.Animate(_toldBox, OpacityProperty, 0, 160); return; }
         (_rare.Text, _rare.Foreground) = ($"{p.Rarity}{(p.Reason.Length > 0 ? "  ·  " + p.Reason : "")}", Tone(p.Rarity));
         (_name.Text, _facts.Text, _why.Text) = (p.Name, p.Detail, p.Why);
+        (_mark.Content, _mark.Visibility) = (p.Mark?.Show(38), p.Mark is null ? Visibility.Collapsed : Visibility.Visible);
         Shown();
     }
     private void Tell(PackKind k)
     {
         _on = null;
+        _mark.Visibility = Visibility.Collapsed;
         (_rare.Text, _name.Text, _facts.Text, _why.Text) = ("", k.Name, k.About, "");
         if (k.Id == PackKind.Make.Id) _odds.Visibility = Visibility.Collapsed;
         else
         {
             _odds.Visibility = Visibility.Visible;
             _odds.Children.Clear();
-            var luck = PrizeRules.Luck(_window.Settings.FairLuck);
             foreach (var r in Enum.GetValues<Rarity>())
-                _odds.Children.Add(Ui.Stack(Gems(r, 13), Centred(Ui.Label(r.ToString(), 18, Tone(r), true)).Margin(0, 3, 0, 0), Centred(Ui.Label(PrizeRules.Odds(luck, r), 16, Ui.Dim))).Margin(16, 0, 16, 0));
+                _odds.Children.Add(Ui.Stack(Gems(r, 13), Centred(Ui.Label(r.ToString(), 18, Tone(r), true)).Margin(0, 3, 0, 0)).Margin(16, 0, 16, 0));
         }
         Shown();
     }
@@ -324,9 +331,9 @@ internal sealed partial class FairScreen : Screen, ITakesSpeech
         _hints.Child = null;
         List<(Nav Key, string Does)> all = [];
         if (_sheet.Visibility == Visibility.Visible) all = [(Nav.Select, "Choose"), (Nav.Back, "Done")];
-        else if (_onPills) all = [(Nav.Select, "Open"), (Nav.Down, "Back to the packs")];
-        else if (_downHere) all = [(Nav.Select, "Choose"), .. _line.Count > 0 || _at == At.Table ? new[] { (Nav.Up, _at == At.Table ? "Look at the packs" : "Your prizes") } : []];
-        else if (_at == At.Games) all = [(Nav.Right, "Choose a game"), (Nav.Select, "Play"), (Nav.Back, "Other packs")];
+        else if (_onPills) all = [(Nav.Select, "Open"), (Nav.Down, "Back to the tickets")];
+        else if (_downHere) all = [(Nav.Select, "Choose"), .. _line.Count > 0 || _at == At.Table ? new[] { (Nav.Up, _at == At.Table ? "Look at the tickets" : "Your prizes") } : []];
+        else if (_at == At.Games) all = [(Nav.Right, "Choose a game"), (Nav.Select, "Play"), (Nav.Back, "Other tickets")];
         else if (_view.Scene is { } scene) lock (scene) all = [.. scene.Hints];
         if (_sheet.Visibility == Visibility.Visible) { }
         else if (_at == At.Line && !_downHere) all.Add((Nav.Down, "More"));
@@ -385,6 +392,13 @@ internal sealed partial class FairScreen : Screen, ITakesSpeech
         }
         if (_at == At.Games)
         {
+            // Whoever holds OK a little too long on a ticket should not be in a game before they have seen which there are.
+            if (key == Nav.Select)
+            {
+                var (early, held) = (Stopwatch.GetElapsedTime(_since).TotalSeconds < 0.6, Stopwatch.GetElapsedTime(_pressedOk).TotalSeconds < 0.35);
+                _pressedOk = Stopwatch.GetTimestamp();
+                if (early || held) return true;
+            }
             if (_games.OnNav(key)) return true;
             if (key == Nav.Up) { Pills(true); return true; }
             if (key == Nav.Back) { Return(); return true; }
@@ -443,7 +457,7 @@ internal sealed partial class FairScreen : Screen, ITakesSpeech
         lock (scene) scene.Stick = new(stick.X, -stick.Y);
     }
 
-    SpokenBox? ITakesSpeech.Box => _at is At.Game or At.Make ? null : new(SpokenField.Words, Ask) { Commands = true, Says = "Say what should be in your pack, such as “funny films from the eighties”" };
+    SpokenBox? ITakesSpeech.Box => _at is At.Game or At.Make ? null : new(SpokenField.Words, Ask) { Commands = true, Says = "Say what you want to play for, such as “funny films from the eighties”" };
 
     // ---- Coming and going ----
 

@@ -17,7 +17,7 @@ internal sealed partial class FairScreen
         {
             var chance = new Random(n);
             var some = PrizeOdds.Some([.. prizes.Select(p => p.Rarity)], toy.Places, chance).Select(i => prizes[i]).ToList();
-            var scene = id == "packs" ? new PackScene([PackKind.All[0]], 0, rip: true) : toy.Begin!(some);
+            var scene = id == "packs" ? new PackScene(PackKind.All[0]) : toy.Begin!(some);
             var over = false;
             scene.Ended += w => { won.Add(w); over = true; };
             if (scene is PackScene pack) pack.Fill([.. PrizeOdds.Open([.. prizes.Select(p => p.Rarity)], chance).Select(i => prizes[i])]);
@@ -62,7 +62,7 @@ internal sealed partial class FairScreen
             case "list": return string.Join("\n", _filled.OrderByDescending(p => p.Rarity).Select(p => $"   {p.Rarity}: {p.Name} | {p.Detail} | {p.Why} | {p.Reason}"));
             case "point": var v = rest.Split(' ').Select(s => float.Parse(s, System.Globalization.CultureInfo.InvariantCulture)).ToArray(); Do(s => s.Point(new(v[0], v[1]))); break;
         }
-        return $"fair: {_at} {_game?.Id}, pack {_pack?.Id}, {_filled.Count} prizes ({string.Join(' ', _filled.GroupBy(p => p.Rarity).OrderBy(g => g.Key).Select(g => $"{g.Key} {g.Count()}"))}), on {_on?.Name}, line {_line.Count}, “{_head.Text}” “{_sub.Text}”, {(_view.Scene is PackScene p2 ? p2.Describe() : "")}, {TableState}, tiles {(_sheet.Visibility == System.Windows.Visibility.Visible ? _choices : _games).Describe()}, {_view.Describe()}";
+        return $"fair: {_at} {_game?.Id}, pack {_pack?.Id}, {_filled.Count} prizes ({string.Join(' ', _filled.GroupBy(p => p.Rarity).OrderBy(g => g.Key).Select(g => $"{g.Key} {g.Count()}"))}), on {_on?.Name}, line {_line.Count}, “{_head.Text}” “{_sub.Text}”, {(_view.Scene is PackScene p2 ? p2.Describe() : _view.Scene is TicketScene t2 ? t2.Describe() : "")}, {TableState}, tiles {(_sheet.Visibility == System.Windows.Visibility.Visible ? _choices : _games).Describe()}, {_view.Describe()}";
     }
 }
 #endif

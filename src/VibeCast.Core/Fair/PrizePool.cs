@@ -194,7 +194,7 @@ public static class PrizeOdds
     }
 }
 
-/// <summary>A kind of card pack: what is in it, and how it looks.</summary>
+/// <summary>What one can play for, and how its ticket and its card pack look.</summary>
 /// <param name="Id">Stays the same.</param>
 /// <param name="One">Its two colours.</param>
 /// <param name="Pattern">Which drawing is on the foil, see fair.hlsl.</param>
@@ -203,7 +203,7 @@ public sealed record PackKind(string Id, string Name, string About, uint One, ui
     /// <summary>In front of the others: a bit of everything.</summary>
     public static PackKind Mix { get; } = new("mix", "Mix for you", "A bit of everything, picked for your taste", 0x7A1FD0, 0xFFB23D, 0, new("Mix for you") { Id = "mix" });
     /// <summary>The empty one that asks what should be in it.</summary>
-    public static PackKind Make { get; } = new("make", "Make a pack", "Say or type anything, and get a pack of it", 0x2A2A48, 0xFFFFFF, 7, new("Make a pack"));
+    public static PackKind Make { get; } = new("make", "Make your own", "Say or type anything you'd like to win", 0x2A2A48, 0xFFFFFF, 7, new("Make your own"));
 
     private static readonly (uint, uint)[] Colours = [(0xE8408F, 0xFFB23D), (0x1B66E0, 0x7CF5D6), (0x7A2BE0, 0xFF7AC6), (0xE05A1B, 0xFFE45C), (0x0E8A6A, 0xB6FF7A), (0xC21E3A, 0x7FB8FF)];
     /// <summary>One that somebody wished for. The same words always look the same.</summary>

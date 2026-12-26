@@ -39,6 +39,10 @@ internal sealed class Prize
     /// <summary>Plays the video or starts the game. It is kept from when it was found, so that it works however much was looked for since.</summary>
     public Func<Task<string?>>? Start { get; init; }
     public required FairPicture Picture { get; init; }
+    /// <summary>The same for a piece of the wheel, which shows only the middle of it.</summary>
+    public FairPicture? Middle { get; init; }
+    /// <summary>The sign of its app or its console. Null when it isn't in any one place.</summary>
+    public FairMark? Mark { get; init; }
     /// <summary>A picture for the page.</summary>
     public required Func<CancellationToken, Task<BitmapSource?>> Poster { get; init; }
     /// <summary>The front of a game's box as it is, for its case in a machine. Null for everything whose picture is a poster.</summary>

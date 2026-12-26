@@ -32,15 +32,15 @@ internal sealed partial class FairScreen
         (_final, _winnings, _line) = (false, false, []);
         var kinds = Kinds;
         var at = kinds.FindIndex(k => k.Id == _pack?.Id);
-        var scene = Packs(kinds, at > 0 ? at : kinds.IndexOf(PackKind.Mix));
+        var scene = Tickets(kinds, at > 0 ? at : kinds.IndexOf(PackKind.Mix));
         Enter(At.Home, scene);
-        Head(HomeHead(), wrong ?? "Or say what you feel like, and it becomes a pack.");
+        Head(HomeHead(), wrong ?? "Or say what you feel like, and it becomes a ticket.");
         lock (scene) scene.Start();
     }
 
-    private PackScene Packs(IReadOnlyList<PackKind> kinds, int on, bool make = false)
+    private TicketScene Tickets(IReadOnlyList<PackKind> kinds, int on, bool make = false)
     {
-        var scene = new PackScene(kinds, on, make: make);
+        var scene = new TicketScene(kinds, on, make);
         scene.Picked += k => { if (_view.Scene == scene && _at != At.Table) Tell(k); }; // On the table their names are below them.
         scene.Took += k => { if (_view.Scene == scene) Take(k); };
         return scene;
@@ -57,11 +57,11 @@ internal sealed partial class FairScreen
     private void Write()
     {
         WriteScreen? page = null;
-        var pad = new WordPad("Such as “heist films from the nineties”", "Make the pack", 120, false, text => { if (page is not null && _window.Page == page) _window.CloseScreen(); Ask(text); });
-        _window.Open(page = new WriteScreen("What should be in your pack?", Ui.Label("Anything you like. Or hold the microphone button and say it.", 20, Ui.Dim), pad));
+        var pad = new WordPad("Such as “heist films from the nineties”", "Make it", 120, false, text => { if (page is not null && _window.Page == page) _window.CloseScreen(); Ask(text); });
+        _window.Open(page = new WriteScreen("What do you want to play for?", Ui.Label("Anything you like. Or hold the microphone button and say it.", 20, Ui.Dim), pad));
     }
 
-    /// <summary>Somebody said or typed what they want: a pack is made of it, before their eyes.</summary>
+    /// <summary>Somebody said or typed what they want: a ticket is printed for it, before their eyes.</summary>
     private async void Ask(string said)
     {
         if (string.IsNullOrWhiteSpace(said) || _closed) return;
@@ -72,11 +72,11 @@ internal sealed partial class FairScreen
         _own.RemoveAll(o => o.Id == kind.Id);
         _own.Insert(0, kind);
         if (_own.Count > 8) _own.RemoveAt(8);
-        var scene = Packs(Kinds, 1, make: true);
+        var scene = Tickets(Kinds, 1, make: true);
         Enter(At.Make, scene);
         Tell((Prize?)null);
         var helps = _window.Settings.FairHelp && find.HasHelper;
-        Head("Making your pack", helps ? $"The Assistant is finding “{Cut(said)}”…" : $"Looking for “{Cut(said)}”…");
+        Head("Making your ticket", helps ? $"The Assistant is finding “{Cut(said)}”…" : $"Looking for “{Cut(said)}”…");
         var filled = await Get(kind);
         if (_closed || go != _go) return;
         if (filled.All.Count == 0)
@@ -94,7 +94,7 @@ internal sealed partial class FairScreen
             if (_view.Scene != scene || go != _go) return;
             _pack = k;
             Enter(At.Home, scene);
-            Head("Your pack is ready", filled.Wrong ?? How(filled.How));
+            Head("Your ticket is ready", filled.Wrong ?? How(filled.How));
             Tell(k);
         };
         lock (scene) scene.Seal(made);
@@ -147,7 +147,8 @@ internal sealed partial class FairScreen
         lock (_ring) _ring.Set([]);
         Enter(At.Games, _ring);
         _gameAbout.Text = _games.On?.About ?? "";
-        Head(k.Name, "Filling the pack…");
+        _since = System.Diagnostics.Stopwatch.GetTimestamp();
+        Head(k.Name, "Collecting the prizes…");
         var filled = await Get(k);
         if (_closed || go != _go || _at != At.Games) return;
         _filled = filled.All;
@@ -172,7 +173,7 @@ internal sealed partial class FairScreen
         {
             Toys.Play("fair-miss", 0.5, 0.8f, 1);
             if (rip is not null) Choose(pack);
-            Head(pack.Name, filled.All.Count == 0 ? filled.Wrong! : $"There is too little to win for {game.Name}. Rip the pack instead, or choose another one.");
+            Head(pack.Name, filled.All.Count == 0 ? filled.Wrong! : $"There is too little to win for {game.Name}. Choose another game or another ticket.");
             return;
         }
         _game = game;
@@ -191,7 +192,7 @@ internal sealed partial class FairScreen
     {
         _game = game;
         Tell((Prize?)null);
-        var scene = new PackScene([pack], 0, rip: true);
+        var scene = new PackScene(pack);
         scene.Shown += p => { if (_view.Scene == scene) { Tell(p); Got(p); } };
         Enter(At.Rip, scene);
         Head(Turn(pack.Name), "Five cards");
@@ -234,8 +235,9 @@ internal sealed partial class FairScreen
 
     private static async Task<byte[]?> Cover(Prize p, CancellationToken ct)
     {
-        if (p.Box is { } box) return await box(ct).ConfigureAwait(false);
-        if (await p.Poster(ct).ConfigureAwait(false) is { IsFrozen: true } plain) return FairArt.Jpeg(plain);
+        // The picture of its card has the sign of its app or console already.
+        var front = p.Box is { } box ? await box(ct).ConfigureAwait(false) : await p.Poster(ct).ConfigureAwait(false) is { IsFrozen: true } plain ? FairArt.Jpeg(plain) : null;
+        if (front is { Length: > 0 }) return p.Mark is { } mark ? await FairArt.Stamped(front, mark, ct).ConfigureAwait(false) : front;
         if (await p.Picture.LoadAsync(ct).ConfigureAwait(false) is not { } pixels) return null;
         return FairArt.Jpeg(BitmapSource.Create(FairPainter.Wide, FairPainter.High, 96, 96, PixelFormats.Bgr32, null, pixels, FairPainter.Wide * 4));
     }
@@ -270,7 +272,7 @@ internal sealed partial class FairScreen
         if (cards.Count > 1 && !_winnings && _window.Together.MayPoll) _after.Add("Let the party vote", Vote).Icon(PartyLook.Poll);
         if (!_final && !_winnings && !Group) { _after.Add("Play again", () => Play(_game!)).Icon(MenuIcons.Restart); _after.Add("Another game", () => Choose(_pack!)).Icon(MenuIcons.Pad); }
         if (keeps && cards.Count == 0) _after.Add("Back to the table", () => Keep(null));
-        _after.Add(Group ? "Table" : _winnings ? "Done" : "Another pack", () => { if (Group && !keeps) Table(); else if (keeps) Keep(null); else Home(); }).Icon(MenuIcons.Previous);
+        _after.Add(Group ? "Table" : _winnings ? "Done" : "Another ticket", () => { if (Group && !keeps) Table(); else if (keeps) Keep(null); else Home(); }).Icon(MenuIcons.Previous);
         if (keeps && cards.Count == 0) _after.Children.RemoveAt(_after.Children.Count - 1);
         if (cards.Count == 0) { _downHere = _after.Active = true; Hint(); }
         lock (scene) scene.Start();
@@ -309,10 +311,10 @@ internal sealed partial class FairScreen
     {
         if (_on is { } p && _at == At.Line) yield return new(p.Title >= 0 ? "Details" : "Play", () => Watch(p)) { Icon = MenuIcons.About, Value = () => TitleMenus.Short(p.Name) };
         if (_at == At.Line && _line.Count > 1 && _window.Together.MayPoll) yield return new("Let the party vote", Vote) { Icon = PartyLook.Poll, Help = "Asks everyone to choose between these." };
-        yield return new("Make a pack", Write) { Icon = MenuIcons.Plus, Help = "Say or type what should be in it." };
+        yield return new("Make your own ticket", Write) { Icon = MenuIcons.Plus, Help = "Say or type what you want to play for." };
         yield return new("Prizes from", ShowSources) { Icon = MenuIcons.Screen, Value = SourcesSay };
         yield return new("Rarity", ShowRarity) { Icon = MenuIcons.Heart, Value = () => RuleName };
-        if (_find?.HasHelper == true) yield return new("Assistant picks", () => { _window.Settings.FairHelp = !_window.Settings.FairHelp; _window.Settings.Save(); }, Then.Stay) { Icon = MenuIcons.Microphone, On = () => _window.Settings.FairHelp, Help = "The Assistant works out what you mean when you ask for a pack." };
-        if (_at is not (At.Home or At.Table)) yield return new("Other packs", () => { if (Group) Table(); else Home(); }) { Icon = MenuIcons.Previous };
+        if (_find?.HasHelper == true) yield return new("Assistant picks", () => { _window.Settings.FairHelp = !_window.Settings.FairHelp; _window.Settings.Save(); }, Then.Stay) { Icon = MenuIcons.Microphone, On = () => _window.Settings.FairHelp, Help = "The Assistant works out what you mean when you ask for something." };
+        if (_at is not (At.Home or At.Table)) yield return new("Other tickets", () => { if (Group) Table(); else Home(); }) { Icon = MenuIcons.Previous };
     }
 }

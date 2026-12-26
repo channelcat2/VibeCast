@@ -3,6 +3,9 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Play for it: starts with tickets that say what you play for. Card packs are now one of the seven games
+- Play for it: each prize shows the icon of its app, and a retro game shows its console
+- Play for it: OK held a little too long on a ticket no longer starts a game by itself
 - Play for it: videos and games you win always open, also with a large library of retro games
 
 ## 0.1.263

@@ -6,7 +6,7 @@ using VibeCast.Core;
 namespace VibeCast;
 
 /// <summary>
-/// Several people play: everyone puts a pack on the table, a light picks who takes a shot, and what they keep stays there until all choose. On one couch they
+/// Several people play: everyone puts a ticket on the table, a light picks who takes a shot, and what they keep stays there until all choose. On one couch they
 /// take turns with the remote. In a party everybody has their own VibeCast, and each tells the others what lies in front of them.
 /// </summary>
 internal sealed partial class FairScreen
@@ -44,7 +44,7 @@ internal sealed partial class FairScreen
         Everyone();
     }
 
-    private string HomeHead() => !Group ? "Choose a pack" : InParty ? "Put a pack on the table" : Waits is { } w ? $"{NameOf(w)}, put a pack on the table" : "Choose a pack";
+    private string HomeHead() => !Group ? "What do you want to play for?" : InParty ? "Put your ticket on the table" : Waits is { } w ? $"{NameOf(w)}, what do you want to play for?" : "What do you want to play for?";
 
     /// <returns>False when no one still needs one.</returns>
     private bool Place(PackKind k)
@@ -70,7 +70,7 @@ internal sealed partial class FairScreen
         TableChips();
     }
 
-    /// <summary>The packs that lie there, in the order of those who brought them.</summary>
+    /// <summary>The tickets that lie there, in the order of those who brought them.</summary>
     private void Lay(bool always)
     {
         var packs = Seats.Where(_table.ContainsKey).Select(s => _table[s]).DistinctBy(k => k.Id).ToList();
@@ -81,7 +81,7 @@ internal sealed partial class FairScreen
         if (packs.Count == 0) { lock (_ring) _ring.Set([]); Enter(At.Table, _ring); }
         else
         {
-            var scene = Packs(packs, packs.Count / 2);
+            var scene = Tickets(packs, packs.Count / 2);
             Enter(At.Table, scene);
             lock (scene) scene.Start();
         }
@@ -93,9 +93,9 @@ internal sealed partial class FairScreen
     private void TableHead()
     {
         if (_at != At.Table || _lights) return;
-        if (_shooter is { } s && !_done) { if (MayShoot) Head(InParty ? "It's your shot" : $"{NameOf(s)}, it's your shot", "Take any pack from the table."); else Head($"{NameOf(s)} is taking a shot", Status(s)); return; }
+        if (_shooter is { } s && !_done) { if (MayShoot) Head(InParty ? "It's your shot" : $"{NameOf(s)}, it's your shot", "Take any ticket from the table."); else Head($"{NameOf(s)} is taking a shot", Status(s)); return; }
         var waits = Seats.Where(x => !_table.ContainsKey(x)).Select(NameOf).ToList();
-        Head("The table is set", _kept.Count > 0 ? $"Kept so far: {string.Join(", ", _kept.TakeLast(4).Select(k => k.Prize.Name))}" : waits.Count > 0 ? $"Still without a pack: {string.Join(", ", waits)}" : "Press Take a shot, and the light picks who plays.");
+        Head("The table is set", _kept.Count > 0 ? $"Kept so far: {string.Join(", ", _kept.TakeLast(4).Select(k => k.Prize.Name))}" : waits.Count > 0 ? $"Still without a ticket: {string.Join(", ", waits)}" : "Press Take a shot, and the light picks who plays.");
     }
 
     private void TableChips()
@@ -103,7 +103,7 @@ internal sealed partial class FairScreen
         var at = _after.Index;
         _after.Clear();
         _after.Add("Take a shot", Shoot).Icon(MenuIcons.Throw);
-        _after.Add(InParty ? _table.ContainsKey(Me) ? "Change my pack" : "Choose my pack" : "Change a pack", Change).Icon(MenuIcons.Plus);
+        _after.Add(InParty ? _table.ContainsKey(Me) ? "Change my ticket" : "Choose my ticket" : "Change a ticket", Change).Icon(MenuIcons.Plus);
         if (_kept.Count > 0) _after.Add($"Choose what to watch ({_kept.DistinctBy(k => k.Prize.Key).Count()})", Final).Icon(MenuIcons.Play);
         if (_kept.Count > 0 && !InParty) _after.Add("Start over", Fresh).Icon(MenuIcons.Reload);
         _after.Focus(Math.Min(at, _after.Children.Count - 1));
@@ -203,7 +203,7 @@ internal sealed partial class FairScreen
                 : new Border { Width = 58, Height = 58, CornerRadius = new(29), Background = new SolidColorBrush(FairColour(s)), Child = NeedLook.Centred(Ui.Label(InParty ? "?" : s, 30, bold: true)) };
             var won = _kept.Count(k => k.Who == s);
             var pack = _table.GetValueOrDefault(s);
-            var words = Ui.Stack(Ui.Label(NameOf(s), 22, bold: true, maxWidth: 190), Ui.Label(pack is null ? "Choosing a pack…" : pack.Name, 18, pack is null ? Ui.Dim : Ui.Accent, maxWidth: 190));
+            var words = Ui.Stack(Ui.Label(NameOf(s), 22, bold: true, maxWidth: 190), Ui.Label(pack is null ? "Choosing a ticket…" : pack.Name, 18, pack is null ? Ui.Dim : Ui.Accent, maxWidth: 190));
             if (won > 0) words.Children.Add(Ui.Label(won == 1 ? "1 prize kept" : $"{won} prizes kept", 16, Ui.Dim));
             words.VerticalAlignment = VerticalAlignment.Center;
             _people.Children.Add(new Border
@@ -234,8 +234,8 @@ internal sealed partial class FairScreen
     {
         var doing = _at switch
         {
-            At.Rip => $"Rips open {_pack?.Name}", At.Game when _tried is { } t => $"{t.Game.Name}, {t.Left} {(t.Left == 1 ? t.Game.Tries.One : t.Game.Tries.More)} left", At.Games => $"Chooses a game for {_pack?.Name}",
-            At.Make => "Makes a pack", _ => _on?.Name ?? Card.Name,
+            At.Rip => $"Rips a pack: {_pack?.Name}", At.Game when _tried is { } t => $"{t.Game.Name}, {t.Left} {(t.Left == 1 ? t.Game.Tries.One : t.Game.Tries.More)} left", At.Games => $"Chooses a game for {_pack?.Name}",
+            At.Make => "Makes a ticket", _ => _on?.Name ?? Card.Name,
         };
         if (_crane is { } c) doing = c.Playing ? $"{CraneLook.Of(c.Kind).Name}, {c.Left} {(c.Left == 1 ? "try" : "tries")} left" : "Chooses a crane machine";
         if (!InParty) return new(AppId) { Name = Card.Name, Title = Short(doing, 190), Detail = Card.Name };
