@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.250
 - Play for it has crane games too: win films and series from the eight machines of the Arcade, five tries at a time
 
 ## 0.1.249
