@@ -31,7 +31,7 @@ This comes from your account in each service, so it includes what you watched on
 
 ## YouTube
 
-Rest on a video and it plays a preview in place. Its length and how far you got stay in sight. Press OK and it grows to fill the screen. The video itself takes over from the preview on the same picture. Back shrinks it into its row again, where its thumbnail comes in over the last picture from the edges to the middle, with the list as you left it. You can move on at once, without waiting for that, and opening it later continues where you left off.
+Rest on a video and it plays a preview in place. Its length and how far you got stay in sight. Press OK and it grows to fill the screen. The video itself takes over from the preview on the same picture. Back shrinks it into its row again, where its thumbnail comes in over the last picture from the edges to the middle, with the list as you left it. You can move on at once, without waiting for that, and opening it later continues where you left off. The list also stays when YouTube loads its page again by itself. After about 20 minutes away from it, or with F5, you get new recommendations.
 
 While a video plays:
 

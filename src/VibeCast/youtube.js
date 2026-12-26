@@ -22,6 +22,8 @@
   }
   if (window !== window.top || location.hostname !== 'www.youtube.com' || window.__vibecastTv) return;
   vibecastWatcher?.detour(path => /^\/(watch|shorts)\b/.test(path), '/');
+  /** Into web.log, without anything about what is watched. */
+  const trouble = what => send('trouble', { what }), note = what => send('note', { what });
   const send = (vibecast, more) => window.chrome?.webview?.postMessage({ vibecast, ...more });
 
   // Rows under the recommendations: the heading, what is searched for, and YouTube's code for "uploaded this month".
@@ -236,13 +238,14 @@
   const filmOpens = () => { try { localStorage.setItem(filming, Date.now()); } catch (e) { console.warn('VibeCast', e); } };
   /** A film's page that loaded as a whole. Its list may have been in sight just before, or before the film that this one replaces. */
   function filmLoaded() { if (!fresh(+localStorage.getItem(filming))) { if (fresh(keptList()?.when)) filmOpens(); else localStorage.removeItem(filming); } }
-  /** Now and then during a film, however long it is. Not after the page has slept for long: then new recommendations are welcome. */
-  function filmGoesOn() { const when = +localStorage.getItem(filming); if (fresh(when) && Date.now() - when > 20000) filmOpens(); }
-  /** The list to go back to after a film, once. A film's page only looks, because Back may load one more page. Null when the page was loaded for another reason, or for somebody else. */
+  /** Now and then during a film, however long it is. Not after the page has slept for long: then new recommendations are welcome. True when it still counts. */
+  function filmGoesOn() { const when = +localStorage.getItem(filming); if (fresh(when) && Date.now() - when > 20000) filmOpens(); return fresh(when); }
+  /** The list to go on with in a page that loaded as a whole: after a film, or when it was in sight a moment ago, for YouTube also loads anew by itself
+   *  while somebody looks at it. Null after longer, or for somebody else. */
   function listAfterFilm(who, film = false) {
-    const back = fresh(+localStorage.getItem(filming)), list = back ? keptList() : null;
+    const list = keptList(), back = fresh(+localStorage.getItem(filming)) || fresh(list?.when);
     if (!film) localStorage.removeItem(filming);
-    return list?.who === who && list.screens?.length ? list : null;
+    return back && list?.who === who && list.screens?.length ? list : null;
   }
 
   // ---- The screen ----
@@ -420,7 +423,7 @@
       r.known.add(keyOf(v));
       const i = r.items.length, img = el('img'), pic = el('div', 'pic', img);
       img.decoding = 'async';
-      img.onload = () => img.classList.add('in');
+      vibecastSteady(img, `https://i.ytimg.com/vi/${v.id}/hqdefault.jpg`, trouble);
       if (v.length) pic.append(el('div', 'length', v.length));
       const card = el('div', 'card' + (v.live ? ' live' : ''), pic, el('div', 'words', el('div', 'title', v.title), el('div', 'about', v.about)));
       vibecastShowSeen(card, { ...v, ...unmarked, ...marksOf(v) });
@@ -542,11 +545,12 @@
     names.forEach((name, i) => addRow(name, () => (loading ??= load()).then(f => i < names.length - 1 ? { items: f.items.slice(i * 10, i * 10 + 10) } : { items: f.items.slice(i * 10), more: f.more })));
   }
 
+  let unwanted = false; // The person asked for new titles, so this list is not kept.
   const person = () => String(config('DATASYNC_ID') || signedIn());
   const pack = (screen, { rows, at, top }, more) => ({ screen, at, top, ...more, rows: rows.map(r => ({ name: r.name, index: r.index, offset: r.offset, more: r.more || r.asking, via: r.via, items: r.items })) });
   /** Keeps what is on screen, and the home page behind it, for a page that loads anew. */
   function saveList(when = Date.now()) {
-    if (!screen || rows[0]?.again) return; // Nothing worth keeping.
+    if (!screen || unwanted || rows[0]?.again) return; // Nothing worth keeping.
     const screens = [pack(screen, { rows, at, top }, { query, mouse, mine })];
     if (screen !== 'home' && kept && fresh(kept.when)) screens.unshift(pack('home', kept, { when: kept.when }));
     keepList({ who: person(), when, screens });
@@ -759,8 +763,16 @@
   function leave() {
     if (!open) remember();
     if (location.pathname !== '/watch') return false;
-    vibecastWayBack(isFilm, '/');
+    toList();
     return true;
+  }
+  /** Leaves a film's page. The list is there already, also behind a film whose page loaded as a whole, so YouTube only changes its page below it: going back
+   *  in the history would then load everything anew, with nothing in sight meanwhile. */
+  function toList() {
+    const app = document.querySelector('ytd-app'), film = location.href;
+    if (!screen || !rows.length || !app?.fire || vibecastStart(isFilm)?.sameDocument) { vibecastWayBack(isFilm, '/'); return; }
+    app.fire('yt-navigate', { endpoint: { commandMetadata: { webCommandMetadata: { url: '/', webPageType: 'WEB_PAGE_TYPE_BROWSE', rootVe: 3854 } }, browseEndpoint: { browseId: 'FEwhat_to_watch' } } });
+    setTimeout(() => { if (location.href === film && (returning || !covering)) vibecastWayBack(isFilm, '/'); }, 1500); // It did not go.
   }
   const isFilm = path => path === '/watch';
 
@@ -875,7 +887,7 @@
     sayLate();
     if (!isFilm(location.pathname)) { settle(); return; }
     returning = busy = true;
-    vibecastWayBack(isFilm, '/');
+    toList();
   }
   function settle() {
     clearInterval(waiting);
@@ -1259,6 +1271,7 @@
     open = true;
     if (!screen) return;
     localStorage.removeItem(filming); // Back in the same page, with its list.
+    setTimeout(() => { if (open && !busy) saveList(); }, 1000); // YouTube may still load its page anew below it.
     showSeen();
     if (opened && item() === opened) {
       // The film shrinks back into its card.
@@ -1385,6 +1398,8 @@
     /** A film is in front or on its way, and not the list. */
     get atFilm() { return !returning && !tiny && (covering || (busy && !!opened) || (!open && isFilm(location.pathname))); },
     leave,
+    /** Somebody loads the page again to see new titles. */
+    forget() { if (open && !busy) { unwanted = true; localStorage.removeItem(listed); localStorage.removeItem(filming); } },
     shrink,
     goOn,
     get small() { return !!tiny; },
@@ -1434,13 +1449,29 @@
       let words = '';
       try { words = sessionStorage.getItem(spoken) || ''; sessionStorage.removeItem(spoken); } catch { /* Starts at home. */ }
       const list = listAfterFilm(person(), isFilm(location.pathname));
+      const how = performance.getEntriesByType('navigation')[0]?.type || 'navigate';
       if (words) { query = input.value = words; show('search'); }
-      else if (list) for (const old of list.screens) {
-        query = input.value = old.query || '';
-        show(old.screen, old);
-      } else show('home');
+      else if (list) {
+        for (const old of list.screens) {
+          query = input.value = old.query || '';
+          show(old.screen, old);
+        }
+        // Behind a film it has the card that the film goes back to.
+        if (covering && goal && !opened && item()?.id === new URLSearchParams(location.search).get('v')) { opened = item(); goal.image ||= opened.image; poster.src ||= opened.image || ''; }
+        note(`the page loaded anew (${how}), the list was kept`);
+      } else {
+        if (keptList()) note(`the page loaded anew (${how}), with a new list: the last one is ${Math.round((Date.now() - keptList().when) / 60000)} minutes old${keptList().who === person() ? '' : ', of another account'}`);
+        show('home');
+      }
     };
-    if (document.readyState !== 'loading') start(); else addEventListener('DOMContentLoaded', start, { once: true });
+    if (document.readyState !== 'loading') { start(); return; }
+    addEventListener('DOMContentLoaded', start, { once: true });
+    // A kept list needs nothing of the page but whose it is, which is known long before the page is complete.
+    if (sessionStorage.getItem(spoken)) return;
+    const early = setInterval(() => {
+      if (screen || document.readyState !== 'loading') clearInterval(early);
+      else if (config('INNERTUBE_CONTEXT') && config('LOGGED_IN') !== undefined && keptList()?.who === person()) { clearInterval(early); start(); }
+    }, 30);
   }
   if (document.documentElement) { cover(); begin(); }
   else new MutationObserver((_, o) => { if (document.documentElement) { o.disconnect(); cover(); begin(); } }).observe(document, { childList: true });
@@ -1448,7 +1479,8 @@
   let bare = 0, inSight = Date.now();
   addEventListener('pagehide', () => { if (open && !busy && !isFilm(location.pathname)) saveList(inSight); }); // VibeCast may be opening a film itself.
   setInterval(() => {
-    if (isFilm(location.pathname)) filmGoesOn(); else if (open) inSight = Date.now();
+    if (isFilm(location.pathname)) { if (filmGoesOn() && kept && fresh(kept.when)) kept.when = Date.now(); } // The home page behind a search doesn't age during a film either.
+    else if (open) inSight = Date.now();
     if (open && !busy && vibecastAsksPerson()) hide();
     const seen = !open && !busy;
     if (seen) begin();

@@ -64,9 +64,11 @@ public class YouTubeFeedTests
     [InlineData("keep(); filmOpens(); for (let i = 0; i < 200; i++) { pass(1); filmGoesOn(); }", "me", true)] // A long film.
     [InlineData("keep(); pass(2); filmLoaded(); pass(5); filmGoesOn()", "me", true)] // VibeCast opened a title itself.
     [InlineData("keep(); filmOpens(); pass(600); filmGoesOn(); filmLoaded()", "me", false)] // The next day.
-    [InlineData("keep()", "me", false)] // Loaded anew without a film: new recommendations.
+    [InlineData("keep(); pass(2)", "me", true)] // The site loaded anew by itself, with the list in sight.
+    [InlineData("keep(); pass(30)", "me", false)] // Loaded anew later, without a film: new recommendations.
     [InlineData("keep(); filmOpens()", "somebody else", false)]
-    [InlineData("keep(); filmOpens(); listAfterFilm('me')", "me", false)] // Only once.
+    [InlineData("keep(); filmOpens(); listAfterFilm('me')", "me", true)] // The site loaded twice in a row.
+    [InlineData("keep(); filmOpens(); for (let i = 0; i < 40; i++) { pass(1); filmGoesOn(); } listAfterFilm('me')", "me", false)] // A long film counts only once.
     [InlineData("keep(); filmLoaded(); listAfterFilm('me', true)", "me", true)] // The film's page looked at it first.
     public void AFilmLeadsBackToTheListItCameFrom(string steps, string who, bool kept)
     {

@@ -424,13 +424,32 @@ const vibecastLateLooks = `
   .late span:empty { display: none }`;
 
 /**
+ * A picture that fails to load is asked for again, a few times and ever later, and from the second time on at "spare". It would stay empty otherwise.
+ * @param say Hears once when it has failed for good.
+ */
+function vibecastSteady(img, spare, say) {
+  let tries = 0;
+  img.onload = () => img.classList.add('in');
+  img.onerror = () => {
+    if (tries === 5) { say?.('a picture could not be loaded'); return; }
+    const src = tries && spare ? spare : img.src;
+    setTimeout(() => { img.removeAttribute('src'); img.src = src; }, 700 * 2 ** tries++);
+  };
+}
+
+/** The page of the service, and not of a film, that comes last before this one in the history. */
+function vibecastStart(isFilm) {
+  const at = window.navigation?.currentEntry?.index ?? 0;
+  return at > 0 ? navigation.entries().slice(0, at).findLast(e => e.url && !isFilm(new URL(e.url).pathname)) : undefined;
+}
+
+/**
  * Leaves a film for the page it was started from, past any other films in between, such as the next episode or the channel a raid led to.
  * The browser's own Back would stop at those, and passes over pages that were opened without a click.
  * "still" says whether it is wanted any more. Gives back whether the page itself stays, so that nothing has to cover its loading.
  */
 function vibecastWayBack(isFilm, home, still = () => true) {
-  const here = window.navigation?.currentEntry?.key, at = window.navigation?.currentEntry?.index ?? 0;
-  const start = at > 0 && navigation.entries().slice(0, at).findLast(e => e.url && !isFilm(new URL(e.url).pathname));
+  const here = window.navigation?.currentEntry?.key, start = vibecastStart(isFilm);
   if (!start) { location.assign(home); return false; }
   const { committed, finished } = navigation.traverseTo(start.key);
   for (const p of [committed, finished]) p?.catch(() => {});

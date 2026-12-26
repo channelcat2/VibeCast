@@ -843,7 +843,11 @@ public sealed class WebHost : Grid
         core.ProcessFailed += (_, e) =>
         {
             if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited) Dispatcher.BeginInvoke(() => Crashed(view));
-            else if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessExited) Dispatcher.BeginInvoke(core.Reload);
+            else if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessExited)
+            {
+                WebLog.Say(app.Name, $"the page's process ended ({e.Reason}), so it is loaded again");
+                Dispatcher.BeginInvoke(core.Reload);
+            }
         };
     }
 
@@ -1138,7 +1142,7 @@ public sealed class WebHost : Grid
     {
         if (App is not { } app || View is not { CoreWebView2: not null } view) return;
         if (!await Answers(view)) Anew(view, app);
-        else if (App == app && View == view) Core?.Reload();
+        else if (App == app && View == view) { Run("window.__vibecastTv?.forget?.()"); Core?.Reload(); }
     }
 
     /// <summary>
