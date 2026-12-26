@@ -2430,15 +2430,16 @@ public class CrunchyrollSeenTests(HeadlessEdge edge) : CrunchyrollScreenTestsSha
               if (page) pages++;
               if (page === 1) return json([one('A2', 'S1', 'Sample Series', '2', '2026-12-20T10:00:00Z'), ...Array.from({ length: 99 }, () => one('A1', 'S1', 'Sample Series', '1', '2026-12-19T10:00:00Z'))]);
               if (page === 2) return json([one('F1', 'S9', 'Sample Film', '', '2026-11-01T10:00:00Z')]);
-              if (/objects\/S1,S9/.test(url)) return json([{ id: 'S1', series_metadata: { series_launch_year: 2024 } }]);
+              if (/objects\/S9/.test(url)) return json([]);
+              if (/objects\/S1/.test(url)) return json([{ id: 'S1', series_metadata: { series_launch_year: 2024 } }]);
               return before(what, o);
             };
             """);
         await page.AddScript(AppScripts.Of("crunchyroll", AppScreenTests.Read));
         await page.AddScript(AppScreenTests.Read("remote.js"));
         await page.Go("https://www.crunchyroll.com/");
-        await page.Wait("window.seenTold?.length === 1");
-        Assert.Equal("\"S1 Sample Series true 1797760800 2024, S9 Sample Film false 1793527200 undefined\"", await page.Evaluate("seenTold[0].list.map(s => [s.id, s.title, s.series, s.when, String(s.year)].join(' ')).join(', ')"));
+        await page.Wait("window.seenTold?.length === 2");
+        Assert.Equal("\"S1 Sample Series true 1797760800 2024, S9 Sample Film false 1793527200 undefined\"", await page.Evaluate("seenTold.flatMap(m => m.list).map(s => [s.id, s.title, s.series, s.when, String(s.year)].join(' ')).join(', ')"));
         // Not again with every visit.
         await page.Wait("!!localStorage.getItem('vibecast-seen')");
         await page.Go("https://www.crunchyroll.com/?again");
@@ -2478,11 +2479,11 @@ public class NetflixSeenTests(HeadlessEdge edge) : IClassFixture<HeadlessEdge>
         await using var page = await Open("""
               const one = (movieID, title, date, series, seriesTitle) => ({ movieID, title, date, series, seriesTitle });
               const all = [[one(22, 'Sample Show: Season 1: Two', 1797760800000, 20, 'Sample Show'), one(21, 'Sample Show: Season 1: One', 1797760000000, 20, 'Sample Show')], [one(5, 'Sample: The Film', 1793527200000)]];
-              return Promise.resolve(new Response(JSON.stringify({ jsonGraph: { aui: { viewingActivity: { value: { vhSize: 3, viewedItems: all[at] } } } } })));
+              return Promise.resolve(new Response(JSON.stringify({ jsonGraph: { aui: { viewingActivity: { value: { vhSize: 1000, viewedItems: all[at] || [] } } } } })));
             """, end.Token);
-        await page.Wait("window.told?.some(m => m.vibecast === 'seen')");
-        Assert.Equal("\"20|Sample Show|true|1797760800|Season 1: Two, 5|Sample: The Film|false|1793527200|\"", await page.Evaluate("told.find(m => m.vibecast === 'seen').list.map(s => [s.id, s.title, s.series, s.when, s.last].join('|')).join(', ')"));
-        Assert.Equal("""["0 {\"guid\":\"SAMPLE\"}","1 {\"guid\":\"SAMPLE\"}"]""", (await page.Evaluate("parts")).Replace("\\u0022", "\\\""));
+        await page.Wait("window.told?.some(m => m.what === 'watched: 3 read in 3 parts')");
+        Assert.Equal("\"20|Sample Show|true|1797760800|Season 1: Two, 5|Sample: The Film|false|1793527200|\"", await page.Evaluate("told.filter(m => m.vibecast === 'seen').flatMap(m => m.list).map(s => [s.id, s.title, s.series, s.when, s.last].join('|')).join(', ')"));
+        Assert.Equal("""["0 {\"guid\":\"SAMPLE\"}","1 {\"guid\":\"SAMPLE\"}","2 {\"guid\":\"SAMPLE\"}"]""", (await page.Evaluate("parts")).Replace("\\u0022", "\\\""));
         // Not again with every visit.
         await page.Go("https://www.netflix.com/browse?again");
         await page.Wait("location.search === '?again' && document.readyState === 'complete' && !!window.__vibecastTv");
@@ -2499,6 +2500,89 @@ public class NetflixSeenTests(HeadlessEdge edge) : IClassFixture<HeadlessEdge>
         await page.Wait("window.told?.some(m => m.vibecast === 'note' && m.what === 'watched: Netflix answered 403')");
         await Task.Delay(6500, end.Token);
         Assert.Equal("1", await page.Evaluate("parts.length"));
+        // Also not on the next day.
+        await Later(page, 1);
+        await Task.Delay(7500, end.Token);
+        Assert.Equal("0", await page.Evaluate("parts.length"));
+    }
+
+    /// <summary>Opens Netflix again as if the last read was this many days ago.</summary>
+    private static async Task Later(SamplePage page, int days)
+    {
+        await page.Evaluate($"(() => {{ const all = JSON.parse(localStorage.getItem('vibecast-seen')); for (const w of Object.values(all)) {{ w.tried -= {days} * 86400000; if (w.rest) w.rest -= {days} * 86400000; }} localStorage.setItem('vibecast-seen', JSON.stringify(all)); return true; }})()");
+        await page.Go("https://www.netflix.com/browse?later" + days);
+        await page.Wait($"location.search === '?later{days}' && document.readyState === 'complete' && !!window.__vibecastTv");
+    }
+
+    private const string Endless = """
+              const entry = n => ({ movieID: 1000 + n, title: 'Film ' + n, date: 1797760800000 - n * 3600000 });
+              const answer = new Response(JSON.stringify({ jsonGraph: { aui: { viewingActivity: { value: { vhSize: 5000, viewedItems: Array.from({ length: 50 }, (_, i) => entry(at * 50 + i)) } } } } }));
+              return new Promise(r => setTimeout(r, window.slowly || 0, answer));
+            """;
+
+    [Fact]
+    public async Task ALongHistoryIsReadBitByBit()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(90));
+        await using var page = await Open(Endless, end.Token);
+        await page.Wait("window.told?.some(m => m.what === 'watched: 150 read in 3 parts, more another day')");
+        Assert.Equal("0,1,2", (await page.Evaluate("parts.map(p => p.split(' ')[0]).join(',')")).Trim('"'));
+        // A day later comes what is new, and then it goes on where it was.
+        await Later(page, 1);
+        await page.Wait("window.told?.some(m => m.what === 'watched: 150 read in 3 parts, more another day')");
+        Assert.Equal("0,3,4", (await page.Evaluate("parts.map(p => p.split(' ')[0]).join(',')")).Trim('"'));
+    }
+
+    [Fact]
+    public async Task AfterAnOlderVersionOrARefusalItIsQuietAtFirst()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(90));
+        await using var page = await Open(Endless, end.Token);
+        await page.AddScript("if (!localStorage.getItem('vibecast-seen')) localStorage.setItem('vibecast-seen', JSON.stringify({ SAMPLE: { whole: 1700000000000, last: 1700000000000, tried: 1700000000000 } }));");
+        await page.Go("https://www.netflix.com/browse?old");
+        await page.Wait("location.search === '?old' && JSON.parse(localStorage.getItem('vibecast-seen')).SAMPLE?.rest > Date.now() + 170000000");
+        await Task.Delay(1000, end.Token);
+        Assert.Equal("0", await page.Evaluate("parts.length"));
+        // The quiet days are over, but the service refused something yesterday.
+        await page.Evaluate("localStorage.setItem('vibecast-refused', Date.now() - 86400000)");
+        await Later(page, 3);
+        await Task.Delay(7500, end.Token);
+        Assert.Equal("0", await page.Evaluate("parts.length"));
+    }
+
+    [Fact]
+    public async Task ASlowAnswerEndsTheReadForADay()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await Open("window.slowly = 4500;" + Endless, end.Token);
+        await page.Wait("window.told?.some(m => m.what === 'watched: 50 read in 1 part, more another day, slow')");
+        Assert.Equal("1", await page.Evaluate("parts.length"));
+        Assert.Equal("true", await page.Evaluate("Object.values(JSON.parse(localStorage.getItem('vibecast-seen')))[0].rest > Date.now() + 80000000"));
+    }
+
+    [Fact]
+    public async Task ARefusalOfTheRowsStopsFurtherQuestions()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await edge.Open("netflix", end.Token);
+        await page.AddScript("""
+            const before = window.fetch; window.asked = 0;
+            window.fetch = (what, o) => {
+              if (!/graphql/.test(String(what?.url || what))) return before(what, o);
+              asked++;
+              return Promise.resolve(new Response('no', { status: 429 }));
+            };
+            """);
+        await page.AddScript(AppScripts.Of("netflix", AppScreenTests.Read));
+        await page.AddScript(AppScreenTests.Read("remote.js"));
+        await page.Go("https://www.netflix.com/browse");
+        await page.Wait("window.asked > 0");
+        await Task.Delay(3000, end.Token);
+        var first = int.Parse(await page.Evaluate("asked"));
+        await Task.Delay(4000, end.Token);
+        Assert.Equal(first, int.Parse(await page.Evaluate("asked")));
+        Assert.InRange(first, 1, 10);
+        Assert.Equal("true", await page.Evaluate("localStorage.getItem('vibecast-refused') > 0"));
     }
 }
 

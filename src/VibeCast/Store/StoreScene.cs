@@ -102,11 +102,12 @@ internal sealed class StoreScene : IDisposable
     private StorePose _pose;
     private readonly Lock _poseLock = new();
     /// <summary>Takes this box in the hand, or puts it back. It has to be the chosen one, or one in reach.</summary>
-    public void Take(bool on, int place) => Order(() =>
+    public void Take(bool on, int place, bool still = false) => Order(() =>
     {
+        _puts = false;
         if (on) { _focus = place; _aimed = _free; }
         if (on) { if (_held != _focus) { _back = 0; for (var i = 0; i < 3; i++) _painter?.Held(i, null); } _held = _focus; (_turn, _turned, _turnSpeed) = (0, 0, 0); }
-        if (_taken != on) Toys.Video(on ? "take" : "back", 0.45, 0.32f);
+        if (_taken != on && !still) Toys.Video(on ? "take" : "back", 0.45, 0.32f);
         _taken = on;
     });
     /// <summary>Turns the one in the hand by so many half turns.</summary>
@@ -126,6 +127,18 @@ internal sealed class StoreScene : IDisposable
     public void Invite(IReadOnlyList<StorePerson> all) => Order(() => _people.Invite(all, (of, words) => Order(() => _people.Name(of, words))));
     public void Say(StoreText where, StorePainting? words) => Order(() => { _words[(int)where] = words; _sheets[(int)where]?.Dispose(); _sheets[(int)where] = null; _fresh = true; });
 
+    /// <summary>Where the box in the hand is on the picture, in parts of it. Null when there is none.</summary>
+    public System.Windows.Rect? Held()
+    {
+        var (view, _, hand) = _shown;
+        if (hand.W <= 0.5f) return null;
+        var c = Vector4.Transform(new Vector4(hand.X, hand.Y, hand.Z, 1), view);
+        var f = _plan.Formats[Math.Max(0, _held)];
+        var top = Vector4.Transform(new Vector4(hand.X, hand.Y + f.High / 2, hand.Z, 1), view);
+        var h = Math.Abs(top.Y / top.W - c.Y / c.W);
+        var w = h * f.Wide / f.High / _aspect;
+        return new(0.5 + (c.X / c.W - w) / 2, 0.5 - (c.Y / c.W + h) / 2, w, h);
+    }
     /// <summary>Which box is there on the picture. -1 for none, and -2 for the one in the hand.</summary>
     public int Hit(float x, float y)
     {
@@ -167,22 +180,45 @@ internal sealed class StoreScene : IDisposable
     {
         (_show, _showFor, _fades, _faded, _wholeSaid, _landed) = (new(_plan.Formats[s.Place].Medium, s.Guests.Count), s.Late, false, 0, false, 0);
         (_shows, _sat) = (s, false);
+        (_backs, _dawns, _film, _airs, _seen1, _hurry, _filledSaid) = (s.Home, s.Home && s.Film is null, s.Film, 0, 0, false, false);
+        _left = _show.Whole - s.Late;
         _painter?.Backdrop(null);
         _art = false;
     });
+    /// <summary>The film has a picture. It plays on the television, and then the view moves in.</summary>
+    public void Plays(StoreFilm film) => Order(() => { if (_show is null) { Filled?.Invoke(); return; } _film = film; Toys.Stop(); });
+    /// <summary>Somebody doesn't want to wait until it fills the window.</summary>
+    public void Hurry() => Order(() => _hurry = true);
+    /// <summary>The film fills the window.</summary>
+    public event Action? Filled;
+    /// <summary>One waits in the dark before the room, or no more.</summary>
+    public void Hold(bool on) => Order(() => _waits = on);
+    /// <summary>How long it still is until the film can open.</summary>
+    public float Left => _left;
+    private volatile float _left;
+    private StoreFilm? _film;
+    private float _airs, _seen1;
+    private bool _backs, _waits, _dawns, _puts, _hurry, _filledSaid;
     /// <summary>The picture for the menu of a disc.</summary>
     public void Backdrop(StorePainting art) => Order(() => { if (_show is null || _painter is null) return; _painter.Backdrop(_painter.Sheet(art.Pixels, art.Width, art.Height, true)); _art = true; });
     /// <summary>The film is there: the room gets dark, from wherever they are in it.</summary>
     public void Darken() => Order(() => _fades = true);
     /// <summary>Back in the store, where the box goes to its place.</summary>
-    public void Return() => Order(() =>
+    /// <param name="puts">One stands there with the box in the hand, and puts it back.</param>
+    public void Return(bool puts) => Order(() =>
     {
         if (_show is null) return;
+        (_backs, _waits, _dawns, _film) = (false, false, false, null);
         (_show, _shows, _taken, _in, _fades, _faded) = (null, null, false, 0, false, 0);
         _painter?.Backdrop(null);
         _room.Invite([]);
+        if (puts && _held == _focus) (_taken, _puts, _hand, _handSpeed) = (true, true, 1, 0);
         _fresh = true;
     });
+    /// <summary>Gets dark, for a page that comes over the store, or light again.</summary>
+    public void Veil(bool on) => Order(() => _veils = on);
+    private bool _veils;
+    private float _veil;
     /// <summary>It draws, so there is somebody to put a film into its player.</summary>
     public bool Runs => _painter is not null && _visible;
     private StoreShow? _show;
@@ -198,8 +234,10 @@ internal sealed class StoreScene : IDisposable
     {
         if (_show is not { } show) return false;
         var was = _showFor;
+        if (_backs) return Ends(show, t);
         // The room itself is made in the meantime.
-        _showFor = !_roomIn && was < StoreShow.Leave ? Math.Min(StoreShow.Leave - 0.001f, was + t) : was + t;
+        _showFor = (!_roomIn || _waits) && was < StoreShow.Leave ? Math.Min(StoreShow.Leave - 0.001f, was + t) : was + t;
+        _left = show.Whole - _showFor;
         if (_fades && _faded < 1) { _faded = Math.Min(1, _faded + t / 0.28f); if (_faded >= 1) Black?.Invoke(); }
         if (!_wholeSaid && _showFor >= show.Whole) { _wholeSaid = true; Whole?.Invoke(); }
         var sit = StoreShow.Leave;
@@ -216,17 +254,52 @@ internal sealed class StoreScene : IDisposable
         }
         Cue(watch + 0.45f, "on", 0.42f);
         Cue(watch + 0.62f, "lamp", 0.24f);
-        if (show.Medium is StoreMedium.Vhs or StoreMedium.Clamshell) Cue(watch + 0.50f, "snow", 0.20f); else Cue(watch + 0.65f, "menu", 0.50f);
-        Cue(watch + StoreShow.Watch - 1.35f, "soar", 0.40f);
+        if (_film is null) { if (show.Medium is StoreMedium.Vhs or StoreMedium.Clamshell) Cue(watch + 0.50f, "snow", 0.20f); else Cue(watch + 1.1f, "menu", 0.50f); }
         if (was < watch + 0.8f && _showFor >= watch + 0.8f) _room.Cheer("🎉");
         return _roomIn && _showFor >= StoreShow.Leave;
     }
+
+    /// <summary>The way back from the film, one picture further.</summary>
+    private bool Ends(StoreShow show, float t)
+    {
+        if (!_roomIn) return false;
+        var was = _showFor;
+        _showFor += t;
+        if (_showFor >= show.Home - 0.22f) _fades = true;
+        if (_fades && _faded < 1) { _faded = Math.Min(1, _faded + t / 0.22f); if (_faded >= 1) Black?.Invoke(); }
+        void Cue(float at, string name, float loud) { if (was < at && _showFor >= at && !_fades) Toys.Video(name, 0.5, loud); }
+        Cue(StoreShow.Lands + 0.06f, "lamp", 0.30f);
+        switch (show.Medium)
+        {
+            case StoreMedium.Vhs: Cue(show.Undone(3.0f), "tape", 0.45f); Cue(show.Undone(1.35f), "slide", 0.30f); break;
+            case StoreMedium.Clamshell: Cue(show.Undone(3.2f), "tape", 0.45f); Cue(show.Undone(0.80f), "open", 0.36f); break;
+            default: Cue(show.Undone(3.1f), "tray", 0.36f); Cue(show.Undone(1.40f), "pop", 0.32f); Cue(show.Undone(0.80f), "open", 0.34f); break;
+        }
+        return true;
+    }
+
+    /// <summary>What plays on the television now.</summary>
+    private StoreAir Air(StoreShow show, StoreAct act, float s, float t)
+    {
+        if (_film is not { } film) return default;
+        var (shape, wide) = ((float)film.Shape, (float)film.Wide);
+        if (_backs) return act == StoreAct.Over ? new(1 - Soft(s, StoreShow.Lands + 0.06f, StoreShow.Lands + 0.22f), 1 - Even(s / StoreShow.Lands), shape, wide) : default;
+        if (act != StoreAct.Watch || s < 0.6f) return default;
+        _seen1 = Math.Min(1, _seen1 + t / 0.16f);
+        // First it only plays there. When somebody doesn't want to wait, it goes at once.
+        if (_hurry && _airs < StoreShow.Stays) _airs = StoreShow.Stays;
+        if (s >= 0.95f || _hurry) _airs += _hurry ? t * 5 : t;
+        var into = Even((_airs - StoreShow.Stays) / StoreShow.Moves);
+        return new(_seen1, into, shape, wide);
+    }
+    /// <summary>Sets off and arrives gently.</summary>
+    private static float Even(float x) { x = Math.Clamp(x, 0, 1); return x * x * x * (x * (x * 6 - 15) + 10); }
 
     /// <summary>The room at this moment, into the picture.</summary>
     private void Draw(StorePainter painter, double now, int wide, int high, float t)
     {
         var show = _show!;
-        var (act, s) = show.At(_showFor);
+        var (act, s) = _backs ? show.Back(_showFor) : show.At(_showFor);
         if (!_sat) { _sat = true; _room.Invite(_shows!.Guests); }
         var landed = _room.Sit(now, act, s);
         for (; _landed < landed && act == StoreAct.Sit; _landed++) Toys.Video("sit", 0.35 + 0.3 * _landed / Math.Max(1, landed), 0.34f, 0.06);
@@ -237,21 +310,33 @@ internal sealed class StoreScene : IDisposable
         box.Slots = new(near, small, nearIn, smallIn);
         if (_pictures.Tone(place) is { } tone) box.Tint = new(tone, 0);
         box.Tint.W = _front ? _back : 0;
-        var m = _room.See(show, act, s, box, _plan.Formats[place], _aspect, Lens, new(box.Tint.X, box.Tint.Y, box.Tint.Z), _art);
-        var ahead = Vector3.Normalize(m.To - m.Eye);
+        var air = Air(show, act, s, t);
+        var m = _room.See(show, act, s, box, _plan.Formats[place], _aspect, Lens, new(box.Tint.X, box.Tint.Y, box.Tint.Z), _art, air);
+        // Straight at the wall, and moved so that what one looks at is still in the middle.
+        var ahead = Vector3.Normalize(Vector3.Lerp(Vector3.Normalize(m.To - m.Eye), -Vector3.UnitZ, m.Straight));
         var view = Matrix4x4.CreateLookAt(m.Eye, m.Eye + ahead, Vector3.UnitY) * Seen(_aspect);
+        var middle = Vector4.Transform(new Vector4(m.To, 1), view);
+        view *= Matrix4x4.Identity with { M41 = -middle.X / middle.W, M42 = -middle.Y / middle.W };
+        if (_film is { } film)
+        {
+            var (at, half) = StoreRoom.Television(_plan.Formats[place].Tape);
+            var (low, up) = (On(at - new Vector3(half, 0)), On(at + new Vector3(half, 0)));
+            film.Put(new(low.X * wide, up.Y * high, (up.X - low.X) * wide, (low.Y - up.Y) * high), air.Seen * (1 - Soft(_faded)), _plan.Formats[place].Tape, wide, high);
+            if (air.Into >= 1 && !_backs && !_filledSaid) { _filledSaid = true; Filled?.Invoke(); }
+        }
+        (float X, float Y) On(Vector3 p) { var c = Vector4.Transform(new Vector4(p, 1), view); return (0.5f + c.X / c.W / 2, 0.5f - c.Y / c.W / 2); }
         for (var i = 0; i < m.Cases.Count; i++) _cases[i] = m.Cases[i];
         _shown = (view, m.Eye, Vector4.Zero);
         _panels.Clear();
         var unit = high / 1080f;
-        var light = Math.Clamp(1 - m.Black, 0, 1) * (1 - Soft(_faded));
+        var light = Math.Clamp(1 - m.Black, 0, 1) * (1 - Soft(_faded)) * (_dawns ? Soft(_showFor / 0.35f) : 1);
         if (_sheets[(int)StoreText.Show] is { } words)
         {
             var seen = m.Words * light;
             _panels.Add(new(null, new(0, high * 0.55f, wide, high * 0.45f), 0.90f * seen, 1, Colour: new(0.004f, 0.002f, 0.004f)));
             _panels.Add(new(words, new(MathF.Round((wide - words.Width) / 2f), MathF.Round(high - 84 * unit - words.Height), words.Width, words.Height), seen));
         }
-        _hinted = Math.Clamp(_hinted + (act < StoreAct.Watch ? t : -t) / 0.3f, 0, 1);
+        _hinted = Math.Clamp(_hinted + (_backs || act < StoreAct.Watch ? t : -t) / 0.3f, 0, 1);
         if (_sheets[(int)StoreText.Hints] is { } hints)
         {
             var page = Math.Min(wide, high * 16f / 9);
@@ -483,9 +568,12 @@ internal sealed class StoreScene : IDisposable
             // One stands in the door for a moment before one goes in.
             var was = _in;
             _in = Math.Min(1, _in + t / 0.8f);
+            if (_puts && _in >= 0.55f) { (_puts, _taken) = (false, false); Toys.Video("back", 0.45, 0.32f); }
             if (was < 0.75f && _in >= 0.75f && _way.Count < 2 && !_free) Walk();
             moves++;
         }
+
+        if (_veil != (_veils ? 1 : 0)) { _veil = Math.Clamp(_veil + (_veils ? t / 0.14f : -t / 0.26f), 0, 1); moves++; }
 
         if (_focus >= 0) _lifts.TryAdd(_focus, 0);
         foreach (var (place, lift) in _lifts.ToArray())
@@ -827,7 +915,7 @@ internal sealed class StoreScene : IDisposable
     }
 
     /// <summary>How much of the store is seen: it comes when one enters, and goes when one leaves for the viewing room.</summary>
-    private float Lit => Soft(_in) * (_show is null ? 1 : 1 - Soft(_showFor, 0, StoreShow.Leave)) * (1 - Soft(_fades ? _faded : 0));
+    private float Lit => Soft(_in) * (_show is null ? 1 : _backs ? 0 : 1 - Soft(_showFor, 0, StoreShow.Leave)) * (1 - Soft(_veil)) * (1 - Soft(_fades ? _faded : 0));
     private readonly List<StorePanel> _panels = [];
     private List<StorePanel> Panels(int wide, int high, in Matrix4x4 view, Vector3 eye)
     {

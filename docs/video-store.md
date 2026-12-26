@@ -47,12 +47,12 @@ Left and Right turn the box around: the back has the story, the cast and what th
 
 ![A cassette on its way into the player](pictures/store-room.webp)
 
-What you choose is put on in the viewing room. The box opens, the tape or disc goes into its player, the television comes on, and the film begins in it. Meanwhile VibeCast gets the film ready, so the time isn't lost.
+What you choose is put on in the viewing room. The box opens, the tape or disc goes into its player, the television comes on, and the film begins on it. Then you move closer until it fills the screen. It is the same for tapes, DVDs, Blu-rays and 4K discs. Meanwhile VibeCast gets the film ready, so the time isn't lost.
 
-- **OK** skips to the film at once. **Back** goes back to the store.
+- **OK** skips to the film at once, and once it is on the television, it takes you closer right away. **Back** goes back to the store.
 - To always start films right away, turn off **Viewing room** in the menu of the store. **Store sounds** is there too.
 
-After the film you are back at the shelf.
+After the film you see it on the television again. The tape or disc goes back into its box, and you are at the shelf where you took it. Any button goes there at once.
 
 ## In a party
 
