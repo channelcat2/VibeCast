@@ -119,7 +119,7 @@ internal sealed partial class FairScreen
             _packs.Remove(made.Id);
             _making = null;
         }
-        if (Group) Table(); else Home();
+        if (Group && Waits is null) Table(); else Home(); // Whoever still needs a ticket chooses again.
         return true;
     }
     private CancellationTokenSource? _asking;
