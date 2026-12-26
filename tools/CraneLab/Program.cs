@@ -82,7 +82,7 @@ static class CraneBot
             return new(end.X, end.Z);
         }
         if (g is RingGame) { var r = t.Body.Out(new(0, t.Half.Y + 0.034f, 0.004f)); return new(r.X, r.Z); }
-        if (g is TowerGame) { var m = g.Things.Where(x => !x.Won).Aggregate(Vector3.Zero, (a, x) => a + x.Body.At) / g.Things.Count(x => !x.Won); return new(m.X, m.Z + 0.03f); }
+        if (g is TowerGame) return new(-0.07f, -0.012f);
         return new(at.X, at.Z);
     }
 }

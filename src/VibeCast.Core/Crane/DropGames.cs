@@ -82,7 +82,7 @@ public sealed class TakoyakiGame : DropGame
         (Fast, Quick) = (0.30f, 1.1f);
         var (w, d) = (Size.X / 2, Size.Z / 2);
         var (hx, hz) = (Wide * Pitch / 2 + 0.006f, Deep * Pitch / 2 + 0.006f);
-        Build([.. Glass(), Part.Ground(Surface).Of(0.35f, 0.55f), Part.Block(Plate - new Vector3(0, 0.02f + 0.03f, 0), new(hx, 0.001f, hz)).In(CranePaint.Red, true),
+        Build([.. Glass(), Part.Ground(Surface).Of(0.35f, 0.2f), Part.Block(Plate - new Vector3(0, 0.02f + 0.03f, 0), new(hx, 0.001f, hz)).In(CranePaint.Red, true),
             // A wall between the plate and the prize, and a low rim that balls can leap over.
             Part.Block(new(-0.115f, 0.10f, 0), new(0.003f, 0.24f, d)).Of(0.15f, 0.4f, paint: CranePaint.Acrylic),
             Part.Rod(Plate + new Vector3(-hx, 0.002f, -hz), Plate + new Vector3(hx, 0.002f, -hz), 0.005f).Of(0.2f, 0.5f, paint: CranePaint.Gold), Part.Rod(Plate + new Vector3(-hx, 0.002f, hz), Plate + new Vector3(hx, 0.002f, hz), 0.005f).Of(0.2f, 0.5f, paint: CranePaint.Gold),
@@ -149,7 +149,7 @@ public sealed class TakoyakiGame : DropGame
     private void Load()
     {
         Arm.Close(1);
-        var t = Capsule(null, Ball, 0xFF8A2B, 60, 0.70f - 0.22f * Luck, 0.0004f);
+        var t = Capsule(null, Ball, 0xFF8A2B, 60, 0.60f - 0.25f * Luck, 0.0006f);
         t.Body.Drag = 0.15f;
         t.Body.Put(((BucketArm)Arm).Inside + new Vector3(0, 0.004f, 0), Quaternion.Identity);
         t.Body.Speed = CarriageSpeed;

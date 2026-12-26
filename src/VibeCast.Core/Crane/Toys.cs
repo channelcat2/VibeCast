@@ -18,7 +18,7 @@ public readonly record struct Blob(Vector3 A, Vector3 B, float Ra, float Rb, uin
 public sealed record ToyModel(string Id, string Name, CraneRarity Rarity, IReadOnlyList<Blob> Blobs)
 {
     /// <summary>Its shape for the world of things.</summary>
-    public IEnumerable<Part> Parts(float high) => Blobs.Where(b => b.Firm).Select(b => Part.Rod(b.A * high, b.B * high, (b.Ra + b.Rb) / 2 * high).Of(0.62f, 0.05f, 16, 0.004f * high / 0.17f, 70 * 0.17f / high));
+    public IEnumerable<Part> Parts(float high) => Blobs.Where(b => b.Firm).Select(b => Part.Rod(b.A * high, b.B * high, (b.Ra + b.Rb) / 2 * high).Of(0.50f, 0.05f, 16, 0.004f * high / 0.17f, 130 * 0.17f / high));
 
     private static Blob Ball(float x, float y, float z, float r, uint c, bool firm = false) => new(new(x, y, z), new(x, y, z), r, r, c, firm);
     private static Blob Line(float x, float y, float z, float x2, float y2, float z2, float r, float r2, uint c, bool firm = false) => new(new(x, y, z), new(x2, y2, z2), r, r2, c, firm);

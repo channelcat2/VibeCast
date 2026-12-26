@@ -148,7 +148,7 @@ public sealed class RingGame : UfoGame
 {
     public override CraneKind Kind => CraneKind.Rings;
     private const float Edge = 0.045f;
-    public RingGame(IReadOnlyList<CranePrize> prizes, bool pictured, int seed) : base(prizes, pictured, seed, new(0.88f, 0.80f, 0.60f), -0.10f, 0.36f)
+    public RingGame(IReadOnlyList<CranePrize> prizes, bool pictured, int seed) : base(prizes, pictured, seed, new(0.88f, 0.80f, 0.60f), -0.10f, 0.21f)
     {
         var (w, d) = (Size.X / 2, Size.Z / 2);
         Build([.. Glass(), Part.Block(new(0, -0.02f, (Edge - d) / 2), new(w, 0.02f, (Edge + d) / 2)).Of(0.34f, paint: CranePaint.White), Part.Rod(new(-w, -0.012f, Edge), new(w, -0.012f, Edge), 0.012f).Of(0.30f, paint: CranePaint.Pink)]);
@@ -174,8 +174,9 @@ public sealed class TowerGame : UfoGame
 {
     public override CraneKind Kind => CraneKind.Tower;
     private const float Edge = 0.06f;
-    private static readonly Vector3 Half = new(0.0360f, 0.0165f, 0.0540f);
+    private static readonly Vector3 Half = new(0.0340f, 0.0165f, 0.0683f);
     private const int Layers = 10;
+    private static readonly float[] Places = [-0.07f, 0.21f];
     public TowerGame(IReadOnlyList<CranePrize> prizes, bool pictured, int seed) : base(prizes, pictured, seed, new(0.88f, 0.86f, 0.62f), -0.012f, 0.55f)
     {
         var (w, d) = (Size.X / 2, Size.Z / 2);
@@ -186,21 +187,18 @@ public sealed class TowerGame : UfoGame
     protected override void Fill() { Stack(); Settle(2); }
     private void Stack()
     {
-        for (var y = 0; y < Layers; y++)
-        {
-            var across = y % 2 == 1; // Each layer lies across the one below.
-            var (nx, nz, hx, hz) = across ? (2, 3, Half.Z, Half.X) : (3, 2, Half.X, Half.Z);
-            for (var i = 0; i < nx * nz; i++)
+        foreach (var x in Places)
+            for (var y = 0; y < Layers * 2; y++)
             {
+                var across = y / 2 % 2 == 1; // Each layer of two lies across the one below.
+                var off = (y % 2 - 0.5f) * (Half.X * 2 + 0.0006f);
                 var t = Box(One(), Half, 150, 0.38f);
-                var at = new Vector3((i % nx - (nx - 1) / 2f) * (hx * 2 + 0.0012f), Half.Y + y * (Half.Y * 2 + 0.0002f), (i / nx - (nz - 1) / 2f) * (hz * 2 + 0.0012f));
-                t.Body.Put(at + new Vector3(0.10f + Between(-0.001f, 0.001f), 0, Edge - Half.Z * 2 - 0.004f), Quaternion.CreateFromAxisAngle(Vector3.UnitY, (across ? MathF.PI / 2 : 0) + Between(-0.012f, 0.012f)));
+                t.Body.Put(new(x + (across ? 0 : off), Half.Y + y / 2 * (Half.Y * 2 + 0.0002f), Edge - Half.Z - 0.006f + (across ? off : 0)), Quaternion.CreateFromAxisAngle(Vector3.UnitY, (across ? MathF.PI / 2 : 0) + Between(-0.012f, 0.012f)));
             }
-        }
     }
     protected override void After()
     {
-        if (Stage != CraneStage.Ready || Things.Count(t => !t.Won) > Layers * 6 * 0.4f) return;
+        if (Stage != CraneStage.Ready || Things.Count(t => !t.Won) > Layers * 4 * 0.45f) return;
         Again();
         Events.Add(new(CraneNote.Refill, new(0.1f, 0.2f, 0)));
     }

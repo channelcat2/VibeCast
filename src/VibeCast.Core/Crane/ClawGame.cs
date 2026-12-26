@@ -13,13 +13,14 @@ public sealed class ClawArm : CraneArm
     private readonly Hinge[] _prongs;
     private readonly Cord _cord;
     private readonly Guide _guide;
-    private readonly float _k, _least, _most, _fast, _strong;
+    private readonly float _k, _least, _most, _fast, _strong, _shut;
     private float _long, _pace;
 
     /// <param name="k">How many times larger than the usual one.</param>
     public ClawArm(Physical world, float k, int prongs, Vector3 carriage, float least, float most, float strong)
     {
         (_k, _least, _most, _fast, _strong) = (k, least, most, 0.26f * MathF.Sqrt(k), strong * k * k * k * k);
+        _shut = prongs == 4 ? -0.03f : 0.12f;
         Vector3 V(float x, float y, float z = 0) => new Vector3(x, y, z) * k;
         _hub = world.Add(new Solid([
             Part.Rod(V(0, -0.030f), V(0, -0.062f), 0.027f * k).Of(0.3f, paint: CranePaint.White), Part.Rod(V(0, -0.072f), V(0, -0.076f), 0.033f * k).Of(0.3f, paint: CranePaint.Pink),
@@ -41,11 +42,11 @@ public sealed class ClawArm : CraneArm
             var half = new Vector3(Vector3.Distance(p3, p4) / 2, 0.0020f * k, (prongs == 4 ? 0.014f : 0.012f) * k);
             var prong = world.Add(new Solid([
                 Part.Rod(p0, p1, 0.0062f * k).Of(0.35f, paint: CranePaint.Chrome), Part.Rod(p1, p2, 0.0062f * k).Of(0.35f, paint: CranePaint.Chrome), Part.Rod(p2, p3, 0.0062f * k).Of(0.45f, paint: CranePaint.Chrome),
-                Part.Block((p3 + p4) / 2, half, lies, 0.0022f * k).Of(0.75f, paint: CranePaint.Chrome), Part.Ball(p0, 0.0095f * k).In(CranePaint.Steel, true)], mass: 0.075f * k * k * k)
+                Part.Block((p3 + p4) / 2, half, lies, 0.0022f * k).Of(0.34f, paint: CranePaint.Chrome), Part.Ball(p0, 0.0095f * k).In(CranePaint.Steel, true)], mass: 0.075f * k * k * k)
             { Restless = true, Family = 1, SpinDrag = 1, Tag = this });
             prong.Put(_hub.Origin, Quaternion.Identity);
             Pieces.Add(prong);
-            _prongs[i] = world.Add(new Hinge(_hub, prong, _hub.Origin + p0, Vector3.Cross(e, Vector3.UnitY)) { Least = -0.03f, Most = Opens });
+            _prongs[i] = world.Add(new Hinge(_hub, prong, _hub.Origin + p0, Vector3.Cross(e, Vector3.UnitY)) { Least = _shut, Most = Opens });
         }
         _cord = world.Add(new Cord(_hub, Vector3.Zero) { From = carriage, Long = least });
         _guide = world.Add(new Guide(_hub, Vector3.Zero) { Side = (1, 1, 0), Rise = (1, 1, 0), Lean = (1.1f, 0.5f, 0.35f * k * k * k * k) });
@@ -72,7 +73,7 @@ public sealed class ClawArm : CraneArm
     public override bool Close(float grip)
     {
         var all = true;
-        foreach (var p in _prongs) { (p.Wish, p.Strength) = (-2.6f, _strong * grip); all &= p.Angle < 0.02f; }
+        foreach (var p in _prongs) { (p.Wish, p.Strength) = (-2.6f, _strong * grip); all &= p.Angle < _shut + 0.04f; }
         return all;
     }
     public override bool Open()
@@ -181,5 +182,5 @@ public sealed class ClawGame : CraneGame
     }
 
     /// <summary>It closes firmly and then holds a little less, as such machines do: what lies well between the prongs stays there.</summary>
-    protected override float Grip(bool home) => (Kind == CraneKind.Jumbo ? 0.40f : 0.34f) + 0.62f * Luck;
+    protected override float Grip(bool home) => (Kind == CraneKind.Capsules ? 0.10f : 0.055f) + (home ? 0.42f : 0.55f) * Luck * Luck;
 }
