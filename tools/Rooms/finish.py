@@ -1,4 +1,4 @@
-"""Makes the pictures that arcade.hlsl and fireside.hlsl read. python finish.py arcade|cabin <work> <Themes folder>; python finish.py fire <fire.raw> <Themes folder>"""
+"""Makes the pictures that arcade.hlsl and fireside.hlsl read. python finish.py arcade|cabin|cat <work> <Themes folder>; python finish.py fire <fire.raw> <Themes folder>"""
 import json
 import sys
 from pathlib import Path
@@ -71,6 +71,27 @@ elif what == "cabin":
     print("// Where things are in the pictures, written by finish.py.")
     print(f"static const float4 FireBox = {four((a, d - (d - b) * 232 / 256 * .74, c, d))}, Pane = {four(s['pane'])}, Mouth = {four(s['mouth'])};")
     print(f"static const float2 Candle[4] = {{ {', '.join(two(f'candle{i}') for i in range(4))} }}, CupAt = {two('cup')}, CatAt = {two('cat')};")
+elif what == "cat":
+    from PIL import Image
+    # Four fields, one for each group of lights. In each: the whole cat, its head in 32 poses and its tail in 24.
+    boxes = json.loads((work / "cat.json").read_text())
+    x, y, w, h = boxes["whole"]
+    sheet = np.zeros((2368, 2048, 3), np.float32)
+    for g, name in enumerate(("fire", "lamps", "bulbs", "day")):
+        room = np.asarray(Image.open(to / f"fireside-{name}.jpg"), np.float32) / 255
+        room = (np.exp2(room * np.log2(1 + 64 * 8)) - 1) / 64
+        much = (.05, .04, .12, .03)[g]
+        k = 3840 / room.shape[1]
+        haze = cv2.resize(cv2.GaussianBlur(room, (0, 0), 30), (3840, 2160), interpolation=cv2.INTER_LINEAR)
+        at = np.array((g % 2 * 1024, g // 2 * 1184))
+        for i in range(57):
+            part, u, v = ("whole", 0, 0) if i == 0 else ("head", (i - 1) % 8 * 128, 192 + (i - 1) // 8 * 128) if i < 33 else ("tail", (i - 33) % 5 * 192, 704 + (i - 33) // 5 * 96)
+            a, b, w, h = boxes[part]
+            one = L(f"cat{i}-{name}")
+            sheet[at[1] + v:at[1] + v + h, at[0] + u:at[0] + u + w] = one * (1 - much) + haze[b:b + h, a:a + w] * much
+    keep(to / "fireside-cat.jpg", packed(sheet), 93)
+    x, y, w, h = boxes["whole"]
+    print(f"static const float4 CatBox = float4({x / 3840:.6g}, {y / 2160:.6g}, {w / 3840:.6g}, {h / 2160:.6g}); // Its corner and size, written by finish.py.")
 else:
     X, Z, blend, many = 192, 256, 44, 192
     a = np.memmap(work, np.float32, "r").reshape(-1, Z, X, 2)

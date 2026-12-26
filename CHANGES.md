@@ -8,6 +8,7 @@ The app shows this list when a new version is ready, after an update, and under 
 - Holiday town: windows go on and off with people behind the curtains, garlands swing, and a cable car goes up the mountain
 - Neon drive looks real now: motels, shops, a pier, a tunnel by the sea, palms and other cars pass by as you drive
 - Neon drive: the car steers, leans and brakes in curves, and its wheels have tires, spokes that blur and brakes
+- Fireside: the cat looks like a real one now, with soft fur. It breathes, and now and then an ear twitches, its tail moves or it turns its head
 
 ## 0.1.259
 - Quick menu: a new look, with more color and movement, the picture of what is on and how far it is, and centered icons

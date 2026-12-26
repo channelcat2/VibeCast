@@ -2,7 +2,7 @@
 
 What these themes show was built and lit ahead of time, as Holiday town is. For the rooms, the graphics card at home only puts a few pictures together and moves what is alive: flames, games on the screens, lamps, weather and the road. Everything is made here, from numbers: there are no models or pictures from anybody else. The games and their names are invented.
 
-It needs Python with Blender as a module (`pip install bpy`), and numpy, scipy, Pillow, opencv-python and OpenEXR. The words on signs use the fonts Archivo Black, Anton, Fira Sans, Montserrat, Caladea and DejaVu Sans, found by `fc-match`: only their pictures are kept. Give each step a `<work>` folder of its own. A small width, such as 960, is enough to look at something. `PART=0.5,1,0,0.5` in front of a step renders only that part of the picture.
+It needs Python with Blender as a module (`pip install bpy`), and numpy, scipy, Pillow, opencv-python, OpenEXR and scikit-image. The words on signs use the fonts Archivo Black, Anton, Fira Sans, Montserrat, Caladea and DejaVu Sans, found by `fc-match`: only their pictures are kept. Give each step a `<work>` folder of its own. A small width, such as 960, is enough to look at something. `PART=0.5,1,0,0.5` in front of a step renders only that part of the picture.
 
 **Fireside**
 
@@ -10,6 +10,7 @@ It needs Python with Blender as a module (`pip install bpy`), and numpy, scipy, 
 2. `python finish.py fire <work>/fire.raw ../../src/VibeCast/Themes` puts 192 moments of it into one picture.
 3. `python cabin.py <work> 2560 40` builds the room and renders its light, one group at a time: fire, lamps, small lamps, window. Then `python finish.py cabin <work> ../../src/VibeCast/Themes`.
 4. `python outside.py <work> ../../src/VibeCast/Themes 1100 20` makes the forest behind the window.
+5. `python cabin.py <work> 3840 300 cat`, then `python finish.py cat <work> ../../src/VibeCast/Themes`, after step 3. This renders the cat (`cat.py`) in 57 poses into one picture: all of it, then its head and its tail as they move. `fireside.hlsl` lays them over the room and decides when something moves. `GPU=OPTIX` in front makes it a matter of minutes. `PICK=0,12` renders only some poses, by their number.
 
 **Arcade**
 
