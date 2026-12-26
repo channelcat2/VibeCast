@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.260
 - Play for it: a new page in three clear steps, a pack, a game and your prize, with new icons and animations
 - Play for it: Make a pack turns what you say or type into a sealed pack to rip open
 - Play for it: choose where prizes come from, such as YouTube, Netflix, retro games, all video or all games
