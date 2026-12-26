@@ -24,7 +24,7 @@ public class YouTubeListTests(HeadlessEdge edge) : AppProgressTestsShared(edge),
         await page.AddScript(AppScripts.Of("youtube", AppScreenTests.Read));
         await page.AddScript(AppScreenTests.Read("remote.js"));
         await page.Go("https://www.youtube.com/");
-        await page.Until(d => d.GetProperty("open").GetBoolean() && d.GetProperty("title").GetString() == "Sample One", "the kept list");
+        await page.Until(d => d.GetProperty("open").GetBoolean() && Is(d, "Sample One"), "the kept list");
         await page.Go("https://www.youtube.com/watch?v=sample00001");
         await page.Until(d => !d.GetProperty("open").GetBoolean() && !d.GetProperty("busy").GetBoolean(), "the film");
         await page.Evaluate("""
