@@ -262,7 +262,9 @@ public sealed class Playback
         ShowBar();
         try
         {
-            var full = IsClip && item.Media is { Count: > 0 } ? item : await server.GetItemAsync(item.RatingKey);
+            var full = IsClip && item.Media is { Count: > 0 } ? item
+                : _ready is var (film, when) && film.RatingKey == item.RatingKey && Environment.TickCount64 - when < 60_000 ? film : await server.GetItemAsync(item.RatingKey);
+            (_ready, _switched) = (null, false);
             if (run != _run) return;
             if (full is null || MediaChoice.Best(full) is not { } choice) { await Fail("This title has no playable file."); return; }
             (_item, _choice) = (full, choice);
@@ -696,6 +698,53 @@ public sealed class Playback
         if (Player is { } p) FilmSubtitles.Use(p.NativeReference, _settings.Subtitles);
     }
 
+    // ---- A film that is about to begin ----
+
+    private (PlexItem Film, long When)? _ready;
+    private int _readies;
+    private bool _switched;
+    /// <summary>
+    /// Does what takes long before a film can begin, while something else is on the screen: it reads what there is of it, and the screen and the sound
+    /// change to what it needs. Only the refresh rate waits, for whatever is on now has to move smoothly.
+    /// </summary>
+    public async void Ready(PlexServer server, PlexItem item)
+    {
+        if (Active || Ending || Small) return;
+        var turn = ++_readies;
+        bool Gone() => turn != _readies || Active;
+        try
+        {
+            var full = await server.GetItemAsync(item.RatingKey);
+            if (Gone() || full is null || MediaChoice.Best(full) is not { } choice) return;
+            _ready = (full, Environment.TickCount64);
+            (_choice, _heard, _switched) = (choice, null, true);
+            await _window.Atmos.Off();
+            if (Gone()) return;
+            await _window.SurroundOut.Use(Film, NeedsSurround, _settings.AudioDevice);
+            if (Gone()) return;
+            if (choice.Hdr is not (HdrKind.Hdr10 or HdrKind.Hlg or HdrKind.DolbyVision)) await _window.Hdr.Off();
+            else if (_settings.AutoHdr) await _window.Hdr.On(_window.Display.Device);
+            if (!Gone()) await Engine();
+        }
+        catch (Exception e) when (Errors.IsNetwork(e) || e is VLCException) { } // Whoever starts it hears of it.
+    }
+
+    /// <summary>It doesn't begin after all.</summary>
+    public void Unready()
+    {
+        _readies++;
+        _ready = null;
+        if (!_switched) return;
+        _switched = false;
+        if (Active) return; // It is the film's now, which puts it back.
+        _ = _window.Hdr.Off();
+        _ = _window.SurroundOut.Use(Film, false);
+    }
+
+    /// <summary>Until it has a picture, another one stays. The controls only come up when that takes long.</summary>
+    internal bool Behind { get; set; }
+    private const int BehindMs = 3500;
+
     private async Task PrepareDisplay(MediaChoice choice)
     {
         var device = _displayDevice = _window.Display.Device;
@@ -966,6 +1015,7 @@ public sealed class Playback
         var live = !plain && _pictured && Player?.State is VLCState.Playing or VLCState.Paused or VLCState.Buffering;
         var stays = error is null && _pictured && Player?.State is VLCState.Playing or VLCState.Paused && _item is { } film && Lends?.Invoke(film) == true;
         Ending = true;
+        Behind = false;
         if (live)
         {
             if (!stays) Player!.SetPause(true); // The picture that flies back is still, and there is no more sound.
@@ -1076,6 +1126,7 @@ public sealed class Playback
     private void Tick()
     {
         var now = Environment.TickCount64;
+        if (Behind && now - _began > BehindMs) { Behind = false; ShowBar(); }
         if (_seekTarget is not null && !_dragging && !_seek.IsEnabled && now > _seekHoldUntil) _seekTarget = null;
         LetGo(now);
         if (_started && !_paused && now - _lastReport > ReportEveryMs) Report("playing");
@@ -1536,7 +1587,7 @@ public sealed class Playback
     {
         _hideAt = Environment.TickCount64 + HideAfterMs;
         UpdateBar();
-        if (Bare || Quiet || TracksOpen || !Active || _leaving || _window.Over?.IsOpen == true || _window.Escape.Quick) return;
+        if (Bare || Quiet || Behind || TracksOpen || !Active || _leaving || _window.Over?.IsOpen == true || _window.Escape.Quick) return;
         if (OnAir) { if (_bar.Open) HideBar(); Tv!.ShowBanner(); return; }
         var (open, there) = (_bar.Open, _bar.IsVisible);
         PlaceBar();

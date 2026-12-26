@@ -236,6 +236,7 @@ public sealed partial class MainWindow : Window, IShell
         _playback.Left += (film, at) => _leftAt = (film, at);
         Toys.Loud = () => !Settings.PartySounds || _playback.SendsSound ? null : _devSize is null ? 1 : 0; // A check is silent.
         Toys.Free = () => !Settings.CraneSounds || _playback.SendsSound ? null : _devSize is null ? 1 : 0;
+        Toys.InStore = () => !Settings.StoreSounds || _playback.SendsSound ? null : _devSize is null ? 1 : 0;
         Toys.Output = () => _playback.Active ? Settings.AudioDevice : null;
         Sounds.Allowed = () => Settings.Sounds && !_playback.Active && _devSize is null; // Never over a film, which may have the sound output to itself.
         Updates = new Updates(Settings, () => _playback.Active || _playback.Ending || _web.Active || Page is { Busy: true });
@@ -2505,7 +2506,7 @@ public sealed partial class MainWindow : Window, IShell
         if (_playback.Active || _starting || _naming) return;
         if (!Together.Asks) { PlayNow(item, null, fromStart, start); return; }
         var at = Chosen;
-        _naming = true;
+        (_naming, _choosing) = (true, item);
         PartyItem? named;
         try { named = await Together.Named(item); }
         finally { _naming = false; }
@@ -2523,6 +2524,8 @@ public sealed partial class MainWindow : Window, IShell
         if (!Together.MayLeave()) return;
         if (_playback.Active || _starting) return;
         if (_smallFilm is not null && !fromStart && start is null && Together.Returns(item)) return;
+        if (air is null && Stages(item, Together.ForAll, () => PlayNow(item, null, fromStart, start))) return;
+        var stage = _stack.Count > 0 && Page is StoreScreen { Opened: true } shop ? shop : null;
         _starting = true;
         if (_smallFilm is not null) Together.Corner.Close(); // There is one player for whole films.
         if (air is null) Together.Picked(Together.Of(item), start ?? (fromStart ? 0 : item.ViewOffset)); // A channel says so itself, for it may have a break.
@@ -2531,6 +2534,14 @@ public sealed partial class MainWindow : Window, IShell
         while (_playback.Ending) await Task.Delay(15);
         if (_playback.Active || _closing) { _starting = false; return; }
         _ = KeepHome();
+        if (stage is not null)
+        {
+            // The television of the viewing room fills the window, and stays until the film has a picture.
+            _starting = false;
+            (_stage, _playback.Behind, _leftAt) = (stage, true, null);
+            await _playback.Play(Server, item, fromStart, null, start);
+            return;
+        }
         Sounds.Stop();
         Toys.Stop();
         var picture = PictureInFocus;
@@ -2563,6 +2574,42 @@ public sealed partial class MainWindow : Window, IShell
         await playing;
     }
 
+    // ---- From the video store ----
+
+    private StoreScreen? _stage;
+    private PlexItem? _choosing;
+
+    /// <summary>When it is the box in the hand in the video store, or an episode of it, it first goes into its player there. False when it can begin at once.</summary>
+    /// <param name="item">Null for what was chosen last.</param>
+    /// <param name="all">Everybody in the store watches along.</param>
+    internal bool Stages(PlexItem? item, bool all, Action go)
+    {
+        if (_atHome || _playback.Active || _stack.OfType<StoreScreen>().FirstOrDefault() is not { } shop || !_stack.TakeWhile(p => p != shop).All(p => p is BoardScreen or MessageScreen)) return false;
+        item ??= _choosing;
+        if (shop.Showing || Page == shop) return shop.Stages(item, all, go);
+        if (!shop.Has(item)) return false;
+        while (Page != shop) _stack.Pop().Close();
+        shop.Visibility = Visibility.Visible;
+        Preview.Stop();
+        shop.OnShown();
+        return shop.Stages(item, all, go);
+    }
+
+    /// <summary>The film has a picture, so the room gets dark, and the film comes out of that.</summary>
+    private async void LeaveStage(StoreScreen stage)
+    {
+        await stage.Darken();
+        if (!_playback.Active) return;
+        _video.Visibility = Visibility.Visible;
+        await Task.Delay(140); // VLC's window is empty for a few frames after it is shown.
+        if (!_playback.Active) return;
+        _ui.Visibility = Visibility.Collapsed;
+        _home.Hide();
+        SettleInPlex();
+        EndStage();
+    }
+    private void EndStage() { var was = _stage; _stage = null; was?.Return(); }
+
     /// <summary>Plays what the party has on, whatever is here now.</summary>
     /// <summary>The id of the Plex server in use, the same for everybody who uses it.</summary>
     internal string? PlexId => Settings.ServerId ?? (Environment.GetEnvironmentVariable("VIBECAST_SERVER") is null || SignsIn ? null : Environment.GetEnvironmentVariable("VIBECAST_SERVER_ID") ?? "dev"); // Two test copies in a party can have different ones.
@@ -2582,6 +2629,7 @@ public sealed partial class MainWindow : Window, IShell
             await _playback.GoOnWith(item, fromStart);
             return;
         }
+        if (Page is StoreScreen { Showing: true } && !_atHome && _crossing == 0) { _escape.Close(); PlayNow(item, fromStart); return; } // They have just seen it go into its player.
         // Over the page it was chosen on, the film opens as it does without a party.
         var here = PageStays && _crossing == 0 && !_home.Covering && key is not null && Wanted(PartyPlaces.Plex, key);
         if (!here && (_web.Active || _plugin is not null || _crossing != 0 || _home.Covering)) { await CrossTo(item, fromStart, still); return; }
@@ -2648,6 +2696,7 @@ public sealed partial class MainWindow : Window, IShell
     private async void ShowFilm()
     {
         const int fade = 380, part = 950, settle = 140; // VLC's window is empty for a few frames after it is shown.
+        if (_stage is { } stage) { LeaveStage(stage); return; }
         if (_home.Covering) // It comes after the video of another app, see CrossTo.
         {
             var last = Hold();
@@ -2954,6 +3003,7 @@ public sealed partial class MainWindow : Window, IShell
     private void OnFinished(string? error)
     {
         if (_closing) return;
+        EndStage();
         if (_filmLeft)
         {
             // The home page is there already, and took the film's place.
