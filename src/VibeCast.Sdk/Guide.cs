@@ -277,7 +277,42 @@ public sealed record Assistant(Func<string, bool> Takes, Action<string, Action?>
     public Func<SuggestWish, CancellationToken, Task<IReadOnlyList<Suggestion>>>? Suggest { get; init; }
     /// <summary>Whether <see cref="Suggest"/> would answer now. Must know at once. Since version 37.</summary>
     public Func<bool>? CanSuggest { get; init; }
+    /// <summary>
+    /// Understands what somebody wants to play for: names titles, writes searches for videos and picks games, whichever the words mean. It says nothing and
+    /// shows nothing by itself. Null when it can't. Since version 39.
+    /// </summary>
+    public Func<PlanWish, CancellationToken, Task<WishPlan?>>? Plan { get; init; }
+    /// <summary>Looks through what a search found, and gives the places of those that are what was meant, the best first. Null when it can't. Since version 39.</summary>
+    public Func<CheckWish, CancellationToken, Task<IReadOnlyList<int>?>>? Check { get; init; }
 }
+
+/// <summary>What somebody wants to play for. Since version 39.</summary>
+/// <param name="Words">As somebody said it, or the name of what they chose.</param>
+/// <param name="Most">How many prizes are of use.</param>
+public sealed record PlanWish(string Words, int Most)
+{
+    /// <summary>Films and series can be won.</summary>
+    public bool Titles { get; init; } = true;
+    /// <summary>Only series, only films, or either.</summary>
+    public bool? Series { get; init; }
+    /// <summary>Videos of YouTube can be won.</summary>
+    public bool Videos { get; init; } = true;
+    /// <summary>The games that can be won, each with its console.</summary>
+    public IReadOnlyList<string> Games { get; init; } = [];
+}
+/// <summary>What an <see cref="Assistant"/> makes of a wish. What the words don't mean stays empty. Since version 39.</summary>
+public sealed record WishPlan
+{
+    /// <summary>A short name for it, such as "YouTube Poop classics".</summary>
+    public string Name { get; init; } = "";
+    public IReadOnlyList<Suggestion> Titles { get; init; } = [];
+    public IReadOnlyList<VideoWish> Searches { get; init; } = [];
+    /// <summary>Places in <see cref="PlanWish.Games"/>.</summary>
+    public IReadOnlyList<int> Games { get; init; } = [];
+}
+/// <summary>What was found for a wish. Since version 39.</summary>
+/// <param name="Found">Each with its title and channel.</param>
+public sealed record CheckWish(string Words, IReadOnlyList<string> Found);
 
 /// <summary>What titles are wanted for. Since version 37.</summary>
 /// <param name="Words">As somebody said it, or the name of what they chose.</param>
