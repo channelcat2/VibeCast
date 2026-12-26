@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Numerics;
 using System.Windows;
 using System.Windows.Controls;
@@ -42,38 +43,25 @@ internal abstract class CranePage : Screen
     private double _scale;
     private CranePrize? _shown;
 
-    /// <summary>The picture behind the home page, which the way to the machines leads out of. Null when the page opens as any other.</summary>
-    public Func<BitmapSource?>? Out { get; set; }
+    /// <summary>The arcade behind the home page, which one comes from. Null when the page opens as any other.</summary>
+    public Backdrop? Out { get; set; }
     /// <summary>Done when one stands before the machines, or can't get there.</summary>
     public Task Entered => _entered.Task;
     private readonly TaskCompletionSource _entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private bool _returns;
 
-    /// <summary>How near all is in the picture behind the home page.</summary>
-    private static readonly Lazy<Task<StorePainting>> Near = new(() => Task.Run(() =>
-    {
-        using var s = ThemePainter.Picture("arcade-about.jpg");
-        return Dots(BitmapDecoder.Create(s, BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.OnLoad).Frames[0]);
-    }));
-    private static StorePainting Dots(BitmapSource of)
-    {
-        var b = of.Format == PixelFormats.Bgr32 ? of : new FormatConvertedBitmap(of, PixelFormats.Bgr32, null, 0);
-        var all = new byte[b.PixelWidth * b.PixelHeight * 4];
-        b.CopyPixels(all, b.PixelWidth * 4, 0);
-        return new(all, b.PixelWidth, b.PixelHeight);
-    }
+    /// <summary>What the home page says about the arcade it shows. Both draw the same room, and only have to agree on the time.</summary>
+    /// <param name="Clear">Done when nothing of the page lies over it any more.</param>
+    /// <param name="Seconds">How long it has gone on there.</param>
+    /// <param name="Rest">It is covered, so it need not be drawn.</param>
+    public sealed record Backdrop(Task Clear, Func<double> Seconds, Action Rest);
 
-    /// <summary>Gives the scene that picture. True once it is on the screen.</summary>
-    private async Task<bool> Before(BitmapSource? picture)
+    private static Task Done(Action<Action> add, Action begin)
     {
-        if (picture is null || Scene is not { } scene) return false;
-        var near = await Near.Value;
         var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        scene.Covered += done.SetResult;
-        scene.Still(Dots(picture), near);
-        await Task.WhenAny(done.Task, Task.Delay(2000));
-        scene.Covered -= done.SetResult;
-        return done.Task.IsCompleted;
+        add(() => done.TrySetResult());
+        begin();
+        return Task.WhenAny(done.Task, Task.Delay(4000));
     }
 
     /// <summary>The window of the machines comes in front, showing just what is seen already. Then one goes to them.</summary>
@@ -81,34 +69,34 @@ internal abstract class CranePage : Screen
     {
         try
         {
-            if (Scene is not { } scene || Out is not { } @out) return;
-            var there = await Before(@out());
+            if (Scene is not { } scene || Out is not { } from) return;
+            await from.Clear;
+            if (Closed || _view is null) return;
+            await Done(a => scene.Covered += a, () => scene.Like(from.Seconds(), Stopwatch.GetTimestamp()));
             if (Closed || _view is null) return;
             _view.Margin = default;
             _wide.UpdateLayout();
-            await Task.Delay(there ? 50 : 0); // Windows shows it with one of the next pictures.
-            var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            scene.Arrived += () => done.TrySetResult();
-            scene.Enter();
-            await Task.WhenAny(done.Task, Task.Delay(4000));
+            await Task.Delay(50); // Windows shows it with one of the next pictures.
+            from.Rest();
+            await Done(a => scene.Arrived += a, scene.Enter);
         }
         finally { Out = null; _entered.TrySetResult(); }
     }
 
-    /// <summary>Goes back into the picture behind the home page. False when that isn't possible: then nothing has changed.</summary>
-    /// <param name="behind">Lets the home page show it under the window of the machines, and says how it looks.</param>
-    public async Task<bool> Return(Func<Task<BitmapSource?>> behind)
+    /// <summary>Goes back to where the home page shows it from, at once. False when that isn't possible: then nothing has changed.</summary>
+    /// <param name="behind">Lets the home page show it too under the window of the machines, and is told how many seconds have gone by there.</param>
+    public async Task<bool> Return(Func<Func<double>, Task> behind)
     {
         if (_returns || Closed || Out is not null || Scene is not { } scene || _view is null || !IsVisible) return false;
         _returns = _over = true;
         _legs.Rest();
         Sticks();
-        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        scene.Arrived += () => done.TrySetResult();
-        scene.Return();
-        if (await Before(await behind())) await Task.WhenAny(done.Task, Task.Delay(4000));
+        var there = Done(a => scene.Arrived += a, scene.Return);
+        await Task.WhenAll(there, behind(() => scene.HomeSeconds));
         return true;
     }
+    /// <summary>Somebody pressed a button on the way back.</summary>
+    public void Rush() { if (_returns) Scene?.Rush(); }
 
     protected CranePage(MainWindow window, IReadOnlyList<CraneKind> kinds, IReadOnlyList<CranePrize> prizes, bool pictured, float help, int at, bool plays)
     {
@@ -143,7 +131,7 @@ internal abstract class CranePage : Screen
         new Thread(() =>
         {
             Thread.Sleep(6000);
-            try { CranePainter.Kept = Folder; CranePainter.Compile(); }
+            try { CranePainter.Kept = Folder; CraneScene.Ahead(); }
             catch (Exception e) { PluginManager.Log("arcade", "not made ahead: " + e.Message); } // The page tries it again and says so.
         }) { IsBackground = true, Name = "Cranes ahead", Priority = ThreadPriority.BelowNormal }.Start();
     }
@@ -164,7 +152,6 @@ internal abstract class CranePage : Screen
             // It is ready beside the window, and comes in when it shows what is seen there already.
             (At, _note.Text) = (0, "");
             _view.Margin = new(ActualWidth, 0, -ActualWidth, 0);
-            _ = Near.Value;
         }
         _wide.Children.Add(_view);
         _wide.UpdateLayout();

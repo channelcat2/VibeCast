@@ -231,39 +231,45 @@ public sealed partial class Launcher
         IsHitTestVisible = false;
         _touched = DateTime.UtcNow;
         _sheetTurn++;
-        (_theme.FreeTakes, _theme.Free) = (0.5, 1);
+        (_theme.FreeTakes, _theme.Free) = (Clears / 1000.0, 1);
         Drift(false);
         RunTheme();
         AsOne(true);
         _stage.RenderTransformOrigin = Claw;
         foreach (var p in new[] { ScaleTransform.ScaleXProperty, ScaleTransform.ScaleYProperty }) Move(_depth, p, 1.9, 620, ease: Off);
-        Move(_stage, OpacityProperty, 0, 400, 130, ease: Off);
-        foreach (var s in new[] { _themeShade, _shade }) Move(s, OpacityProperty, 0, 500);
+        Move(_stage, OpacityProperty, 0, 340, 110, ease: Off);
+        foreach (var s in new[] { _themeShade, _shade }) Move(s, OpacityProperty, 0, Clears);
         return true;
     }
 
-    /// <summary>What the theme shows now. It stands still from here on, so that whatever takes over shows the same.</summary>
-    internal System.Windows.Media.Imaging.BitmapSource? Stand()
+    /// <summary>For whoever goes on from what the theme shows, once <see cref="GiveWay"/> has cleared the page away.</summary>
+    internal CranePage.Backdrop Backdrop() => new(Cleared(), () => _theme.Seconds, () => _theme.Held = true);
+    private async Task Cleared()
     {
-        _theme.Held = true;
-        try { return _theme.Drawn(); }
-        catch (Exception e) when (e is System.Runtime.InteropServices.COMException or InvalidOperationException) { VlcEngine.Log("theme: no picture of it: " + e.Message); return null; }
+        await Task.Delay(Clears + 40);
+        for (var i = 0; i < 150 && !_theme.Clear && IsVisible; i++) await Task.Delay(10);
     }
+    /// <summary>How long the page takes to get out of the way, in ms.</summary>
+    private const int Clears = 460;
 
     /// <summary>Whether one could come back into the picture behind the page.</summary>
     internal bool CanTakeBack => _sheet is null && Kept.Theme == "arcade" && _theme.Theme.Id == "arcade" && !ThemeView.Broken;
 
-    /// <summary>Shows only the arcade again, under whatever lies over it, and says how it looks.</summary>
-    internal async Task<System.Windows.Media.Imaging.BitmapSource?> TakeBack()
+    /// <summary>Shows only the arcade again, under whatever lies over it. Done when it is there.</summary>
+    /// <param name="seconds">How long it has gone on by now.</param>
+    internal async Task TakeBack(Func<double> seconds)
     {
+        // Whoever lies over it is moving, and that goes on by itself. This thread is free in between, for presses.
+        await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
         Return();
         Vanish();
         (_theme.FreeTakes, _theme.Free) = (0.01, 1);
         RunTheme();
         for (var i = 0; i < 150 && _theme.Fresh && IsVisible; i++) await Task.Delay(10);
-        if (_theme.Fresh || !IsVisible) return null;
-        await Task.Delay(120); // What was dimmed under the page is bright again.
-        return Stand();
+        _theme.Seconds = seconds();
+        for (var i = 0; i < 100 && !_theme.Clear && IsVisible; i++) await Task.Delay(10);
+        await Task.Delay(100); // The last of it has reached the screen.
+        _theme.Seconds = seconds();
     }
     private void Vanish()
     {

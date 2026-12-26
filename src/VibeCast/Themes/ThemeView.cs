@@ -393,6 +393,14 @@ internal sealed class ThemeView : FrameworkElement
             return DateTimeOffset.Now;
         }
     }
+    /// <summary>All that <see cref="Free"/> asks for is on the screen.</summary>
+    internal bool Clear => _free == Free;
+    /// <summary>How long the theme has gone on. Whoever shows the same as it goes on from there, and hands it back.</summary>
+    internal double Seconds
+    {
+        get => (_seconds + (_theme.Varies ? Begins : 0)) % 36000;
+        set => (_seconds, _speed) = ((value - (_theme.Varies ? Begins : 0) + 72000) % 36000, 1);
+    }
     /// <summary>What the graphics card drew last. A shot of the page may show an older picture of the theme, as WPF keeps a copy for that.</summary>
     internal BitmapSource Drawn() => _image.Copy();
 #if DEBUG

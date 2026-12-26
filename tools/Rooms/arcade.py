@@ -1,5 +1,6 @@
 """The arcade: a room full of machines, built from numbers, and the light in it, one group of lights at a time.
-python arcade.py <work> <art> [width] [samples] [group ...]"""
+python arcade.py <work> <art> [width] [samples] [group ...]
+The crane machines at the right are not here: the app draws them itself, see CraneScene.cs and tools/CraneShots. OLD=1 puts in what stood there before."""
 import json
 import math
 import os
@@ -14,6 +15,7 @@ work, art = Path(sys.argv[1]), Path(sys.argv[2]).resolve(); work.mkdir(parents=T
 wide = int(sys.argv[3]) if len(sys.argv) > 3 else 960
 samples = int(sys.argv[4]) if len(sys.argv) > 4 else 32
 only = sys.argv[5:]
+old = bool(os.environ.get("OLD"))
 R = np.random.default_rng(3)
 begin()
 
@@ -168,9 +170,9 @@ im = Image.new("RGB", (1000, 300), (190, 24, 40)); d = ImageDraw.Draw(im); [d.po
 
 for g in ("comet", "coast", "deep", "keep"): q = Image.open(art / f"side-{g}.png").crop((0, 560, 760, 1400)); Image.eval(q, lambda v: int(v * .8)).save(art / f"frame-{g}-front.png")
 # ---- The room ----
-X0, X1, Y0, Y1, H = -3.35, 3.75, -7.5, 0.0, 2.95
+X0, X1, Y0, Y1, H = -3.35, 3.75 if old else 15.0, -7.5, 0.0, 2.95  # The row of crane machines goes on to the right.
 carpet = mat("carpet", picture=art / "carpet.png", rough=1, sheen=.08, bump=1.0, grain=420, tile=((X1 - X0) / 1.55, (Y1 - Y0) / 1.55), wear=.25)
-quad([(X0, Y0, 0), (X1, Y0, 0), (X1, Y1, 0), (X0, Y1, 0)], carpet)
+FLOOR = quad([(X0, Y0, 0), (X1, Y0, 0), (X1, Y1, 0), (X0, Y1, 0)], carpet)
 box((X0, Y1, 0), (X1, Y1 + .1, H), wallm); box((X0 - .1, Y0, 0), (X0, Y1, H), wallm); box((X1, Y0, 0), (X1 + .1, Y1, H), wallm); box((X0, Y0, H), (X1, Y1, H + .1), tile)
 for a, b in (((X0, Y1 - .025, 0), (X1, Y1, .95)), ((X0, Y0, 0), (X0 + .025, Y1, .95)), ((X1 - .025, Y0, 0), (X1, Y1, .95))): box(a, b, dado)
 for x in np.arange(X0, X1, .60): box((x - .012, Y0, H - .012), (x + .012, Y1, H + .001), grid_)
@@ -180,11 +182,12 @@ pinkt, cyant = mat("pinkt", 0xFFFFFF, .4, glow=(1.0, .16, .58), bright=7, group=
 def neon(p, m, r=.011): tube(p, r, m)
 for z, m in ((H - .16, pinkt), (H - .23, cyant)):
     neon([(X0 + .06, -.06, z), (X1 - .06, -.06, z)], m); neon([(X0 + .06, Y0 + .1, z), (X0 + .06, -.06, z)], m); neon([(X1 - .06, Y0 + .1, z), (X1 - .06, -.06, z)], m)
-lamp("tubes", "AREA", ((X0 + X1) / 2, -.12, H - .19), (.72, .26, 1.0), 16, 6.4, to=((X0 + X1) / 2, -1.2, 0), high=.1)
+lamp("tubes", "AREA", ((X0 + X1) / 2, -.12, H - .19), (.72, .26, 1.0), 2.5 * (X1 - X0 - .7), X1 - X0 - .7, to=((X0 + X1) / 2, -1.2, 0), high=.1)
 for s, x in ((1, X0 + .12), (-1, X1 - .12)): lamp("tubes", "AREA", (x, -3.4, H - .19), (.72, .26, 1.0), 12, .1, to=(x + s * 1.3, -3.4, 0), high=6)
 # Few lamps are left on in the ceiling.
-for x, y, w in ((-1.0, -2.1, 26), (1.55, -1.7, 22), (.3, -4.6, 20)): lathe([(.07, H - .02), (.075, H - .004)], dull, place(x, y)); lathe([(.05, H - .022), (.05, H - .02)], mat("spotl", 0xFFFFFF, .5, glow=(1, .78, .5), bright=10, group="room"), place(x, y)); lamp("room", "SPOT", (x, y, H - .05), (1.0, .74, .48), w, .05, to=(x, y, 0), spread=1.75)
+for x, y, w in ((-1.0, -2.1, 26), (1.55, -1.7, 22), (.3, -4.6, 20), *(() if old else ((4.6, -2.0, 24), (7.6, -1.8, 22), (10.6, -2.0, 24), (13.4, -1.8, 22)))): lathe([(.07, H - .02), (.075, H - .004)], dull, place(x, y)); lathe([(.05, H - .022), (.05, H - .02)], mat("spotl", 0xFFFFFF, .5, glow=(1, .78, .5), bright=10, group="room"), place(x, y)); lamp("room", "SPOT", (x, y, H - .05), (1.0, .74, .48), w, .05, to=(x, y, 0), spread=1.75)
 lamp("room", "AREA", (.2, -4.6, H - .1), (.42, .36, 1.0), 11, 4.5, to=(.2, -4.6, 0), high=4.5)
+for x in () if old else (4.7, 9.2, 13.7): lamp("room", "AREA", (x, -4.6, H - .1), (.42, .36, 1.0), 11, 4.5, to=(x, -4.6, 0), high=4.5)
 # The sign on the wall: glass tubes, bent and full of light.
 import glob
 script = [f for f in glob.glob("/usr/share/fonts/**/*", recursive=True) if "Montserrat" in f][:1]
@@ -198,24 +201,33 @@ gold = mat("nstar", 0xFFFFFF, .4, glow=(1.0, .62, .12), bright=17, group="neon")
 for s in (-1, 1): tube(star(nx + s * 1.52, nz, .125), .0062, gold, closed=True); tube(star(nx + s * 1.52, nz, .070), .005, gold, closed=True)
 lamp("neon", "AREA", (nx, -.10, nz), (1.0, .16, .36), 15, 2.6, to=(nx, -1.4, nz - .8), high=.25)
 
+ROOM = set(bpy.data.objects)
 # ---- What stands in it ----
 gap = .045; x = -2.10
 row = [("keep", 0xD07A1C, .64, 1.80, "stick", 0), ("comet", 0x8A3CFF, .64, 1.84, "stick", 1), ("bricks", 0xE8303C, .60, 1.72, "ball", 2), ("coast", 0x18B8E8, .74, 1.86, "wheel", 0), ("jewels", 0x20B890, .62, 1.76, "stick", 1)]
 for g, c, w, h, k, l in row: upright(x + w / 2, -.42 + R.uniform(-.015, .015), R.uniform(-.018, .018), g, c, w, h, k, l); x += w + gap
-claw(x + .60, -.52, -.10)
-box((x + 1.17, -.42, 0), (X1 - .05, -.02, 1.55), mat("change", 0x203858, .35, coat=.3), bevel=.012)
-im = Image.new("RGB", (700, 380), (8, 40, 96)); d = ImageDraw.Draw(im); d.text((350, 130), "CHANGE", font=font("Archivo Black", 138), fill=(255, 220, 80), anchor="mm"); d.text((350, 285), "COINS & TOKENS", font=font("Archivo Black", 62), fill=(250, 250, 250), anchor="mm"); im.save(work / "change.png")
-cx0, cx1 = x + 1.17, X1 - .05
-quad([(cx0 + .03, -.424, 1.10), (cx1 - .03, -.424, 1.10), (cx1 - .03, -.424, 1.50), (cx0 + .03, -.424, 1.50)], mat("changes", glow=work / "change.png", bright=1.6, group="signs", rough=.3)); box((cx0 + .10, -.44, .62), (cx0 + .34, -.40, .92), steel, bevel=.006); box((cx0 + .16, -.446, .82), (cx0 + .28, -.43, .84), gloss); box((cx0 + .08, -.48, .40), (cx0 + .36, -.40, .52), steel, bevel=.01)
+def gone(make):
+    """What the picture had before is made and taken away again, so that chance goes on as it did and all the rest stands where it stood."""
+    there = set(bpy.data.objects); lights = {g: list(a) for g, a in GROUPS.items()}; make(); new = [o for o in bpy.data.objects if o not in there]
+    if old: return
+    for o in new: bpy.data.objects.remove(o)
+    GROUPS.clear(); GROUPS.update(lights)
+gone(lambda: claw(x + .60, -.52, -.10))
+def change():
+    box((x + 1.17, -.42, 0), (X1 - .05, -.02, 1.55), mat("change", 0x203858, .35, coat=.3), bevel=.012)
+    im = Image.new("RGB", (700, 380), (8, 40, 96)); d = ImageDraw.Draw(im); d.text((350, 130), "CHANGE", font=font("Archivo Black", 138), fill=(255, 220, 80), anchor="mm"); d.text((350, 285), "COINS & TOKENS", font=font("Archivo Black", 62), fill=(250, 250, 250), anchor="mm"); im.save(work / "change.png")
+    cx0, cx1 = x + 1.17, X1 - .05
+    quad([(cx0 + .03, -.424, 1.10), (cx1 - .03, -.424, 1.10), (cx1 - .03, -.424, 1.50), (cx0 + .03, -.424, 1.50)], mat("changes", glow=work / "change.png", bright=1.6, group="signs", rough=.3)); box((cx0 + .10, -.44, .62), (cx0 + .34, -.40, .92), steel, bevel=.006); box((cx0 + .16, -.446, .82), (cx0 + .28, -.43, .84), gloss); box((cx0 + .08, -.48, .40), (cx0 + .36, -.40, .52), steel, bevel=.01)
+if old: change()
 # Along the left wall, seen from the side.
 for i, (g, c, y, k, l) in enumerate((("deep", 0x18A0D8, -1.42, "stick", 2), ("roofs", 0xE05AB0, -2.13, "stick", 0), ("comet", 0xF0A020, -2.83, "stick", 1), ("bricks", 0x3A7AF0, -3.52, "stick", 2))): upright(X0 + .42, y, math.pi / 2 + R.uniform(-.02, .02), g, c, .64, 1.80 + .05 * (i % 2), k, l)
 # Pinball at the right.
-for k, y in enumerate((-1.50, -2.32, -3.14)): pinball(X1 - 1.10 - .10 * k, y, -math.pi / 2 - .16, k, 0)
+for k, y in enumerate((-1.50, -2.32, -3.14) if old else ()): pinball(X1 - 1.10 - .10 * k, y, -math.pi / 2 - .16, k, 0)
 stool(-1.38, -1.30); stool(-.02, -1.42); stool(-2.22, -2.24)
 # Posters on the walls.
-for i, (x, z) in enumerate(((2.80, 2.18),)): quad([(x - .24, -.012, z - .34), (x + .24, -.012, z - .34), (x + .24, -.012, z + .34), (x - .24, -.012, z + .34)], mat("poster", picture=art / f"poster-{i}.png", rough=.35, coat=.3))
+for i, (x, z) in enumerate(((2.80, 2.18),) if old else ()): quad([(x - .24, -.012, z - .34), (x + .24, -.012, z - .34), (x + .24, -.012, z + .34), (x - .24, -.012, z + .34)], mat("poster", picture=art / f"poster-{i}.png", rough=.35, coat=.3))
 for i, y in ((1, -1.75), (2, -2.75)): quad([(X0 + .012, y - .26, 1.98), (X0 + .012, y + .26, 1.98), (X0 + .012, y + .26, 2.62), (X0 + .012, y - .26, 2.62)], mat("poster", picture=art / f"poster-{i}.png", rough=.35, coat=.3))
-for i, y in ((0, -2.0), (1, -2.9)): quad([(X1 - .012, y + .26, 1.98), (X1 - .012, y - .26, 1.98), (X1 - .012, y - .26, 2.62), (X1 - .012, y + .26, 2.62)], mat("poster", picture=art / f"poster-{i}.png", rough=.35, coat=.3))
+for i, y in ((0, -2.0), (1, -2.9)) if old else (): quad([(X1 - .012, y + .26, 1.98), (X1 - .012, y - .26, 1.98), (X1 - .012, y - .26, 2.62), (X1 - .012, y + .26, 2.62)], mat("poster", picture=art / f"poster-{i}.png", rough=.35, coat=.3))
 
 # ---- What is seen ----
 cam = camera((1.10, -5.60, 1.56), (-.27, 0, 1.06), .715, (wide, wide * 9 // 16))
@@ -223,9 +235,50 @@ S = [dict(corners=[[round(q, 5) for q in seen(p)[:2]] for p in c], game=g, group
 if os.environ.get("PART"): q = [float(v) for v in os.environ["PART"].split(",")]; r = bpy.context.scene.render; r.use_border = r.use_crop_to_border = True; r.border_min_x, r.border_max_x, r.border_min_y, r.border_max_y = q
 GROUPS["signs"] += GROUPS.pop("lamps")
 GROUPS["still"] = [(w, m * (1.5 if g == "room" else 1)) for g in ("room", "tubes", "signs") for w, m in GROUPS.pop(g)]
-if not only: only = ["mask", "still", "neon", "glow0", "glow1", "glow2", "lampa", "lampb"]
+if not only: only = ["mask", "still", "neon", "glow0", "glow1", "glow2", *(("lampa", "lampb") if old else ("wall", "floor", "ceiling"))]
+STANDS = [o for o in bpy.data.objects if o.type != "LIGHT" and o not in ROOM]
 for g in only:
+    if g in ("wall", "floor", "ceiling"): continue
     for p in PANES: p.visible_camera = g in ("still", "neon")
     on(g); c = bpy.context.scene.cycles; c.max_bounces = 0 if g == "mask" else 7
     render(work, g, 24 if g == "mask" else samples if g == "still" else max(8, samples * 2 // 3))
-if "mask" in only: np.save(work / "far.npy", distances(work, (wide // 4, wide * 9 // 64)))
+if "mask" in only:
+    for p in PANES: p.hide_viewport = True
+    bpy.context.view_layer.update(); np.save(work / "far.npy", distances(work, (wide // 2, wide * 9 // 32)))
+# The room by itself, straight from the front, from above and from below, for wherever one goes in it: x from X0 to 14, and what stands there only throws its shadow.
+def flat(name, at, to, across, high, dots, up=None):
+    for o in STANDS: o.visible_camera = False
+    c = camera(at, to, 1, (round(across * dots), round(high * dots))); c.data.type, c.data.sensor_fit, c.data.ortho_scale = "ORTHO", "HORIZONTAL", across
+    if up: c.rotation_euler = up
+    for l in ("still", "neon"): on(l); bpy.context.scene.cycles.max_bounces = 7; render(work, f"{name}-{l}", samples)
+XE = 14.0; mid = (X0 + XE) / 2
+if "wall" in only: flat("wall", (mid, -.9, H / 2), (mid, 0, H / 2), XE - X0, H, 295 * wide / 2560)
+if "ceiling" in only: flat("ceiling", (mid, -3.25, 1.6), (mid, -3.25, H), XE - X0, 6.5, 100 * wide / 2560, (math.pi, 0, 0))
+if "floor" in only:
+    # Only its light: the app lays the carpet itself, which stays sharp from near.
+    FLOOR.data.materials[0] = mat("light", 0xBCBCBC, rough=1, wear=.25)
+    flat("floor", (mid, -3.25, 1.6), (mid, -3.25, 0), XE - X0, 6.5, 100 * wide / 2560, (0, 0, 0))
+# The old cabinets and stools as shapes, on which the app lays the picture. Where that shows nothing of them they have the colour of what they are made of.
+if "wall" in only:
+    from PIL import Image as I
+    def tone(m):
+        b = m.node_tree.nodes.get("Principled BSDF"); q = [n.image for n in m.node_tree.nodes if n.type == "TEX_IMAGE" and n.image]
+        if q: a = np.empty(len(q[0].pixels), np.float32); q[0].pixels.foreach_get(a); return a.reshape(-1, 4)[:, :3].mean(0) ** 2.2
+        return np.array(b.inputs["Base Color"].default_value[:3])
+    P, C, F, n = [], [], [], 0; tones = {}
+    for p in PANES: STANDS.remove(p); bpy.data.objects.remove(p)
+    for o in STANDS:
+        for m in list(o.modifiers): o.modifiers.remove(m)
+        if o.type == "CURVE": o.data.bevel_resolution = 2
+    bpy.context.view_layer.update(); d = bpy.context.evaluated_depsgraph_get()
+    for o in bpy.context.scene.objects:
+        if o in ROOM or o.type not in ("MESH", "CURVE"): continue
+        e = o.evaluated_get(d); me = e.to_mesh(); me.calc_loop_triangles(); v = np.empty(len(me.vertices) * 3, np.float32); me.vertices.foreach_get("co", v); v = v.reshape(-1, 3)
+        w = np.array(o.matrix_world); v = v @ w[:3, :3].T + w[:3, 3]
+        if v[:, 1].mean() < -4: e.to_mesh_clear(); continue
+        f = np.empty(len(me.loop_triangles) * 3, np.int32); me.loop_triangles.foreach_get("vertices", f)
+        k = o.data.materials[0]; tones.setdefault(k.name, tone(k)); P.append(v); C.append(np.tile(tones[k.name], (len(v), 1))); F.append(f + n); n += len(v); e.to_mesh_clear()
+    P, C, F = np.concatenate(P).astype("<f4"), (np.concatenate(C).clip(0, 1) ** .5 * 255).astype(np.uint8), np.concatenate(F).astype("<u4")
+    say("cabinets", len(P), "points", len(F) // 3, "triangles")
+    v = np.zeros(len(P), [("at", "<f4", 3), ("tone", "u1", 4)]); v["at"] = P; v["tone"][:, :3] = C
+    (work / "cabinets.bin").write_bytes(np.array([len(P), len(F)], "<u4").tobytes() + v.tobytes() + F.tobytes())
