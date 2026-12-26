@@ -31,7 +31,7 @@ public sealed class PlexListsScreen : BoardScreen
             var libraries = await server.GetLibrariesAsync();
             var all = await Task.WhenAll(libraries.Select(l => server.GetCollectionsAsync(l)).Prepend(server.GetPlaylistsAsync()));
             var rows = all.Select((items, i) => (Name: i == 0 ? "Playlists" : libraries.Count == 1 ? "Collections" : $"Collections in {libraries[i - 1].Title}", Items: items)).Where(r => r.Items.Count > 0);
-            Board.SetRows(rows.Select(r => new BoardRow(r.Name, TileShape.Poster, r.Items.Count, i => r.Items[i])).ToList(), 0, 0);
+            Board.SetRows(rows.Select(r => new BoardRow(r.Name, TileShape.Poster, r.Items.Count, i => r.Items[i]) { Stays = true }).ToList(), 0, 0);
             if (Board.IsEmpty) Status.Text = "No playlists or collections yet. Create them in Plex.";
             else { Board.Rise(); Follow(); }
         }

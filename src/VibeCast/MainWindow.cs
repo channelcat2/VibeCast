@@ -743,6 +743,9 @@ public sealed partial class MainWindow : Window, IShell
         yield return new("Accounts", () => OwnSettings("Accounts"), Then.Leave) { Icon = MenuIcons.Person, Help = $"Sign out of {app.Name} and other services. Opens on the home page." };
     }
 
+    /// <summary>One of the Plex pages is on.</summary>
+    private bool InPlex => Shows && !_atHome && Page is not FollowScreen && _plugin is null && _tabs.Count > 0 && _connected;
+
     /// <summary>On the home page and the Plex pages.</summary>
     private IEnumerable<MenuItem> PageItems()
     {
@@ -755,7 +758,7 @@ public sealed partial class MainWindow : Window, IShell
         if (Page is CableScreen cable) foreach (var item in cable.Items()) yield return item;
         foreach (var item in OverGame.Lines) yield return item;
         foreach (var item in PluginLines) yield return item;
-        var plex = !_atHome && Page is not FollowScreen && _plugin is null && _tabs.Count > 0 && _connected;
+        var plex = InPlex;
         if (plex && _people.Count > 1) yield return new(Settings.Viewers.Count > 1 ? "Switch Plex user" : "Switch profile", () => { }) { Icon = MenuIcons.Person, Value = () => _who?.Name ?? "", Help = "Choose who is watching on Plex.", Sub = () => PlexPeople(null) };
         if (plex) yield return new("Plex home", _tabs[0].Chip.Activate) { Icon = MenuIcons.Home, Help = "Continue watching and new titles." };
         if (plex && Page is not PlexManageScreen)

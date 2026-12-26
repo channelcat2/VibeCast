@@ -31,7 +31,7 @@ public sealed partial class MainWindow
     }
 
     /// <summary>Where the bar begins: with whom one watches, unless somebody is alone with a film or plays.</summary>
-    private string Begin(string? section) => section ?? (Together.Invited is not null || !InGame && (Together.Party is not null || Shows) || Together.Waiting().Any() ? PopupMenu.PartySection : OnNow);
+    private string Begin(string? section) => section ?? (Together.Invited is not null || !InGame && (Together.Party is not null || Shows && !InPlex) || Together.Waiting().Any() ? PopupMenu.PartySection : OnNow);
 
     private void OpenBar(Action closed, Func<BarSection?> now, string? section) => OpenBar(closed, () => Sections(now()), section, false);
 

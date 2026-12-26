@@ -124,6 +124,7 @@ public sealed class PlexManageScreen : Screen
         if (!_asking.Add(part)) return;
         try
         {
+            _about ??= await _plex.GetAboutAsync(_cts.Token); // Its name stands over every part.
             switch (part)
             {
                 case Server: await LoadServer(); break;
@@ -144,7 +145,6 @@ public sealed class PlexManageScreen : Screen
 
     private async Task LoadServer()
     {
-        _about ??= await _plex.GetAboutAsync(_cts.Token);
         if (!_owner) return;
         if (_update is null)
         {
