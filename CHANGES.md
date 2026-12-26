@@ -9,6 +9,7 @@ The app shows this list when a new version is ready, after an update, and under 
 - Plex: scan libraries for new files, and refresh the metadata of a title or a library
 - Plex: playlists and collections have a page of their own
 - Going home: an app shrinks all the way into its thumbnail without fading, and only there changes into its usual picture
+- Netflix: a title shows its rating only while it is selected, and Continue watching and Watch it again show none
 
 ## 0.1.260
 - Play for it: a new page in three clear steps, a pack, a game and your prize, with new icons and animations

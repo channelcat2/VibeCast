@@ -96,7 +96,9 @@ if (window === window.top && location.hostname === 'www.netflix.com' && !window.
       const t = at(e.node), v = at(t?.unifiedEntity);
       if (v?.videoId && /^(Movie|Show|Episode|Supplemental)$/.test(v.__typename)) list.push({ id: v.videoId, title: t.displayString, kind: v.__typename });
     }
-    return { id: s.id, name: s.displayString, going: /ContinueWatching/.test(at(s.entities?.edges?.[0]?.node)?.__typename), list, total: s.entities?.totalCount || 0 };
+    const going = /ContinueWatching/.test(at(s.entities?.edges?.[0]?.node)?.__typename);
+    // Netflix marks only the first of the two. The other is known by its name.
+    return { id: s.id, name: s.displayString, going, seen: going || /^(watch (it )?again|recently watched)\b/i.test(s.displayString || ''), list, total: s.entities?.totalCount || 0 };
   }
 
   /** A page as rows that are fetched when they are needed. */
@@ -129,9 +131,10 @@ if (window === window.top && location.hostname === 'www.netflix.com' && !window.
         if (!s?.list.length || (s.going && !going)) return { items: [] };
         const rest = s.list.length < s.total && s.id;
         // The page brings the beginning of its first rows. What follows comes for all of them at once.
-        return { name: s.name, items: await films(s.list, s.going), more: rest ? async () => {
+        const items = async list => { const found = await films(list, s.going); return s.seen ? found.map(v => ({ ...v, rate: null })) : found; }; // What was watched needs no rating.
+        return { name: s.name, items: await items(s.list), more: rest ? async () => {
           const all = await (longer ??= more(null, 8, 60)), same = all.edges.map(e => section(e.node)).find(o => o.id === s.id);
-          return { items: same ? await films(same.list.slice(s.list.length), s.going) : [] };
+          return { items: same ? await items(same.list.slice(s.list.length)) : [] };
         } : null };
       },
     };
