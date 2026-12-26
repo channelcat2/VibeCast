@@ -478,6 +478,8 @@ function vibecastNothing({ el, name, site, anew }) {
     loaded() { try { sessionStorage.removeItem(key); } catch { /* It was never kept. */ } },
     /** @param first It is the first screen, without which the service can't be used here. */
     say(r, first) {
+      // Without a connection to the service nothing here helps, so VibeCast's own screen says what is wrong, and loads the page again.
+      if (first) vibecastReachable(location.href).then(ok => { if (!ok) window.chrome?.webview?.postMessage({ vibecast: 'empty' }); });
       if (first && lately()) { site(); window.__vibecast?.hint?.(`VibeCast couldn't load ${name}. This is the ${name} website.`); return; }
       const note = el('div', 'note', `Couldn't load ${name}. ${close}`);
       let asking = false;

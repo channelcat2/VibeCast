@@ -21,6 +21,18 @@ The app shows this list when a new version is ready, after an update, and under 
 - Netflix: more titles have their rating, such as Lupin, and Rogue Heroes under its longer name
 - Arcade: rich new sounds for motors, claws, prizes, coins and buttons, and a tune and jingles for each machine
 - Arcade: sounds come from where they happen, with glass, echo and other players around you, also in surround
+- Cable TV: choose a TV provider, each with its own channels: networks of the 90s, satellite of the 2000s, an antenna of the 70s and 80s, every series whole and in order, only films, or a bit of everything
+- Cable TV: channels have a rhythm like real TV, with kids in the morning and films in the evening, and no longer begin everything at the same moments
+- Cable TV: commercials, when you want them. They come from YouTube and fit the channel, its viewers and its time, so Nickelodeon of the 90s has commercials of the 90s. In a party everybody sees the same ones
+- Northern lights: the mountains look real now, with ridges, rock and snow that take the colors of the lights
+- Northern lights: a true night sky with the Big Dipper, fewer stars, each as bright as it really is, and a soft Milky Way
+- YouTube: 5.1 also plays when the TV or receiver is switched on after VibeCast
+- YouTube: the player shows 5.1 surround beside the channel, and Details says why a video plays in stereo
+- Fireside: the cat now sleeps curled up with its nose under its tail. It breathes, and once in a while an ear or the tip of its tail moves
+- Streaming apps: when a page doesn't load, a screen says what is wrong and has Try again, Home and Details
+- Streaming apps: that screen tells whether your internet is down or only the service isn't responding
+- Streaming apps: the page is tried again by itself, with growing pauses, and fades in once it loads
+- Streaming apps: a page that crashes or stops responding can be opened again from the same screen
 
 ## 0.1.264
 - Play for it: videos and games you win always open, also with a large library of retro games

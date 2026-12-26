@@ -2,12 +2,43 @@
 // never takes it. It asks whether 99 channels would work, Edge says yes to any number, and so it trusts none of these answers. With a true answer it goes on
 // to ask about Dolby, and takes 5.1 by itself where Edge can decode it. Nothing is said to work here that does not.
 (() => {
-  if (window !== window.top || window.__vibecastSpeakers || !window.MediaSource) return;
+  if (window !== window.top || window.__vibecastSound || !window.MediaSource) return;
   const dolby = /codecs="?(ec-3|ac-3)/, most = 8, ask = MediaSource.isTypeSupported, patience = 5000;
-  if (!['ec-3', 'ac-3'].some(c => ask.call(MediaSource, `audio/mp4; codecs="${c}"`))) return;
+  const can = ['ec-3', 'ac-3'].filter(c => ask.call(MediaSource, `audio/mp4; codecs="${c}"`));
   // Once it went wrong, this window stays with stereo.
   const failed = 'vibecast-surround-failed', kept = () => { try { return !!sessionStorage.getItem(failed); } catch { return false; } };
-  if (kept()) return;
+  const gaveUp = kept(), say = m => window.chrome?.webview?.postMessage({ vibecast: 'surround', ...m });
+
+  /** What is heard of the film on this page, which sounds YouTube has for it, and why it is not 5.1. Null until its player knows. */
+  window.__vibecastSound = () => {
+    const p = document.querySelector('#movie_player'), id = location.pathname === '/watch' && new URLSearchParams(location.search).get('v'), answer = p?.getPlayerResponse?.();
+    if (!id || answer?.videoDetails?.videoId !== id || p.classList.contains('ad-showing')) return null;
+    const [, codec, itag] = /\b(ec-3|ac-3|opus|mp4a|iamf)[\w.]*(?: \((\d+))?/.exec(p.getStatsForNerds?.()?.codecs) || [];
+    if (!codec) return null;
+    const sounds = (answer.streamingData?.adaptiveFormats || []).filter(f => f.audioChannels), wide = sounds.filter(f => f.audioChannels > 2);
+    const kinds = [...new Set(wide.map(f => /codecs="([\w-]+)/.exec(f.mimeType)?.[1]))], surround = /^[ea]c-3$/.test(codec) || wide.some(f => f.itag === +itag);
+    const why = surround ? '' : !sounds.length ? 'unknown' : !wide.length ? 'none' : gaveUp || kept() ? 'failed' : !can.length ? 'decoder' : !kinds.some(k => can.includes(k)) ? 'format'
+      : !window.__vibecastSurround ? 'output' : 'youtube';
+    return { id, codec, itag: itag || '', surround, kinds, why };
+  };
+  /** YouTube switches its Dolby on and off for whom it likes. For the log. */
+  function offered() {
+    const flags = Object.values(window.yt?.config_?.WEB_PLAYER_CONTEXT_CONFIGS || {}).map(c => c?.serializedExperimentFlags || '').join('&');
+    return !flags ? 'unknown' : /html5_enable_e?ac3=true/.test(flags) ? 'on' : 'off';
+  }
+  // Once for each film, whichever way it was opened.
+  let told = '';
+  document.addEventListener('timeupdate', e => {
+    if (location.pathname !== '/watch' || told === location.search || !e.target.matches?.('#movie_player video') || e.target.paused || e.target.currentTime < 1) return;
+    const s = window.__vibecastSound();
+    if (!s) return;
+    told = location.search;
+    say({ heard: s.codec, itag: s.itag, six: s.surround, has: s.kinds.join(' '), can: can.join(' '), offered: offered(), why: s.why });
+  }, true);
+  // The receiver may have been switched on since the last film.
+  document.addEventListener('yt-navigate-start', () => say({ look: true }));
+
+  if (!can.length || gaveUp) return;
   let given = false;
   /** Nobody is to sit there without sound: the page loads once more, with YouTube's stereo, and goes on where it was. */
   function stereo(why) {
@@ -22,15 +53,15 @@
     location.replace(u);
   }
   MediaSource.isTypeSupported = function (type) {
-    // Only with a sound output that can play it, for otherwise the stereo that YouTube made is the better one.
-    return !(window.__vibecastSurround && +/channels=(\d+)/.exec(type)?.[1] > most) && ask.call(this, type);
+    // YouTube asks about 99 channels only once, when its page loads, and keeps the answer. So that one must not depend on whether the receiver is on yet.
+    // It asks about Dolby again for each film: only with a sound output that can play it, for otherwise the stereo that YouTube made is the better one.
+    return !(+/channels=(\d+)/.exec(type)?.[1] > most) && !(dolby.test(type) && !window.__vibecastSurround) && ask.call(this, type);
   };
 
   // Edge looks at the speakers only when a sound begins, and mixes it down for good when Windows is set to stereo then. So the first piece of a sound
   // in 5.1 waits until VibeCast has set Windows to surround. That takes a moment only for the first such video.
   const waiting = new Map();
   let turn = 0;
-  const say = m => window.chrome?.webview?.postMessage({ vibecast: 'surround', ...m });
   function speakers() {
     const n = ++turn;
     return new Promise(done => {

@@ -151,6 +151,11 @@ public sealed class FakePlex : IDisposable
             case "/library/all" when q["guid"]?.StartsWith("plex://movie/") == true && int.TryParse(q["guid"]![13..], out var same):
                 Container(c, new { Metadata = _films is null || same < Movies ? new[] { Movie(same) } : [] });
                 return;
+            case "/library/sections/2/all" when Networks: Container(c, new { totalSize = OnNetworks.Length, Metadata = Enumerable.Range(0, OnNetworks.Length).Select(Network).ToArray() }); return;
+            case var leaves when Networks && leaves.StartsWith("/library/metadata/7000") && leaves.EndsWith("/allLeaves"):
+                var show = int.Parse(leaves.Split('/')[3]) - 700_000;
+                Container(c, new { Metadata = Enumerable.Range(0, 40).Select(e => NetworkEpisode(show, e)).ToArray() });
+                return;
             case "/library/sections/2/all" when Series > 0:
                 int first = int.Parse(q["X-Plex-Container-Start"] ?? "0"), many = int.Parse(q["X-Plex-Container-Size"] ?? "50");
                 Container(c, new { totalSize = Series, Metadata = Enumerable.Range(3000, Series).Skip(first).Take(many).Select(i => Numbered(i, 0)).ToArray() });
@@ -217,7 +222,7 @@ public sealed class FakePlex : IDisposable
         if (path.EndsWith("/refresh") && c.Request.HttpMethod == "PUT") { c.Response.Close(); return; }
         if (path.StartsWith("/library/metadata/") && int.TryParse(path[18..], out var key))
         {
-            Container(c, new { Metadata = new[] { key >= 90_000 ? Clip(key - 90_000, "trailer", "Official trailer") : key >= 6000 ? Episode((key - 6000) / 100, (key - 6000) % 100, Left(key)) : Movie(key, _films is null ? Left(key) : Begun) } });
+            Container(c, new { Metadata = new[] { key >= 8_000_000 ? NetworkEpisode((key - 8_000_000) / 100, (key - 8_000_000) % 100) : key >= 700_000 ? Network(key - 700_000) : key >= 90_000 ? Clip(key - 90_000, "trailer", "Official trailer") : key >= 6000 ? Episode((key - 6000) / 100, (key - 6000) % 100, Left(key)) : Movie(key, _films is null ? Left(key) : Begun) } });
             return;
         }
         c.Response.StatusCode = 404;
@@ -383,7 +388,7 @@ public sealed class FakePlex : IDisposable
     {
         ratingKey = i.ToString(), key = $"/library/metadata/{i}", type = "movie", title = $"{(i < 1000 ? "A" : "B")} Film Number {i}", year = 1950 + i % 75,
         summary = "A quiet harbour town wakes to find every clock stopped at the same minute. Two sisters set out along the coast to learn why, and who else noticed.",
-        thumb = $"/library/metadata/{i}/thumb/1", art = $"/library/metadata/{i}/art/1", duration = 60_000, viewOffset = offset / 100,
+        thumb = $"/library/metadata/{i}/thumb/1", art = $"/library/metadata/{i}/art/1", duration = Networks ? 4_800_000 + i * 263_000 % 3_900_000 : 60_000, viewOffset = offset / 100,
         viewCount = i % 5 == 0 ? 1 : 0, contentRating = "PG-13", audienceRating = 5 + i * 7 % 50 / 10.0, audienceRatingImage = "imdb://image.rating",
         rating = i % 3 == 0 ? 9.3 : (double?)null, ratingImage = "rottentomatoes://image.rating.ripe",
         Genre = new[] { new { tag = i % 2 == 0 ? "Drama" : "Comedy" }, new { tag = "Mystery" } }, Media = Media(files: i == 7 ? 7 : 0), tagline = "Every clock tells the same lie.",
@@ -436,6 +441,28 @@ public sealed class FakePlex : IDisposable
         Image = Lettering(5000), Role = Cast(), Extras = Trailer(5000), Genre = new[] { new { tag = "Mystery" }, new { tag = "Drama" } },
         ratingKey = "5000", key = "/library/metadata/5000/children", type = "show", title = "The Long Signal", guid = "plex://show/5000", Guid = new[] { new { id = "tmdb://1399" } }, leafCount = 30, viewedLeafCount = 11, audienceRating = "8.4", audienceRatingImage = "themoviedb://image.rating",
         thumb = "/library/metadata/5000/thumb/1", art = "/library/metadata/5000/art/1", summary = "A radio crew follows a message that has been repeating since 1962.",
+    };
+
+    /// <summary>FAKE_NETWORKS=1 has series that once were on networks, by their names only, for the providers of cable TV. Their episodes last 22 minutes.</summary>
+    private static readonly bool Networks = Environment.GetEnvironmentVariable("FAKE_NETWORKS") == "1";
+    private static readonly (string Title, int Year, string Studio, string Rated, string Genre)[] OnNetworks =
+    [
+        ("Rugrats", 1991, "Nickelodeon", "TV-Y", "Animation"), ("Doug", 1991, "Nickelodeon", "TV-Y", "Animation"), ("Hey Arnold!", 1996, "Nickelodeon", "TV-Y7", "Animation"), ("SpongeBob SquarePants", 1999, "Nickelodeon", "TV-Y7", "Animation"),
+        ("I Love Lucy", 1951, "CBS", "TV-G", "Comedy"), ("Bewitched", 1964, "ABC", "TV-G", "Comedy"), ("Seinfeld", 1989, "NBC", "TV-PG", "Comedy"), ("Friends", 1994, "NBC", "TV-14", "Comedy"), ("Frasier", 1993, "NBC", "TV-PG", "Comedy"),
+        ("The X-Files", 1993, "FOX", "TV-14", "Science Fiction"), ("The Simpsons", 1989, "FOX", "TV-PG", "Animation"), ("Everybody Loves Raymond", 1996, "CBS", "TV-PG", "Comedy"), ("Home Improvement", 1991, "ABC", "TV-PG", "Comedy"), ("Dexter's Laboratory", 1996, "Cartoon Network", "TV-Y7", "Animation"),
+        ("South Park", 1997, "Comedy Central", "TV-MA", "Animation"), ("Buffy the Vampire Slayer", 1997, "The WB", "TV-14", "Fantasy"), ("The Office (US)", 2005, "NBC", "TV-14", "Comedy"), ("House", 2004, "FOX", "TV-14", "Drama"), ("Lost", 2004, "ABC", "TV-14", "Drama"), ("Kim Possible", 2002, "Disney Channel", "TV-Y7", "Animation"),
+        ("Dallas", 1978, "CBS", "TV-PG", "Drama"), ("Cheers", 1982, "NBC", "TV-PG", "Comedy"), ("Happy Days", 1974, "ABC", "TV-G", "Comedy"), ("The A-Team", 1983, "NBC", "TV-PG", "Action"), ("Star Trek", 1966, "NBC", "TV-PG", "Science Fiction"),
+    ];
+    private static object Network(int i) => new
+    {
+        ratingKey = $"{700_000 + i}", key = $"/library/metadata/{700_000 + i}/children", type = "show", title = OnNetworks[i].Title, year = OnNetworks[i].Year, studio = OnNetworks[i].Studio, contentRating = OnNetworks[i].Rated, guid = $"plex://show/{700_000 + i}",
+        leafCount = 40, thumb = $"/library/metadata/{i}/thumb/1", art = $"/library/metadata/{i}/art/1", summary = "A stand-in for a series.", Genre = new[] { new { tag = OnNetworks[i].Genre } },
+    };
+    private static object NetworkEpisode(int i, int e) => new
+    {
+        ratingKey = $"{8_000_000 + i * 100 + e}", key = $"/library/metadata/{8_000_000 + i * 100 + e}", type = "episode", title = $"Part {e + 1}", guid = $"plex://episode/{8_000_000 + i * 100 + e}", index = e % 10 + 1, parentIndex = e / 10 + 1, year = OnNetworks[i].Year,
+        parentTitle = $"Season {e / 10 + 1}", grandparentTitle = OnNetworks[i].Title, grandparentRatingKey = $"{700_000 + i}", art = $"/library/metadata/{i}/art/1", thumb = $"/library/metadata/{i}/thumb/1", summary = "A stand-in for an episode.",
+        Chapter = Chapters(1_320_000), duration = 1_320_000, Media = Media(),
     };
 
     private static object Season(int n) => new

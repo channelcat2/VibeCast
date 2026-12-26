@@ -241,6 +241,11 @@ internal static class Dev
                     case "partymode": w.Together.SetMode(arg); break;
                     case "home": w.GoHome(); await Task.Delay(300); break;
                     case "web": Out(w.Web.Describe()); break;
+                    case "crash": // crash:page ends the process of the page in front, crash:browser that of the whole browser.
+                        if (arg == "page") _ = w.Web.Call("Page.crash", new { }); else if (w.Web.View?.CoreWebView2 is { } dies) Process.GetProcessById((int)dies.BrowserProcessId).Kill();
+                        break;
+                    case "trouble": Out(w.Web.DescribeTrouble()); break; // The screen for an app that doesn't load.
+                    case "internet": Internet.Pretend = arg switch { "works" => InternetNow.Works, "gone" => InternetNow.Gone, "signin" => InternetNow.WantsSignIn, _ => null }; break;
                     case "js": Out("js " + await w.Web.Evaluate(arg)); break;
                     case "early": await w.Web.Call("Page.enable", new { }); await w.Web.Call("Page.addScriptToEvaluateOnNewDocument", new { source = File.ReadAllText(arg) }); break; // For later pages, before their own scripts.
                     case "jsfile": Out("js " + await w.Web.Evaluate(File.ReadAllText(arg))); break;
@@ -338,6 +343,7 @@ internal static class Dev
                         else Out(shop?.Describe() ?? "store: not open");
                         break;
                     case "fromstart": w.Tv.FromStart(); break;
+                    case "ads": Out(await w.Tv.Shoot(Path.Combine(Settings.Folder, arg)) ? "commercials: " + arg : "commercials: none"); break; // ads:a.png is the picture of the commercials, which a shot does not have.
                     case "cable": Out($"{w.Tv.Describe()} | {(w.Page as CableScreen)?.Describe()}"); break;
                     case "planes" when arg.EndsWith(".png"): // The same of Airplanes.
                         using (var f = File.Create(Path.Combine(Settings.Folder, arg))) new PngBitmapEncoder { Frames = { BitmapFrame.Create(w.Flight!.Drawn()) } }.Save(f);

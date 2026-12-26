@@ -99,6 +99,11 @@ public sealed partial class Together
         finally { _seeing = false; }
     }
 
+    /// <summary>A moment by the clock of the server, in Unix milliseconds, so that everybody in the party means the same one, and back.</summary>
+    internal long ClockOf(DateTime utc) => new DateTimeOffset(utc).ToUnixTimeMilliseconds() + Ahead;
+    internal long HereAt(long server) => server - Ahead;
+    private long Ahead => _clock.Known ? _clock.At(Environment.TickCount64) - DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() : 0;
+
     /// <summary>What is here is another now, and the others need to know it before anything else.</summary>
     internal void SeeNow() => _ = See();
 

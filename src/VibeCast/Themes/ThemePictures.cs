@@ -26,7 +26,7 @@ internal sealed unsafe partial class ThemePainter
         ["holidays"] = [("sky", "about", 0), ("warm", "about", 1), ("bulbs", "about", 2), ("marks", null, 0), ("glow", null, 0), ("shine", null, 0), (Rooms, null, 0)],
         ["fireside"] = [("fire", "about", 2), ("lamps", "about", 1), ("bulbs", null, 0), ("day", null, 0), ("flames", null, 0), ("view", null, 0), ("cat", null, 0)],
         ["neon"] = [("far", "far-cover", 1), ("walls", null, 0)],
-        ["lights"] = [("trees", "cover", 1)],
+        ["lights"] = [("trees", "cover", 1), ("range", "air", 1), ("air", null, 0), ("stars", "milky", 1)],
         ["arcade"] = [("still", "about", 2), ("neon", "about", 1), ("glow", null, 0), ("lampa", null, 0), ("lampb", null, 0)],
     };
 
