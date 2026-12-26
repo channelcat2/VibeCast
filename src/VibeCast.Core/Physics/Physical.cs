@@ -36,7 +36,7 @@ public sealed class Physical
         public Part Pa, Pb;
         public long Key;
         public Vector3 N, T, U;
-        public float Friction, Bounce, Soft, Roll, Mr;
+        public float Friction, Bounce, Soft, Firm, Roll, Mr;
         public int From, Many;
     }
 
@@ -52,6 +52,24 @@ public sealed class Physical
         return what;
     }
     public void Remove(Solid s) { Solids.Remove(s); _order = []; for (var i = 0; i < Solids.Count; i++) Solids[i].Index = i; _manyWere = _many = _count = 0; _known.Clear(); foreach (var o in Solids) o.Wake(); }
+
+    public void Remove(Link l) => Links.Remove(l);
+
+    /// <summary>Where something soft is pressed in just now: a place between the two, the way from the first to the second, and how deep.</summary>
+    public void Pressed(Action<Solid, Solid, Part, Part, Vector3, Vector3, float> tell)
+    {
+        for (var i = 0; i < _many; i++)
+        {
+            ref var p = ref _pairs[i];
+            if (p.Soft <= 0) continue;
+            for (var k = p.From; k < p.From + p.Many; k++)
+            {
+                ref var c = ref _points[k];
+                var gap = p.A.Asleep && p.B.Asleep || p.A.Fixed && p.B.Asleep || p.B.Fixed && p.A.Asleep ? c.Gap : c.Gap + Vector3.Dot(p.B.Moved + Vector3.Cross(p.B.Turned, c.Rb) - p.A.Moved - Vector3.Cross(p.A.Turned, c.Ra), p.N);
+                if (gap < -0.0002f) tell(p.A, p.B, p.Pa, p.Pb, p.A.At + c.Ra, p.N, -gap);
+            }
+        }
+    }
 
     /// <summary>One step of <see cref="Rate"/> in a second.</summary>
     public void Step()
@@ -74,7 +92,15 @@ public sealed class Physical
             (s.Low, s.High) = (low, high);
         }
         Collide();
-        foreach (var l in Links) if (!l.Loose) { l.Both.A.Wake(); l.Both.B?.Wake(); l.Begin(H); }
+        foreach (var l in Links)
+        {
+            if (l.Loose) continue;
+            l.Rests = l.Calm && l.Both is { A.Asleep: true, B.Asleep: true };
+            if (l.Rests) continue;
+            l.Both.A.Wake();
+            l.Both.B?.Wake();
+            l.Begin(H);
+        }
         Prepare();
         for (var k = 0; k < Cuts; k++)
         {
@@ -86,9 +112,9 @@ public sealed class Physical
                 var fast = s.Spin.LengthSquared();
                 if (fast > 60 * 60) s.Spin *= 60 / MathF.Sqrt(fast);
             }
-            foreach (var l in Links) if (!l.Loose) l.Warm();
+            foreach (var l in Links) if (!l.Loose && !l.Rests) l.Warm();
             Warm();
-            foreach (var l in Links) if (!l.Loose) l.Solve(H, true);
+            foreach (var l in Links) if (!l.Loose && !l.Rests) l.Solve(H, true);
             Solve(true);
             foreach (var s in Solids)
             {
@@ -99,7 +125,7 @@ public sealed class Physical
                 s.Turned += w;
                 s.Turn = Quaternion.Normalize(s.Turn + new Quaternion(w * 0.5f, 0) * s.Turn);
             }
-            foreach (var l in Links) if (!l.Loose) l.Solve(H, false);
+            foreach (var l in Links) if (!l.Loose && !l.Rests) l.Solve(H, false);
             Solve(false);
         }
         Rebound();
@@ -187,6 +213,15 @@ public sealed class Physical
                     Friction = MathF.Sqrt(pa.Friction * pb.Friction), Bounce = Math.Max(pa.Bounce, pb.Bounce), Roll = Math.Max(pa.Roll, pb.Roll),
                     Soft = pa.Soft > 0 && pb.Soft > 0 ? 1 / MathF.Sqrt(1 / (pa.Soft * pa.Soft) + 1 / (pb.Soft * pb.Soft)) : Math.Max(pa.Soft, pb.Soft),
                 };
+                if (p.Soft > 0)
+                {
+                    // The further something soft is pressed in, the harder it gets: there is only so much of it.
+                    var deep = 0f;
+                    for (var k = 0; k < n; k++) deep = Math.Max(deep, -found[k].Gap);
+                    var thick = Math.Min(pa.Soft > 0 ? pa.Radius : 1, pb.Soft > 0 ? pb.Radius : 1) * 0.42f;
+                    var q = deep / Math.Max(thick, 0.001f);
+                    p.Firm = Math.Min(60, p.Soft * (1 + q * q * 2.2f));
+                }
                 p.T = Vector3.Normalize(Vector3.Cross(p.N, Math.Abs(p.N.X) < 0.7f ? Vector3.UnitX : Vector3.UnitY));
                 p.U = Vector3.Cross(p.N, p.T);
                 var known = _known.TryGetValue(p.Key, out var was);
@@ -284,7 +319,7 @@ public sealed class Physical
             ref var p = ref _pairs[i];
             if (Still(p)) continue;
             var (a, b) = (p.A, p.B);
-            var s = p.Soft > 0 ? new Hold(p.Soft, 1.2f, H) : a.Fixed || b.Fixed ? ground : hard;
+            var s = p.Soft > 0 ? new Hold(p.Firm, 0.9f, H) : a.Fixed || b.Fixed ? ground : hard;
             for (var k = p.From; k < p.From + p.Many; k++)
             {
                 ref var c = ref _points[k];
