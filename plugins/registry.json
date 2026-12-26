@@ -2536,20 +2536,20 @@
       "id": "assistant",
       "versions": [
         {
-          "version": "0.12.1",
-          "api": 39,
-          "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.12.1/assistant-0.12.1.zip",
-          "sha256": "3db7a6e494f96c5de088b35e98962d5432f82c66af006dab24f9cadd494c115d",
-          "size": 21716303,
+          "version": "0.13.0",
+          "api": 41,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.13.0/assistant-0.13.0.zip",
+          "sha256": "ea3cc9aa09b3787e7a11ab54f01641fa9ca9e2d5133a8fa6b1dcc6ee9975b3e2",
+          "size": 21716529,
           "requires": {},
           "changes": [
-            "Play for it: tickets in your own words work with a ChatGPT plan again",
-            "When an answer fails, the reason is read aloud if your answers are read aloud"
+            "Play for it: when the assistant can't help with a ticket, the page says why",
+            "If answers are read aloud, VibeCast also reads aloud what went wrong with a voice request"
           ],
           "small": {
-            "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.12.1/assistant-0.12.1-update.zip",
-            "sha256": "0470c01674ad61ed4fdc27b95f241b65aaab1578f31860b0283e7494e551d58e",
-            "size": 1256589,
+            "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.13.0/assistant-0.13.0-update.zip",
+            "sha256": "e7c1638e4c8a9bdc893e765b493c57419021aed6b7a0f61966064f86a85cf914",
+            "size": 1256815,
             "parts": [
               {
                 "path": "Anthropic.dll",
@@ -2588,6 +2588,18 @@
               }
             ]
           }
+        },
+        {
+          "version": "0.12.1",
+          "api": 39,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.12.1/assistant-0.12.1.zip",
+          "sha256": "3db7a6e494f96c5de088b35e98962d5432f82c66af006dab24f9cadd494c115d",
+          "size": 21716303,
+          "requires": {},
+          "changes": [
+            "Play for it: tickets in your own words work with a ChatGPT plan again",
+            "When an answer fails, the reason is read aloud if your answers are read aloud"
+          ]
         },
         {
           "version": "0.12.0",
