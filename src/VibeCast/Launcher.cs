@@ -1015,6 +1015,11 @@ public sealed partial class Launcher : Grid
             var planes = _topChips.Add(PlanesScreen.Title, () => (_shell as MainWindow)?.ChoosePlanes(), 22);
             (planes.Only(PlaneLook.Shape).Padding, planes.CornerRadius, planes.Rest) = (new Thickness(13), new CornerRadius(27), Glassy);
         }
+        if (_theme.Theme.Id == "arcade" && Kept.Theme == "arcade" && !ThemeView.Broken)
+        {
+            var arcade = _topChips.Add(ArcadeScreen.Title, () => (_shell as MainWindow)?.ChooseArcade(), 22);
+            (arcade.Only(ArcadeScreen.Shape).Padding, arcade.CornerRadius, arcade.Rest) = (new Thickness(13), new CornerRadius(27), Glassy);
+        }
         {
             var settings = _topChips.Add("Settings", OpenSettings, 22);
             (settings.Only(MenuIcons.Settings).Padding, settings.CornerRadius, settings.Rest) = (new Thickness(13), new CornerRadius(27), Glassy);

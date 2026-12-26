@@ -235,6 +235,7 @@ public sealed partial class MainWindow : Window, IShell
         _playback.Shrinking = ShrinkFilm;
         _playback.Left += (film, at) => _leftAt = (film, at);
         Toys.Loud = () => !Settings.PartySounds || _playback.SendsSound ? null : _devSize is null ? 1 : 0; // A check is silent.
+        Toys.Free = () => !Settings.CraneSounds || _playback.SendsSound ? null : _devSize is null ? 1 : 0;
         Toys.Output = () => _playback.Active ? Settings.AudioDevice : null;
         Sounds.Allowed = () => Settings.Sounds && !_playback.Active && _devSize is null; // Never over a film, which may have the sound output to itself.
         Updates = new Updates(Settings, () => _playback.Active || _playback.Ending || _web.Active || Page is { Busy: true });
@@ -708,6 +709,7 @@ public sealed partial class MainWindow : Window, IShell
         if (Page is DiscoverScreen discover) foreach (var item in discover.Items()) yield return item;
         if (Page is AnimeScreen anime) foreach (var item in anime.Items()) yield return item;
         if (Page is StoreScreen store) foreach (var item in store.Items()) yield return item;
+        if (Page is CranePage cranes) foreach (var item in cranes.Items()) yield return item;
         if (Page is CableScreen cable) foreach (var item in cable.Items()) yield return item;
         foreach (var item in OverGame.Lines) yield return item;
         foreach (var item in PluginLines) yield return item;
@@ -1515,6 +1517,13 @@ public sealed partial class MainWindow : Window, IShell
     internal IReadOnlyList<PluginApp> DoorApps => _doorApps ??= [new(DiscoverScreen.AppId, DiscoverScreen.Card, () => new DiscoverScreen(this)), new(StoreScreen.AppId, StoreScreen.Card, () => new StoreScreen(this)) { Follow = (page, sees) => page is StoreScreen store && store.Follow(sees) }, new(CableScreen.AppId, CableScreen.Card, () => new CableScreen(this))];
     private IReadOnlyList<PluginApp>? _doorApps;
 
+    /// <summary>The arcade, which the theme of that name has a button for. It has no card of its own.</summary>
+    internal PluginApp Arcade => _arcade ??= new(ArcadeScreen.AppId, ArcadeScreen.Card, () => new ArcadeScreen(this));
+    private PluginApp? _arcade;
+    /// <summary>All apps of plugins and those of VibeCast itself that are opened the same way.</summary>
+    internal IEnumerable<PluginApp> PageApps => Plugins.Apps.Concat(DoorApps).Append(Arcade);
+    internal void ChooseArcade() => OpenApp(null, Arcade);
+
     /// <summary>Goes to the app of a plugin. Its card grows until its first page takes over.</summary>
     internal async void OpenPlugin(PluginApp app)
     {
@@ -2099,7 +2108,7 @@ public sealed partial class MainWindow : Window, IShell
     private void Surround()
     {
         var colour = (_stack.Count > 0 ? _stack.Peek().Background : null) ?? Ui.Background;
-        var whole = _stack.Count > 0 && _stack.Peek() is DiscoverScreen or StoreScreen or FoundScreen or AnimeScreen or AnimeTitleScreen; // Its picture goes on beside the page.
+        var whole = _stack.Count > 0 && _stack.Peek() is DiscoverScreen or StoreScreen or CranePage or FoundScreen or AnimeScreen or AnimeTitleScreen; // Its picture goes on beside the page.
         if (colour == _surrounded && whole == _whole) return;
         _whole = whole;
         _behind.Fill = _surrounded = colour;
@@ -2997,7 +3006,7 @@ public sealed partial class MainWindow : Window, IShell
     /// <summary>What the buttons would be for now, for the line that says so.</summary>
     internal PadHints.Place PadPlace => _closing || _escape.IsOpen || Trying.IsOpen || Over.IsOpen || Carded || Typing || _home.Covering || _home.Moving || _home.Telling || _opening.Arriving || _playback.Ending || Voice.IsOpen ? PadHints.Place.None
         : _playback.Active ? _playback.TracksOpen ? PadHints.Place.None : PadHints.Place.Film : _web.Active ? PadHints.Place.Web
-        : PadPlugin is not null || Page is { Busy: true } or PinScreen or SearchScreen or DiscoverScreen or StoreScreen || Flight is not null ? PadHints.Place.None : PadHints.Place.Page;
+        : PadPlugin is not null || Page is { Busy: true } or PinScreen or SearchScreen or DiscoverScreen or StoreScreen or CranePage || Flight is not null ? PadHints.Place.None : PadHints.Place.Page;
 
     /// <summary>
     /// Runs a press, unless it is not this one's turn. The plugin and VibeCast see the same press at nearly the same time. When it opens or closes a
@@ -3359,7 +3368,7 @@ public sealed partial class MainWindow : Window, IShell
     {
         if (Together.Aim.Hold(key) is { } shines) { _lastInput = Environment.TickCount64; return shines; }
         if (RemoteActions.Trying || KeyPage is not { } page || Taker != page.GetType().Name || _playback.Ending || OverGame.Moving) return null;
-        var plugin = page is StoreScreen store ? store.OnHeld : Plugins.Running.FirstOrDefault(r => r.Held is not null && r.Made(page))?.Held;
+        var plugin = page is StoreScreen store ? store.OnHeld : page is CranePage cranes ? cranes.OnHeld : Plugins.Running.FirstOrDefault(r => r.Held is not null && r.Made(page))?.Held;
         if (plugin is not { } takes || !takes(key, true)) return null;
         _lastInput = Environment.TickCount64;
         MenuHold.Up();

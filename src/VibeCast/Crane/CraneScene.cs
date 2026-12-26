@@ -1,0 +1,478 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Numerics;
+using VibeCast.Core;
+
+namespace VibeCast;
+
+/// <summary>The words that lie over the picture.</summary>
+internal enum CraneText { Plate, Hints, Score, Prize, Note, Count }
+
+/// <summary>Lets the machines run and draws them, on a thread of its own. The page says which one is in front and whether one plays it.</summary>
+/// <param name="legs">Collects what steers: a stick, keys, or the presses of a remote.</param>
+internal sealed class CraneScene(nint window, IReadOnlyList<CraneKind> kinds, IReadOnlyList<CranePrize> prizes, bool pictured, float help, int first, bool plays, StoreLegs legs, Action<string> log) : IDisposable
+{
+    private readonly ConcurrentQueue<Action> _orders = [];
+    private readonly AutoResetEvent _wake = new(false);
+    private readonly CraneStand?[] _stands = new CraneStand?[kinds.Count];
+    private readonly Dictionary<string, int> _slots = prizes.DistinctBy(p => p.Id).Take(CranePainter.Covers).Index().ToDictionary(p => p.Item.Id, p => p.Index);
+    private readonly byte[][]?[] _covers = new byte[CranePainter.Covers][][];
+    private readonly byte[][]?[] _signs = new byte[CranePainter.Signs][][];
+    private CranePainter? _painter;
+    private Thread? _thread;
+    private volatile bool _end, _visible;
+
+    /// <summary>The first picture is there. It can't go on.</summary>
+    public event Action? Opened, Broken;
+    /// <summary>A try has begun, or is over, with what was won in it.</summary>
+    public event Action? Began;
+    public event Action<IReadOnlyList<CranePrize>>? Played;
+    /// <summary>This prize is held up now, and it was seen long enough.</summary>
+    public event Action<CranePrize>? Shows, Shown;
+    /// <summary>The seconds that are left to steer, when there are few, or null.</summary>
+    public event Action<int?>? Hurry;
+
+    /// <summary>All tries are used up, and what was won in them has been shown.</summary>
+    public event Action? Finished;
+    /// <summary>There are more or fewer balls to drop.</summary>
+    public event Action? Counts;
+    public int? Tries { get; init; }
+    /// <summary>How many balls or candies are left in this try, on a machine that has such.</summary>
+    public int? Drops { get; private set; }
+    private int _tried;
+    private float _ends;
+
+    public void Start() => (_thread = new Thread(Run) { IsBackground = true, Name = "Cranes", Priority = ThreadPriority.AboveNormal }).Start();
+    private void Order(Action a) { _orders.Enqueue(a); _wake.Set(); }
+
+    // ---- What the page asks for ----
+
+    public bool Visible { set { _visible = value; _wake.Set(); } }
+    /// <summary>Goes to this machine in the row.</summary>
+    public void Go(int number) => Order(() => _at = number);
+    /// <summary>Steps up to the machine, or back.</summary>
+    public void Play(bool on) => Order(() => { _plays = on; _aimed = null; if (!on) _sideTo = 0; });
+    /// <summary>The button.</summary>
+    public void Press() => Order(() => { if (_shown is not null) _skip = true; else { _press = true; _pushed = 0.16f; } });
+    /// <summary>Looks from the side, or from the front again.</summary>
+    public void Side() => Order(() => _sideTo = _sideTo > 0.5f ? 0 : 1);
+    /// <summary>Somebody of the staff puts the prizes back.</summary>
+    public void Tidy() => Order(() => { if (Stand is { Game.Stage: CraneStage.Ready } s) { s.Game.Tidy(); Toys.Crane("home"); } });
+    /// <summary>Nobody can play for now.</summary>
+    public void Lock(bool on) => Order(() => _locked = on);
+    /// <summary>The mouse points there, from -1 to 1: the claw goes to it.</summary>
+    public void Point(float x, float y) => Order(() => { if (_plays) _aimed = new(x, y); });
+    public void Cover(string id, byte[][] sizes) => Order(() => { if (_slots.TryGetValue(id, out var i)) { _covers[i] = sizes; _painter?.Cover(i, sizes); } });
+    public void Say(CraneText where, StorePainting? words) => Order(() => { var i = (int)where; _seenTo[i] = words is null ? 0 : 1; if (words is null) return; _sheets[i]?.Dispose(); _sheets[i] = null; _words[i] = words; });
+
+    /// <summary>Which machine is there on the picture, or -1.</summary>
+    public int Hit(float x)
+    {
+        var view = _view;
+        for (var i = 0; i < kinds.Count; i++)
+        {
+            var (a, b) = (Vector4.Transform(new Vector4(i * CraneCamera.Apart - 0.5f, 1.1f, 0.4f, 1), view), Vector4.Transform(new Vector4(i * CraneCamera.Apart + 0.5f, 1.1f, 0.4f, 1), view));
+            if (a.W > 0 && b.W > 0 && x > a.X / a.W && x < b.X / b.W) return i;
+        }
+        return -1;
+    }
+    private Matrix4x4 _view = Matrix4x4.Identity;
+
+    // ---- Playing ----
+
+    private int _at = first;
+    private bool _plays = plays, _press, _locked;
+    private float _side, _sideTo, _near, _pushed, _flash, _aimSeen;
+    private Vector2? _aimed;
+    private Vector2 _lean;
+    private double _behind;
+    private CraneStand? Stand => _stands[_at];
+
+    // What was won: it is held up, one after the other.
+    private readonly Queue<CraneThing> _won = [];
+    private CraneThing? _shown;
+    private float _shownFor;
+    private bool _skip, _over;
+    private readonly List<CranePrize> _due = [];
+
+    /// <summary>What they want, in the way the picture is seen now.</summary>
+    private Vector2 Steering(CraneGame game)
+    {
+        var s = legs.Take(Environment.TickCount64);
+        var go = s.Go;
+        if (s.By == StoreBy.Remote && go.Length() < 0.99f) go *= 0.5f; // One press is a small step.
+        if (go != default) _aimed = null;
+        else if (_aimed is { } p && Matrix4x4.Invert(_view, out var back))
+        {
+            // Where the pointer is on the prizes.
+            var far = Vector4.Transform(new Vector4(p, 0.01f, 1), back);
+            var way = new Vector3(far.X, far.Y, far.Z) / far.W - _eye;
+            var high = Stand!.Floor + 0.10f * Stand.Scale;
+            if (way.Y < -1e-4f)
+            {
+                var at = _eye + way * ((high - _eye.Y) / way.Y);
+                var d = new Vector2((at.X - Stand.X) / Stand.Scale - game.Carriage.X, -(at.Z / Stand.Scale - game.Carriage.Z));
+                var (from, to) = game.Room;
+                if (game.Carriage.X <= from.X + 0.001f && d.X < 0 || game.Carriage.X >= to.X - 0.001f && d.X > 0) d.X = 0;
+                if (game.Carriage.Z <= from.Y + 0.001f && d.Y > 0 || game.Carriage.Z >= to.Y - 0.001f && d.Y < 0) d.Y = 0;
+                // The first moves of the mouse begin no try by themselves.
+                if (game.Stage == CraneStage.Steering || d.Length() > 0.05f) go = d.Length() < 0.004f ? default : Vector2.Clamp(d * 9, new(-1), new(1));
+            }
+            return go;
+        }
+        return _sideTo > 0.5f ? new(go.Y, -go.X) : go;
+    }
+
+    private void Step(float t)
+    {
+        _pushed -= t;
+        _flash = Math.Max(0, _flash - t / 1.6f);
+        _behind += t;
+        var steps = (int)(_behind * 120);
+        _behind -= steps / 120.0;
+        for (var i = 0; i < _stands.Length; i++)
+        {
+            if (_stands[i] is not { } s || Math.Abs(i - _at) > (_plays ? 0 : 1)) continue;
+            var mine = i == _at && _plays && !_locked && _shown is null;
+            var go = mine ? Steering(s.Game) : default;
+            if (i == _at) _lean = s.Game.Stage is CraneStage.Steering or CraneStage.Ready ? go : default;
+            for (var k = 0; k < steps; k++) { var was = s.Game.Stage; s.Game.Step(new(go, mine && _press)); if (mine) { _press = false; if (was == CraneStage.Ready && s.Game.Stage != was) { _over = false; Began?.Invoke(); } } }
+            if (i == _at) Listen(s, t); else s.Game.Events.Clear();
+        }
+        if (steps > 0 && _locked) _press = false;
+        Show(t);
+        if (_ends > 0 && _shown is null && _won.Count == 0 && (_ends -= t) <= 0) Finished?.Invoke();
+        var game = Stand?.Game;
+        int? drops = game switch { TakoyakiGame b => b.Balls, SweetsGame c => c.Candy, _ => null };
+        if (drops != Drops) { Drops = drops; Counts?.Invoke(); }
+        var down = game?.Stage is CraneStage.Dropping or CraneStage.Closing or CraneStage.Lifting;
+        Ease(ref _near, down ? 1 : 0, 2.6f, t);
+        Ease(ref _side, _plays ? _sideTo : 0, 6, t);
+        Ease(ref _aimSeen, _plays && game?.Stage is CraneStage.Steering or CraneStage.Dropping ? 1 : 0, 9, t);
+        int? left = _plays && game?.Left is <= 10 and var l ? (int)Math.Ceiling(l) : null;
+        if (left != _left) { _left = left; Hurry?.Invoke(left); if (left is not null) Toys.Crane("tick", 0.5, 0.25f); }
+        for (var i = 0; i < _seen.Length; i++) _seen[i] = Math.Clamp(_seen[i] + (_seenTo[i] > _seen[i] ? t / 0.22f : -t / 0.16f), 0, 1);
+    }
+    private int? _left;
+    private static void Ease(ref float x, float to, float quick, float t) => x += (to - x) * (1 - MathF.Exp(-quick * t));
+
+    /// <summary>What happened in the machine is heard, and what was won is celebrated.</summary>
+    private void Listen(CraneStand stand, float t)
+    {
+        var g = stand.Game;
+        var loud = _plays ? 1f : 0;
+        double Side(Vector3 at) => 0.5 + at.X / g.Size.X * 0.6;
+        _quiet -= t;
+        var hits = 0;
+        foreach (var e in g.Events)
+            switch (e.Note)
+            {
+                case CraneNote.Start: Toys.Crane("start", 0.5, 0.35f * loud); break;
+                case CraneNote.Drop: Toys.Crane("press", 0.6, 0.4f * loud); Toys.Crane("drop", Side(e.At), 0.28f * loud); break;
+                case CraneNote.Grab: Toys.Crane("grab", Side(e.At), 0.40f * loud); break;
+                case CraneNote.Open: Toys.Crane("open", Side(e.At), 0.36f * loud); break;
+                case CraneNote.Home: Toys.Crane("home", Side(e.At), 0.22f * loud); break;
+                case CraneNote.Special when g is TakoyakiGame: Toys.Crane(e.Hard > 1.5f ? "gold" : "blue", Side(e.At), 0.5f * loud); if (e.Hard > 1.5f) _flash = 0.6f; break;
+                case CraneNote.Special: Toys.Crane("candy", Side(e.At), 0.22f * loud, 0.2); break;
+                case CraneNote.Hit when _quiet <= 0 && hits < 3:
+                    hits++;
+                    var what = e.Thing switch { null => "metal", { Toy: not null } => "soft", { Form: CraneForm.Capsule, Prize: null } => g is TakoyakiGame ? "ball" : "candy", { Form: CraneForm.Capsule } => "plastic", { Prize: null } => "candy", _ => "box" };
+                    Toys.Crane(what, Side(e.At), Math.Min(0.6f, 0.05f + e.Hard * (what == "soft" ? 0.40f : 0.24f)) * loud, 0.12);
+                    break;
+                case CraneNote.Won:
+                    _won.Enqueue(e.Thing!);
+                    if (g is DropGame) { Toys.Crane("gold", 0.5, 0.5f * loud); _flash = 0.7f; }
+                    break;
+            }
+        if (hits > 0) _quiet = 0.018f;
+        g.Events.Clear();
+        // Motors: the carriage, and the winch.
+        var fast = g.CarriageSpeed.Length() / 0.26f;
+        Toys.Hum("loop-motor", _plays ? Math.Min(0.16f, fast * 0.16f) : 0, 0.75 + 0.35 * Math.Min(1.2, fast));
+        Toys.Hum("loop-winch", _plays && g.Stage is CraneStage.Dropping or CraneStage.Lifting && g is not DropGame ? 0.13f : 0, g.Stage == CraneStage.Dropping ? 0.92 : 1.12);
+    }
+    private float _quiet;
+
+    private void Show(float t)
+    {
+        // Where one drops several things in a try, it waits until the last of them.
+        if (_shown is null && _won.Count > 0 && (_over || Stand?.Game is not DropGame))
+        {
+            _shown = _won.Dequeue();
+            (_shownFor, _skip, _flash) = (0, false, 1);
+            Burst(_shown.Prize!.Rarity);
+            Toys.Crane(_shown.Prize.Rarity >= CraneRarity.Epic ? "jackpot" : "win", 0.5, 0.55f, 0);
+            Shows?.Invoke(_shown.Prize);
+        }
+        if (_shown is not null)
+        {
+            _shownFor += t;
+            if (_shownFor > 3.4f + (_shown.Prize!.Rarity >= CraneRarity.Epic ? 1 : 0) || _skip && _shownFor > 0.7f) { _due.Add(_shown.Prize); _shown = null; }
+        }
+        _skip = false;
+        // Whoever listens hears of the try first.
+        if (_over && _shown is null && _due.Count > 0) { foreach (var p in _due) Shown?.Invoke(p); _due.Clear(); }
+        for (var i = _paper.Count - 1; i >= 0; i--)
+        {
+            var p = _paper[i];
+            p.Speed += new Vector3(0, -0.9f, 0) * t;
+            p.Speed *= MathF.Exp(-1.6f * t);
+            p.At += p.Speed * t;
+            p.Turn = Quaternion.Normalize(Quaternion.CreateFromAxisAngle(p.Axis, p.Spin * t) * p.Turn);
+            p.Left -= t;
+            if (p.Left <= 0) _paper.RemoveAt(i);
+        }
+    }
+
+    private sealed class Paper { public Vector3 At, Speed, Axis, Colour; public Quaternion Turn = Quaternion.Identity; public float Spin, Left; }
+    private readonly List<Paper> _paper = [];
+    /// <summary>Confetti in front of the eyes, in their space.</summary>
+    private void Burst(CraneRarity rarity)
+    {
+        uint[] c = [0xFF4F7B, 0xFFC23C, 0x4FC3FF, 0x7EE36B, 0xC07BFF, 0xFFFFFF];
+        var r = Random.Shared;
+        for (var i = 0; i < 90 + 45 * (int)rarity; i++)
+        {
+            var a = r.NextSingle() * MathF.Tau;
+            _paper.Add(new()
+            {
+                At = new(MathF.Cos(a) * 0.05f, -0.05f + MathF.Sin(a) * 0.05f, 1.15f), Speed = new Vector3(MathF.Cos(a) * (0.3f + r.NextSingle() * 1.5f), 0.25f + MathF.Sin(a) * 0.6f + r.NextSingle() * 1.0f, (r.NextSingle() - 0.55f) * 0.7f),
+                Axis = Vector3.Normalize(new(r.NextSingle() - 0.5f, r.NextSingle() - 0.5f, r.NextSingle() - 0.5f + 0.01f)), Spin = 4 + r.NextSingle() * 12, Left = 2.2f + r.NextSingle() * 1.6f, Colour = CraneShape.Lin(c[r.Next(c.Length)]),
+            });
+        }
+    }
+
+    /// <summary>The prize in front of the eyes, with light behind it.</summary>
+    private void Held(Vector3 right, Vector3 up, Vector3 ahead)
+    {
+        _front.Clear();
+        Vector3 At(Vector3 p) => _eye + right * p.X + up * p.Y + ahead * p.Z;
+        var stand = Stand!;
+        foreach (var p in _paper) _front.Blocks.Add(CraneShape.Of(At(p.At), p.Turn, new(0.0055f, 0.0035f, 0.0002f), 0.0003f, p.Colour, 23, -1, 0.25f * Math.Min(1, p.Left * 2)));
+        if (_shown is not { } thing) return;
+        var k = 1 - MathF.Exp(-6 * _shownFor) * MathF.Cos(_shownFor * 9);
+        var size = 0.27f * k / (thing.Toy is not null ? thing.High : Math.Max(thing.Half.X, Math.Max(thing.Half.Y, thing.Half.Z)) * (thing.Form == CraneForm.Capsule ? 2.3f : 1.8f));
+        var tone = CraneShape.Lin(CraneGame.ColourOf(thing.Prize!.Rarity));
+        var at = At(new(0, 0.045f + 0.008f * MathF.Sin(_shownFor * 2.2f), 1.25f));
+        var behind = At(new(0, 0.045f, 1.6f));
+        _front.Sparks.Add(new() { X = new(0, 0, 0, behind.X), Y = new(0, 0, 0, behind.Y), Z = new(0, 0, 0, behind.Z), Half = new(0.62f * k, 0.62f * k, 0, 0), Colour = new(Vector3.Lerp(tone, new(1, 0.85f, 0.6f), 0.3f) * 1.3f, 1) });
+        // It turns towards one, and a little to and fro.
+        var face = Quaternion.CreateFromRotationMatrix(new(right.X, right.Y, right.Z, 0, up.X, up.Y, up.Z, 0, -ahead.X, -ahead.Y, -ahead.Z, 0, 0, 0, 0, 1));
+        var h = thing.Half;
+        // A flat box stands up, with its picture to the front.
+        var lies = thing.Toy is null && thing.Form == CraneForm.Box ? h.Y < h.Z && h.Y < h.X ? Quaternion.CreateFromAxisAngle(Vector3.UnitX, MathF.PI / 2) : Quaternion.Identity : Quaternion.Identity;
+        var spin = Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.Sin(_shownFor * 1.7f) * 0.45f + (1 - Math.Min(1, _shownFor * 1.6f)) * 5);
+        stand.Show(_front, thing, at, Quaternion.Normalize(face * spin * lies), size);
+    }
+    private readonly CraneShapes _front = new(), _none = new();
+
+    // ---- The thread ----
+
+    private readonly StorePainting?[] _words = new StorePainting?[6];
+    private readonly StoreSheet?[] _sheets = new StoreSheet?[6];
+    private readonly float[] _seen = new float[6], _seenTo = new float[6];
+    private Vector3 _eye, _to, _eyeSpeed, _toSpeed;
+    private float _in;
+
+    private void Run()
+    {
+        var clock = Stopwatch.StartNew();
+        try
+        {
+            CranePainter.Prepare();
+            // The machine in front first, then the others from the nearest on.
+            var from = _at;
+            var filled = Task.Run(() => Parallel.ForEach(Enumerable.Range(0, kinds.Count).OrderBy(i => Math.Abs(i - from)), new ParallelOptions { MaxDegreeOfParallelism = Math.Max(2, Environment.ProcessorCount / 2) }, i =>
+            {
+                if (_end) return;
+                var game = CraneGame.Of(kinds[i], prizes, pictured);
+                game.Help = help;
+                game.Played += got => { _over = true; if (++_tried == Tries) (_locked, _ends) = (true, 1.2f); if (got.Count == 0) Toys.Crane("miss", 0.5, 0.35f, 0); Played?.Invoke(got); };
+                var stand = new CraneStand(game, i * CraneCamera.Apart, i) { CoverOf = p => _slots.TryGetValue(p.Id, out var s) && _covers[s] is not null ? s : -1 };
+                Order(() => _stands[i] = stand);
+            }));
+            var signs = Task.WhenAll(kinds.Select(k => CraneWords.Sign(CraneLook.Of(k))));
+            _painter = new(window);
+            var made = clock.ElapsedMilliseconds;
+            foreach (var (i, s) in signs.GetAwaiter().GetResult().Index()) _painter.Sign(i, _signs[i] = StoreBlocks.Pack(s.Pixels, CranePainter.SignWide, CranePainter.SignHigh, CranePainter.SignLevels));
+            log($"the cranes: programs after {made} ms, signs after {clock.ElapsedMilliseconds} ms");
+            Loop(clock);
+            filled.GetAwaiter().GetResult();
+        }
+        catch (Exception e) when (!Debugger.IsAttached) { log($"the cranes stopped: {e}"); if (!_end) Broken?.Invoke(); }
+        finally
+        {
+            foreach (var h in new[] { "loop-motor", "loop-winch" }) Toys.Hum(h, 0);
+            foreach (var s in _sheets) s?.Dispose();
+            try { _painter?.Dispose(); } catch (SharpGen.Runtime.SharpGenException) { }
+        }
+    }
+
+    private float _scale = 1;
+    private int _slow, _quick, _patience = 90, _layers = 14;
+
+    private void Loop(Stopwatch clock)
+    {
+        double Now() => clock.Elapsed.TotalSeconds;
+        var (last, looked, hz, opened, rests) = (Now(), -10.0, 60.0, false, false);
+        while (!_end)
+        {
+            while (_orders.TryDequeue(out var o)) o();
+            if (!_visible || Stand is null)
+            {
+                if (!rests && opened) { _painter!.Rest(); rests = true; foreach (var h in new[] { "loop-motor", "loop-winch" }) Toys.Hum(h, 0); }
+                _wake.WaitOne(200);
+                last = Now();
+                continue;
+            }
+            if (rests) { rests = false; _slow = _quick = 0; }
+            if (Now() - looked > 3) { looked = Now(); hz = Displays.CurrentHz(Displays.Of(window).Device) is > 1 and var h ? h : 60; }
+            _painter!.Wait();
+            var now = Now();
+            // Whole refreshes, so that small differences of the clock don't show.
+            var steps = Math.Max(1, Math.Round((now - last) * hz));
+            if (opened) { Drawn++; if (steps > 1) { Late++; Worst = Math.Max(Worst, now - last); } }
+            last = now;
+            var t = (float)Math.Min(steps / hz, 0.05);
+            if (!opened) { opened = true; log($"the cranes are open after {clock.ElapsedMilliseconds} ms"); Opened?.Invoke(); }
+            _in = Math.Min(1, _in + t / 0.6f);
+            Step(t);
+            if (!_painter.Fit(_scale)) { Lost(); continue; }
+            Picture(t, (float)now);
+            if (_shoot) { _shoot = false; _photo?.TrySetResult(_painter.Photo()); }
+            if (!_painter.Present()) { Lost(); continue; }
+            Fits(_painter.Took * hz / 1000);
+        }
+        log($"the cranes: {Drawn} pictures at {hz:0} Hz, {Late} late, the worst {Worst * 1000:0} ms, the last took {_painter?.Took:0.0} ms at {_scale:0.00} of the size with {_layers} layers");
+    }
+
+    private void Picture(float t, float now)
+    {
+        var painter = _painter!;
+        var stand = Stand!;
+        var (wide, high) = painter.Size;
+        var aspect = (float)wide / high;
+        var (eye, to) = _plays ? CraneCamera.Play(stand, _side, _near) : CraneCamera.Row(stand.X, stand.Wide);
+        if (_eye == default) (_eye, _to) = (_plays ? eye + new Vector3(0, 0.1f, 0.5f) : eye + new Vector3(0, 0.2f, 1.2f), to);
+        Spring(ref _eye, ref _eyeSpeed, eye, 6, t);
+        Spring(ref _to, ref _toSpeed, to, 6, t);
+        var (right, up, ahead) = CraneWords.Axes(_eye, _to);
+        // On a picture that is less wide than usual, one stands further back.
+        var lens = CraneCamera.Lens * Math.Max(1, 1.6f / aspect);
+        var view = _view = CraneWords.View(_eye, _to, lens, aspect);
+        var held = _shown is not null ? Math.Min(1, _shownFor * 4) : 0;
+        CraneFrameValues Frame(CraneStand s)
+        {
+            var mine = s == stand;
+            var f = s.Frame(view, _eye, right * lens * aspect, up * lens, ahead, now % 3600, mine ? _aimSeen * (1 - held) : 0, (mine ? 1 : _plays ? 0.55f : 0.85f) * (1 - 0.55f * held), mine ? _flash : 0, _layers);
+            unsafe
+            {
+                for (var i = 0; i < Math.Min(8, _stands.Length); i++)
+                {
+                    if (_stands[i] is not { } o) continue;
+                    var g = CraneShape.Lin(o.Look.A) * (1 - 0.6f * held);
+                    (f.RoomAt[i * 4], f.RoomAt[i * 4 + 3], f.RoomGlow[i * 4], f.RoomGlow[i * 4 + 1], f.RoomGlow[i * 4 + 2]) = (o.X, o.Wide / 2, g.X, g.Y, g.Z);
+                }
+            }
+            return f;
+        }
+        painter.Begin(Frame(stand));
+        // Those that can be seen, the farthest first.
+        foreach (var s in _stands.OfType<CraneStand>().Where(s => s == stand || Math.Abs(s.X - _eye.X) < 3.2f && _side < 0.3f).OrderByDescending(s => Math.Abs(s.X - stand.X)))
+        {
+            s.Gather(s == stand ? (float)_behind : 0, s == stand ? _lean : default, s == stand && _pushed > 0, t);
+            painter.Machine(Frame(s), s.Inside, s.Outside, s == stand ? _layers : _layers / 3);
+        }
+        if (_shown is not null || _paper.Count > 0)
+        {
+            Held(right, up, ahead);
+            var f = Frame(stand);
+            (f.ViewProj, f.Eye, f.Inside, f.Place, f.GlowA.W, f.Aim) = (view, new(_eye, now % 3600), new(3, 3, 3, 0), new(0, 0, 0, 1), 1, default);
+            painter.Machine(f, _none, _front, Math.Max(12, _layers));
+        }
+        for (var i = 0; i < _words.Length; i++) if (_sheets[i] is null && _words[i] is { } w) _sheets[i] = painter.Sheet(w);
+        painter.End(Panels(wide, high), Soft(_in));
+    }
+    private static float Soft(float x) => x * x * (3 - 2 * x);
+    private static void Spring(ref Vector3 x, ref Vector3 v, Vector3 to, float quick, float t)
+    {
+        var (d, e) = (x - to, MathF.Exp(-quick * t));
+        var k = (v + quick * d) * t;
+        (x, v) = (to + (d + k) * e, (v - quick * k) * e);
+    }
+
+    private readonly List<StorePanel> _panels = [];
+    private List<StorePanel> Panels(int wide, int high)
+    {
+        _panels.Clear();
+        var unit = high / 1080f;
+        // On a very wide screen the words stay in the middle, as on the pages.
+        var page = Math.Min(wide, high * 16f / 9);
+        var left = (wide - page) / 2;
+        if (!_plays) _panels.Add(new(null, new(0, high * 0.52f, wide, high * 0.48f), 0.96f, 1, Colour: new(0.006f, 0.004f, 0.012f)));
+        void Put(CraneText which, Func<StoreSheet, (float X, float Y)> where)
+        {
+            if (_sheets[(int)which] is not { } s || _seen[(int)which] <= 0) return;
+            var (x, y) = where(s);
+            _panels.Add(new(s, new(MathF.Round(x), MathF.Round(y), s.Width, s.Height), Soft(_seen[(int)which])));
+        }
+        Put(CraneText.Plate, s => (left + 60 * unit, _plays ? 54 * unit : high - 64 * unit - s.Height));
+        Put(CraneText.Score, s => (left + page - 60 * unit - s.Width, _plays ? 54 * unit : high - 122 * unit - s.Height));
+        Put(CraneText.Hints, s => (left + page - 60 * unit - s.Width, high - 44 * unit - s.Height));
+        Put(CraneText.Prize, s => ((wide - s.Width) / 2f, high * 0.735f));
+        Put(CraneText.Note, s => ((wide - s.Width) / 2f, high * 0.17f));
+        Put(CraneText.Count, s => (left + page - 60 * unit - s.Width, 210 * unit));
+        return _panels;
+    }
+
+    public long Drawn { get; private set; }
+    public long Late { get; private set; }
+    public double Worst { get; private set; }
+    public string Describe() => $"cranes: at {_at} {(_plays ? "playing" : "choosing")} {Stand?.Game.Stage} carriage {Stand?.Game.Carriage.X:0.000},{Stand?.Game.Carriage.Z:0.000} side {_side:0.0}, {_stands.Count(s => s is not null)} machines, shown {_shown?.Prize?.Id ?? "nothing"}, {Drawn} pictures, {Late} late, worst {Worst * 1000:0} ms, {_painter?.Took:0.00} ms each at {_scale:0.00} with {_layers} layers";
+
+    /// <summary>Draws thinner fur and then fewer dots when the graphics card can't keep up, and more again when it can.</summary>
+    /// <param name="took">In parts of the time that there is for a picture.</param>
+    private void Fits(double took)
+    {
+        _slow = took > 0.80 ? _slow + 1 : 0;
+        _quick = took < 0.42 ? _quick + 1 : 0;
+        if (_slow > 8)
+        {
+            if (_layers > 8) _layers -= 3; else if (_scale > 0.45f) _scale = Math.Max(0.45f, _scale * 0.84f);
+            (_slow, _quick, _patience) = (-6, 0, Math.Min(_patience * 2, 20000));
+        }
+        else if (_quick > _patience && (_scale < 1 || _layers < 14)) { if (_scale < 1) _scale = Math.Min(1, _scale / 0.84f); else _layers = Math.Min(14, _layers + 3); (_slow, _quick) = (-6, 0); }
+    }
+
+    private void Lost()
+    {
+        log("the graphics card was lost, starting the cranes again");
+        for (var i = 0; i < _sheets.Length; i++) { _sheets[i]?.Dispose(); _sheets[i] = null; }
+        try { _painter?.Dispose(); } catch (SharpGen.Runtime.SharpGenException) { }
+        Thread.Sleep(300);
+        _painter = new(window);
+        for (var i = 0; i < _signs.Length; i++) if (_signs[i] is { } s) _painter.Sign(i, s);
+        for (var i = 0; i < _covers.Length; i++) if (_covers[i] is { } c) _painter.Cover(i, c);
+    }
+
+    private volatile bool _shoot;
+    private TaskCompletionSource<StorePainting>? _photo;
+    /// <summary>What is on the window now, for checks.</summary>
+    public Task<StorePainting> Photo()
+    {
+        var p = new TaskCompletionSource<StorePainting>(TaskCreationOptions.RunContinuationsAsynchronously);
+        Order(() => { _photo = p; _shoot = true; });
+        return p.Task;
+    }
+#if DEBUG
+    /// <summary>For checks: the next prize falls into the chute.</summary>
+    internal void Give() => Order(() => { if (Stand?.Game.Things.FirstOrDefault(t => t is { Prize: not null, Won: false, In: true }) is { } thing) { thing.Body.Wake(); thing.Body.At = new(-0.3f, -0.5f, 0.2f); _over = false; } });
+#endif
+
+    public void Dispose()
+    {
+        _end = true;
+        _wake.Set();
+        if (_thread is { IsAlive: true }) _thread.Join(3000); // Its window goes next.
+    }
+}
