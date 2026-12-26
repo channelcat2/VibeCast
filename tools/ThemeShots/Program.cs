@@ -1,5 +1,5 @@
 // Draws a theme of the home page into a picture: ThemeShots <folder> <theme>[:key=value...] ... at 1280x720, or SIZE=2560x1440.
-// Keys: hour=21.5 season=3.0 holiday=9 cloud= rain= snow= fog= wind= thunder= turned= white=(snow on the ground) t=seconds sun=degrees(height) phase= free=1 (no page over it) low=1 (a slow graphics card) later=200 (after so many pictures) fly=0.05 (with later: the camera goes sideways so far for each picture and ends where it is said to be)
+// Keys: hour=21.5 season=3.0 holiday=9 cloud= rain= snow= fog= wind= thunder= turned= white=(snow on the ground) t=seconds sun=degrees(height) phase= free=1 (no page over it) low=1 (a slow graphics card) empty=1 (nobody is out in Holiday town) later=200 (after so many pictures) fly=0.05 (with later: the camera goes sideways so far for each picture and ends where it is said to be)
 // Airplanes: type=B738 airline=ASA (or the number of a livery) turn= shows one close by. ex= ey= ez= is where the camera is, look= up= lean= where it looks, in degrees, and lens= how near.
 // ThemeShots <folder> portraits[:turn=1.5708] draws one of each livery as the interface shows them, and portraits:of=B738,A320[:airline=ASA:big=2] these types.
 // ThemeShots <folder> outline:of=B738,A320 writes the lines of these from the side, from above and from the front, 100 units for a metre with the nose at 1000,2000, to lay them over a photo or a drawing.
@@ -115,7 +115,7 @@ foreach (var shot in args.Skip(1))
         m.Eye.X -= Key("fly", 0) * Key("later", 0);
         void Draw()
         {
-            if (parts[0] == "holidays") { var town = new Vector4[ThemePainter.MostThings * ThemePainter.Each]; things = [.. town.AsSpan(0, TownLife.Fill(town, m.Time.X, (int)m.Holiday.X, m.Time.Z, m.Time.Y, m.Holiday.Z > 0.5f) * 4)]; }
+            if (parts[0] == "holidays" && Key("empty", 0) == 0) { var town = new Vector4[ThemePainter.MostThings * ThemePainter.Each]; things = [.. town.AsSpan(0, TownLife.Fill(town, m.Time.X, (int)m.Holiday.X, m.Time.Z, m.Time.Y, m.Holiday.Z > 0.5f) * 4)]; }
             painter.Draw(m, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(things), things.Count / 4);
         }
         clock.Restart();
