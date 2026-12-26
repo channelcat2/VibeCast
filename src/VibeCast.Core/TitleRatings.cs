@@ -87,8 +87,40 @@ public sealed partial class TitleRatings(PlexOnline online, string file, TimePro
         // "Dr. Seuss' The Grinch" is "The Grinch" elsewhere. What is left of a name says less, so the year and the length have to be right as well.
         var bare = Bare(asked.Title);
         var close = kind.Where(f => (Bare(f.Title) is var other && (other == name || bare == Name(f.Title))) && f.Year == asked.Year && Long(f, asked, .04, 4)).ToList();
-        return close.Count == 1 && (!asked.Series || asked.Seasons > 0 && close[0].Seasons == asked.Seasons) ? close[0].Id : null;
+        if (close.Count > 0) return close.Count == 1 && (!asked.Series || asked.Seasons > 0 && close[0].Seasons == asked.Seasons) ? close[0].Id : null;
+        return Longer(asked, kind);
     }
+
+    /// <summary>
+    /// "Rogue Heroes" is "SAS: Rogue Heroes" elsewhere: one of the two names has more words before it, or after it. That says less than the same name,
+    /// so only one may come into question, and everything else that is known has to agree.
+    /// </summary>
+    private static string? Longer(RatedTitle asked, List<TitleFound> kind)
+    {
+        var name = Name(asked.Title);
+        var after = kind.Where(f => After(f.Title) == name || After(asked.Title) == Name(f.Title)).ToList();
+        var before = kind.Where(f => Before(f.Title) == name || Before(asked.Title) == Name(f.Title)).ToList();
+        if (!asked.Series) return after.Concat(before).DistinctBy(f => f.Id).Where(f => f.Year == asked.Year && Long(f, asked, .04, 4)).ToList() is [var film] ? film.Id : null;
+        // A series and its offshoots differ in what comes after the name, so there it takes the number of episodes too.
+        var sure = before.Where(f => Fits(f, asked) && AsMany(f, asked) && f.Seasons == asked.Seasons && !Unlike(f, asked));
+        // Without a length, a single word is too little to go by.
+        var words = (After(asked.Title).Length > 0 ? asked.Title[Lead().Match(asked.Title).Length..] : asked.Title).Split(' ', StringSplitOptions.RemoveEmptyEntries).Length;
+        var likely = after.Where(f => Fits(f, asked) && asked.Seasons > 0 && f.Seasons - asked.Seasons is 0 or 1 && !Unlike(f, asked) && (words > 1 || Alike(f, asked)));
+        return sure.Concat(likely).DistinctBy(f => f.Id).ToList() is [var series] ? series.Id : null;
+    }
+
+    /// <summary>What stands after the first part of a name, such as "Rogue Heroes" of "SAS: Rogue Heroes" and "SAS Rogue Heroes". Empty without one, and for a film about another.</summary>
+    private static string After(string title) => Lead().Match(title) is { Success: true } m && !About().IsMatch(m.Value) ? Name(title[m.Length..]) : "";
+    /// <summary>The name without what stands after a colon or dash.</summary>
+    private static string Before(string title) => Lead().Match(title) is { Success: true } m && Colon().IsMatch(m.Value) && !About().IsMatch(title[m.Length..]) ? Name(Colon().Replace(m.Value, "")) : "";
+
+    /// <summary>Up to a colon or dash, or a short word in capitals before others that are not.</summary>
+    [GeneratedRegex(@"^(?:[^:\u2013\u2014]+?(?::|\s[-\u2013\u2014])\s+(?=\S)|[A-Z]{2,4}\s+(?=\S*[a-z]))")]
+    private static partial Regex Lead();
+    [GeneratedRegex(@"\s*[:\u2013\u2014-]\s*$")]
+    private static partial Regex Colon();
+    [GeneratedRegex(@"\b(?:making|behind|inside|untold|recap|special|trailer|aftershow|after\s?party|webisodes|shorts)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex About();
 
     /// <summary>Both say how long they are, and agree.</summary>
     private static bool Long(TitleFound f, RatedTitle asked, double share, int least) =>
@@ -104,33 +136,45 @@ public sealed partial class TitleRatings(PlexOnline online, string file, TimePro
         return close.Count == 1 ? close[0].Id : null;
     }
 
+    /// <summary>Catalogs count an episode's length with or without the adverts.</summary>
+    private static bool Alike(TitleFound f, RatedTitle asked) => f.Minutes > 0 && asked.Minutes > 0 && Math.Max(f.Minutes, asked.Minutes) <= Math.Min(f.Minutes, asked.Minutes) * 1.6;
+    private static bool Unlike(TitleFound f, RatedTitle asked) => f.Minutes > 0 && asked.Minutes > 0 && !Alike(f, asked);
+    private static bool AsMany(TitleFound f, RatedTitle asked) => asked.Episodes > 1 && f.Episodes == asked.Episodes;
+    /// <summary>The catalog says when a series began. The newest year has to fit to that and to how many seasons there are.</summary>
+    private static bool Fits(TitleFound f, RatedTitle asked) => f.Year <= asked.Year + 1
+        && asked.Year - f.Year <= (f.Seasons == 1 ? AsMany(f, asked) ? 2 : 1 : f.Seasons > 0 ? f.Seasons * 3 : 30)
+        && (asked.Seasons == 0 || f.Seasons == 0 || asked.Seasons <= f.Seasons + 1)
+        // In its first year a season may still be coming out. Later it has about as many episodes, or it is another series.
+        && (f.Year == asked.Year || f.Seasons != 1 || asked.Episodes == 0 || f.Episodes == 0 || Math.Abs(f.Episodes - asked.Episodes) <= Math.Max(2, asked.Episodes / 4));
+
+    /// <summary>A single season with enough episodes, and in the right years, for the several that are asked for.</summary>
+    private static bool OneLong(TitleFound f, RatedTitle asked) => f.Seasons == 1 && asked.Seasons > 1 && f.Episodes >= asked.Seasons * 10
+        && f.Year <= asked.Year && asked.Year - f.Year <= asked.Seasons * 3 && !Unlike(f, asked);
+
     private static string? Series(RatedTitle asked, List<TitleFound> same)
     {
-        // Catalogs count an episode's length with or without the adverts.
-        bool Alike(TitleFound f) => f.Minutes > 0 && asked.Minutes > 0 && Math.Max(f.Minutes, asked.Minutes) <= Math.Min(f.Minutes, asked.Minutes) * 1.6;
-        bool Unlike(TitleFound f) => f.Minutes > 0 && asked.Minutes > 0 && !Alike(f);
-        bool AsMany(TitleFound f) => asked.Episodes > 1 && f.Episodes == asked.Episodes;
-        // The catalog says when a series began. The newest year has to fit to that and to how many seasons there are.
-        bool Fits(TitleFound f) => f.Year <= asked.Year + 1
-            && asked.Year - f.Year <= (f.Seasons == 1 ? AsMany(f) ? 2 : 1 : f.Seasons > 0 ? f.Seasons * 3 : 30)
-            && (asked.Seasons == 0 || f.Seasons == 0 || asked.Seasons <= f.Seasons + 1);
-        // Anime often is one long season there, and several here.
-        bool Whole(TitleFound f) => f.Seasons == 1 && asked.Seasons > 1 && f.Episodes >= asked.Seasons * 10 && Alike(f)
-            && f.Year <= asked.Year && asked.Year - f.Year <= asked.Seasons * 3;
         // "Hunter X Hunter (2011)" says itself when it began, however the seasons are counted.
-        if (After().Match(asked.Title).Groups["year"] is { Success: true } began && same.Where(f => f.Year == int.Parse(began.ValueSpan, CultureInfo.InvariantCulture)).ToList() is { Count: > 0 } then)
-            return then.Count == 1 && !Unlike(then[0]) ? then[0].Id : null;
-        var fits = same.Where(Fits).ToList();
-        if (same.Count == 1) return fits.Count == 1 || Whole(same[0]) ? same[0].Id : null;
+        if (Suffix().Match(asked.Title).Groups["year"] is { Success: true } began && same.Where(f => f.Year == int.Parse(began.ValueSpan, CultureInfo.InvariantCulture)).ToList() is { Count: > 0 } then)
+            return then.Count == 1 && !Unlike(then[0], asked) ? then[0].Id : null;
+        var fits = same.Where(f => Fits(f, asked)).ToList();
+        // Anime often is one long season there, and several here.
+        if (same.Count == 1) return fits.Count == 1 || OneLong(same[0], asked) ? same[0].Id : null;
+        // Both may say which country's it is, such as "(U.S.)" and "(US)".
+        var land = Country(asked.Title);
+        if (land.Length > 0 && fits.Where(f => Country(f.Title) == land && !Unlike(f, asked)).ToList() is [var there]) return there.Id;
+        // The years rule all others of that name out, such as an old "Lupin" with a single season. Netflix often does not say how long an episode is.
+        // Then none of the others may be a long season there that is several here.
+        if (land.Length == 0 && fits is [var only] && !Unlike(only, asked) && !same.Any(f => f != only && OneLong(f, asked)) && (asked.Seasons > 1 ? only.Seasons - asked.Seasons is >= -1 and <= 2
+            : asked.Seasons == 1 && (only.Year == asked.Year || Alike(only, asked) || AsMany(only, asked)))) return only.Id;
         // Several have this name, such as a series and its remake. The number of episodes tells them apart best.
-        var counted = fits.Where(f => AsMany(f) && f.Seasons == asked.Seasons && !Unlike(f)).ToList();
+        var counted = fits.Where(f => AsMany(f, asked) && f.Seasons == asked.Seasons && !Unlike(f, asked)).ToList();
         if (counted.Count > 0) return counted.Count == 1 ? counted[0].Id : null;
         // Otherwise only one that agrees in everything will do.
-        var sure = fits.Where(f => asked.Seasons > 0 && f.Seasons == asked.Seasons && Alike(f)).ToList();
+        var sure = fits.Where(f => asked.Seasons > 0 && f.Seasons == asked.Seasons && Alike(f, asked)).ToList();
         if (sure.Count > 0) return sure.Count == 1 ? sure[0].Id : null;
         // The catalog counts seasons that are only announced.
-        var alike = fits.Where(f => !Unlike(f)).ToList();
-        return alike.Count == 1 && Alike(alike[0]) && asked.Seasons > 0 && alike[0].Seasons - asked.Seasons is 1 or 2 ? alike[0].Id : null;
+        var alike = fits.Where(f => !Unlike(f, asked)).ToList();
+        return alike.Count == 1 && Alike(alike[0], asked) && asked.Seasons > 0 && alike[0].Seasons - asked.Seasons is 1 or 2 ? alike[0].Id : null;
     }
 
     /// <summary>The name without whoever stands before it, such as "Tyler Perry's". Empty when nobody does.</summary>
@@ -140,16 +184,19 @@ public sealed partial class TitleRatings(PlexOnline online, string file, TimePro
     private static partial Regex Whose();
 
     /// <summary>The catalog tells some titles apart by a country or year after the name, such as "House of Cards (US)".</summary>
-    private static string Name(string title) => Catalog.Plain(After().Replace(title, "").Replace("&", " and "));
+    private static string Name(string title) => Catalog.Plain(Suffix().Replace(title, "").Replace("&", " and "));
 
-    [GeneratedRegex(@"\s*\((?:[A-Z]{2,3}|(?:[A-Z]\.){2,3}|(?<year>\d{4}))\)\s*$")]
-    private static partial Regex After();
+    /// <summary>The country after the name, such as "US" for "(US)" and "(U.S.)". Empty without one.</summary>
+    private static string Country(string title) => Suffix().Match(title).Groups["land"].Value.Replace(".", "");
+
+    [GeneratedRegex(@"\s*\((?:(?<land>[A-Z]{2,3}|(?:[A-Z]\.){2,3})|(?<year>\d{4}))\)\s*$")]
+    private static partial Regex Suffix();
 
     // ---- What is kept ----
 
     /// <summary>The number at the beginning goes up when titles are picked in another way, or what was found to have none stays so for days.</summary>
     private static string Key(RatedTitle t) =>
-        Hash(string.Create(CultureInfo.InvariantCulture, $"2|{Name(t.Title)}|{t.Series}|{t.Year}|{t.Minutes}|{t.Seasons}|{t.Episodes}"));
+        Hash(string.Create(CultureInfo.InvariantCulture, $"3|{Name(t.Title)}|{t.Series}|{t.Year}|{t.Minutes}|{t.Seasons}|{t.Episodes}"));
     private static string Hash(string what) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(what)))[..24];
 
     private List<Score>? Known(string key)
