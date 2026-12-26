@@ -3,6 +3,7 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Fireside: the cat now sleeps curled up with its nose under its tail. It breathes, and once in a while an ear or the tip of its tail moves
 
 ## 0.1.261
 - Plex: the quick menu has a Plex card on its pages, with your server, who is watching, people and playlists

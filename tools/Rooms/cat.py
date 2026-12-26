@@ -35,9 +35,15 @@ def join(a, b, k):
 
 
 # ---- The head, in a space of its own: x to the side, y to the nose, z up ----
-NECK = np.array((-.118, -.028, .066))              # What it turns around,
-HEAD = np.array((-.158, -.098, .0640))             # and its middle, when the cat sleeps.
-FACE = turn("Z", math.pi - .46) @ turn("X", -.20) @ turn("Y", -.13)
+def facing(nose, roll):
+    """How the head lies when its nose points there."""
+    f = unit(np.array(nose, float)); side = unit(np.cross(f, (0, 0, 1))); up = np.cross(side, f)
+    return np.stack([side * math.cos(roll) + up * math.sin(roll), f, up * math.cos(roll) - side * math.sin(roll)], 1)
+
+
+BIG = 1.20  # A bit larger than on a real cat, so that it reads as one from the couch.
+HEAD = np.array((-.078, -.078, .060))
+FACE = facing((.58, -.70, -.44), -.22)
 
 
 def head(p):
@@ -51,20 +57,15 @@ def head(p):
 
 
 # ---- The body. Each part: what it is like, which way its fur lies, how long that is, and how soft it joins the others ----
-spine = np.array([(.150, .010, .070), (.105, .040, .078), (.045, .055, .080), (-.020, .048, .078), (-.080, .022, .072), (-.125, -.030, .066)])
+spine = np.array([(.105, -.040, .055), (.135, .012, .064), (.098, .062, .071), (.020, .084, .076), (-.062, .068, .074), (-.114, .022, .067), (-.118, -.022, .058)])
 PARTS = [
-    (lambda p: ell(p, (.112, .028, .066), (.078, .070, .068)), (.75, -.25, -.55), .019, .03),      # rump
-    (lambda p: ell(p, (.035, .045, .070), (.095, .072, .070)), (.95, -.05, -.42), .020, .04),      # belly and back
-    (lambda p: ell(p, (-.050, .030, .068), (.075, .062, .067)), (.92, -.05, -.45), .019, .04),     # ribs and shoulders
-    (lambda p: ell(p, (-.105, -.025, .060), (.050, .052, .050)), (.70, .35, -.45), .020, .04),     # neck
-    (lambda p: ell(p, (.098, -.040, .052), (.064, .034, .052)), (.35, -.10, -.90), .015, .018),    # thigh
-    (lambda p: ell(p, (-.062, -.030, .046), (.042, .030, .046)), (.30, -.05, -.90), .014, .020),   # shoulder on our side
-    (lambda p: limb(p, (.110, -.068, .017), (.018, -.092, .015), .017, .0135), (-.9, -.1, .1), .008, .010),   # hind foot,
-    (lambda p: ell(p, (.010, -.095, .0155), (.021, .0155, .0145)), (-.9, -.1, .1), .005, .006),               # and its toes
-    (lambda p: limb(p, (-.050, -.052, .022), (-.140, -.126, .016), .021, .0145), (-.8, -.5, .0), .009, .014),  # foreleg on our side,
-    (lambda p: ell(p, (-.158, -.142, .0155), (.0215, .0185, .0145)), (-.7, -.6, .1), .005, .007),              # and its paw
-    (lambda p: limb(p, (-.110, -.020, .022), (-.200, -.112, .016), .021, .0140), (-.7, -.6, .0), .009, .014),  # the other one,
-    (lambda p: ell(p, (-.213, -.126, .0150), (.0190, .0190, .0140)), (-.7, -.6, .1), .005, .007),              # and its paw
+    (lambda p: ell(p, (.108, -.010, .050), (.058, .060, .052)), (.25, -.85, -.35), .013, .03),     # rump
+    (lambda p: ell(p, (.082, .048, .056), (.068, .056, .058)), (.80, -.45, -.30), .013, .05),       # back
+    (lambda p: ell(p, (.005, .060, .059), (.080, .055, .060)), (.95, .05, -.25), .013, .05),        # ribs
+    (lambda p: ell(p, (-.068, .038, .056), (.060, .058, .057)), (.75, .55, -.25), .013, .05),       # shoulders
+    (lambda p: ell(p, (-.094, -.008, .050), (.043, .052, .047)), (-.65, .50, -.45), .013, .045),     # neck
+    (lambda p: ell(p, (.010, .000, .040), (.095, .070, .042)), (.8, -.3, -.2), .011, .04),          # what it curls around
+    (lambda p: ell(p, (.082, -.050, .044), (.056, .036, .046)), (-.45, -.35, -.80), .011, .022),    # thigh
 ]
 
 
@@ -106,7 +107,7 @@ T = 5  # Points of a hair.
 def hairs(root, out, along, long, r, lift=.42, rough=.16):
     """Hairs that leave the skin and bend over to where they are combed. Neighbours lean together a little."""
     n = len(root); along = unit(along - out * (along * out).sum(-1, keepdims=True))
-    lock = np.stack([waves(root, 60 + i, .011) for i in range(3)], -1) * .38 + np.stack([waves(root, 70 + i, .035) for i in range(3)], -1) * .22
+    lock = np.stack([waves(root, 60 + i, .011) for i in range(3)], -1) * .16 + np.stack([waves(root, 70 + i, .035) for i in range(3)], -1) * .14
     d = unit(along + lock + r.normal(0, rough, (n, 3))); d = unit(d - out * np.minimum((d * out).sum(-1, keepdims=True), 0)); long = np.asarray(long).reshape(-1, 1) * r.uniform(.65, 1.15, (n, 1))
     p = [root - out * .0006]
     for i in range(1, T):
@@ -125,26 +126,24 @@ def mix(c, d, k): return c + (d - c) * np.clip(k, 0, 1)[..., None]
 def coat(p):
     w = waves(p, 3, .05); c = mix(np.broadcast_to(GINGER, p.shape).copy(), PALE, .30 + .35 * waves(p, 5, .09) + step(.075, .02, p[:, 2]) * .5)
     # Stripes go down from the spine, and the spine has one along it.
-    i = np.linspace(0, 1, 80); line = np.stack([np.interp(i, np.linspace(0, 1, 6), spine[:, k]) for k in range(3)], -1)
-    d = np.linalg.norm(p[:, None, :2] - line[None, :, :2], axis=-1); at = i[d.argmin(1)] + .0; s = np.sin(at * 2 * math.pi * 6.6 + w * 1.7 + (.10 - p[:, 2]) * 16)
-    c = mix(c, STRIPE, step(.10, .75, s) * (.80 + .3 * waves(p, 9, .03)) * step(.028, .062, p[:, 2]))
-    c = mix(c, STRIPE, step(.020, .006, d.min(1)) * step(.10, .125, p[:, 2]) * .65)
-    for a, b in (((.010, -.095, .015), .034), ((-.158, -.142, .015), .034), ((-.213, -.126, .015), .036)): c = mix(c, WHITE, step(b + .010, b - .004, np.linalg.norm(p - np.array(a), axis=1) + w * .006))
-    return mix(c, WHITE, step(.052, .036, np.linalg.norm((p - np.array((-.135, -.070, .040))) * (1, 1, 1.0), axis=1) + w * .004))
+    i = np.linspace(0, 1, 80); line = np.stack([np.interp(i, np.linspace(0, 1, len(spine)), spine[:, k]) for k in range(3)], -1)
+    d = np.linalg.norm(p[:, None, :2] - line[None, :, :2], axis=-1); at = i[d.argmin(1)] + .0; s = np.sin(at * 2 * math.pi * 8 + w * 1.1 + (.10 - p[:, 2]) * 16)
+    c = mix(c, STRIPE, step(.0, .7, s) * .80 * step(.030, .070, p[:, 2]))
+    return c
 
 
 def face(q):
     x, y, z = np.abs(q[:, 0]), q[:, 1], q[:, 2]; w = waves(q, 4, .02)
     c = mix(np.broadcast_to(GINGER, q.shape).copy(), PALE, .25 + .3 * w)
-    c = mix(c, STRIPE, step(.2, .8, np.sin(x * 620 + 1.4 + w * .5)) * step(.010, .018, z) * step(.034, .018, y) * .85)            # The lines on its forehead,
-    c = mix(c, STRIPE, step(.35, .9, np.sin((z + .35 * y) * 560 + 1.0)) * step(.026, .034, x) * step(-.026, -.016, z) * .75)       # on its cheeks,
-    c = mix(c, PALE, np.exp(-((x - .0188) / .011) ** 2 - ((z - .0105) / .0045) ** 2) * step(.012, .02, y) * .9)                   # light above the eyes,
+    c = mix(c, STRIPE, step(.2, .8, np.sin(x * 620 + 1.4 + w * .5)) * step(.010, .018, z) * step(.034, .018, y) * .65)            # The lines on its forehead,
+    c = mix(c, STRIPE, step(.35, .9, np.sin((z + .35 * y) * 560 + 1.0)) * step(.026, .034, x) * step(-.026, -.016, z) * .35)       # on its cheeks,
+    c = mix(c, PALE, np.exp(-((x - .0188) / .011) ** 2 - ((z - .0105) / .0045) ** 2) * step(.012, .02, y) * .3)                   # light above the eyes,
     muzzle = step(.0225, .0165, np.sqrt((x * .92) ** 2 + ((z + .0145) * 1.15) ** 2) + w * .001) * step(.012, .022, y); blaze = step(.0062, .0035, x + np.maximum(z - .004, 0) * .22) * step(.022, .010, z) * step(.012, .022, y)
     return mix(c, WHITE, np.maximum.reduce([muzzle, blaze * .85, step(-.014, -.024, z)]))
 
 
 # ---- The tail lies around the hind foot. Its end can rise and curl ----
-TAIL = np.array([(.172, .030, .040), (.205, .000, .026), (.212, -.048, .021), (.180, -.098, .0205), (.122, -.124, .0205), (.060, -.131, .0200), (.004, -.136, .0195), (-.044, -.147, .0190)])
+TAIL = np.array([(.150, .000, .036), (.166, -.040, .026), (.150, -.084, .0225), (.108, -.110, .0220), (.058, -.124, .0225), (.008, -.134, .0245), (-.040, -.142, .0245), (-.086, -.136, .0215)])
 RINGS = 90
 
 
@@ -161,7 +160,7 @@ def tail(lift=0.0, curl=0.0):
     side = unit(np.cross(a, (0, 0, 1))); return p, np.stack([a, side, np.cross(side, a)], 1)
 
 
-def thick(s): return .0135 * (1 - .28 * s) * np.sqrt(np.clip((1.005 - s) / .06, 0, 1).clip(0, 1)) + .0004
+def thick(s): return .0150 * (1 - .28 * s) * np.sqrt(np.clip((1.005 - s) / .06, 0, 1).clip(0, 1)) + .0004
 
 
 # ---- Ears: a shell that opens to the front ----
@@ -175,21 +174,21 @@ def shell(side, inner=False, n=15, m=13):
 
 def ear_turn(side, back=0.0, down=0.0):
     """How it stands on the head: outwards, and a twitch turns it back and down."""
-    return turn("Z", -side * (.52 + back)) @ turn("Y", side * (.40 + down)) @ turn("X", .16 + .35 * back)
+    return turn("Z", (-.36 if side > 0 else -.55) - side * back) @ turn("Y", side * (.40 + down)) @ turn("X", .16 + .35 * back)
 
 
 class Cat:
     def __init__(self, at, name="cat", many=1.0):
         r = np.random.default_rng(1); self.at, self.moves, self.all = at, [], bpy.data.collections.new(name)
-        self.fur = self.hair_stuff(); under = mat("under", 0xB87848, .9); hide = mat("hide", 0xB87848, .9); n = hide.node_tree.nodes.new("ShaderNodeVertexColor"); n.layer_name = "coat"; hide.node_tree.links.new(n.outputs[0], hide.node_tree.nodes["Principled BSDF"].inputs["Base Color"]); pink = mat("pink", 0xD9958A, .55); dark = mat("lid", 0x20100A, .5); toe = mat("toe", 0x9A7A66, .9); nose = mat("nose", 0xC97F78, .38); wire = mat("whisker", 0xF4EEE4, .4)
+        self.fur = self.hair_stuff(); under = mat("under", 0xB87848, .9); hide = mat("hide", 0xB87848, .9); n = hide.node_tree.nodes.new("ShaderNodeVertexColor"); n.layer_name = "coat"; hide.node_tree.links.new(n.outputs[0], hide.node_tree.nodes["Principled BSDF"].inputs["Base Color"]); pink = mat("pink", 0xD9958A, .55); dark = mat("lid", 0x5A2E18, .8); nose = mat("nose", 0xC97F78, .38)
         # The skin of the body, which goes with the head at the neck, and that of the head. They are apart, or the chin would stay stuck to the paws.
-        on_head = lambda p: head(((p - HEAD) @ FACE).astype(np.float32)); parts = []
+        on_head = lambda p: head(((p - HEAD) @ FACE / BIG).astype(np.float32)) * BIG; parts = []
         for name_, f, share in (("skin", body, .72), ("skull", on_head, .28)):
-            lo, hi = ((-.25, -.19, -.002), (.22, .15, .17)) if f is body else (HEAD - .075, HEAD + .075)
-            v, t = skin(f, lo, hi, .0022); w = self.on_neck(v) if f is body else np.ones(len(v), np.float32); self.mesh(name_, v, t, hide, w)
-            a = coat(v) if f is body else face((v - HEAD) @ FACE); bpy.data.objects[name_].data.color_attributes.new("coat", "FLOAT_COLOR", "POINT").data.foreach_set("color", np.concatenate([a * .8, np.ones((len(v), 1))], 1).astype(np.float32).ravel())
+            lo, hi = ((-.25, -.19, -.002), (.22, .15, .17)) if f is body else (HEAD - .085, HEAD + .085)
+            v, t = skin(f, lo, hi, .0022); self.mesh(name_, v, t, hide)
+            a = coat(v) if f is body else face((v - HEAD) @ FACE / BIG); bpy.data.objects[name_].data.color_attributes.new("coat", "FLOAT_COLOR", "POINT").data.foreach_set("color", np.concatenate([a * .8, np.ones((len(v), 1))], 1).astype(np.float32).ravel())
             p = scatter(v, t, int(900000 * many * share), r); p = p[(on_head if f is body else body)(p) > -.005]; parts.append((p, slope(f, p), np.full(len(p), float(f is not body), np.float32)))
-        p, out, own = (np.concatenate(x) for x in zip(*parts)); q = (p - HEAD) @ FACE
+        p, out, own = (np.concatenate(x) for x in zip(*parts)); q = (p - HEAD) @ FACE / BIG
         near = np.stack([f(p) for f, *_ in PARTS], -1); k = np.exp(-(near - near.min(-1, keepdims=True)) / .008); k /= k.sum(-1, keepdims=True)
         comb = k @ np.array([unit(np.array(a)) for _, a, *_ in PARTS]); long = k @ np.array([x for _, _, x, _ in PARTS])
         from_nose = unit(q - np.array((0, .047, -.004))) @ FACE.T; comb = comb * (1 - own[:, None]) + from_nose * own[:, None]
@@ -198,55 +197,38 @@ class Cat:
         # Where it is short it is dense, or one would see the skin.
         few = r.random(len(p)) < np.clip(.0052 / np.maximum(long, .0035), .30, 1)
         # None grows on the nose, and little where the lids meet.
-        lid = self.lids(); shut = np.min([np.linalg.norm(q[:, None] - l[None, ::3], axis=-1).min(1) for l in lid], 0); bare = np.linalg.norm((q - np.array((0, .0480, -.0045))) / (.0052, .006, .0040), axis=1)
+        lid = self.lids(); SIDE = 1; shut = np.linalg.norm(q[:, None] - lid[SIDE][None, ::3], axis=-1).min(1); bare = np.linalg.norm((q - np.array((0, .0480, -.0045))) / (.0052, .006, .0040), axis=1)
         keep = few & (bare > 1) & (shut > .0011) & (p[:, 2] > .001); long = long * (.35 + .65 * step(.001, .006, shut))
         c = coat(p); c = c + (face(q) - c) * own[:, None]
         c = mix(c, C(0x5A2A12), step(.0034, .0012, shut) * .8)
-        p, out, comb, long, c, own = (x[keep] for x in (p, out, comb, long, c, own)); self.hair("fur", hairs(p, out, comb, long, r), c, np.where(own > .5, 1, self.on_neck(p)), r)
+        p, out, comb, long, c, own = (x[keep] for x in (p, out, comb, long, c, own)); self.hair("fur", hairs(p, out, comb, long, r), c, r)
         # Its face.
-        m = lambda x: x @ FACE.T + HEAD; H = lambda x: np.ones(len(x), np.float32)
-        for l in lid: self.line(m(l), .00105, dark, 1)
-        nv = np.array([(-.0050, .0466, -.0022), (0, .0482, -.0016), (.0050, .0466, -.0022), (.0030, .0480, -.0050), (0, .0486, -.0072), (-.0030, .0480, -.0050), (0, .0500, -.0040)]); self.mesh("nose", m(nv), [(0, 6, 1), (1, 6, 2), (2, 6, 3), (3, 6, 4), (4, 6, 5), (5, 6, 0)], nose, H(nv))
-        for s in (-1, 1): self.line(m(self.on_face([(s * x, z) for x, z in ((0, -.0085), (0, -.0115), (.0035, -.0148), (.0080, -.0150), (.0115, -.0125))], .0002)), .00055, dark, 1)
-        for s in (-1, 1):
-            for i in range(7):
-                a = -.34 + .115 * i; b = np.array((s * (.0100 + .0015 * (i % 3)), .0445 - .0015 * (i % 2), -.0085 - .0022 * (i % 3))); d = np.array((s * math.cos(a) * .93, .30 - .06 * (i % 3), math.sin(a) - .12)); l = .034 + .006 * (i % 3)
-                self.line(m(np.stack([b + d * l * t - np.array((0, .35, .25)) * l * t * t * .5 for t in np.linspace(0, 1, 8)])), .00016, wire, 1, taper=True)
-        # Its toes.
-        for mid, ahead in (((-.158, -.142, .0155), (-.62, -.78)), ((-.213, -.126, .0150), (-.72, -.70)), ((.010, -.095, .0155), (-.96, -.28))):
-            mid = np.array(mid); a = np.array((*ahead, 0)); a /= np.linalg.norm(a); b = np.array((-a[1], a[0], 0))
-            for k in (-1, 0, 1):
-                p = np.stack([mid + (a * math.cos(w) + np.array((0, 0, 1)) * math.sin(w)) * .05 + b * k * .0078 * (1 - .15 * math.sin(w)) for w in np.linspace(-.20, .55, 14)]).astype(np.float32)
-                for _ in range(60): p += unit(mid + b * k * .0070 - p) * np.maximum(whole(p) - .0016, -.002)[:, None] * .7
-                self.line(p, .0006, toe, 0)
+        m = lambda x: x * BIG @ FACE.T + HEAD
+        self.line(m(lid[SIDE]), .00085, dark)
+        nv = np.array([(-.0050, .0466, -.0022), (0, .0482, -.0016), (.0050, .0466, -.0022), (.0030, .0480, -.0050), (0, .0486, -.0072), (-.0030, .0480, -.0050), (0, .0500, -.0040)]); self.mesh("nose", m(nv), [(0, 6, 1), (1, 6, 2), (2, 6, 3), (3, 6, 4), (4, 6, 5), (5, 6, 0)], nose)
         # Its ears.
         for s in (-1, 1):
             for inner in (False, True):
-                v, f, u, w = shell(s, inner); self.mesh(f"ear{s}{inner}", v, f, pink if inner else under, None, ear=s)
+                v, f, u, w = shell(s, inner); self.mesh(f"ear{s}{inner}", v, f, pink if inner else under, ear=s)
             v, f, u, w = shell(s); tri = np.array([x for a, b, c_, d in f for x in ((a, b, c_), (a, c_, d))]); p = scatter(v, tri, int(15000 * many), r)
             def nearest(p): i = np.linalg.norm(p[:, None] - v[None], axis=-1).argmin(1); return u[i], w[i]
             uu, vv = nearest(p); out = unit(np.stack([uu * .75, -np.ones_like(uu), np.full_like(uu, .1)], -1)); up = unit(np.stack([-uu * .35, 0 * uu, np.ones_like(uu)], -1)); c = mix(np.broadcast_to(GINGER, p.shape).copy(), STRIPE, .25 + .45 * vv)
-            self.hair(f"earfur{s}", hairs(p, out, up, .0048 * (1 - .35 * vv), r, .22, .12), c, None, r, ear=s)
-            e = p[np.abs(uu) > .72]; eu = np.sign(nearest(e)[0]); self.hair(f"rim{s}", hairs(e, unit(np.stack([eu, 0 * eu + .5, 0 * eu], -1)), np.tile((0., 0, 1), (len(e), 1)), .0036, r, .35), mix(np.broadcast_to(PALE, e.shape).copy(), GINGER, .3 + 0 * eu), None, r, ear=s)
+            self.hair(f"earfur{s}", hairs(p, out, up, .0048 * (1 - .35 * vv), r, .22, .12), c, r, ear=s)
+            e = p[np.abs(uu) > .72]; eu = np.sign(nearest(e)[0]); self.hair(f"rim{s}", hairs(e, unit(np.stack([eu, 0 * eu + .5, 0 * eu], -1)), np.tile((0., 0, 1), (len(e), 1)), .0036, r, .35), mix(np.broadcast_to(PALE, e.shape).copy(), GINGER, .3 + 0 * eu), r, ear=s)
             n = int(1500 * many); a = r.uniform(-1, 1, n); b = np.stack([a * .016, -.006 * (1 - a * a) + .002, r.uniform(-.004, .008, n)], -1).astype(np.float32); d = np.stack([-a * .55 + r.normal(0, .15, n) + s * .1, np.full(n, .35), np.ones(n)], -1)
-            self.hair(f"tuft{s}", hairs(b, np.tile((0., 1, 0), (n, 1)), d, r.uniform(.010, .022, n), r, .25, .10), np.broadcast_to(WHITE, (n, 3)), None, r, ear=s)
+            self.hair(f"tuft{s}", hairs(b, np.tile((0., 1, 0), (n, 1)), d, r.uniform(.010, .022, n), r, .25, .10), np.broadcast_to(WHITE, (n, 3)), r, ear=s)
         # Its tail.
         s = np.linspace(0, 1, RINGS); a = np.linspace(0, 2 * math.pi, 14, endpoint=False); ring = np.stack([np.zeros((RINGS, 14)), np.cos(a) * thick(s)[:, None], np.sin(a) * thick(s)[:, None]], -1).reshape(-1, 3); ids = np.repeat(np.arange(RINGS), 14)
-        f = [(j * 14 + i, j * 14 + (i + 1) % 14, (j + 1) * 14 + (i + 1) % 14, (j + 1) * 14 + i) for j in range(RINGS - 1) for i in range(14)]; self.mesh("tail", ring.astype(np.float32), f, under, None, tail=ids)
+        f = [(j * 14 + i, j * 14 + (i + 1) % 14, (j + 1) * 14 + (i + 1) % 14, (j + 1) * 14 + i) for j in range(RINGS - 1) for i in range(14)]; self.mesh("tail", ring.astype(np.float32), f, under, tail=ids)
         n = int(95000 * many); j = r.integers(0, RINGS, n); b = r.random(n) * 2 * math.pi; o = np.stack([0 * b, np.cos(b), np.sin(b)], -1); root = o * thick(s[j])[:, None] + np.stack([r.uniform(-.5, .5, n) * .30 / RINGS, 0 * b, 0 * b], -1)
         end = step(.93, 1, s[j]); c = mix(np.broadcast_to(GINGER, o.shape).copy(), PALE, .25 + .3 * np.sin(b * -1) * (np.sin(b) < 0)); c = mix(c, STRIPE, step(.15, .7, np.sin(s[j] * 62 + r.normal(0, .25, n))) * .85); c = mix(c, WHITE, step(.88, .93, s[j] + r.normal(0, .012, n)))
-        self.hair("tailfur", hairs(root.astype(np.float32), o, np.tile((1., 0, 0), (n, 1)), .0175 * (1 - .15 * s[j]), r, .38, .15), c, None, r, tail=j)
+        self.hair("tailfur", hairs(root.astype(np.float32), o, np.tile((1., 0, 0), (n, 1)), .0175 * (1 - .15 * s[j]), r, .38, .15), c, r, tail=j)
         self.pose()
 
     # ---- Its parts ----
     def hair_stuff(self):
         m = bpy.data.materials.new("fur"); m.use_nodes = True; n, l = m.node_tree.nodes, m.node_tree.links; n.clear(); o = n.new("ShaderNodeOutputMaterial"); h = n.new("ShaderNodeBsdfHairPrincipled"); a = n.new("ShaderNodeAttribute"); a.attribute_name = "coat"
         h.inputs["Roughness"].default_value, h.inputs["Radial Roughness"].default_value = .42, .55; l.new(a.outputs["Color"], h.inputs["Color"]); l.new(h.outputs[0], o.inputs[0]); return m
-
-    def on_neck(self, p):
-        """How much of each point of the body goes with the head: the neck does, the forelegs do not."""
-        q = (p - HEAD) @ FACE; d = head(q.astype(np.float32)); feet = np.minimum.reduce([PARTS[i][0](p.astype(np.float32)) for i in (8, 9, 10, 11)])
-        return (step(.030, .002, d) * step(.003, .014, feet)).astype(np.float32)
 
     def lids(self):
         """Eyes that are shut: a line that hangs down."""
@@ -259,38 +241,32 @@ class Cat:
 
     def link(self, o): bpy.context.collection.objects.link(o); self.all.objects.link(o); o.matrix_world = self.at; return o
 
-    def mesh(self, name, v, f, m, with_head, ear=0, tail=None):
+    def mesh(self, name, v, f, m, ear=0, tail=None):
         me = bpy.data.meshes.new(name); me.from_pydata([tuple(map(float, x)) for x in v], [], [tuple(int(i) for i in x) for x in f]); me.polygons.foreach_set("use_smooth", np.ones(len(me.polygons), bool)); me.materials.append(m); self.link(bpy.data.objects.new(name, me))
-        self.moves.append((lambda p: (me.vertices.foreach_set("co", p.astype(np.float32).ravel()), me.update()), np.asarray(v, np.float32)[:, None], with_head, ear, tail))
+        self.moves.append((lambda p: (me.vertices.foreach_set("co", p.astype(np.float32).ravel()), me.update()), np.asarray(v, np.float32)[:, None], ear, tail))
 
     def curves(self, name, p, m, radius, colour=None):
         c = bpy.data.hair_curves.new(name); n, k = p.shape[:2]; c.add_curves([k] * n); c.materials.append(m); a = c.attributes.get("radius") or c.attributes.new("radius", "FLOAT", "POINT"); a.data.foreach_set("value", np.tile(radius, n).astype(np.float32))
         if colour is not None: c.attributes.new("coat", "FLOAT_COLOR", "CURVE").data.foreach_set("color", np.concatenate([colour, np.ones((n, 1))], 1).astype(np.float32).ravel())
         self.link(bpy.data.objects.new(name, c)); return lambda q: (c.attributes["position"].data.foreach_set("vector", q.astype(np.float32).ravel()), c.update_tag())
 
-    def hair(self, name, p, colour, with_head, r, ear=0, tail=None):
-        c = np.clip(colour * r.uniform(.80, 1.18, (len(p), 1)), .003, .93); self.moves.append((self.curves(name, p, self.fur, np.array((1, .95, .8, .55, .12)) * .00013, c), p, with_head, ear, tail))
+    def hair(self, name, p, colour, r, ear=0, tail=None):
+        c = np.clip(colour * r.uniform(.80, 1.18, (len(p), 1)), .003, .93); self.moves.append((self.curves(name, p, self.fur, np.array((1, .95, .8, .55, .12)) * .00013, c), p, ear, tail))
 
-    def line(self, p, radius, m, with_head, taper=False):
-        n = len(p); p = p[None].astype(np.float32); self.moves.append((self.curves("line", p, m, radius * (np.linspace(1, .25, n) if taper else np.interp(np.linspace(0, 1, n), (0, .25, .75, 1), (.35, 1, 1, .35)))), p, np.full(1, float(with_head), np.float32), 0, None))
+    def line(self, p, radius, m):
+        p = p[None].astype(np.float32); self.moves.append((self.curves("line", p, m, radius * np.interp(np.linspace(0, 1, p.shape[1]), (0, .25, .75, 1), (.35, 1, 1, .35))), p, 0, None))
 
     # ---- How it lies ----
-    def pose(self, yaw=0.0, pitch=0.0, roll=0.0, rise=0.0, ears=((0, 0), (0, 0)), lift=0.0, curl=0.0):
-        """Angles of the head from how it sleeps, how far it rises, how far each ear is turned back and down, and how the end of the tail lies."""
-        side = FACE[:, 0]; R = turn("Z", yaw) @ np.array(Matrix.Rotation(pitch, 3, Vector(side))) @ np.array(Matrix.Rotation(roll, 3, Vector(FACE[:, 1]))); by = np.array((0, 0, rise)); line, frame = tail(lift, curl)
-        for put, p, with_head, ear, on in self.moves:
-            if on is not None: q = line[on][:, None] + np.einsum("nki,nij->nkj", p, frame[on])
-            elif ear: q = (p @ ear_turn(ear, *ears[ear > 0]).T + EAR * (ear, 1, 1)) @ FACE.T + HEAD; q = (q - NECK) @ R.T + NECK + by
-            else: w = with_head[:, None, None]; q = p + ((p - NECK) @ R.T + NECK + by - p) * w
-            put(q)
+    def pose(self, ears=((0, 0), (0, 0)), lift=0.0, curl=0.0):
+        """How far each ear is turned back and down, and how the end of the tail lies."""
+        line, frame = tail(lift, curl)
+        for put, p, ear, on in self.moves:
+            if on is not None: put(line[on][:, None] + np.einsum("nki,nij->nkj", p, frame[on]))
+            elif ear: put((p @ ear_turn(ear, *ears[ear > 0]).T + EAR * (ear, 1, 1)) * BIG @ FACE.T + HEAD)
+            else: put(p)
         bpy.context.view_layer.update()
 
 
 # ---- What moves, for the pictures that fireside.hlsl puts together ----
-def turned(a, **more):
-    """It lifts its head a bit and lays it down turned the other way: from 0 to 1."""
-    return dict(yaw=.36 * a, pitch=.05 * a + .07 * math.sin(math.pi * a), roll=.16 * a, rise=.010 * math.sin(math.pi * a), **more)
-
-
-HEADS = [turned(i / 11) for i in range(12)] + [turned(a, ears=((.55 * k, .30 * k), (0, 0)) if e == 0 else ((0, 0), (.55 * k, .30 * k))) for a in (0, 1) for e in (0, 1) for k in (.2, .4, .6, .8, 1)]
-TAILS = [dict(lift=.62 * i / 23, curl=.42 * i / 23) for i in range(24)]
+EARS = [dict(ears=((.40 * k, .22 * k), (0, 0)) if e == 0 else ((0, 0), (.40 * k, .22 * k))) for e in (0, 1) for k in (.2, .4, .6, .8, 1)]
+TAILS = [dict(lift=.20 * i / 21, curl=.30 * i / 21) for i in range(1, 22)]
