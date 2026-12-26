@@ -291,7 +291,9 @@ internal sealed partial class FairScreen
     {
         if (p.Title >= 0) { _open(p.Title); return; }
         if (p.Video is not { } video) return;
-        if (await _window.OverPage(() => _window.Guide.Play(video)) is { } wrong && !_closed) Head(_head.Text, wrong);
+        if (await _window.OverPage(p.Start ?? (() => _window.Guide.Play(video))) is not { } wrong) return;
+        VlcEngine.Log($"fair: {p.Key} didn't open: {wrong}");
+        if (!_closed) Head(_head.Text, _line.Count > 1 ? $"{wrong} Choose another prize." : wrong);
     }
 
     private void ShowWinnings()
