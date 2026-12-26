@@ -237,7 +237,7 @@ internal static class Dev
                         Out($"capture {arg} -> {on?.GetType().Name} {on?.CaptureMouse()}");
                         break;
                     case "app": w.SwitchTo(WebApp.All.FirstOrDefault(a => a.Id == arg)); await Task.Delay(300); break;
-                    case "choose": w.OpenApp(WebApp.All.FirstOrDefault(a => a.Id == arg), w.Plugins.Apps.Concat(w.DoorApps).FirstOrDefault(p => p.Id == arg)); await Task.Delay(300); break; // As from its card.
+                    case "choose": w.OpenApp(WebApp.All.FirstOrDefault(a => a.Id == arg), w.PageApps.FirstOrDefault(p => p.Id == arg)); await Task.Delay(300); break; // As from its card.
                     case "partymode": w.Together.SetMode(arg); break;
                     case "home": w.GoHome(); await Task.Delay(300); break;
                     case "web": Out(w.Web.Describe()); break;
@@ -298,6 +298,28 @@ internal static class Dev
                     case "discover": Out((w.Page as DiscoverScreen)?.Describe() ?? "discover: not open"); break;
                     case "fair": Out(w.Page is FairScreen fair ? fair.Try(arg) : "fair: not open"); break; // fair:hub, fair:packs, fair:darts and so on go there at once.
                     case "anime": Out(w.Page switch { AnimeScreen all => all.Describe(), AnimeTitleScreen one => one.Describe(), _ => "anime: not open" }); break;
+                    case "arcade":
+                        // arcade tells about the crane machines, arcade:row.png keeps what is seen, arcade:open opens them, arcade:hold,left and arcade:free,left steer,
+                        // arcade:point,0.1,-0.2 and arcade:click,0.1,-0.2 are the mouse, and with arcade:give something is won.
+                        var cranes = w.Page as CranePage;
+                        if (arg == "open") w.ChooseArcade();
+                        else if (arg == "setup")
+                        {
+                            // One machine as somebody else fills it, with invented films.
+                            var won = Enumerable.Range(0, 12).Select(i => new CranePrize($"film{i}", $"The film number {i + 1}") { Rarity = (CraneRarity)(i % 5), About = "2026" }).ToList();
+                            w.Open(new CraneScreen(w, new(CraneKind.Bridge, won) { Tries = 2, Player = () => "Dana", Played = g => Out($"crane played: {g.Count}"), Won = p => Out($"crane won: {p.Id}"), Ended = () => Out("crane ended") }));
+                        }
+                        else if (arg.EndsWith(".png") && cranes?.Photo() is { } picture)
+                        {
+                            var p0 = await picture;
+                            using var file1 = File.Create(Path.Combine(Settings.Folder, arg));
+                            new PngBitmapEncoder { Frames = { BitmapFrame.Create(BitmapSource.Create(p0.Width, p0.Height, 96, 96, PixelFormats.Bgr32, null, p0.Pixels, p0.Width * 4)) } }.Save(file1);
+                        }
+                        else if (arg == "give") cranes?.Give();
+                        else if (arg.StartsWith("hold,") || arg.StartsWith("free,")) cranes?.Hold(arg[5..], arg[0] == 'h');
+                        else if (arg.StartsWith("point,") || arg.StartsWith("click,")) cranes?.Mouse(float.Parse(arg.Split(',')[1]), float.Parse(arg.Split(',')[2]), arg[0] == 'c');
+                        else Out(cranes?.Describe() ?? "cranes: not open");
+                        break;
                     case "store":
                         // store tells about the video store, store:shop.png keeps what its window shows, store:to,120 goes to a box, and store:click,0.1,-0.2 clicks there.
                         var shop = w.Page as StoreScreen;
@@ -734,7 +756,7 @@ internal static class Dev
                         CompositionTarget.Rendering += Beat;
                         await Task.Delay(300);
                         var chosen0 = pacing.Elapsed.TotalMilliseconds;
-                        if (Enum.TryParse<Nav>(act, out var nav)) w.Dispatch(nav); else if (act == PlanesScreen.AppId) w.OpenPlanes(); else w.OpenPlugin(w.Plugins.Apps.Concat(w.DoorApps).First(p => p.Id == act));
+                        if (Enum.TryParse<Nav>(act, out var nav)) w.Dispatch(nav); else if (act == PlanesScreen.AppId) w.OpenPlanes(); else w.OpenPlugin(w.PageApps.First(p => p.Id == act));
                         Out($"pace {act}: the press took {pacing.Elapsed.TotalMilliseconds - chosen0:0} ms");
                         await Task.Delay(during);
                         CompositionTarget.Rendering -= Beat;
@@ -835,7 +857,7 @@ internal static class Dev
                         var (order, id) = (arg.Split(',')[0], arg.Split(',')[1]);
                         if (order == "add") Out($"add {id}: {await w.Plugins.Add(id) ?? "done"}");
                         else if (order == "remove") w.Plugins.Remove(id, false);
-                        else if (order == "open") if (id == PlanesScreen.AppId) w.ChoosePlanes(); else w.OpenPlugin(w.Plugins.Apps.Concat(w.DoorApps).First(p => p.Id == id));
+                        else if (order == "open") if (id == PlanesScreen.AppId) w.ChoosePlanes(); else w.OpenPlugin(w.PageApps.First(p => p.Id == id));
                         else w.Plugins.Turn(id, order == "on");
                         await Task.Delay(300);
                         break;

@@ -29,4 +29,7 @@
     <ProjectReference Include="..\..\src\VibeCast.Core\VibeCast.Core.csproj" />
     <ProjectReference Include="..\..\src\VibeCast.Server\VibeCast.Server.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\..\tools\CraneLab\CraneBot.cs" />
+  </ItemGroup>
 </Project>

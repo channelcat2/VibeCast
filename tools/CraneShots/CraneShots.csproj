@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Draws crane machines into pictures, without VibeCast and without a window. See Program.cs. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\..\src\VibeCast\Crane\CranePainter.cs" />
+    <Compile Include="..\..\src\VibeCast\Crane\CraneStand.cs" />
+    <Compile Include="..\..\src\VibeCast\Crane\CraneWords.cs" />
+    <Compile Include="..\..\src\VibeCast\Crane\CraneCamera.cs" />
+    <Compile Include="..\..\src\VibeCast\Store\StorePanel.cs" />
+    <Compile Include="..\..\src\VibeCast\Store\StoreBlocks.cs" />
+    <Compile Include="..\..\src\VibeCast\Painted.cs" />
+    <Compile Include="..\..\src\VibeCast\Shaders.cs" />
+    <ProjectReference Include="..\..\src\VibeCast.Core\VibeCast.Core.csproj" />
+    <PackageReference Include="Vortice.Direct3D11" Version="3.8.3" />
+  </ItemGroup>
+</Project>
