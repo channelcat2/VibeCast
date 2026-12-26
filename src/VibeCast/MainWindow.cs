@@ -262,7 +262,7 @@ public sealed partial class MainWindow : Window, IShell
         _playback.Stays = Together.Keeps;
         _web.Stays += () => Together.Keeps();
         _playback.Follows = () => Together.HasNext;
-        _web.MayFocus = () => _web.Active && !_home.Covering && !_escape.IsOpen && !Typing && !Together.Quick.IsOpen && !Together.Aim.IsOn && Over is not { IsOpen: true } && Saver is not { On: true };
+        _web.MayFocus = () => _web.Active && !_home.Covering && !_escape.IsOpen && !Typing && !Together.Quick.IsOpen && !Together.Aim.IsOn && Over is not { IsOpen: true } && Trying is not { IsOpen: true } && Saver is not { On: true };
         Speech = new Speech(_http);
         Receivers = new Receivers(Settings) { Resting = () => Aside || Saver!.On };
         Receivers.Changed += () => { HoldVolumeKeys(); _escape.Refresh(); };
@@ -308,9 +308,7 @@ public sealed partial class MainWindow : Window, IShell
         _web.EmailUsed += email => { Settings.ProtectedEmail = Settings.Protect(email); Settings.Save(); };
         _web.BackAtStart += () =>
         {
-            if (!_backToPage) { GoHome(); return; }
-            _backToPage = false;
-            SwitchTo(null); // Back to the page it was opened from, such as a trailer from a title's page.
+            if (_backToPage) BackToPage(); else GoHome();
         };
         _web.SubtitleSizeWanted += size => SetSubtitles(Settings.Subtitles with { Size = size });
         _web.TitleMenuWanted += OfferTitle;
@@ -332,7 +330,8 @@ public sealed partial class MainWindow : Window, IShell
 
         Plugins.Added += () => { _home.PluginsChanged(Plugins.Apps); _escape.Refresh(); };
         Plugins.Changed += () => { if (PluginsToTell is not null) _noticeTimer.Start(); };
-        Plugins.FiltersChanged += () => _playback?.UseFilter();
+        Plugins.FiltersChanged += () => { _playback?.UseFilter(); UseWebFilter(); };
+        _web.FilterFailed += FilterFailed;
         // Not when only the settings could not be read, for then this is nobody new.
         if (!Settings.Existed && !Settings.AnyFile && Plugins.Installed.Count == 0) Settings.WelcomeDue = true;
         _home.Doors = DoorApps;
@@ -715,6 +714,14 @@ public sealed partial class MainWindow : Window, IShell
     private IEnumerable<MenuItem> WebItems(WebApp app)
     {
         foreach (var item in WebSettings(app)) yield return item;
+        if (WebHost.CanFilter(app) && Plugins.Filters is { Count: > 0 } filters)
+            yield return new("Filter", () => { })
+            {
+                Icon = FilterMenu.Icon, Value = () => Settings.WebFilter.Filter is null ? "Off" : WebFilterProblem is { } why ? why : FilterMenu.Describe(filters, Settings.WebFilter),
+                Help = "Adds a visual effect to videos in YouTube, Twitch and Instagram. HDR videos play in SDR while a filter is on. When off, the picture is unchanged.",
+                Sub = () => FilterMenu.Build(filters, () => Settings.WebFilter, SetWebFilter)
+                    .Prepend(new("Live preview", () => TryWebFilters(app)) { Icon = MenuIcons.Play, Help = "Try filters during playback. Up and Down change the filter, Left and Right the preset." }),
+            };
         if (Settings.HdrToRestore is not null || Displays.GetHdr(Display.Device) is { Supported: true, On: false })
             yield return new("HDR", SwitchHdr, Then.Stay)
             {
@@ -876,6 +883,38 @@ public sealed partial class MainWindow : Window, IShell
         _filterFailed = null;
         _playback.UseFilter();
         SaveSoon();
+    }
+
+    /// <summary>Why the video in front has no filter although one is chosen, or null.</summary>
+    private string? WebFilterProblem => Settings.WebFilter.Filter is { } chosen && chosen == _filterFailed ? "Not supported on this PC" : _web.FilterProblem switch
+    {
+        null => null,
+        "protected" => "Not available for this video",
+        "films only" => "Only for films and games",
+        _ => "Not supported on this PC",
+    };
+
+    internal void SetWebFilter(FilterChoice c)
+    {
+        Settings.WebFilter = c;
+        _filterFailed = null;
+        UseWebFilter();
+        SaveSoon();
+    }
+
+    /// <summary>Puts the chosen filter on the videos of apps, or takes it off.</summary>
+    private void UseWebFilter()
+    {
+        var filter = Plugins.Filters.FirstOrDefault(f => f.Id == Settings.WebFilter.Filter);
+        _web.UseFilter(filter, filter?.Values(Settings.WebFilter));
+    }
+
+    /// <summary>Goes through the filters while the video plays.</summary>
+    private void TryWebFilters(WebApp app)
+    {
+        if (_web.App != app) return;
+        Keyboard.Focus(this);
+        Trying.Open(new(Plugins.Filters, () => Settings.WebFilter, SetWebFilter), () => _web.App == app && !_home.Covering, () => { if (_web.MayFocus()) _web.FocusPage(); }, f => f is null ? null : WebFilterProblem is { } why ? why + "." : null);
     }
 
     /// <summary>Goes through the filters while the film plays.</summary>
@@ -1290,14 +1329,17 @@ public sealed partial class MainWindow : Window, IShell
             }
         }
         if (!Together.MayLeave()) return;
-        _backToPage = false;
+        var back = _returns && app is null;
+        _backToPage = !back && app is not null && (_keep || title is not null && Wanted(title.App, title.Id) || known is not null && Wanted(known.App, known.Key)) && PageStays;
+        (_keep, _returns) = (false, false);
+        var stays = _backToPage;
         _escape.Close();
         _notice.Close();
         _changes.Close();
         _welcome?.Close(true);
         _whoPage.Close(true);
         _keyboard.Close();
-        if (app == _web.App && url is null && title is null && _plugin is null && (!_atHome || _playback.Active))
+        if (!back && app == _web.App && url is null && title is null && _plugin is null && (!_atHome || _playback.Active))
         {
             if (_playback.Active) _playback.Resume();
             return;
@@ -1313,7 +1355,7 @@ public sealed partial class MainWindow : Window, IShell
         if (!crosses) EndHomeward();
         _ = KeepHome();
         _atHome = false;
-        LeavePlugin();
+        if (back) FromUnder(); else if (stays) KeepUnder(); else LeavePlugin();
         Sounds.Play(Cue.Open);
         if (app is null)
         {
@@ -1474,6 +1516,7 @@ public sealed partial class MainWindow : Window, IShell
     internal async Task<bool> GrowSmall()
     {
         if (!_web.HasSmall && _smallFilm is null) return false;
+        var stays = _plugin is not null && PageStays;
         _backToPage = false;
         _escape.Close();
         _notice.Close();
@@ -1489,7 +1532,8 @@ public sealed partial class MainWindow : Window, IShell
         if (_closing || turn != _turn || !_web.HasSmall) return false;
         EndHomeward();
         _atHome = false;
-        LeavePlugin();
+        if (stays) KeepUnder(); else LeavePlugin();
+        _backToPage = stays;
         (_screenWaits, _soundWaits) = (false, false);
         Preview.Stop();
         Together.Corner.Lift();
@@ -1635,15 +1679,47 @@ public sealed partial class MainWindow : Window, IShell
         return true;
     }
 
+    /// <summary>
+    /// Apps of plugins, and pages such as Play for it, whose pages stay as they are while something that was opened from them is in front, with how
+    /// many pages lie under each. Back leads to the last one.
+    /// </summary>
+    private readonly Stack<(PluginApp App, int Depth)> _kept = [];
+    /// <summary>Something can be opened over the page in front, which is there again afterwards. Not over a game that runs.</summary>
+    private bool PageStays => !_atHome && _stack.Count > 0 && !_playback.Active && !_web.Active && !_stack.Any(p => p.Busy);
+    private void KeepUnder()
+    {
+        if (_plugin is not { } app) return;
+        _kept.Push((app, _homeDepth));
+        (_plugin, _homeDepth) = (null, 0);
+        _ = Hdr.Off();
+    }
+    private void FromUnder()
+    {
+        if (_plugin is null && _kept.TryPop(out var was)) // Otherwise it never went.
+            (_plugin, _homeDepth) = (was.App, was.Depth);
+    }
+    /// <summary>From an app to the page it was opened from, such as from a trailer to the page of its title, or from a prize to Play for it.</summary>
+    private void BackToPage()
+    {
+        (_backToPage, _returns) = (false, true);
+        SwitchTo(null);
+        if (_returns) (_returns, _backToPage) = (false, true); // Nobody may leave now.
+    }
+    private bool _keep, _returns; // For the next SwitchTo.
+
     /// <summary>Closes every page of the plugin's app, so that Plex is as it was.</summary>
     /// <param name="id">Only if it belongs to this plugin, which also stops being on the screen.</param>
     /// <param name="screen">Takes the screen out of HDR too.</param>
     internal void LeavePlugin(string? id = null, bool screen = true, bool later = false)
     {
-        if (_plugin is not { } app) return;
-        if (id is not null && Plugins.Running.All(r => r.Manifest.Id != id || !r.Apps.Contains(app))) return;
+        if ((_plugin ?? (_kept.TryPeek(out var last) ? last.App : null)) is not { } app) return;
+        if (id is not null && Plugins.Running.All(r => r.Manifest.Id != id || !r.Apps.Contains(app) && _kept.All(k => !r.Apps.Contains(k.App)))) return;
+        var shown = _plugin is not null;
+        var depth = _kept.Count > 0 ? _kept.Last().Depth : _homeDepth; // The one that was opened first is the last of a stack.
         _plugin = null;
-        while (_stack.Count > Math.Max(_homeDepth, 0))
+        _kept.Clear();
+        if (!shown) _backToPage = false;
+        while (_stack.Count > Math.Max(depth, 0))
         {
             var gone = _stack.Pop();
             if (PutAway(gone, later)) continue;
@@ -1653,7 +1729,7 @@ public sealed partial class MainWindow : Window, IShell
         if (_stack.Count > 0) _stack.Peek().Visibility = Visibility.Visible;
         if (_stack.Count == 1 && _tabs.Count > 0 && _connected) _barBox.Visibility = Visibility.Visible;
         if (screen) _ = Hdr.Off();
-        if (id is not null) GoHome();
+        if (id is not null && shown) GoHome(); // What was opened from it goes on.
     }
 
     /// <summary>Something runs that must not be disturbed.</summary>
@@ -2160,17 +2236,22 @@ public sealed partial class MainWindow : Window, IShell
     /// <param name="stay">The bar keeps the focus.</param>
     private void ShowRoot(Screen s, bool withBar = false, bool stay = false)
     {
-        if (_plugin is not null)
+        if (_plugin is not null || _kept.Count > 0)
         {
             // Plex became ready behind the app of a plugin, which stays where it is.
             var kept = new Stack<Screen>();
-            while (_stack.Count > _homeDepth) kept.Push(_stack.Pop());
+            var under = _kept.Count > 0 ? _kept.Last().Depth : _homeDepth;
+            while (_stack.Count > under) kept.Push(_stack.Pop());
             while (_stack.Count > 0) { var gone = _stack.Pop(); _pages.Children.Remove(gone); LetGo(gone); }
             s.Visibility = Visibility.Collapsed;
             _stack.Push(s);
             _pages.Children.Insert(0, s);
             while (kept.Count > 0) _stack.Push(kept.Pop());
-            _homeDepth = 1;
+            var more = 1 - under;
+            var all = _kept.Reverse().ToList();
+            _kept.Clear();
+            foreach (var (app, depth) in all) _kept.Push((app, depth + more));
+            if (_plugin is not null) _homeDepth += more;
             return;
         }
         Preview.Stop();
@@ -2261,13 +2342,21 @@ public sealed partial class MainWindow : Window, IShell
         if (_stack.Count > 1)
         {
             // The last page of an app takes its windows along when it closes, so its picture is taken while they are there.
-            if (_stack.Count == _homeDepth + 1 && !_atHome) _early = LeaveBehind();
+            if (_stack.Count == _homeDepth + 1 && !_atHome && _kept.Count == 0) _early = LeaveBehind();
             Preview.Stop();
             var gone = _stack.Pop();
             if (!PutAway(gone, _early is not null)) gone.Close();
             _stack.Peek().Visibility = Visibility.Visible;
-            if (_stack.Count == 1) _barBox.Visibility = Visibility.Visible;
-            if (_stack.Count == _homeDepth)
+            if (_stack.Count == 1 && _kept.Count == 0) _barBox.Visibility = Visibility.Visible;
+            if (_stack.Count == _homeDepth && _kept.Count > 0)
+            {
+                _plugin = null;
+                FromUnder(); // It was opened from the page of another one.
+                _ = Hdr.Off();
+                _stack.Peek().OnShown();
+                Appear(_stack.Peek(), 1.03);
+            }
+            else if (_stack.Count == _homeDepth)
             {
                 Together.Anyway(GoHome); // The page may have closed by itself.
                 DropEarly(); // Not at once, then without it.
@@ -2325,8 +2414,20 @@ public sealed partial class MainWindow : Window, IShell
 
     /// <summary>Opens something of a streaming app that was chosen here, or first asks a party about it.</summary>
     public void PlayNow(WebPlace place) => OpenFilm(place);
-    public void OpenPage(WebPlace place) => SwitchTo(WebApp.All.First(a => a.Id == place.App), null, place.Page);
-    private void Choose(PartyItem? item, Action open, long from = 0) { if (!Together.Offer(item, Chosen, open, from: from)) open(); }
+    public void OpenPage(WebPlace place)
+    {
+        _keep = PageStays;
+        SwitchTo(WebApp.All.First(a => a.Id == place.App), null, place.Page);
+        _keep = false;
+    }
+    private void Choose(PartyItem? item, Action open, long from = 0)
+    {
+        _wanted = item is not null && Page is { } page && PageStays ? (item.App, item.Key, page) : null;
+        if (!Together.Offer(item, Chosen, open, from: from)) open();
+    }
+    private (string App, string Key, Screen Page)? _wanted;
+    /// <summary>Somebody chose this on the page that is still in front. A party opens it a moment later, and by itself.</summary>
+    private bool Wanted(string app, string key) => _wanted is { } w && w.App == app && w.Key == key && Page == w.Page;
 
     /// <summary>Where a small menu about what has the focus comes up: on the button, or on the picture of the card. Null without either.</summary>
     private Point? Chosen
@@ -2340,9 +2441,9 @@ public sealed partial class MainWindow : Window, IShell
 
     private void OpenFilm(WebPlace place)
     {
-        var fromPage = !_atHome && _stack.Count > 0 && !_playback.Active;
+        _keep = PageStays;
         SwitchTo(WebApp.All.First(a => a.Id == place.App), place);
-        _backToPage = fromPage;
+        _keep = false;
     }
 
     /// <summary>The app was opened from a page, which Back at its start goes back to instead of home.</summary>
@@ -2358,12 +2459,12 @@ public sealed partial class MainWindow : Window, IShell
         }
         if (WebApp.All.FirstOrDefault(a => a.Id == to.App) is { } app)
         {
-            var fromPage = !_atHome && _stack.Count > 0 && !_playback.Active;
-            if (to.Url is { } page) Choose(Together.Of(app.Id, page, title), () => { SwitchTo(app, null, page); _backToPage = fromPage; });
+            if (to.Url is { } page) Choose(Together.Of(app.Id, page, title), () => { _keep = PageStays; SwitchTo(app, null, page); _keep = false; });
             else
             {
+                _keep = PageStays;
                 _ = Search(title, app.Id); // The link says nothing of use, so the app looks for the title itself.
-                _backToPage = fromPage;
+                _keep = false;
             }
             return null;
         }
@@ -2409,6 +2510,7 @@ public sealed partial class MainWindow : Window, IShell
         try { named = await Together.Named(item); }
         finally { _naming = false; }
         if (_closing || _playback.Active || _starting) return;
+        _wanted = named is not null && Page is { } page && PageStays ? (named.App, named.Key, page) : null;
         if (!Together.Offer(named, at, () => PlayNow(item, null, fromStart, start), from: start ?? (fromStart ? 0 : item.ViewOffset))) PlayNow(item, null, fromStart, start);
     }
     private bool _naming;
@@ -2469,7 +2571,8 @@ public sealed partial class MainWindow : Window, IShell
         ? PartyPlaces.OnServer(key, PlexId) is { } id ? await Server.GetItemAsync(id) : null : await Server.FindForPartyAsync(key);
 
     /// <param name="still">Whether that is still so, for the host may have chosen another one by now.</param>
-    internal async Task PlayFor(PlexItem item, bool fromStart, Func<bool> still)
+    /// <param name="key">What the party calls it.</param>
+    internal async Task PlayFor(PlexItem item, bool fromStart, Func<bool> still, string? key = null)
     {
         if (_playback.Active)
         {
@@ -2479,7 +2582,9 @@ public sealed partial class MainWindow : Window, IShell
             await _playback.GoOnWith(item, fromStart);
             return;
         }
-        if (_web.Active || _plugin is not null || _crossing != 0 || _home.Covering) { await CrossTo(item, fromStart, still); return; }
+        // Over the page it was chosen on, the film opens as it does without a party.
+        var here = PageStays && _crossing == 0 && !_home.Covering && key is not null && Wanted(PartyPlaces.Plex, key);
+        if (!here && (_web.Active || _plugin is not null || _crossing != 0 || _home.Covering)) { await CrossTo(item, fromStart, still); return; }
         for (var i = 0; i < 100 && (_home.Moving || _home.Covering || _playback.Ending || _playback.Active) && !_closing; i++) await Task.Delay(50);
         if (!still()) return;
         _escape.Close();
@@ -2976,7 +3081,13 @@ public sealed partial class MainWindow : Window, IShell
         var turn = ++_turn;
         if (_playback.Active) await _playback.Stop(!_atHome);
         if (_closing || turn != _turn || _stack.Count == 0) return Overtaken;
-        if (_web.App is not null) { _atHome = false; ShowPlex(); }
+        if (_web.App is not null)
+        {
+            _atHome = false;
+            _backToPage = false;
+            FromUnder();
+            ShowPlex();
+        }
         return null;
     }
 
@@ -3130,6 +3241,8 @@ public sealed partial class MainWindow : Window, IShell
 
     /// <summary>A film or a game is what lies under the menu.</summary>
     internal bool PictureUnder => _playback.Active || InGame;
+    /// <summary>The same for the video of an app that can have a filter.</summary>
+    internal bool VideoUnder => PictureUnder || _web.App is { } app && WebHost.CanFilter(app);
     /// <summary>A game is played, and nothing but a page or menu of its own lies over it.</summary>
     internal bool InGame => !_atHome && !_playback.Active && !_web.Active && _stack.Any(p => p.Busy);
 
@@ -3368,7 +3481,8 @@ public sealed partial class MainWindow : Window, IShell
         if (_keyboard.IsOpen) { _keyboard.OnNav(key); return; }
         if (_home.Covering)
         {
-            if (key == Nav.Back) GoHome(); // Changed their mind while it was loading.
+            if (key != Nav.Back) return;
+            if (_backToPage) BackToPage(); else GoHome(); // Changed their mind while it was loading.
             return;
         }
         if (_web.Active)

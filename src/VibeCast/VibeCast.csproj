@@ -39,6 +39,7 @@
     <EmbeddedResource Include="surround.js" LogicalName="surround.js" />
     <EmbeddedResource Include="common.js" LogicalName="common.js" />
     <EmbeddedResource Include="subtitles.js" LogicalName="subtitles.js" />
+    <EmbeddedResource Include="filter.js" LogicalName="filter.js" />
     <EmbeddedResource Include="captions.js" LogicalName="captions.js" />
     <EmbeddedResource Include="looks.js" LogicalName="looks.js" />
     <EmbeddedResource Include="tv.js" LogicalName="tv.js" />

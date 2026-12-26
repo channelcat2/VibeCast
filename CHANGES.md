@@ -3,6 +3,24 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Quick menu: a new look, with more color and movement, the picture of what is on and how far it is, and centered icons
+- Quick menu: it moves much more smoothly, above all on 4K screens
+- Quick menu: films and videos go on while it is open, and Pause is the first button. Games still pause
+- Quick menu: the volume and Update VibeCast are under Settings now, one press away
+
+## 0.1.256
+- Continue watching: Plex titles have the Plex icon, like those of the other services, and no title in the row shows a rating
+
+## 0.1.255
+- Pixel quest: gems only go when the fox touches them, and blobs only when it lands on them
+
+## 0.1.254
+- Play for it, Discover and Arcade: Back from a YouTube video or another app returns to them, as you left them, not to Plex
+
+## 0.1.253
+- YouTube, Twitch and Instagram: videos can have a filter now, such as a picture tube. Press Menu during one and choose Filter
+- This needs version 1.3 of the Video filters plugin. HDR videos play in SDR while a filter is on
+- Online videos remember their own filter, apart from films and games. Without one, the picture is as before
 
 ## 0.1.252
 - Arcade: in Takoyaki Drop the ball always falls out below the bucket. Before, it often ended up on top and flew off to the side

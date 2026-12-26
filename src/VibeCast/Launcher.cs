@@ -712,7 +712,7 @@ public sealed partial class Launcher : Grid
         var recommended = _recommended.Where(i => resume.All(r => r.RatingKey != i.RatingKey && r.GrandparentRatingKey != i.RatingKey)).ToList();
         var (selected, row, column) = (board.Selected, board.Row, board.Column);
         var lists = new List<(string Title, TileShape Shape, List<PlexItem> Items)>();
-        if (resume.Count > 0) lists.Add(("Continue watching", TileShape.Wide, resume));
+        if (resume.Count > 0) lists.Add((GoingRow, TileShape.Wide, resume));
         if (_doors.Count > 0) lists.Add((DoorsRow, TileShape.Door, _doorTiles));
         // Plex's own picks from the library are one more row of Discover, after what is like what was watched.
         var discover = _discover.Rows.Select(r => (r.Title, Shape: TileShape.Poster, r.Items)).ToList();
@@ -721,7 +721,7 @@ public sealed partial class Launcher : Grid
         lists.AddRange(discover);
         _rowIds = [.. lists.Select(l => l.Title)];
         lists = HomeOrder.Sort(lists.Where(l => !_shell.Settings.HiddenRows.Contains(l.Title)).ToList(), l => l.Title, HomeOrder.Complete(_rowIds, _shell.Settings.RowOrder, false), false);
-        var rows = lists.Select(l => new BoardRow(l.Title, l.Shape, l.Items.Count, i => l.Items[i])).ToList();
+        var rows = lists.Select(l => new BoardRow(l.Title, l.Shape, l.Items.Count, i => l.Items[i]) { Going = l.Title == GoingRow }).ToList();
         // Stay on the same title when a row comes or goes above it.
         if (selected is not null && _area == Area.Rows)
         {

@@ -30,8 +30,29 @@ float rough(float x, float seed) { return noise(float2(x, seed)); }
 
 /// How many tiles the ground is high at a column of tiles. It stays the same for some of them, and then there is a step.
 float step_(float n) { return 3 + floor(2.99 * hash1(fmod(n, 997) + 0.5)); }
-static const float Run = 9; // Tiles between two steps.
+static const float Run = 12, Long = Run * 16; // Tiles between two steps, and pixels.
 float ground(float tile) { return step_(floor(tile / Run)); }
+
+// ---- What happens on the way ----
+// All of it goes by where the middle of the fox is, in whole pixels of the land, and not by the clock. So each picture knows what the fox has touched by then.
+// ThemeShots <folder> touches looks at the drawn pixels of a long way and says whether that is so.
+static const float Pull = 0.042, Pounce = 92; // How fast it falls, and where on each step it comes down on a slime, or is highest among the stones.
+static uint seen = 0; // For ThemeShots, what is drawn here: 1 a stone, 2 a slime, 4 one that was jumped on, 8 the fox, 16 the path.
+bool slime(float n) { return hash1(fmod(n, 997) + 9) > 0.45; }
+bool stones(float n) { return hash1(fmod(n, 997) + 3) >= 0.2; }
+float arc(float x, float top) { return top - Pull * x * x; }
+
+/// How high the feet of the fox are when its middle is at x, and whether it is in the air (y).
+float2 fox(float x)
+{
+    // It jumps up a step, or down from it, so that neither its nose nor its hind feet go through the corner.
+    float seg_ = floor(x / Long + 0.5), h0 = step_(seg_ - 1) * 16, h1 = step_(seg_) * 16, u = x - seg_ * Long - (h1 > h0 ? 4 : -3);
+    float on = u < 0 ? h0 : h1, z = h0 == h1 ? on : arc(u, max(h0, h1) + (h1 > h0 ? 8 : 10));
+    // On the step: onto the slime, which is 10 high, and up again from it. Or once through the bow of stones.
+    float n = floor(x / Long), b = step_(n) * 16; u = x - n * Long - Pounce;
+    if (slime(n)) z = max(z, b + max(arc(u + 21.8, 30), arc(u - 18.3, 24))); else if (stones(n)) z = max(z, b + arc(u, 26));
+    return float2(floor(max(on, z) + 0.5), z > on + 0.5);
+}
 
 /// A crown of leaves, in three tones, lit from the upper left. q is from its middle in pixels. Gives the tone, or -1.
 float crown(float2 q, float2 size, float seed)
@@ -197,33 +218,53 @@ float4 Show(Point v) : SV_Target
     }
     if (in_.y >= 0)
     {
-        float2 q = floor(in_ / 1); float2 u = float2(wx, s.y); float g = hash(floor(u / 2) + 7), stones = noise(floor(u) * 0.17 + 5);
+        float2 q = floor(in_ / 1); float2 u = float2(wx, s.y); float g = hash(floor(u / 2) + 7), pebbles = noise(floor(u) * 0.17 + 5);
         float left = ground(tile - 1), right = ground(tile + 1);
-        c = lerp(dirt, dirt2, step(0.52, noise(floor(u / 2) * 0.35))); if (g > 0.93) c = dark1; if (stones > 0.72) c = stones > 0.80 ? rgb(0xD8B898) : rgb(0xA08078);
+        c = lerp(dirt, dirt2, step(0.52, noise(floor(u / 2) * 0.35))); if (g > 0.93) c = dark1; if (pebbles > 0.72) c = pebbles > 0.80 ? rgb(0xD8B898) : rgb(0xA08078);
         c = lerp(c, dark1, saturate(floor(in_.y / 16 + mix_ - 0.5) * 0.24));
         if ((left < high && in_.x < 2) || (right < high && in_.x > 13)) c = in_.x < 2 ? rgb(0xE0A870) : dark1;
         float fringe = 5 + 2 * step(0.5, frac(wx / 5)) + 2 * step(0.6, hash1(floor(wx / 3)));
         if (in_.y < fringe) c = in_.y < 2 ? grass1 : in_.y > fringe - 2 ? rgb(0x28804C) : grass2;
-        c *= Shine;
+        c *= Shine; seen |= 16;
     }
     // Light around the lamps.
     if (night + dusk > 0.1) { [unroll] for (int i = -2; i <= 2; i++) { float n = tile + i, a = hash2(float2(fmod(n, 997), 61)).x; if (a >= 0.62 && a < 0.69) { float2 q = float2(wx - n * 16 - 8, s.y - (240 - ground(n) * 16 - 19)); float z = length(q); c += (c * 1.6 + 0.05) * float3(1.0, 0.62, 0.22) * floor(saturate(1 - z / 34) * 4 + mix_) / 4 * max(night, dusk * 0.6); } } }
 
-    // Stones that shine, in bows over the path.
+    float mid_ = run - 67, part = floor(wx / Long), base = step_(part) * 16; // The middle of the fox, and the step that is here.
+    // Stones that shine. Each hangs where the tip of the fox's nose gets to it, and is gone from that pixel on. Then it sparkles for a moment.
+    if (stones(part))
     {
-        float each = 13 * 16, n = floor(wx / each), at = n * each; [unroll] for (int i = 0; i < 5; i++) { float x = at + 40 + i * 22, gh = 240 - ground(floor((x + 5) / 16)) * 16; float hero = run - 78 + 24; if (hash1(fmod(n, 997) + 3) < 0.2) break; if (x < hero) continue; int2 q = int2(wx - x, s.y - (gh - 44 - floor(13 * sin((i + 0.5) / 5 * PI)) - floor(1.5 * sin(t * 3 + i)))); uint k = pixel(2, q, 0, 8); if (k) c = ink(k) * lerp(1, Shine, 0.4) * (k == 1 ? 1 : 1 + 0.35 * step(0.93, sin(t * 4 + i * 1.3 + q.x * 0.3))); }
+        bool after = slime(part); int many = after ? 3 : 5;
+        [unroll] for (int i = 0; i < 5; i++)
+        {
+            float at = part * Long + Pounce + (after ? 9 + 14 * i : (i - 2) * 17), gone = mid_ - at; if (i >= many) break;
+            float2 q = float2(wx - at - 11, s.y - (240 - fox(at).x - 13));
+            if (gone < 0)
+            {
+                uint k = pixel(2, int2(q.x, q.y - floor(1.5 * sin(gone * 0.088))), 0, 8);
+                if (k) { c = ink(k) * lerp(1, Shine, 0.4) * (k == 1 ? 1 : 1 + 0.35 * step(0.93, sin(t * 4 + i * 1.3 + q.x * 0.3))); seen |= 1; }
+            }
+            else if (gone < 13)
+            {
+                float2 e = abs(q - float2(5, 3)); float far_ = floor(3 + gone * 0.5), slant = floor(far_ * 0.7);
+                if ((min(e.x, e.y) == 0 && abs(max(e.x, e.y) - far_) < (gone < 6 ? 1.5 : 0.5)) || (e.x == slant && e.y == slant)) c = gone < 7 ? rgb(0xFFF8E0) * 1.2 : rgb(0xFF9CB4);
+            }
+        }
     }
-    // Slimes, that hop on their step.
+    // Slimes, that hop on their step until the fox comes down on them. That makes them flat, and then they are a puff.
+    if (slime(part))
     {
-        float n = floor(tile / Run), x = n * Run * 16 + 62 + floor(9 * sin(t * 0.6 + n * 2)), hop = abs(sin(t * 3.1 + n)), gh = 240 - step_(n) * 16;
-        if (hash1(fmod(n, 997) + 9) > 0.45 && x > run - 78 + 40) { int2 q = int2(wx - x, s.y - (gh - 11 - floor(7 * hop * hop))); uint k = pixel(1, q, 0, 11); if (k) c = ink(k) * lerp(1, Shine, 0.75); }
+        float gone = mid_ - part * Long - Pounce, x = part * Long + Pounce - 8 + floor(9 * sin(gone * 0.0176) + 0.5), hop = sin(gone * 0.091); int2 q = int2(wx - x, s.y - (240 - base - 11));
+        if (gone < 0) { uint k = pixel(1, int2(q.x, q.y + floor(7 * hop * hop)), 0, 11); if (k) { c = ink(k) * lerp(1, Shine, 0.75); seen |= 2; } }
+        else if (gone < 15) { q.x = wx - (part * Long + Pounce - 8); uint k = q.y < 7 ? 0 : pixel(1, int2(q.x, 1 + (q.y - 7) * 3), 0, 11); if (k) { c = ink(k) * lerp(1, Shine, 0.75); seen |= 4; } }
+        else if (gone < 27) { float2 e = float2(abs(wx - part * Long - Pounce) - floor(gone * 0.7 - 4), s.y - (240 - base - 3 - floor((gone - 15) * 0.4))); if (dot(e, e) < (gone < 21 ? 5 : 2)) c = rgb(0xF0F8E0) * Shine; }
     }
-    // The fox. It stands still on the screen, and the land runs below it. Before a step it jumps.
+    // The fox. It stands still on the screen, and the land runs below it.
     {
-        float x = run - 78, mid_ = x + 11, seg_ = floor(mid_ / 16 / Run + 0.5) * Run * 16, a = saturate((mid_ - seg_ + 38) / 62), h0 = ground(floor((seg_ - 8) / 16)), h1 = ground(floor((seg_ + 8) / 16));
-        bool jumps = a > 0 && a < 1; float feet = 240 - lerp(h0, h1, smoothstep(0.15, 0.85, a)) * 16 - (jumps ? 27 * 4 * a * (1 - a) : 0); int frame = jumps ? 0 : (int)fmod(floor(t * 11), 4); frame = frame == 3 ? 2 : frame;
-        int2 q = int2(s.x + 78, s.y - (floor(feet) - 16)); uint k = pixel(0, q, frame * 16, 16);
-        if (k) c = ink(k) * lerp(1, Shine, 0.70);
+        float2 now = fox(mid_); bool jumps = now.y > 0; float feet = 240 - now.x; int frame = jumps ? 0 : (int)fmod(floor(t * 11), 4); frame = frame == 3 ? 2 : frame;
+        float down = mid_ - floor(mid_ / Long) * Long - Pounce; if (jumps && abs(down + 5) < 11 && slime(floor(mid_ / Long))) frame = 1; // Its legs together, to come down on a slime.
+        int2 q = int2(s.x + 78, s.y - (feet - 16)); uint k = pixel(0, q, frame * 16, 16);
+        if (k) { c = ink(k) * lerp(1, Shine, 0.70); seen |= 8; }
         // The ends of its scarf fly behind it.
         float2 e = float2(q.x - 13, q.y - 7); float flag = floor(1.8 * sin(t * 9 + e.x * 0.55)); if (e.x < 0 && e.x > -10 && e.y + 2 >= flag && e.y + 2 < flag + 2 + step(-6, e.x) && !k) c = (e.x > -8 ? ink(5) : ink(5) * 0.6) * lerp(1, Shine, 0.7);
         if (!jumps && q.y == 16 - 1 && q.x < 6 && q.x > -9 && hash(float2(q.x, floor(t * 11))) > 0.72) c = rgb(0xE8D0B0) * Shine; // Dust from its feet.

@@ -29,6 +29,12 @@ public abstract class VideoFilter
     /// <param name="device">An ID3D11Device of feature level 11.0 or higher. The filter adds its own reference if it keeps it.</param>
     public abstract IFilterPass Create(nint device);
 
+    /// <summary>
+    /// The same filter for a video on a website, which the page draws itself with WebGL. The frame has all sizes and colours, but no Direct3D objects.
+    /// Asked for again with each new size and each change of the values. Null when the filter only works on films and games. Since version 38.
+    /// </summary>
+    public virtual WebFilter? ForWeb(in FilterFrame frame, IReadOnlyDictionary<string, double> values) => null;
+
     /// <summary>The value of every setting: the filter's own, then the preset's, then what the person changed or saved.</summary>
     public Dictionary<string, double> Values(FilterChoice choice)
     {
@@ -49,6 +55,23 @@ public interface IFilterPass : IDisposable
     /// whoever calls puts it back.
     /// </summary>
     void Draw(in FilterFrame frame, IReadOnlyDictionary<string, double> values);
+}
+
+/// <summary>
+/// A filter as steps that a website's page carries out for each picture of its video. Since version 38. Each shader is a WebGL 2 fragment shader, with the
+/// coordinates v_Uv from 0 to 1, a uniform block Frame that gets the constants, and Flip: the height of the screen in the last step, else 0, as the page
+/// counts its lines from below. It reads the video as Src and layers as A and B, each with _at for smooth reading and _of for single texels.
+/// </summary>
+/// <param name="Turns">The steps of one picture. With two lists, pictures take turns between them.</param>
+/// <param name="TimeAt">Where in the constants the page writes the seconds, a float.</param>
+/// <param name="NumberAt">Where it writes the number of the picture, an unsigned integer.</param>
+public sealed record WebFilter(IReadOnlyDictionary<string, string> Shaders, IReadOnlyList<WebLayer> Layers, IReadOnlyList<IReadOnlyList<WebStep>> Turns, int TimeAt, int NumberAt);
+/// <summary>A texture between two steps, of half floats or full ones. Since version 38.</summary>
+public sealed record WebLayer(int Width, int Height, bool Full);
+/// <summary>One shader over the whole of a layer, or over a part of the screen (x, y, width, height), with black around it. Layers go by their place in the list. Since version 38.</summary>
+public sealed record WebStep(string Shader, int To, int Source, int A, int B, float[]? Part, byte[] Constants)
+{
+    public const int Screen = -1, Video = -1, Nothing = -2;
 }
 
 public enum FrameColour

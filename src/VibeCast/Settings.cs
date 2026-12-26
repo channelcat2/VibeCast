@@ -23,6 +23,8 @@ public sealed class Settings
     public LinkInfo? Link { get; set; }
     /// <summary>What a plugin does to the picture of films.</summary>
     [Personal] public FilterChoice FilmFilter { get; set; } = new();
+    /// <summary>The same for the videos of YouTube and other apps that can have one. Apart from films, because hardly anybody wants the same for both.</summary>
+    [Personal] public FilterChoice WebFilter { get; set; } = new();
     /// <summary>The presets of filters that people saved. See <see cref="OwnPresets"/>.</summary>
     public List<OwnPreset> FilterPresets { get; set; } = [];
     [Personal] public string? ProtectedServerToken { get; set; }

@@ -119,7 +119,7 @@ public sealed partial class MainWindow
         return Now(app.Name, MenuIcons.Screen, () =>
         {
             var title = _web.PageTitle is { Length: > 0 } page && !page.StartsWith(app.Name) ? page.EndsWith($" - {app.Name}") ? page[..^(app.Name.Length + 3)] : page : app.Name; // The first page names the service and then praises it.
-            return new(title, title == app.Name ? look.Tagline : app.Name, BarCard.Tiles(() => PlayItem.Concat(WebItems(app)), "Play", "Pause", "Subtitle appearance", "HDR", "Accounts"));
+            return new(title, title == app.Name ? look.Tagline : app.Name, BarCard.Tiles(() => PlayItem.Concat(WebItems(app)), "Play", "Pause", "Filter", "Subtitle appearance", "HDR", "Accounts"));
         }) with
         {
             Tint = look.Bright,

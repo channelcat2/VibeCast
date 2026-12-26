@@ -511,6 +511,8 @@ internal static class Dev
                     case "words": w.Together.Talk.OnText(arg); break; // Into the messages, when they are open.
                     case "clip": // clip:aqz-KE-bpKQ opens that video of YouTube.
                         w.SwitchTo(WebApp.All.First(a => a.Id == "youtube"), new VibeCast.Core.WebPlace("youtube", arg, arg, "", null, 0, 0, 0)); await Task.Delay(300); break;
+                    case "prize": // prize:youtube,aqz-KE-bpKQ plays that as if it had been chosen on the page in front.
+                        w.Watch(new VibeCast.Core.WebPlace(arg.Split(',')[0], arg.Split(',')[1], "Prize", "", null, 0, 0, 0)); await Task.Delay(300); break;
                     case "react": w.React(); break;
                     case "gun": w.Together.Send(VibeCast.Core.Reaction.Gun); break; // Into the air.
                     case "emoji": w.Together.Send(arg); break;
@@ -879,6 +881,10 @@ internal static class Dev
                     case "ways": Out((w.Page as ShowScreen)?.Ways ?? "ways: no series"); break; // The arrows of the page of a series.
                     case "ratings": (w.Settings.Ratings, w.Settings.RatingSource) = (arg != "off", arg == "off" ? "imdb" : arg); w.SettingsChanged(); await Task.Delay(100); break; // ratings:imdb shows only those.
                     case "titles": w.Settings.TitleTheme = arg; w.SettingsChanged(); await Task.Delay(100); break; // titles:manga is the theme of the pages of series and films.
+                    case "webfilter": // webfilter:crt,trinitron
+                        w.SetWebFilter(new() { Filter = arg.Split(',')[0] is { Length: > 0 } wanted ? wanted : null, Preset = arg.Split(',').ElementAtOrDefault(1) });
+                        Out($"webfilter {arg}");
+                        break;
                     case "trying": Out(w.Trying.Describe()); break;
                     case "connect": if (w.Plugins.Downloads is { } source) w.Open(source.Connect()); await Task.Delay(300); break;
                     case "digits": foreach (var c in arg.Replace("+", "")) { if (!w.Tv.OnText(c.ToString())) w.Page?.OnText(c.ToString()); await Task.Delay(40); } break;

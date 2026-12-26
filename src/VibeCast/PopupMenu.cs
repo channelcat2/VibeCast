@@ -277,7 +277,7 @@ public sealed class PopupMenu
         _pad = null;
         var body = level.Writing is { } writing ? Keys(writing) : null;
         // Only a film or a game is worth seeing. What a list leads to is about the same picture.
-        level.Clear = _at is null && _window.PictureUnder && (items.Any(i => i.Pictured) || _levels.Count > 1 && _levels[^2].Clear);
+        level.Clear = _at is null && _window.VideoUnder && (items.Any(i => i.Pictured) || _levels.Count > 1 && _levels[^2].Clear);
         if (level.Clear != _clear)
         {
             Clear(level.Clear);

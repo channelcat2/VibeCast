@@ -815,6 +815,7 @@ public sealed class WebHost : Grid
 #endif
         if (OnlyFilm) await core.AddScriptToExecuteOnDocumentCreatedAsync(AppScripts.OnlyFilm);
         await AddSubtitles(core, app.Id);
+        if (_filter is not null && CanFilter(app)) await AddFilter(view, core);
         _themed[app.Id] = await core.AddScriptToExecuteOnDocumentCreatedAsync(ThemeScript);
         // With one sign-in for several people, the service is told apart who of its own profiles each of them is. See vibecastWatcher in common.js.
         if (Viewer() is { } who && who.Browser(app.Id) is null)
@@ -874,6 +875,99 @@ public sealed class WebHost : Grid
             }
             catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException or ObjectDisposedException) { Debug.WriteLine(e); }
         if (_subtitles != style) Restyle(); // Changed again meanwhile.
+    }
+
+    // ---- A filter over the video, see filter.js ----
+
+    private static readonly string FilterScript = Read("filter.js");
+    /// <summary>The script in each page that has one, as its browser knows it. Without a filter there is none, and nothing of this runs.</summary>
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<WebView2, string> _filtered = [];
+    private (VideoFilter Filter, IReadOnlyDictionary<string, double> Values)? _filter;
+    private bool _filtering;
+
+    /// <summary>Whether the app's videos can have one. The others protect theirs, so that no program may read their pictures.</summary>
+    internal static bool CanFilter(WebApp app) => app.Id is "youtube" or "twitch" or "instagram";
+    /// <summary>Why the video in front has no filter although one is chosen: "protected", or that the browser can't. Null when nothing is wrong.</summary>
+    internal string? FilterProblem => App is { } a && _filterProblem.TryGetValue(a.Id, out var why) ? why : null;
+    private readonly Dictionary<string, string> _filterProblem = [];
+    /// <summary>The filter could not say what to draw. It is off already.</summary>
+    internal event Action<VideoFilter, Exception>? FilterFailed;
+
+    /// <summary>Puts a filter on the videos of apps, or takes it off. At once, also while a video is paused.</summary>
+    internal async void UseFilter(VideoFilter? filter, IReadOnlyDictionary<string, double>? values)
+    {
+        _filter = filter is null || values is null ? null : (filter, values);
+        _filterProblem.Clear();
+        if (_filtering) return; // Goes on with this one.
+        _filtering = true;
+        try
+        {
+            while (true)
+            {
+                var now = _filter;
+                foreach (var view in _views.Where(v => WebApp.All.Any(a => a.Id == v.Key && CanFilter(a))).Select(v => v.Value).Concat(_small is { } s && CanFilter(s.App) ? [s.View] : []).Distinct().ToList())
+                    try
+                    {
+                        if (view.CoreWebView2 is not { } core) continue;
+                        if (now is not null)
+                        {
+                            if (!_filtered.TryGetValue(view, out _)) await AddFilter(view, core);
+                            await core.ExecuteScriptAsync($"{FilterScript}\nwindow.__vibecastFilter?.again();");
+                        }
+                        else if (_filtered.TryGetValue(view, out var script))
+                        {
+                            _filtered.Remove(view);
+                            core.RemoveScriptToExecuteOnDocumentCreated(script);
+                            await core.ExecuteScriptAsync("window.__vibecastFilter?.off();");
+                        }
+                    }
+                    catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException or ObjectDisposedException) { Debug.WriteLine(e); }
+                if (Equals(_filter, now)) break; // Else it was changed again meanwhile.
+            }
+        }
+        finally { _filtering = false; }
+    }
+
+    private async Task AddFilter(WebView2 view, CoreWebView2 core) => _filtered.AddOrUpdate(view, await core.AddScriptToExecuteOnDocumentCreatedAsync(FilterScript));
+
+    private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
+
+    /// <summary>A page says how large its video is, and gets the steps for that. Or it says that it can't be done.</summary>
+    private async void OnFilter(WebView2 view, WebApp app, JsonElement said)
+    {
+        if (said.TryGetProperty("failed", out var failed) && failed.ValueKind == JsonValueKind.String)
+        {
+            var why = failed.GetString()!;
+            _filterProblem[app.Id] = why;
+            WebLog.Say(app.Name, $"no filter: {string.Concat(why.Take(200).Select(c => char.IsControl(c) ? ' ' : c))}");
+            return;
+        }
+        if (said.TryGetProperty("works", out _)) { _filterProblem.Remove(app.Id); return; }
+        if (_filter is not { } now || Numbers("size", 2) is not [var w, var h] || Numbers("video", 2) is not [var vw, var vh] || Numbers("from", 4) is not { } from || Numbers("to", 4) is not { } to
+            || w < 1 || h < 1 || vw < 1 || vh < 1 || from[2] < 1 || from[3] < 1 || to[2] < 1 || to[3] < 1 || !said.TryGetProperty("turn", out var t) || !t.TryGetInt32(out var turn)) return;
+        string script;
+        try
+        {
+            // The browser gives every video in ordinary colours, and takes them back like that.
+            var frame = new FilterFrame
+            {
+                SourceWidth = (int)vw, SourceHeight = (int)vh, SourceX = from[0], SourceY = from[1], SourceW = from[2], SourceH = from[3], TargetWidth = (int)w, TargetHeight = (int)h, X = to[0], Y = to[1], W = to[2], H = to[3],
+                From = FrameColour.Sdr, To = FrameColour.Sdr, WhiteNits = 203, PeakNits = 203,
+            };
+            if (now.Filter.ForWeb(frame, now.Values) is not { } web) { _filterProblem[app.Id] = "films only"; await view.CoreWebView2.ExecuteScriptAsync("window.__vibecastFilter?.rest();"); return; }
+            script = $"window.__vibecastFilter?.use({JsonSerializer.Serialize(new { turn, size = new[] { (int)w, (int)h }, shaders = web.Shaders, layers = web.Layers, turns = web.Turns, timeAt = web.TimeAt, numberAt = web.NumberAt }, Web)});";
+        }
+        catch (Exception e) when (e is not (InvalidOperationException or System.Runtime.InteropServices.COMException or ObjectDisposedException))
+        {
+            UseFilter(null, null);
+            FilterFailed?.Invoke(now.Filter, e);
+            return;
+        }
+        try { if (view.CoreWebView2 is { } core) await core.ExecuteScriptAsync(script); }
+        catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException or ObjectDisposedException) { Debug.WriteLine(e); }
+
+        float[]? Numbers(string name, int count) => said.TryGetProperty(name, out var a) && a.ValueKind == JsonValueKind.Array && a.GetArrayLength() == count
+            && a.EnumerateArray().All(n => n.ValueKind == JsonValueKind.Number && n.GetDouble() is >= 0 and <= 16384) ? [.. a.EnumerateArray().Select(n => (float)n.GetDouble())] : null;
     }
 
     private readonly Dictionary<string, string> _themed = [];
@@ -1319,6 +1413,11 @@ public sealed class WebHost : Grid
         {
             if (app == "youtube" && source?.StartsWith("https://www.youtube.com/", StringComparison.Ordinal) == true && doc.RootElement.TryGetProperty("on", out var wants))
                 Speak(view, wants.ValueKind == JsonValueKind.True, doc.RootElement.TryGetProperty("turn", out var asks) && asks.TryGetInt32(out var number) ? number : 0);
+            return;
+        }
+        if (kind.GetString() == "filter")
+        {
+            if (WebApp.All.FirstOrDefault(a => a.Id == app) is { } shows && source?.StartsWith(new Uri(shows.Home).GetLeftPart(UriPartial.Authority) + "/", StringComparison.Ordinal) == true) OnFilter(view, shows, doc.RootElement);
             return;
         }
         if (View != view) return;
