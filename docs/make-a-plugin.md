@@ -71,7 +71,7 @@ An app without a picture gets rings and light in its colours, with its mark. Old
 
 A `VideoFilter` says what it is called and what can be turned. `Create` makes the part that draws, on the Direct3D 11 device of a film or a game. `FilterFrame` has the picture, the target, the colours of both, and for a game how many lines and columns it was made with. A plugin that shows moving pictures finds all of them in `host.Filters`, and `FilterMenu.Build` makes the menu for them, with the presets people save. Keep the whole `FilterChoice` and use `VideoFilter.Values`, which knows those too. `host.TryFilters` goes through them while the picture keeps moving, with Up and Down for the filter and Left and Right for its preset.
 
-Films from Plex and games can be filtered. The streaming services can't: their players draw the picture themselves, and most of them protect it.
+Films from Plex and games are filtered with `Create`. Videos of YouTube, Twitch and Instagram are drawn by the browser, so they need `ForWeb` (since version 38): it gives the same steps as WebGL 2 shaders (GLSL ES 3.00) with their constants, and the page carries them out. Without it, the filter is for films and games only. The other streaming services protect their videos, so nothing can be drawn on those.
 
 ## Sound modes
 
