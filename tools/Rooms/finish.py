@@ -71,24 +71,6 @@ elif what == "cabin":
     print("// Where things are in the pictures, written by finish.py.")
     print(f"static const float4 FireBox = {four((a, d - (d - b) * 232 / 256 * .74, c, d))}, Pane = {four(s['pane'])}, Mouth = {four(s['mouth'])};")
     print(f"static const float2 Candle[4] = {{ {', '.join(two(f'candle{i}') for i in range(4))} }}, CupAt = {two('cup')}, CatAt = {two('cat')};")
-elif what == "drive":
-    A = lambda n: np.load(work / f"{n}.npy").astype(np.float32)
-    grey = lambda a: np.repeat(np.clip(a, 0, 1)[..., None], 3, -1)
-
-    def both(name, x, a, q=90):
-        keep(to / f"neon-{name}.jpg", packed(x), q)
-        keep(to / f"neon-{name}-cover.jpg", grey(a), 90)
-
-    car = A("car-still")
-    both("car", car[..., :3] + A("car-tail")[..., :3], car[..., 3])
-    rows = [np.concatenate([A(n) for n in r], 1) for r in (("palm0", "palm1", "palm2", "lamp"), ("sign0", "sign1", "sign2"))]
-    side = np.concatenate(rows, 0)
-    both("side", side[..., :3], side[..., 3], 86)
-    # The same once more, a quarter as large, for what is far away.
-    small = cv2.resize(side, None, fx=.25, fy=.25, interpolation=cv2.INTER_AREA)
-    both("small", small[..., :3], small[..., 3], 92)
-    far = A("far-sky")
-    both("far", far[..., :3] + A("far-wire")[..., :3] + A("far-windows")[..., :3], far[..., 3], 88)
 else:
     X, Z, blend, many = 192, 256, 44, 192
     a = np.memmap(work, np.float32, "r").reshape(-1, Z, X, 2)

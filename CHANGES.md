@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Neon drive looks real now: motels, shops, a pier, a tunnel by the sea, palms and other cars pass by as you drive
+- Neon drive: the car steers, leans and brakes in curves, and its wheels have tires, spokes that blur and brakes
 
 ## 0.1.253
 - YouTube, Twitch and Instagram: videos can have a filter now, such as a picture tube. Press Menu during one and choose Filter
