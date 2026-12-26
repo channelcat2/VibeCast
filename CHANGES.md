@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.265
 - Cable TV: choose a TV provider, each with its own channels, schedule and colors
 - Cable TV: networks of the 90s or 2000s, an antenna of the 70s and 80s, whole series in order, only films, or a bit of everything
 - Cable TV: channels have a rhythm like real TV, with kids in the morning and films in the evening
