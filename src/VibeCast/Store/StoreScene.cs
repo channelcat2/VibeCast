@@ -67,7 +67,7 @@ internal sealed class StoreScene : IDisposable
     {
         _goes++;
         (_focus, _aimed, _lead) = (place, false, null);
-        if (_free) (_free, _loose) = (false, true);
+        if (_free) (_free, _loose, _went) = (false, true, StorePose.Square(_toYaw ?? _yaw));
         if (_in >= 0.75f) Walk();
     });
     /// <summary>One comes in through the door, and walks freely from the beginning.</summary>
@@ -80,6 +80,9 @@ internal sealed class StoreScene : IDisposable
         if (!turns) return;
         var f = _plan.Faces[_plan.Places[_focus].Face];
         var way = _floor.Free(_at, f.Along) >= _floor.Free(_at, -f.Along) ? f.Along : -f.Along;
+        // On in the same direction as before, while there is anything left that way.
+        var before = new Vector3(MathF.Sin(_went), 0, MathF.Cos(_went));
+        if (Vector3.Dot(before, -way) > 0.9f && _floor.Free(_at, -way) >= 1.5f) way = -way;
         _toYaw = StorePose.Square(MathF.Atan2(way.X, way.Z));
     });
     /// <summary>Turns a quarter to the right, or to the left with less than 0.</summary>
@@ -88,6 +91,7 @@ internal sealed class StoreScene : IDisposable
     public float Heading => _heading;
     private volatile float _heading = MathF.PI;
     private float? _toYaw;
+    private float _went = MathF.PI; // The direction one walked in before one stepped up to a shelf.
     private bool _comes;
     /// <summary>Somebody who goes straight on with the arrows has come to a shelf.</summary>
     public event Action<int>? Met;
@@ -473,7 +477,7 @@ internal sealed class StoreScene : IDisposable
         moves += Spring(ref _hand, ref _handSpeed, _taken ? 1 : 0, 8.5f, t) + Spring(ref _turned, ref _turnSpeed, _taken ? _turn : MathF.Tau * MathF.Round(_turned / MathF.Tau), 9, t);
         if (!_taken && _hand < 0.002f && _held >= 0) { (_hand, _handSpeed, _held, _front, _turned, _turnSpeed) = (0, 0, -1, false, 0, 0); for (var i = 0; i < 3; i++) _painter?.Held(i, null); }
         if (_front && _back < 1) { _back = Math.Min(1, _back + t / 0.25f); moves++; }
-        _dark = Soft(_hand) * 0.80f;
+        _dark = Soft(_hand) * 0.86f;
         if (_in < 1)
         {
             // One stands in the door for a moment before one goes in.

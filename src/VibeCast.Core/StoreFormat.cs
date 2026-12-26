@@ -19,7 +19,7 @@ public sealed record StoreFormat(StoreMedium Medium, float Wide, float High, flo
     /// <param name="young">It stands among the films for children, which came in soft white boxes.</param>
     public static StoreFormat Of(StoreTitle t, bool young)
     {
-        var f = All[(int)(t.Year switch { null => StoreMedium.Dvd, <= Tapes => young ? StoreMedium.Clamshell : StoreMedium.Vhs, <= Dvds => StoreMedium.Dvd, <= BluRays => StoreMedium.BluRay, _ => StoreMedium.UltraHd })];
+        var f = All[(int)(t.Year switch { null or <= 0 => StoreMedium.Dvd, <= Tapes => young ? StoreMedium.Clamshell : StoreMedium.Vhs, <= Dvds => StoreMedium.Dvd, <= BluRays => StoreMedium.BluRay, _ => StoreMedium.UltraHd })];
         // A series is a box with several of them.
         return t.Series ? f with { Deep = f.Tape ? f.Deep * 1.7f : f.Deep * 2.4f } : f;
     }

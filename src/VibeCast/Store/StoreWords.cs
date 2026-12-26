@@ -248,10 +248,10 @@ internal static class StoreWords
     });
 
     /// <summary>In the viewing room: what is on, and who has chosen it.</summary>
-    public static async Task<StorePainting> Showing(StoreTitle t, string? by, double scale)
+    public static async Task<StorePainting> Showing(StoreTitle t, string? by, string? part, double scale)
     {
         const int most = 1300;
-        FormattedText[] Lines() => [Text("Now showing", 27, Gold, bold: true, wide: most), Text(t.Name, 66, Colors.White, bold: true, wide: most), Text(by is null ? Facts(t) : $"Chosen by {by}", 27, Rgb(0xD8D3CB), wide: most)];
+        FormattedText[] Lines() => [Text("Now showing", 27, Gold, bold: true, wide: most), Text(t.Name, 66, Colors.White, bold: true, wide: most), Text(string.Join("  ·  ", new[] { part ?? (by is null ? Facts(t) : null), by is null ? null : $"Chosen by {by}" }.OfType<string>()), 27, Rgb(0xD8D3CB), wide: most)];
         var (wide, high) = (0.0, 0.0);
         await Paint(8, 8, _ => { var l = Lines(); (wide, high) = (l.Max(x => x.WidthIncludingTrailingWhitespace) + 8, l.Sum(x => x.Height) + 16); });
         return await Paint((int)Math.Ceiling(wide * scale), (int)Math.Ceiling(high * scale), d =>

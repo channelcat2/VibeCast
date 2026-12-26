@@ -255,6 +255,8 @@ internal sealed class StoreScreen : Screen
     {
         /// <summary>What begins the film. A guest waits for the one who has chosen it.</summary>
         public Action? Go;
+        /// <summary>Which episode it is.</summary>
+        public string? Part;
         public bool Open, Ends;
         public long OpenAt;
         public readonly TaskCompletionSource Dark = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -285,7 +287,7 @@ internal sealed class StoreScreen : Screen
             return true;
         }
         if (!_window.Settings.StoreShow || !_scene.Runs || (item is null ? !_taken : !Has(item))) return false;
-        Show(new(_at, null, all && _window.Together.Party is not null) { Go = go }, 0);
+        Show(new(_at, null, all && _window.Together.Party is not null) { Go = go, Part = item?.Type == "episode" ? item.DisplaySubtitle : null }, 0);
         if (item is not null) _window.Playback.Ready(_window.Server, item);
         return true;
     }
@@ -302,7 +304,7 @@ internal sealed class StoreScreen : Screen
 
         async void Now()
         {
-            var words = await StoreWords.Showing(Title(stage.Place), stage.All ? stage.By ?? _window.Together.Who(_window.Together.Me)?.Name : null, Math.Max(_scale, 0.3));
+            var words = await StoreWords.Showing(Title(stage.Place), stage.All ? stage.By ?? _window.Together.Who(_window.Together.Me)?.Name : null, stage.Part, Math.Max(_scale, 0.3));
             if (_stage == stage) _scene?.Say(StoreText.Show, words);
         }
         async void Menu()

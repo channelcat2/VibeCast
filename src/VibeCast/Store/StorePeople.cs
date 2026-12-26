@@ -84,7 +84,7 @@ internal sealed class StorePeople(StorePlan plan, StoreFloor floor)
             Aim(w, mine);
             Walk(w, t);
             var far = Vector2.Distance(new(w.At.X, w.At.Z), new(eye.X, eye.Z));
-            w.Close += ((w.Roams && far < 0.75f ? 0 : 1) - w.Close) * (1 - MathF.Exp(-9 * t));
+            w.Close += ((w.Roams && far < 0.95f ? 0 : 1) - w.Close) * (1 - MathF.Exp(-9 * t));
             w.Hand += ((w.Of.Held && w.Way.Count == 0 ? 1 : 0) - w.Hand) * (1 - MathF.Exp(-9 * t));
             Turn(w, t);
             if (!w.Figure.Take(w.Who, _alive)) { w.Seen = 0; continue; }
@@ -115,7 +115,7 @@ internal sealed class StorePeople(StorePlan plan, StoreFloor floor)
         if (w.Of.Place < 0 || w.Of.Place >= plan.Places.Count) return;
         var p = plan.Places[w.Of.Place];
         // Only when they go to another box, or when they are in the way. Nobody steps aside at each small step of others.
-        float? before = mine >= 0 && plan.Places[mine].Face == p.Face ? plan.AlongOf(plan.Places[mine]) : null;
+        float? before = mine >= 0 && plan.Places[mine].Face == p.Face ? plan.Mine(plan.Places[mine]) : null;
         if (w.Bound == w.Of.Place && !(before is { } b && Math.Abs(plan.AlongOf(p.Face, w.Goal) - b) < StorePlan.Clear - 0.18f)) return;
         var others = _all.Where(o => o != w && o.Bound >= 0 && plan.Places[o.Bound].Face == p.Face).Select(o => plan.AlongOf(p.Face, o.Goal)).ToList();
         // Whoever comes in is seen coming through the door.
