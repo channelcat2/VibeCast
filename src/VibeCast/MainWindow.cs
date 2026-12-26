@@ -1515,7 +1515,7 @@ public sealed partial class MainWindow : Window, IShell
     internal PlanesScreen? Flight => _atHome && !_playback.Active && !_web.Active && !_home.Covering ? _home.Sheet as PlanesScreen : null;
 
     /// <summary>The apps that find something to watch. They have large cards in a row of the home page, under Continue watching, and need nothing else than a line here.</summary>
-    internal IReadOnlyList<PluginApp> DoorApps => _doorApps ??= [new(DiscoverScreen.AppId, DiscoverScreen.Card, () => new DiscoverScreen(this)), new(StoreScreen.AppId, StoreScreen.Card, () => new StoreScreen(this)) { Follow = (page, sees) => page is StoreScreen store && store.Follow(sees) }, new(CableScreen.AppId, CableScreen.Card, () => new CableScreen(this))];
+    internal IReadOnlyList<PluginApp> DoorApps => _doorApps ??= [new(DiscoverScreen.AppId, DiscoverScreen.Card, () => new DiscoverScreen(this)), new(FairScreen.AppId, FairScreen.Card, () => new FairScreen(this)), new(StoreScreen.AppId, StoreScreen.Card, () => new StoreScreen(this)) { Follow = (page, sees) => page is StoreScreen store && store.Follow(sees) }, new(CableScreen.AppId, CableScreen.Card, () => new CableScreen(this))];
     private IReadOnlyList<PluginApp>? _doorApps;
 
     /// <summary>The arcade, which the theme of that name has a button for. It has no card of its own.</summary>

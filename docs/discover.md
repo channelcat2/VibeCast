@@ -17,7 +17,7 @@ Left and Right choose how you want to find something, and the posters behind sho
 | **More like this** | One title in the middle, and around it others with what they have in common. OK makes one of them the middle, and so on. Up, or typing on a keyboard, searches for a title to start with. |
 | **Anime** | New episodes and seasons, picks that go with what you watched, and what fans say and recommend. See [Anime](#anime). |
 | **Surprise me** | One press, one title. Right gives another. |
-| **Play for it** | Card packs and carnival games, and what you win is what you watch. See [Play for it](#play-for-it). |
+| **Play for it** | Card packs, crane machines and carnival games, and what you win is what you watch. It has its own card on the home page too. See [Play for it](#play-for-it). |
 
 OK on a title opens its page, which says where you can watch it. Play/Pause, P or X on a controller shows more like the title in focus in most of the ways, and **More like this** in the menu does so in all of them. The line at the bottom says what the buttons do.
 
@@ -57,7 +57,7 @@ Scores, reviews and recommendations come from [AniList](https://anilist.co). Adu
 
 ## Play for it
 
-**Play for it** lets a game decide what you watch. The cards turning at the top are what can be won, from common to legendary. The better known and better rated a title is, the rarer its card.
+**Play for it** lets a game decide what you watch. Its card is on the home page, right beside Discover. The cards turning at the top are what can be won, from common to legendary. The better known and better rated a title is, the rarer its card.
 
 The first row is what you play for: a mix for you, films, series, YouTube videos, titles from your own Plex, or something scary, funny or cozy. **Ask for anything…** takes your own words, such as "funny films from the eighties" or "cooking videos". On this page you can also hold the microphone button of your remote and say it.
 

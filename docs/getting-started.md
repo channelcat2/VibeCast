@@ -9,7 +9,7 @@ description: Find your way around the home page, search everything, and switch b
 
 Left and Right choose an app, and OK opens it. Steam, Xbox games and Retro games, once you add them, have a row of their own below the other apps. Down leads there, and then to what you were watching in Plex, where OK continues from where you stopped. Up leads to Search, to the settings, a round button beside your icon, and to your own icon, which opens the [quick menu](#the-quick-menu). It has a bell on it while an invitation to a [party](server.md) is waiting.
 
-Below that is **[Discover](discover.md)**, an app for finding something new to watch. Further down are rows of films and series that are trending, new, coming soon or most watchlisted, and those recommended for you, based on what you watched lately. They need only your Plex sign-in. **From your Plex** suggests titles from your own library.
+Below that is **[Discover](discover.md)**, an app for finding something new to watch. Beside it is [Play for it](discover.md#play-for-it), where you play games to win what to watch. Further down are rows of films and series that are trending, new, coming soon or most watchlisted, and those recommended for you, based on what you watched lately. They need only your Plex sign-in. **From your Plex** suggests titles from your own library.
 
 ### Arrange it
 

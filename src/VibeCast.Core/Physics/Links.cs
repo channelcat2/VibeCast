@@ -120,7 +120,9 @@ public sealed class Hinge : Link
         {
             var most = Strength * h;
             var was = _jm;
-            _jm = Math.Clamp(was - _mx * (Now() - Wish), -most, most);
+            // It slows down before a stop. One that pushes on against it wins in the end, a little in each step, and turns right through.
+            var wish = Math.Clamp(Wish, (Least - angle) * 120, (Most - angle) * 120);
+            _jm = Math.Clamp(was - _mx * (Now() - wish), -most, most);
             Spin(_x * (_jm - was));
         }
         {

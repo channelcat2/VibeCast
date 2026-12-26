@@ -42,8 +42,8 @@ internal sealed class FairScreen : Screen, ITakesSpeech
     private static readonly List<Prize> Winnings = []; // Until VibeCast closes.
 
     private readonly MainWindow _window;
-    private readonly FairPrizes _find;
-    private readonly Action<int> _open;
+    private FairPrizes? _find; // Null until the titles are there.
+    private Action<int> _open = _ => { };
     private readonly Grid _wide = new() { Background = Brushes.Transparent };
     private readonly FairView _view;
     private readonly StackPanel _hub = new() { VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Center, Margin = new(0, 0, 0, 44) };
@@ -76,10 +76,18 @@ internal sealed class FairScreen : Screen, ITakesSpeech
     private Point _down;
     private bool _pressed, _pulls;
 
+    public const string AppId = "fair";
+    public static readonly Look Card = new("Play for it", "Win what you watch, in fun games", Look.Rgb(0x1C0A33), Look.Rgb(0xE8408F), Look.Rgb(0xFFB23D), [(FairWay.Ticket, 1)]);
+
+    /// <summary>From its card on the home page: it finds out by itself what there is and what somebody likes.</summary>
+    public FairScreen(MainWindow window) : this(window, null, null) => Load();
+
+    /// <param name="finds">From Discover, which has them already.</param>
     /// <param name="open">Opens the page of a title of Discover.</param>
-    public FairScreen(MainWindow window, Finds finds, Taste taste, Action<int> open)
+    public FairScreen(MainWindow window, (Finds Finds, Taste Taste)? finds, Action<int>? open)
     {
-        (_window, _open, _find) = (window, open, new(window, finds, taste));
+        _window = window;
+        if (finds is { } f) (_open, _find) = (open!, new(window, f.Finds, f.Taste));
         Background = new SolidColorBrush(Color.FromRgb(8, 6, 18));
         Toys.ReadyForFair();
         _view = new() { Scale = () => _window.UiScale * _window.Dpi, Scene = _ring };
@@ -129,6 +137,21 @@ internal sealed class FairScreen : Screen, ITakesSpeech
         Run();
     }
 
+    private async void Load()
+    {
+        var finds = await Task.Run(() => new Finds(Atlas.Shipped));
+        if (_closed) return;
+        var taste = new Taste(finds.Atlas);
+        // The first selection should already go with what was watched. A server that takes its time only counts for the next one.
+        await Task.WhenAny(DiscoverScreen.LearnAsync(_window, finds, taste, () => _closed), Task.Delay(1500));
+        if (_closed) return;
+        (_open, _find) = (t => DiscoverScreen.Open(_window, finds, t), new(_window, finds, taste));
+        Options();
+        if (_early is { } said) { _early = null; Ask(said); } else Refill(_asked);
+    }
+    private string? _early; // What somebody said before the titles were there.
+    private bool _asked;
+
     private static TextBlock Centred(TextBlock t) { (t.HorizontalAlignment, t.TextAlignment) = (HorizontalAlignment.Center, TextAlignment.Center); return t; }
 
     protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
@@ -164,6 +187,7 @@ internal sealed class FairScreen : Screen, ITakesSpeech
     private void Ask(string said)
     {
         if (string.IsNullOrWhiteSpace(said) || _closed) return;
+        if (_find is null) { _early = said; return; }
         if (_at != At.Hub) Hub();
         _shuffle = Random.Shared.Next();
         _wish = _find.Read(said);
@@ -186,14 +210,15 @@ internal sealed class FairScreen : Screen, ITakesSpeech
         _look.Cancel();
         var ct = (_look = new()).Token;
         var turn = ++_filled;
-        var helps = asked && _window.Settings.FairHelp && _find.HasHelp && _wish.Kind != PrizeKind.Video;
+        if (_find is not { } find) { (_asked, _filling) = (asked, true); Sub(_said = "Loading…"); return; }
+        var helps = asked && _window.Settings.FairHelp && find.HasHelp && _wish.Kind != PrizeKind.Video;
         _filling = true;
         About("Loading…");
         for (var step = 0; step < (helps ? 2 : 1); step++)
         {
             try
             {
-                var (prizes, helped, wrong) = await _find.FillAsync(_wish, _shuffle, step == 1, ct);
+                var (prizes, helped, wrong) = await find.FillAsync(_wish, _shuffle, step == 1, ct);
                 if (_closed || turn != _filled) return;
                 if (step == 1 && !helped) { Told(); break; } // Then what is there stays.
                 _filling = false;
@@ -332,7 +357,7 @@ internal sealed class FairScreen : Screen, ITakesSpeech
             else
             {
                 var wish = kind.Id == Tube.Id ? kind.Wish with { Words = Clips[Random.Shared.Next(Clips.Length)] } : kind.Wish;
-                (all, _, wrong) = await _find.FillAsync(wish, Random.Shared.Next(), false, ct);
+                (all, _, wrong) = await _find!.FillAsync(wish, Random.Shared.Next(), false, ct);
             }
         }
         catch (OperationCanceledException) { return; }
@@ -456,7 +481,7 @@ internal sealed class FairScreen : Screen, ITakesSpeech
         _options.Clear();
         _options.Add(_players == 1 ? "Players: 1" : $"Players: {_players}, taking turns", () => { _players = _players % 6 + 1; Options(); }, 21);
         _options.Add("New mix", () => { if (_wish.Id == "videos") Choose(_wish); else { _shuffle = Random.Shared.Next(); Refill(true); } }, 21);
-        if (_find.HasHelp) _options.Add(_window.Settings.FairHelp ? "Assistant picks: On" : "Assistant picks: Off", () => { _window.Settings.FairHelp = !_window.Settings.FairHelp; _window.Settings.Save(); Options(); if (_window.Settings.FairHelp) Refill(true); }, 21);
+        if (_find?.HasHelp == true) _options.Add(_window.Settings.FairHelp ? "Assistant picks: On" : "Assistant picks: Off", () => { _window.Settings.FairHelp = !_window.Settings.FairHelp; _window.Settings.Save(); Options(); if (_window.Settings.FairHelp) Refill(true); }, 21);
         _options.Add($"Crane: {(_machine is { } m ? CraneLook.Of(m).Name : "Another each time")}", () => { _machine = _machine is { } was ? CraneLook.All.SkipWhile(l => l.Kind != was).Skip(1).FirstOrDefault()?.Kind : CraneLook.All[0].Kind; Options(); Row(2); }, 21);
         if (Winnings.Count > 0) _options.Add("Winnings", ShowWinnings, 21);
         _options.Focus(at);
@@ -479,8 +504,8 @@ internal sealed class FairScreen : Screen, ITakesSpeech
         {
             0 => "What do you want to win? Or hold the microphone button and say it.",
             2 when _options.Index == 0 => "Everyone takes a turn and keeps one. Then you choose between those.",
-            2 when _find.HasHelp && _options.Index == 2 => "The assistant adds titles that fit what you ask for.",
-            2 when _options.Index == (_find.HasHelp ? 3 : 2) => _machine is { } m ? CraneLook.Of(m).How : "The machine for Crane games.",
+            2 when _find?.HasHelp == true && _options.Index == 2 => "The assistant adds titles that fit what you ask for.",
+            2 when _options.Index == (_find?.HasHelp == true ? 3 : 2) => _machine is { } m ? CraneLook.Of(m).How : "The machine for Crane games.",
             2 => " ",
             _ => Toys0[_pick].About,
         };
@@ -610,7 +635,7 @@ internal sealed class FairScreen : Screen, ITakesSpeech
         if (_at != At.Hub) yield return new("Other games", Hub) { Icon = MenuIcons.Previous };
     }
 
-    internal Browsing Looks() => new(DiscoverScreen.AppId) { Name = "Discover", Title = _on?.Name ?? (_at == At.Hub ? "Play for it" : _toy.Name), Detail = "Play for it" };
+    internal Browsing Looks() => new(AppId) { Name = Card.Name, Title = _on?.Name ?? (_at == At.Hub ? Card.Name : _toy.Name), Detail = Card.Name };
 
     // ---- Coming and going ----
 
@@ -681,6 +706,7 @@ internal sealed class FairScreen : Screen, ITakesSpeech
         if (Toys0.FirstOrDefault(t => t.Id == arg) is { } toy) { Hub(); Play(toy); }
         else if (arg.StartsWith("trial ", StringComparison.Ordinal)) return Trial(arg[6..], _prizes);
         else if (arg == "hub") Hub();
+        else if (arg.StartsWith("door ", StringComparison.Ordinal)) _ = DoorScene.Save(System.IO.Path.Combine(Settings.Folder, arg[5..]));
         else if (arg == "won") Won([.. _prizes.OrderByDescending(p => p.Rarity).Take(5).Select((p, i) => (p, Pose3.Of(new(i - 2, 0, -5))))]);
         else if (arg.StartsWith("ask ", StringComparison.Ordinal)) Ask(arg[4..]);
         else if (arg.StartsWith("point ", StringComparison.Ordinal)) { var v = arg[6..].Split(' ').Select(s => float.Parse(s, System.Globalization.CultureInfo.InvariantCulture)).ToArray(); Do(s => s.Point(new(v[0], v[1]))); }
