@@ -215,13 +215,13 @@ public sealed class PopupMenu
     internal void Warm(Func<IReadOnlyList<BarSection>> bar, Func<IReadOnlyList<BarSection>> film)
     {
         if (IsOpen || _low is not null) return;
-        var low = LowWindow();
-        _barBox.Child = new QuickBar(bar, null, _ => { }, BarWide);
         var turn = ++_turn;
-        low.ShowAt(new Point(-32000, 0), _window.ViewSize.Width, QuickBar.Tall * _window.UiScale, _window.UiScale);
+        LowWindow().ShowAt(new Point(-32000, 0), _window.ViewSize.Width, QuickBar.Tall * _window.UiScale, _window.UiScale);
         _ = Cool();
         async Task Cool()
         {
+            QuickBar? home = null;
+            if (!await Step(() => home = new QuickBar(bar, null, _ => { }, BarWide)) || !await Step(() => _barBox.Child = home)) return;
             await Task.Delay(Settle);
             await Calm();
             // What comes up in it later, one thing at a time, so that whoever moves about on the page meanwhile notices nothing. None of it may make a sound.
@@ -243,13 +243,18 @@ public sealed class PopupMenu
                 },
                 () => list.Focus(2),
             })
-            {
-                await _window.Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
-                if (turn != _turn || IsOpen) return;
-                step();
-                await Task.Delay(120);
-            }
+                if (!await Step(step)) return;
             if (turn == _turn && !IsOpen) Vanish();
+        }
+
+        // False when somebody opened it meanwhile.
+        async Task<bool> Step(Action what)
+        {
+            await _window.Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            if (turn != _turn || IsOpen) return false;
+            what();
+            await Task.Delay(60);
+            return true;
         }
     }
 

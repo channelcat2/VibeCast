@@ -144,7 +144,7 @@ internal sealed class Finder(MainWindow window) : IGuide
             if (window.Playback is { Active: true, Item: { } film } play)
             {
                 (at, length) = (TimeSpan.FromMilliseconds(play.Time.At), TimeSpan.FromMilliseconds(play.Time.Length));
-                return new("Plex", NameOf(film), film.Summary, true, at, length);
+                return new(window.Tv.Said is null ? "Plex" : CableScreen.Card.Name, NameOf(film), film.Summary, true, at, length);
             }
             if (window.Web.App is { } app)
             {
@@ -152,13 +152,17 @@ internal sealed class Finder(MainWindow window) : IGuide
                 if (on is not null) (at, length) = (TimeSpan.FromMilliseconds(Math.Max(0, on.Player.At)), TimeSpan.FromMilliseconds(Math.Max(0, on.Length)));
                 return new(app.Name, on?.Title, null, on is not null, at, length);
             }
-            var name = window.AtHome ? "Home" : window.AppOfPlugin?.Look.Name ?? "Plex";
+            var name = window.AtHome ? "Home" : window.Page is SearchScreen ? "Search" : window.AppOfPlugin?.Look.Name ?? "Plex"; // The search looks everywhere.
             if (window.Page is TitleScreen { Shown: { } item }) return new(name, NameOf(item), item.Summary, false, at, length);
             if (window.Page is FoundScreen { Shown: ({ Length: > 0 } title, var text) }) return new(name, title, text, false, at, length);
-            // An app of a plugin says what it shows for those who follow along in a party.
-            var browses = window.AtHome || window.AppOfPlugin is null ? null : window.Link.Said;
-            return new(name, browses?.Title, null, window.InGame, at, length);
+            return new(name, Browses is { Title: { } focus } b && focus != name && focus != b.Detail ? focus : null, null, window.InGame, at, length);
     }
+
+    /// <summary>What is in focus on a page of its own, such as a title of Discover or a program of a channel. An app of a plugin says it for those who follow along in a party.</summary>
+    private Browsing? Browses => window.AtHome ? null : window.Page switch
+    {
+        DiscoverScreen p => p.Looks(), AnimeScreen p => p.Looks(), AnimeTitleScreen p => p.Looks(), CableScreen p => p.Looks(), _ => window.AppOfPlugin is null ? null : window.Link.Said,
+    };
 
     public async Task<ScreenStory> Story(CancellationToken ct = default)
     {
@@ -173,7 +177,7 @@ internal sealed class Finder(MainWindow window) : IGuide
             var (whole, lines) = await window.Web.Said();
             return new() { Detail = on.Detail, Whole = whole, Lines = [.. lines.Select(l => (l.At, l.Text))] };
         }
-        return window.Page is TitleScreen { Shown: { } item } ? Of(item) : ScreenStory.None;
+        return window.Page is TitleScreen { Shown: { } item } ? Of(item) : Browses is { Detail: { Length: > 0 } detail } ? new() { Detail = detail } : ScreenStory.None;
 
         static ScreenStory Of(PlexItem i) => new()
         {

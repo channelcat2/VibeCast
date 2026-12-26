@@ -622,7 +622,7 @@ internal sealed class RunningPlugin(PluginManifest manifest, PluginContext conte
     public void Provide<T>(T service) where T : class => _services.Add(service);
     public T? Get<T>() where T : class => all.Running.Where(r => manifest.Requires.ContainsKey(r.Manifest.Id)).SelectMany(r => r._services).OfType<T>().FirstOrDefault();
 
-    IReadOnlyList<VideoFilter> IPluginHost.Filters => all.Filters;
+    IReadOnlyList<VideoFilter> IPluginHost.Filters => [.. all.Filters.Where(f => !f.VideosOnly)];
     private Action? _filtersChanged;
     public event Action? FiltersChanged
     {
