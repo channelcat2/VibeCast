@@ -75,7 +75,7 @@ float3 Around(float3 p, float3 d, float rough)
 {
     float3 half3 = float3(Inside.x, Inside.y, Inside.z) * 0.5;
     float3 at = p - float3(0, half3.y, 0);
-    float3 t = (sign(d) * half3 - at) / (abs(d) < 1e-4 ? 1e-4 : d);
+    float3 t = (sign(d) * half3 - at) / (abs(d) < 1e-4 ? (d < 0 ? -1e-4 : 1e-4) : d);
     float far = max(min(t.x, min(t.y, t.z)), 0);
     float3 q = (at + d * far) / half3; // On the box, from -1 to 1.
     float e = 0.03 + rough * 0.55;
@@ -442,6 +442,125 @@ Skin Boxed(Solid i, Thing t, inout float3 n)
     return s;
 }
 
+/// What only the cabinets have: their lacquer, and the parts on their front.
+Skin Fitted(int paint, Solid i, Thing t, Skin s)
+{
+    switch (paint)
+    {
+        case 17: // Lacquer with flakes of metal in it, and a picture on the large front.
+        {
+            s.Colour = Body.rgb; s.Rough = 0.30; s.Clear = 1;
+            float3 whole = t.Half.xyz + t.Half.w;
+            float near = saturate(1.4 - fwidth(i.P.x) * 1000);
+            s.Colour *= 1 + (Hash(floor(i.P * 1800)) - 0.5) * 0.35 * near;
+            bool wide = i.OwnN.z > 0.5 && min(whole.x * 0.5, whole.y) > 0.12;
+            bool beside = abs(i.OwnN.x) > 0.5 && whole.y > 0.25;
+            if (!wide && !beside) break;
+            float2 q = wide ? i.Own.xy / whole.x : float2(i.Own.z, i.Own.y) / whole.z;
+            float up = saturate(i.Own.y / whole.y * 0.5 + 0.5), aa = fwidth(q.x) + 1e-4;
+            float3 a = Lin(sqrt(GlowA.rgb)), b = GlowB.rgb;
+            s.Colour = lerp(s.Colour * 0.55, s.Colour, up);
+            // Bands that swing across it.
+            for (int k = 0; k < 3; k++)
+            {
+                float y = q.y + 0.55 - k * 0.20 - 0.26 * sin(q.x * 1.7 + 0.5 + k * 0.35);
+                s.Colour = lerp(s.Colour, k == 1 ? b * 0.85 : lerp(a, 1, 0.15) * 0.75, saturate((0.062 - 0.012 * k - abs(y)) / aa + 0.5) * 0.85);
+            }
+            // Stars of several sizes above them.
+            float2 g = q * 4.2; float2 id = floor(g), f = frac(g) - 0.5;
+            float r = Hash(float3(id, 3 + Inside.w));
+            f -= (float2(r, frac(r * 7.7)) - 0.5) * 0.4;
+            float ang = atan2(f.y, f.x) + r * 6, size = 0.10 + 0.16 * frac(r * 13.1);
+            float star = length(f) - size * (0.60 + 0.40 * pow(0.5 + 0.5 * cos(ang * 5), 1.6));
+            s.Colour = lerp(s.Colour, lerp(b, 1, 0.45) * 0.9, saturate(-star / (aa * 4.2) + 0.5) * step(0.45, r) * smoothstep(0.45, 0.6, up));
+            break;
+        }
+        case 32: // Bulbs: every third is bright, and they run.
+        {
+            float on = frac((t.More.y - Eye.w * (Fur.y > 0.05 ? 14 : 5)) / 3);
+            on = smoothstep(0.75, 0.4, on);
+            s.Colour = float3(0.9, 0.7, 0.4); s.Rough = 0.25; s.Clear = 1;
+            s.Glow = float3(1.0, 0.72, 0.34) * (0.35 + 4.2 * on); break;
+        }
+        case 33: // Two figures of seven bars each.
+        {
+            s.Colour = 0.006; s.Clear = 1; s.Rough = 0.3;
+            if (i.OwnN.z < 0.5) break;
+            float2 q = float2(i.Own.x / (t.Half.x + t.Half.w), i.Own.y / (t.Half.y + t.Half.w));
+            int value = (int)round(t.More.x), digit = q.x < 0 ? (value < 0 ? -1 : value / 10) : (value < 0 ? -1 : value % 10);
+            q.x = (q.x + (q.x < 0 ? 0.5 : -0.5)) * 2;
+            q.x = q.x * 0.95 - q.y * 0.10;
+            uint bars[11] = { 0x77, 0x24, 0x5D, 0x6D, 0x2E, 0x6B, 0x7B, 0x25, 0x7F, 0x6F, 0x08 };
+            uint lit = bars[digit < 0 ? 10 : digit];
+            float2 h = abs(q);
+            float across = 0, bar[7];
+            float sx = smoothstep(0.52, 0.44, h.x), th = 0.13;
+            bar[0] = sx * smoothstep(th, th - 0.05, abs(q.y - 0.78)); bar[3] = sx * smoothstep(th, th - 0.05, abs(q.y)); bar[6] = sx * smoothstep(th, th - 0.05, abs(q.y + 0.78));
+            float hi = smoothstep(0.06, 0.12, q.y) * smoothstep(0.76, 0.70, q.y), lo = smoothstep(0.06, 0.12, -q.y) * smoothstep(0.76, 0.70, -q.y);
+            float l = smoothstep(0.14, 0.08, abs(q.x + 0.52)), r = smoothstep(0.14, 0.08, abs(q.x - 0.52));
+            bar[1] = l * hi; bar[2] = r * hi; bar[4] = l * lo; bar[5] = r * lo;
+            for (int k = 0; k < 7; k++) across += bar[k] * ((lit >> k & 1) ? 1 : 0.02);
+            s.Glow = float3(1.0, 0.10, 0.05) * across * 3.2; break;
+        }
+        case 34: // The door for coins: two slots that glow, a lock, and the cups below.
+        {
+            s.Colour = float3(0.035, 0.035, 0.040) * (0.85 + 0.3 * Noise(i.Own * 1400)); s.Rough = 0.42; s.Clear = 0.35;
+            if (i.OwnN.z < 0.5) break;
+            float2 q = i.Own.xy / (t.Half.x + t.Half.w);
+            float tall = (t.Half.y + t.Half.w) / (t.Half.x + t.Half.w), aa = fwidth(q.x) + 1e-4;
+            float2 m = float2(abs(q.x) - 0.46, q.y - tall * 0.36), e = abs(m) - float2(0.25, 0.27);
+            float plate = saturate(-max(e.x, e.y) / aa + 0.5);
+            float3 lamp = lerp(float3(1.0, 0.16, 0.05), 1, 0.05) * (1.5 + 0.7 * sin(Eye.w * 3 + (q.x > 0 ? 1.6 : 0)));
+            float slot = saturate(-max(abs(m.x) - 0.022, abs(m.y) - 0.15) / aa + 0.5);
+            s.Glow = lamp * plate * (1 - slot) * (0.55 + 0.45 * saturate(1 - length(m) * 2.4));
+            s.Colour = lerp(s.Colour, 0.002, slot);
+            float frame = saturate((0.028 - abs(max(e.x, e.y) - 0.03)) / aa + 0.5);
+            m = float2(abs(q.x) - 0.46, q.y + tall * 0.46); e = abs(m) - float2(0.24, 0.24);
+            float cup = saturate(-max(e.x, e.y) / aa + 0.5);
+            s.Colour = lerp(s.Colour, float3(0.006, 0.006, 0.008) + 0.10 * saturate(-m.y * 3 - 0.3), cup);
+            frame = max(frame, saturate((0.024 - abs(max(e.x, e.y) - 0.025)) / aa + 0.5));
+            float lock1 = saturate((0.085 - length(q - float2(0, -tall * 0.04))) / aa + 0.5);
+            float key = saturate(-max(abs(q.x) - 0.012, abs(q.y + tall * 0.04) - 0.045) / aa + 0.5);
+            frame = max(frame, lock1 * (1 - key));
+            s.Colour = lerp(s.Colour, float3(0.72, 0.73, 0.76), frame); s.Metal = frame; s.Rough = lerp(s.Rough, 0.18, frame); break;
+        }
+        case 35: // A card that shows how it is played, in three small pictures.
+        {
+            s.Colour = float3(0.86, 0.84, 0.78); s.Rough = 0.5; s.Clear = 1;
+            if (i.OwnN.y < 0.5) break;
+            float2 q = float2(i.Own.x / (t.Half.x + t.Half.w), -i.Own.z / (t.Half.z + t.Half.w));
+            float aa = fwidth(q.x) + 1e-4;
+            float3 ink = Body.rgb * 0.8;
+            float edge = saturate((max(abs(q.x) - 0.95, abs(q.y) - 0.92)) / aa + 0.5) + step(0.52, q.y);
+            float2 c = float2((frac(q.x * 1.5 + 0.5) - 0.5) / 0.75, q.y + 0.22) * float2(1, 0.65);
+            float n1 = floor(q.x * 1.5 + 0.5);
+            float ring = saturate((0.020 - abs(length(c) - 0.27)) / aa + 0.5);
+            float2 k = n1 < -0.5 ? c : n1 < 0.5 ? c.yx * float2(-1, 1) : c;
+            float sign1 = n1 > 0.5 ? saturate((0.15 - length(c)) / aa + 0.5)
+                : saturate(-max(abs(k.x) - 0.15, abs(k.y) - 0.022) / aa + 0.5) + saturate(-max(abs(abs(k.x) - 0.12 + abs(k.y)) - 0.03, abs(k.y) - 0.09) / aa + 0.5);
+            s.Colour = lerp(s.Colour, ink, saturate(edge + ring + sign1));
+            // Lines of small print in the head.
+            float words = step(0.62, q.y) * step(abs(q.x), 0.62) * step(abs(frac((q.y - 0.62) * 6) - 0.5), 0.26) * step(0.25, Hash(float3(floor(q.x * 26), floor((q.y - 0.62) * 6), 2)));
+            s.Colour = lerp(s.Colour, 0.9, words); break;
+        }
+        case 36: // Small holes in black steel, with the loudspeaker behind them.
+        {
+            float2 g = i.Own.xy / 0.0085; g.x += frac(floor(g.y) * 0.5);
+            float hole = smoothstep(0.34, 0.26, length(frac(g) - 0.5)) * step(0.5, i.OwnN.z), far = saturate(fwidth(g.x) * 1.5 - 0.3);
+            s.Colour = lerp(0.055, 0.004, lerp(hole, 0.3, far)); s.Rough = 0.4; s.Metal = 0; s.Clear = 0.3 * (1 - hole); break;
+        }
+        case 37: // The flap where the prizes come out: smoked, with a lamp behind it.
+        {
+            float2 q = i.Own.xy / (t.Half.xy + t.Half.w);
+            s.Colour = 0.012; s.Rough = 0.25; s.Clear = 1;
+            s.Glow = lerp(GlowA.rgb, 1, 0.25) * (0.10 + 0.55 * exp(-dot(q - float2(0, 0.7), q - float2(0, 0.7)) * 1.6) + Fur.y * 1.5) * step(0.5, i.OwnN.z);
+            float edge = smoothstep(0.90, 0.93, max(abs(q.x), abs(q.y)));
+            s.Glow *= 1 - edge; s.Colour = lerp(s.Colour, 0.05, edge); break;
+        }
+    }
+    return s;
+}
+
 Skin Painted(Solid i, Thing t, inout float3 n)
 {
     Skin s = (Skin)0;
@@ -450,6 +569,7 @@ Skin Painted(Solid i, Thing t, inout float3 n)
     s.Colour = t.Colour.rgb;
     s.Rough = 0.4;
     s.Clear = 0;
+    if (paint == 17 || paint > 31) return Fitted(paint, i, t, s);
     switch (paint)
     {
         case 1: s.Colour = float3(0.90, 0.91, 0.93); s.Metal = 1; s.Rough = 0.10; break;
@@ -468,7 +588,6 @@ Skin Painted(Solid i, Thing t, inout float3 n)
         case 14: s.Colour = 0.1; s.Glow = float3(1.0, 0.85, 0.45) * (1.5 + 2.5 * Fur.y + 1.2 * t.More.y); break;
         case 15: s.Colour = float3(0.95, 0.27, 0.03); s.Rough = 0.35; s.Clear = 1; break;
         case 16: s.Colour = float3(0.30, 0.10, 0.62); s.Rough = 0.35; s.Clear = 1; break;
-        case 17: s.Colour = Body.rgb; s.Rough = 0.30; s.Clear = 1; break;
         case 18: s.Colour = GlowA.rgb * 0.2; s.Glow = (GlowA.rgb + 0.10) * (2.6 + 3 * Fur.y * (0.5 + 0.5 * sin(Eye.w * 18 + i.P.y * 30))); break;
         case 19: s.Colour = GlowB.rgb * 0.2; s.Glow = (GlowB.rgb + 0.10) * (2.6 + 3 * Fur.y * (0.5 + 0.5 * sin(Eye.w * 18 + i.P.y * 30 + 3))); break;
         case 20: s.Colour = Wallpaper(i.P, GlowB.w); s.Rough = 0.75; s.Glow = s.Colour * 0.28; break;

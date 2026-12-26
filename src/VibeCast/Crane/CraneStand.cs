@@ -11,11 +11,11 @@ internal sealed record CraneLook(CraneKind Kind, string Name, string How, bool S
 {
     public static readonly CraneLook[] All =
     [
-        new(CraneKind.Classic, "Cuddle Claw", "Hang the claw over a toy and drop it.", false, 0xE8294B, 0xFF3D7F, 0xFFB02E, 0),
+        new(CraneKind.Classic, "Cuddle Claw", "Hang the claw over a prize and drop it.", false, 0xE8294B, 0xFF3D7F, 0xFFB02E, 0),
         new(CraneKind.Bridge, "Bridge Walk", "The box is too heavy to carry. Lift one end after the other until it falls between the bars.", true, 0x2A3FA8, 0x2FB8FF, 0x8A5CFF, 2),
         new(CraneKind.Capsules, "Capsule Rush", "Scoop a capsule out of the pile.", false, 0xF2A516, 0xFFB72B, 0xFF4FA0, 1),
         new(CraneKind.Rings, "Ring Pull", "Put a prong through the ring and pull the box over the edge.", true, 0x0F8F78, 0x25E0B0, 0x2F9BFF, 3),
-        new(CraneKind.Jumbo, "Big Hug", "Huge toys and a huge claw.", false, 0x7A34C9, 0xB45CFF, 0xFF5CB8, 0),
+        new(CraneKind.Jumbo, "Big Hug", "Huge prizes and a huge claw.", false, 0x7A34C9, 0xB45CFF, 0xFF5CB8, 0),
         new(CraneKind.Tower, "Tumble Tower", "Pull at the right spot. All that comes down in front is yours.", true, 0xD9480F, 0xFF7A2B, 0xFFD23C, 1),
         new(CraneKind.Takoyaki, "Takoyaki Drop", "Drop a ball into a golden hollow. Blue ones give you another ball.", true, 0xB81D24, 0xFF4B33, 0xFFC23C, 2),
         new(CraneKind.Sweets, "Sweet Push", "Drop candy on the moving shelf and push the prizes over the edge.", false, 0xE0559B, 0xFF6FB5, 0x62D9FF, 1),
@@ -27,7 +27,7 @@ internal sealed record CraneLook(CraneKind Kind, string Name, string How, bool S
 internal sealed class CraneStand(CraneGame game, float x, int number)
 {
     private static readonly Vector3 White = Vector3.One;
-    private const int Body = 17, LampA = 18, LampB = 19, Paper = 20, Sign = 21, Panel = 22, Glowing = 23, Sweet = 24, Dough = 25, Cover = 26, Plate = 27, Pit = 28, Dome = 29, Cased = 31, Glass = 30;
+    private const int Body = 17, LampA = 18, LampB = 19, Paper = 20, Sign = 21, Panel = 22, Glowing = 23, Sweet = 24, Dough = 25, Cover = 26, Plate = 27, Pit = 28, Dome = 29, Cased = 31, Glass = 30, Bulb = 32, Digits = 33, Coins = 34, Card = 35, Grille = 36, Flap = 37;
 
     public CraneGame Game => game;
     public CraneLook Look { get; } = CraneLook.Of(game.Kind);
@@ -62,6 +62,97 @@ internal sealed class CraneStand(CraneGame game, float x, int number)
     private Vector3 _desk;
     private Quaternion _tilt;
 
+    /// <summary>With its bulbs, its mascot and all small parts. A slow graphics card does without.</summary>
+    public bool Rich { get; set; } = true;
+    private readonly List<CraneShape> _more = [], _moreRods = [];
+    private float _roof, _signAt;
+    /// <summary>Who sits on the roof.</summary>
+    private int Mascot => Array.FindIndex(ToyModel.All, t => t.Id == game.Kind switch
+    {
+        CraneKind.Bridge => "dragon", CraneKind.Capsules => "chick", CraneKind.Rings => "axolotl", CraneKind.Jumbo => "whale", CraneKind.Tower => "dino", CraneKind.Takoyaki => "octopus", CraneKind.Sweets => "bunny", _ => "bear",
+    });
+
+    /// <summary>What makes a cabinet a rich one: bulbs around the sign, chrome around the glass, and all that is on its front.</summary>
+    private void Trim(float low, float ground, float front, float sh)
+    {
+        var (w, h, d, u) = (game.Size.X / 2, game.Size.Y, game.Size.Z / 2, Unit);
+        var post = 0.030f * u;
+        void Piece(Vector3 at, Vector3 half, float round, int paint, float more = -1, Quaternion? turn = null)
+        {
+            round = Math.Min(round, Math.Min(half.X, Math.Min(half.Y, half.Z)) * 0.98f);
+            _more.Add(CraneShape.Of(at, turn ?? Quaternion.Identity, half - new Vector3(round), round, White, paint, more));
+        }
+        void Bar(Vector3 a, Vector3 b, float r, int paint) => _moreRods.Add(CraneShape.Rod(a, b, r, White, paint));
+        // Bulbs that run around the sign, each in a socket of chrome.
+        var (bw, bh, bz) = (w + post * 2.4f, sh + 0.036f * u, front + post * 1.5f);
+        var (nx, ny) = ((int)MathF.Round(bw * 2 / (0.052f * u)), (int)MathF.Round(bh * 2 / (0.052f * u)));
+        var all = 2 * (nx + ny);
+        for (var i = 0; i < all; i++)
+        {
+            var (x, y) = i < nx ? (-1 + 2f * i / nx, 1f) : i < nx + ny ? (1f, 1 - 2f * (i - nx) / ny) : i < 2 * nx + ny ? (1 - 2f * (i - nx - ny) / nx, -1f) : (-1f, -1 + 2f * (i - 2 * nx - ny) / ny);
+            var at = new Vector3(x * bw, _signAt + y * bh, bz);
+            _moreRods.Add(CraneShape.Rod(at - new Vector3(0, 0, 0.010f * u), at - new Vector3(0, 0, 0.004f * u), 0.0125f * u, White, CranePaint.Gold));
+            _moreRods.Add(CraneShape.Rod(at, at, 0.0100f * u, White, Bulb) with { More = new(-1, i, 0, 0) });
+        }
+        // A step of gold for the one on the roof.
+        Piece(new(0, _roof + 0.012f * u, d * 0.45f), new(w * 0.72f, 0.012f * u, d * 0.42f), 0.008f * u, CranePaint.Gold);
+        Piece(new(0, _roof + 0.032f * u, d * 0.45f), new(w * 0.58f, 0.012f * u, d * 0.34f), 0.008f * u, Body);
+        // Chrome around the glass, with a bolt in each corner.
+        var (gw, z) = (w - 0.002f, front + post * 0.2f);
+        foreach (var gx in new[] { -1, 1 })
+        {
+            Bar(new(gx * gw, 0.004f, z), new(gx * gw, h - 0.012f, z), 0.0050f * u, CranePaint.Chrome);
+            foreach (var y in new[] { 0.02f, 0.5f, 0.98f }) { var at = new Vector3(gx * (w + post * 1.55f), y * h, front + post * 1.02f); Bar(at, at + new Vector3(0, 0, 0.002f * u), 0.0058f * u, CranePaint.Chrome); }
+        }
+        Bar(new(-gw, h - 0.018f * u, z), new(gw, h - 0.018f * u, z), 0.0050f * u, CranePaint.Chrome);
+        // The front below: where the coins go in, a card that says how it is played, the loudspeaker, and a plate against shoes.
+        var face = front + post - 0.006f;
+        var (mid, tall) = ((low + ground) / 2, (low - ground) / 2);
+        var side = w * 0.44f;
+        Piece(new(side, mid + tall * 0.10f, face), new(0.082f * u, Math.Min(0.150f * u, tall * 0.44f), 0.010f), 0.008f, CranePaint.Chrome);
+        Piece(new(side, mid + tall * 0.10f, face + 0.006f), new(0.075f * u, Math.Min(0.143f * u, tall * 0.42f), 0.008f), 0.005f, Coins);
+        Piece(new(-w + 0.135f * u, mid - tall * 0.50f, face), new(0.090f * u, 0.048f * u, 0.006f), 0.004f, Grille);
+        Piece(new(0, ground + 0.055f, face), new(w + post * 1.6f, 0.050f, 0.008f), 0.004f, CranePaint.Steel);
+        foreach (var gx in new[] { -1, 1 }) foreach (var gz in new[] { -1, 1 }) Bar(new(gx * w, ground + 0.004f, gz * d), new(gx * w, ground + 0.02f, gz * d), 0.028f * u, CranePaint.Rubber);
+        // The card lies on the desk, under glass, and rims of chrome go around the lever and the button.
+        var up = Vector3.Transform(Vector3.UnitY, _tilt);
+        Piece(_desk + new Vector3(0, 0, 0.012f * u) + up * 0.0205f * u, new(0.062f * u, 0.0012f, 0.040f * u), 0.0008f, Card, turn: _tilt);
+        foreach (var gx in new[] { -1, 1 }) Bar(_desk + new Vector3(gx * 0.16f * u, 0, 0) + up * 0.0005f * u, _desk + new Vector3(gx * 0.16f * u, 0, 0) + up * 0.0010f * u, (gx < 0 ? 0.0365f : 0.0405f) * u, CranePaint.Chrome);
+        // The clock stands behind it.
+        Piece(Clock - new Vector3(0, 0, 0.004f * u), new(0.046f * u, 0.024f * u, 0.010f * u), 0.006f * u, CranePaint.Black, turn: Leans);
+    }
+    private float High => Math.Min(0.34f, game.Size.X * 0.46f);
+    /// <summary>How high it is with the one on its roof, in the room.</summary>
+    public float Tall => Floor + (game.Size.Y + 0.14f * Unit + (game.Size.X + 0.12f * Unit) * 0.25f + High) * Scale;
+    private Vector3 Clock => _desk + new Vector3(0, 0.040f, -0.050f) * Unit;
+    private static readonly Quaternion Leans = Quaternion.CreateFromAxisAngle(Vector3.UnitX, -0.45f);
+
+    /// <summary>The seconds that are left, and the mascot in its light.</summary>
+    private void Lively()
+    {
+        var u = Unit;
+        Outside.Blocks.AddRange(_more);
+        Outside.Rods.AddRange(_moreRods);
+        var left = game.Stage == CraneStage.Steering && game.Left is { } l ? Math.Clamp((int)Math.Ceiling((double)l), 0, 99) : -1;
+        Outside.Blocks.Add(CraneShape.Of(Clock + Vector3.Transform(new(0, 0, 0.0065f * u), Leans), Leans, new Vector3(0.040f, 0.0185f, 0.0004f) * u, 0.0004f, White, Digits, left));
+        var time = Environment.TickCount64 % 1000000 * 0.001f;
+        var high = High;
+        var at = new Vector3(0, _roof + 0.043f * u + high / 2 + MathF.Abs(MathF.Sin(time * 2.1f + number)) * 0.012f * u, game.Size.Z * 0.225f);
+        var turn = Quaternion.CreateFromYawPitchRoll(MathF.Sin(time * 0.7f + number) * 0.30f, 0, MathF.Sin(time * 2.1f + number) * 0.035f);
+        Outside.Dolls[Mascot].Add(CraneShape.Of(at, turn, new(high, 0, 0), 0, White, 0) with { More = new(-1, 0, -1, 0) });
+        var glow = Vector3.Lerp(CraneShape.Lin(Look.B), White, 0.25f) * 0.55f;
+        var behind = at + new Vector3(0, 0, -game.Size.Z * 0.24f);
+        Outside.Sparks.Add(new() { X = new(0, 0, 0, behind.X), Y = new(0, 0, 0, behind.Y), Z = new(0, 0, 0, behind.Z), Half = new(high * 1.25f, high * 1.25f, 0, 0), Colour = new(glow, 1) });
+        // Two stars turn beside it.
+        foreach (var gx in new[] { -1, 1 })
+        {
+            var star = new Vector3(gx * game.Size.X * 0.39f, _roof + 0.095f * u, game.Size.Z * 0.225f);
+            Outside.Rods.Add(CraneShape.Rod(star - new Vector3(0, 0.09f * u, 0), star, 0.004f * u, White, CranePaint.Chrome));
+            var q = Quaternion.CreateFromYawPitchRoll(time * 1.4f * gx, 0, MathF.PI / 4);
+            foreach (var by in new[] { 0f, MathF.PI / 4 }) Outside.Blocks.Add(CraneShape.Of(star, Quaternion.CreateFromYawPitchRoll(time * 1.4f * gx, 0, by), new Vector3(0.026f, 0.026f, 0.004f) * u, 0.004f * u, White, CranePaint.Gold));
+        }
+    }
+
     private void Build()
     {
         var (w, h, d, u) = (game.Size.X / 2, game.Size.Y, game.Size.Z / 2, Unit);
@@ -86,6 +177,7 @@ internal sealed class CraneStand(CraneGame game, float x, int number)
         Block(new(0, h + 0.075f * u + sh, d * 0.45f), new(w + post * 2, sh + 0.018f * u, d * 0.55f + post), 0.022f * u, Body);
         Block(new(0, h + 0.075f * u + sh, front + post * 1.05f), new((w + post * 2) * 0.955f, (w + post * 2) * 0.955f * 0.25f, 0.006f * u), 0.004f * u, Sign, number);
         foreach (var gy in new[] { -1, 1 }) _rods.Add(CraneShape.Rod(new(-(w + post * 1.6f), h + 0.075f * u + sh * (1 + gy), front + post * 1.05f), new(w + post * 1.6f, h + 0.075f * u + sh * (1 + gy), front + post * 1.05f), 0.0065f * u, White, gy < 0 ? LampB : LampA));
+        (_signAt, _roof) = (h + 0.075f * u + sh, h + 0.075f * u + sh * 2 + 0.018f * u);
         // Its lower half, with the flap the prizes come out of.
         var low = game is ClawGame ? -0.022f * u : -0.075f;
         var mid = (low + ground) / 2;
@@ -94,7 +186,7 @@ internal sealed class CraneStand(CraneGame game, float x, int number)
         foreach (var gx in new[] { -1, 1 }) Block(new(gx * (w + post), mid, 0), new(post, tall, d + post * 2), 0.010f * u, Body);
         var door = new Vector3(-w + 0.135f * u, mid + tall * 0.05f, front + post);
         Block(door, new(0.105f * u, 0.095f * u, 0.010f * u), 0.010f * u, CranePaint.Black);
-        Block(door + new Vector3(0, 0, 0.007f * u), new(0.082f * u, 0.070f * u, 0.006f * u), 0.004f * u, CranePaint.Steel);
+        Block(door + new Vector3(0, 0, 0.007f * u), new(0.082f * u, 0.070f * u, 0.006f * u), 0.004f * u, Flap);
         foreach (var gx in new[] { -1, 1 }) _rods.Add(CraneShape.Rod(new(gx * (w + post), ground + 0.05f, front + post * 0.9f), new(gx * (w + post), low - 0.10f * u, front + post * 0.9f), 0.006f * u, White, gx < 0 ? LampA : LampB));
         // The dark that things fall into.
         Block(new(0, (game is ClawGame ? -0.55f : -0.30f) * u, 0), new(w, 0.01f, d), 0, Pit);
@@ -104,6 +196,7 @@ internal sealed class CraneStand(CraneGame game, float x, int number)
         Block(_desk, new(w + post * 1.7f, 0.020f * u, 0.075f * u), 0.014f * u, Body, turn: _tilt);
         Block(_desk + new Vector3(0, -0.045f * u, -0.020f * u), new(w + post * 1.6f, 0.050f * u, 0.050f * u), 0.012f * u, Body);
         _rods.Add(CraneShape.Rod(_desk + new Vector3(-w - post * 1.5f, -0.012f * u, 0.074f * u), _desk + new Vector3(w + post * 1.5f, -0.012f * u, 0.074f * u), 0.005f * u, White, LampA));
+        Trim(low, ground, front, sh);
         // Panes on the sides and in front.
         foreach (var gx in new[] { -1, 1 }) _panes.Add(CraneShape.Of(new(gx * (w + 0.001f), h / 2, 0), Quaternion.Identity, new(0.0005f, h / 2, d), 0, White, Glass));
         _panes.Add(CraneShape.Of(new(0, (h + low) / 2, d + 0.002f), Quaternion.Identity, new(w, (h - low) / 2, 0.0005f), 0, White, Glass));
@@ -122,6 +215,7 @@ internal sealed class CraneStand(CraneGame game, float x, int number)
         Outside.Blocks.AddRange(_blocks);
         Outside.Rods.AddRange(_rods);
         Outside.Panes.AddRange(_panes);
+        if (Rich) Lively();
         Desk(lean, pressed, t);
         Gantry(ahead);
 

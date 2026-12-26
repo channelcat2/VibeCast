@@ -40,4 +40,13 @@ public readonly record struct CraneCase(int Print, Vector3 Size, StoreFormat For
         for (var i = 0; i < 3; i++) to[order[i]] = mine[i];
         return to;
     }
+
+    /// <summary>How a box of that half lies: what turns one that stands with its picture to the front into it. The same as Upright in crane.hlsl.</summary>
+    public static Quaternion Front(Vector3 h)
+    {
+        var (r, u, f) = h.X < h.Y && h.X < h.Z ? h.Z > h.Y ? (-Vector3.UnitY, -Vector3.UnitZ, Vector3.UnitX) : (-Vector3.UnitZ, Vector3.UnitY, Vector3.UnitX)
+            : h.Y < h.Z ? h.X > h.Z ? (Vector3.UnitZ, Vector3.UnitX, Vector3.UnitY) : (Vector3.UnitX, -Vector3.UnitZ, Vector3.UnitY)
+            : h.X > h.Y ? (Vector3.UnitY, -Vector3.UnitX, Vector3.UnitZ) : (Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ);
+        return Quaternion.CreateFromRotationMatrix(new(r.X, r.Y, r.Z, 0, u.X, u.Y, u.Z, 0, f.X, f.Y, f.Z, 0, 0, 0, 0, 1));
+    }
 }

@@ -31,5 +31,10 @@ internal static class CraneCamera
     private static Vector3 Room(CraneStand s, Vector3 p) => p * s.Scale + new Vector3(s.X, s.Floor, 0);
 
     /// <summary>Before the row of machines.</summary>
-    public static (Vector3 Eye, Vector3 To) Row(float x, float wide) => (new(x + 0.10f, 1.60f, 3.62f), new(x, 1.13f, 0));
+    public static (Vector3 Eye, Vector3 To) Row(CraneStand s)
+    {
+        // All of it, from its feet to the one on its roof.
+        var half = s.Tall / 2 + 0.10f;
+        return (new(s.X + 0.10f, half + 0.26f, half / Lens), new(s.X, half - 0.06f, 0));
+    }
 }

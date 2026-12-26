@@ -61,6 +61,15 @@ internal sealed class CraneScene(nint window, IReadOnlyList<CraneKind> kinds, IR
     public void Side() => Order(() => _sideTo = _sideTo > 0.5f ? 0 : 1);
     /// <summary>Somebody of the staff puts the prizes back.</summary>
     public void Tidy() => Order(() => { if (Stand is { Game.Stage: CraneStage.Ready } s) { s.Game.Tidy(); Toys.Crane("home"); } });
+    /// <summary>How the machines are set. Counts from the next try on.</summary>
+    public CraneRules Rules { init => _rules = value; }
+    public void Set(CraneRules rules, bool ring) => Order(() => { (_rules, _ring) = (rules, ring); foreach (var s in _stands) if (s is not null) s.Game.Rules = rules; });
+    /// <summary>A circle shows where the claw comes down.</summary>
+    public bool Ring { init => _ring = value; }
+    private CraneRules _rules = new();
+    private bool _ring;
+    /// <summary>Whoever played is done with this machine: what was won is replaced.</summary>
+    public void Restock() => Order(() => Stand?.Game.Restock());
     /// <summary>Nobody can play for now.</summary>
     public void Lock(bool on) => Order(() => _locked = on);
     /// <summary>The mouse points there, from -1 to 1: the claw goes to it.</summary>
@@ -153,7 +162,7 @@ internal sealed class CraneScene(nint window, IReadOnlyList<CraneKind> kinds, IR
         var down = game?.Stage is CraneStage.Dropping or CraneStage.Closing or CraneStage.Lifting;
         Ease(ref _near, down ? 1 : 0, 2.6f, t);
         Ease(ref _side, _plays ? _sideTo : 0, 6, t);
-        Ease(ref _aimSeen, _plays && game?.Stage is CraneStage.Steering or CraneStage.Dropping ? 1 : 0, 9, t);
+        Ease(ref _aimSeen, _ring && _plays && game?.Stage is CraneStage.Steering or CraneStage.Dropping ? 1 : 0, 9, t);
         int? left = _plays && game?.Left is <= 10 and var l ? (int)Math.Ceiling(l) : null;
         if (left != _left) { _left = left; Hurry?.Invoke(left); if (left is not null) Toys.Crane("tick", 0.5, 0.25f); }
         for (var i = 0; i < _seen.Length; i++) _seen[i] = Math.Clamp(_seen[i] + (_seenTo[i] > _seen[i] ? t / 0.22f : -t / 0.16f), 0, 1);
@@ -167,8 +176,8 @@ internal sealed class CraneScene(nint window, IReadOnlyList<CraneKind> kinds, IR
         var g = stand.Game;
         var loud = _plays ? 1f : 0;
         double Side(Vector3 at) => 0.5 + at.X / g.Size.X * 0.6;
-        _quiet -= t;
-        var hits = 0;
+        _heard += t;
+        _quiet = Math.Min(4, _quiet + t * 16);
         foreach (var e in g.Events)
             switch (e.Note)
             {
@@ -178,25 +187,36 @@ internal sealed class CraneScene(nint window, IReadOnlyList<CraneKind> kinds, IR
                 case CraneNote.Open: Toys.Crane("open", Side(e.At), 0.36f * loud); break;
                 case CraneNote.Home: Toys.Crane("home", Side(e.At), 0.22f * loud); break;
                 case CraneNote.Special when g is TakoyakiGame: Toys.Crane(e.Hard > 1.5f ? "gold" : "blue", Side(e.At), 0.5f * loud); if (e.Hard > 1.5f) _flash = 0.6f; break;
-                case CraneNote.Special: Toys.Crane("candy", Side(e.At), 0.22f * loud, 0.2); break;
-                case CraneNote.Hit when _quiet <= 0 && hits < 3:
-                    hits++;
+                case CraneNote.Special: Toys.Crane($"candy-{Random.Shared.Next(3) + 1}", Side(e.At), 0.16f * loud, 0.05); break;
+                case CraneNote.Hit when _plays && _quiet >= 1:
                     var what = e.Thing switch { null => "metal", { Toy: not null } => "soft", { Form: CraneForm.Capsule, Prize: null } => g is TakoyakiGame ? "ball" : "candy", { Form: CraneForm.Capsule } => "plastic", { Prize: null } => "candy", _ => "box" };
-                    Toys.Crane(what, Side(e.At), Math.Min(0.6f, 0.05f + e.Hard * (what == "soft" ? 0.40f : 0.24f)) * loud, 0.12);
+                    // Slow ones can't be heard, and what trembles or rolls is heard once and not all the time.
+                    if (e.Hard < (what == "soft" ? 0.35f : 0.22f)) break;
+                    if (e.Thing is { } it)
+                    {
+                        if (_hits.TryGetValue(it, out var before) && _heard - before.At < 0.28 && e.Hard < before.Hard * 1.8f) break;
+                        if (_hits.Count > 400) _hits.Clear();
+                        _hits[it] = (_heard, e.Hard);
+                    }
+                    else { if (_heard - _metal < 0.25) break; _metal = _heard; }
+                    _quiet--;
+                    Toys.Crane(what == "metal" ? what : $"{what}-{Random.Shared.Next(3) + 1}", Side(e.At), Math.Min(0.5f, MathF.Pow(e.Hard, 1.3f) * (what switch { "soft" => 0.34f, "metal" => 0.10f, _ => 0.20f })) * loud, 0.04);
                     break;
                 case CraneNote.Won:
                     _won.Enqueue(e.Thing!);
                     if (g is DropGame) { Toys.Crane("gold", 0.5, 0.5f * loud); _flash = 0.7f; }
                     break;
             }
-        if (hits > 0) _quiet = 0.018f;
         g.Events.Clear();
         // Motors: the carriage, and the winch.
         var fast = g.CarriageSpeed.Length() / 0.26f;
         Toys.Hum("loop-motor", _plays ? Math.Min(0.16f, fast * 0.16f) : 0, 0.75 + 0.35 * Math.Min(1.2, fast));
         Toys.Hum("loop-winch", _plays && g.Stage is CraneStage.Dropping or CraneStage.Lifting && g is not DropGame ? 0.13f : 0, g.Stage == CraneStage.Dropping ? 0.92 : 1.12);
     }
-    private float _quiet;
+    /// <summary>How many more knocks there may be in this moment.</summary>
+    private float _quiet = 4;
+    private double _heard, _metal;
+    private readonly Dictionary<CraneThing, (double At, float Hard)> _hits = [];
 
     private void Show(float t)
     {
@@ -212,7 +232,7 @@ internal sealed class CraneScene(nint window, IReadOnlyList<CraneKind> kinds, IR
         if (_shown is not null)
         {
             _shownFor += t;
-            if (_shownFor > 3.4f + (_shown.Prize!.Rarity >= CraneRarity.Epic ? 1 : 0) || _skip && _shownFor > 0.7f) { _due.Add(_shown.Prize); _shown = null; }
+            if (_shownFor > 3.4f + (_shown.Prize!.Rarity >= CraneRarity.Epic ? 1 : 0) + (_shown.Case is null ? 0 : 1.4f) || _skip && _shownFor > 0.7f) { _due.Add(_shown.Prize); _shown = null; }
         }
         _skip = false;
         // Whoever listens hears of the try first.
@@ -266,7 +286,10 @@ internal sealed class CraneScene(nint window, IReadOnlyList<CraneKind> kinds, IR
         var h = thing.Half;
         // A flat box stands up, with its picture to the front.
         var lies = thing.Toy is null && thing.Form == CraneForm.Box ? h.Y < h.Z && h.Y < h.X ? Quaternion.CreateFromAxisAngle(Vector3.UnitX, MathF.PI / 2) : Quaternion.Identity : Quaternion.Identity;
-        var spin = Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.Sin(_shownFor * 1.7f) * 0.45f + (1 - Math.Min(1, _shownFor * 1.6f)) * 5);
+        // A case stands as in a shop, and turns once so that its back can be read.
+        if (thing.Case is not null) lies = Quaternion.Inverse(CraneCase.Front(h));
+        var round = thing.Case is null ? 0 : MathF.Tau * Soft(Math.Clamp((_shownFor - 1.4f) / 0.7f, 0, 1)) * 0.5f + MathF.Tau * Soft(Math.Clamp((_shownFor - 3.1f) / 0.7f, 0, 1)) * 0.5f;
+        var spin = Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.Sin(_shownFor * 1.7f) * (thing.Case is null ? 0.45f : 0.22f) + round + (1 - Math.Min(1, _shownFor * 1.6f)) * 5);
         stand.Show(_front, thing, at, Quaternion.Normalize(face * spin * lies), size, 0, _shownFor * 2);
     }
     private readonly CraneShapes _front = new(), _none = new();
@@ -291,7 +314,7 @@ internal sealed class CraneScene(nint window, IReadOnlyList<CraneKind> kinds, IR
             {
                 if (_end) return;
                 var game = CraneGame.Of(kinds[i], prizes, pictured);
-                game.Help = help;
+                (game.Help, game.Rules) = (help, _rules);
                 game.Played += got => { _over = true; if (++_tried == Tries) (_locked, _ends) = (true, 1.2f); if (got.Count == 0) Toys.Crane("miss", 0.5, 0.35f, 0); Played?.Invoke(got); };
                 var stand = new CraneStand(game, i * CraneCamera.Apart, i) { CoverOf = p => _slots.TryGetValue(p.Id, out var s) && _covers[s] is not null ? s : -1, ToneOf = p => _slots.TryGetValue(p.Id, out var s) && _tones[s] is { } tone ? tone : new(0.03f) };
                 Order(() => _stands[i] = stand);
@@ -358,7 +381,7 @@ internal sealed class CraneScene(nint window, IReadOnlyList<CraneKind> kinds, IR
         var stand = Stand!;
         var (wide, high) = painter.Size;
         var aspect = (float)wide / high;
-        var (eye, to) = _plays ? CraneCamera.Play(stand, _side, _near) : CraneCamera.Row(stand.X, stand.Wide);
+        var (eye, to) = _plays ? CraneCamera.Play(stand, _side, _near) : CraneCamera.Row(stand);
         if (_eye == default) (_eye, _to) = (_plays ? eye + new Vector3(0, 0.1f, 0.5f) : eye + new Vector3(0, 0.2f, 1.2f), to);
         Spring(ref _eye, ref _eyeSpeed, eye, 6, t);
         Spring(ref _to, ref _toSpeed, to, 6, t);
@@ -386,6 +409,7 @@ internal sealed class CraneScene(nint window, IReadOnlyList<CraneKind> kinds, IR
         // Those that can be seen, the farthest first.
         foreach (var s in _stands.OfType<CraneStand>().Where(s => s == stand || Math.Abs(s.X - _eye.X) < 3.2f && _side < 0.3f).OrderByDescending(s => Math.Abs(s.X - stand.X)))
         {
+            s.Rich = _scale > 0.7f;
             s.Gather(s == stand ? (float)_behind : 0, s == stand ? _lean : default, s == stand && _pushed > 0, t);
             painter.Machine(Frame(s), s.Inside, s.Outside, s == stand ? _layers : _layers / 3);
         }
@@ -474,7 +498,7 @@ internal sealed class CraneScene(nint window, IReadOnlyList<CraneKind> kinds, IR
     }
 #if DEBUG
     /// <summary>For checks: the next prize falls into the chute.</summary>
-    internal void Give() => Order(() => { if (Stand?.Game.Things.FirstOrDefault(t => t is { Prize: not null, Won: false, In: true }) is { } thing) { thing.Body.Wake(); thing.Body.At = new(-0.3f, -0.5f, 0.2f); _over = false; } });
+    internal void Give() => Order(() => { if (Stand?.Game.Things.FirstOrDefault(t => t is { Prize: not null, Won: false, In: true }) is { } thing) { var by = new Vector3(-0.3f, -0.5f, 0.2f) - thing.Body.At; foreach (var s in thing.Limbs) { s.Wake(); s.At += by; } _over = false; } });
 #endif
 
     public void Dispose()

@@ -67,11 +67,11 @@ internal static class CraneWords
 
     /// <summary>The back of the case of a prize, and beside it its spine, as <see cref="CranePainter.Wrap"/> takes them.</summary>
     /// <param name="tone">The colour that goes with its picture, see <see cref="StorePictures.ToneOf"/>.</param>
-    public static async Task<StorePainting> Wrap(CranePrize prize, CraneCase box, Vector3 tone)
+    public static async Task<StorePainting> Wrap(CranePrize prize, CraneCase box, Vector3 tone, byte[]? front = null)
     {
         var (c, title) = (StoreWords.Shown(tone), CraneCase.TitleOf(prize));
         var film = box.Print != CraneCase.Card;
-        var back = film ? await StoreWords.Back(title, box.Format, c, prize.Detail is { Length: > 0 } d ? new PlexItem { Tagline = d } : null, null) : await Painted.Paint(StoreWords.HeldWide, StoreWords.HeldHigh, p => Behind(p, prize, c));
+        var back = film ? await StoreWords.Back(title, box.Format, c, prize.Detail is { Length: > 0 } d ? new PlexItem { Tagline = d } : null, front is null ? null : Still(front)) : await Painted.Paint(StoreWords.HeldWide, StoreWords.HeldHigh, p => Behind(p, prize, c));
         var side = film ? await StoreWords.Side(title, box.Format, c) : await Painted.Paint(StoreWords.SpineWide, StoreWords.HeldHigh, p => Name(p, prize, c, StoreWords.HeldHigh * box.Size.Z / box.Size.Y));
         return await Painted.Paint(CranePainter.WrapWide, CranePainter.WrapHigh, p =>
         {
@@ -79,6 +79,15 @@ internal static class CraneWords
             p.DrawImage(Of(back), new(0, 0, CranePainter.WrapBack, CranePainter.WrapHigh));
             p.DrawImage(Of(side), new(CranePainter.WrapBack, 0, CranePainter.WrapWide - CranePainter.WrapBack, CranePainter.WrapHigh));
         });
+    }
+
+    /// <summary>For the picture on the back: the part of a poster where people mostly are, without the title.</summary>
+    private static BitmapSource Still(byte[] front)
+    {
+        const int w = CranePainter.CoverWide, from = CranePainter.CoverHigh / 7, high = CranePainter.CoverHigh * 3 / 7;
+        var b = BitmapSource.Create(w, high, 96, 96, PixelFormats.Bgr32, null, front.AsSpan(from * w * 4, high * w * 4).ToArray(), w * 4);
+        b.Freeze();
+        return b;
     }
 
     private static void Behind(DrawingContext d, CranePrize prize, Color c)

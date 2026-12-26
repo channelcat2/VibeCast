@@ -75,7 +75,7 @@ internal abstract class CranePage : Screen
         _view.Wheel += d => { if (Plays) Scene?.Side(); else Choose(d > 0 ? -1 : 1); };
         _wide.Children.Add(_view);
         _wide.UpdateLayout();
-        var scene = Scene = new CraneScene(_view.Handle, Kinds, _prizes, _pictured, _help, At, Plays, _legs, line => PluginManager.Log("arcade", line)) { Tries = Tries };
+        var scene = Scene = new CraneScene(_view.Handle, Kinds, _prizes, _pictured, _help, At, Plays, _legs, line => PluginManager.Log("arcade", line)) { Tries = Tries, Rules = Rules, Ring = Window.Settings.CraneRing };
         // On this thread, and only while the page is there.
         void On(Action a) => Dispatcher.BeginInvoke(() => { if (!Closed) a(); });
         scene.Opened += () => On(() => _note.Text = "");
@@ -107,7 +107,7 @@ internal abstract class CranePage : Screen
         try
         {
             var toys = all.Any(p => ToyModel.All.Any(t => t.Id == p.Id)) ? await CraneWords.Portraits : null;
-            await Task.WhenAll(all.Select(async p => { var painted = await CraneWords.Cover(p, toys?.GetValueOrDefault(p.Id)); var sizes = await Task.Run(() => Packed(painted.Pixels)); if (!Closed) scene.Cover(p.Id, sizes); await Wrapped(p, painted.Pixels); }));
+            await Task.WhenAll(all.Select(async p => { var painted = await CraneWords.Cover(p, toys?.GetValueOrDefault(p.Id)); var sizes = await Task.Run(() => Packed(painted.Pixels)); if (!Closed) scene.Cover(p.Id, sizes); await Wrapped(p, painted.Pixels, false); }));
             using var few = new SemaphoreSlim(4);
             await Task.WhenAll(all.Select(async p =>
             {
@@ -118,7 +118,7 @@ internal abstract class CranePage : Screen
                     var pixels = await Task.Run(() => StorePictures.Pixels(b, CranePainter.CoverWide, CranePainter.CoverHigh));
                     var sizes = await Task.Run(() => Packed(pixels));
                     if (Closed) return;
-                    await Wrapped(p, pixels);
+                    await Wrapped(p, pixels, true);
                     if (!Closed) scene.Cover(p.Id, sizes);
                 }
                 catch (Exception e) when (e is not OperationCanceledException) { PluginManager.Log("arcade", $"no picture for a prize: {e.Message}"); } // Its painted front stays.
@@ -128,11 +128,11 @@ internal abstract class CranePage : Screen
         catch (OperationCanceledException) { }
 
         // The rest of its case, in the colour of its picture.
-        async Task Wrapped(CranePrize p, byte[] front)
+        async Task Wrapped(CranePrize p, byte[] front, bool real)
         {
             if (CraneCase.Of(p) is not { } box) return;
             var tone = StorePictures.ToneOf(front);
-            var wrap = await CraneWords.Wrap(p, box, tone);
+            var wrap = await CraneWords.Wrap(p, box, tone, real ? front : null);
             var sizes = await Task.Run(() => StoreBlocks.Pack(wrap.Pixels, CranePainter.WrapWide, CranePainter.WrapHigh, CranePainter.WrapLevels));
             if (!Closed) scene.Wrap(p.Id, sizes, tone);
         }
@@ -183,6 +183,10 @@ internal abstract class CranePage : Screen
 
     // ---- What the two pages do in their own way ----
 
+    /// <summary>How the claws hold.</summary>
+    protected virtual CraneRules Rules => new();
+    /// <summary>A setting of the machines was changed.</summary>
+    protected void Changed() { Window.Settings.Save(); Scene?.Set(Rules, Window.Settings.CraneRing); }
     /// <summary>How many tries there are, or null.</summary>
     protected virtual int? Tries => null;
     protected virtual void OnBegan() { }
@@ -292,6 +296,7 @@ internal abstract class CranePage : Screen
             yield return new("Side view", scene.Side) { Icon = MenuIcons.Full, Help = "Shows how far back the claw is." };
             yield return new("Ask staff for help", () => { scene.Tidy(); Note("The prizes were moved to a better place", 2600); }) { Icon = MenuIcons.Person, Help = "Puts the prizes back and makes the machine a little easier." };
         }
+        yield return new("Landing marker", () => { Window.Settings.CraneRing = !Window.Settings.CraneRing; Changed(); }, Then.Stay) { Icon = MenuIcons.Full, On = () => Window.Settings.CraneRing, Help = "Shows a circle where the claw comes down. Real machines have none." };
         yield return new("Arcade music", () => { Window.Settings.CraneMusic = !Window.Settings.CraneMusic; Window.Settings.Save(); Watch(); }, Then.Stay) { Icon = MenuIcons.Sound, On = () => Window.Settings.CraneMusic };
         yield return new("Arcade sounds", () => { Window.Settings.CraneSounds = !Window.Settings.CraneSounds; Window.Settings.Save(); }, Then.Stay) { Icon = MenuIcons.Sound, On = () => Window.Settings.CraneSounds };
     }

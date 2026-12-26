@@ -299,15 +299,15 @@ internal static class Dev
                     case "fair": Out(w.Page is FairScreen fair ? fair.Try(arg) : "fair: not open"); break; // fair:hub, fair:packs, fair:darts and so on go there at once.
                     case "anime": Out(w.Page switch { AnimeScreen all => all.Describe(), AnimeTitleScreen one => one.Describe(), _ => "anime: not open" }); break;
                     case "arcade":
-                        // arcade tells about the crane machines, arcade:row.png keeps what is seen, arcade:open opens them, arcade:hold,left and arcade:free,left steer,
+                        // arcade tells about the crane machines, arcade:row.png keeps what is seen, arcade:open opens them, arcade:setup,Classic one with films, arcade:hold,left and arcade:free,left steer,
                         // arcade:point,0.1,-0.2 and arcade:click,0.1,-0.2 are the mouse, and with arcade:give something is won.
                         var cranes = w.Page as CranePage;
                         if (arg == "open") w.ChooseArcade();
-                        else if (arg == "setup")
+                        else if (arg.StartsWith("setup"))
                         {
                             // One machine as somebody else fills it, with invented films.
-                            var won = Enumerable.Range(0, 12).Select(i => new CranePrize($"film{i}", $"The film number {i + 1}") { Rarity = (CraneRarity)(i % 5), About = "2026" }).ToList();
-                            w.Open(new CraneScreen(w, new(CraneKind.Bridge, won) { Tries = 2, Player = () => "Dana", Played = g => Out($"crane played: {g.Count}"), Won = p => Out($"crane won: {p.Id}"), Ended = () => Out("crane ended") }));
+                            var won = Enumerable.Range(0, 12).Select(i => new CranePrize($"film{i}", $"The film number {i + 1}") { Rarity = (CraneRarity)(i % 5), About = "2026", Kind = i % 4 == 3 ? CraneKindOf.Series : CraneKindOf.Film, Year = 1980 + i * 4, Detail = "Drama · 1 h 48 min", Story = "Somebody finds a letter that has not been written yet, and sets out to meet the one who will send it." }).ToList();
+                            w.Open(new CraneScreen(w, new(arg.Length > 6 ? Enum.Parse<CraneKind>(arg[6..]) : CraneKind.Bridge, won) { Tries = 2, Player = () => "Dana", Played = g => Out($"crane played: {g.Count}"), Won = p => Out($"crane won: {p.Id}"), Ended = () => Out("crane ended") }));
                         }
                         else if (arg.EndsWith(".png") && cranes?.Photo() is { } picture)
                         {
