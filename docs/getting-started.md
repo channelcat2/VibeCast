@@ -35,7 +35,7 @@ Hold OK on an app or a title of a row. On a keyboard, hold Enter. It is Y or △
 | **Fireside** | A cabin with a fire of logs, a sleeping cat and a window, in 3D | Time of day, and the weather of the season |
 | **Pixel quest** | A game from the nineties that plays itself | Time of day and the moon |
 | **Neon drive** | An endless road along the sea into a sunset of the eighties, in 3D | |
-| **Arcade** | An arcade in the evening whose machines play by themselves, in 3D | |
+| **Arcade** | An arcade in the evening whose machines play by themselves, in 3D. A button at the top opens crane machines [to play](arcade.html) | |
 | **Lighthouse** | Open sea, in 3D | Time of day and the moon |
 | **Mountain lake** | A lake among hills, windmills and mountains, in 3D | Weather, time of day, seasons and the moon |
 | **Airplanes** | The aircraft around you right now, above clouds, mountains and sea in 3D | Flights, weather and time of day |

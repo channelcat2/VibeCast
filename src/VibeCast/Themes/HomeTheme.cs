@@ -28,7 +28,7 @@ internal sealed record HomeTheme(string Id, string Name, string About, string Ki
         new("fireside", "Fireside", "A cabin with a fire of logs and a sleeping cat. Behind the window is the weather of the season.", "3D") { Follows = "Time of day, seasons" },
         new("quest", "Pixel quest", "A game from the nineties that plays itself, with a fox that runs past castles and floating islands.", "2D") { Follows = "Time of day and moon" },
         new("neon", "Neon drive", "An endless road along the sea, into a sunset of the eighties.", "3D"),
-        new("arcade", "Arcade", "An arcade in the evening, where the machines play by themselves.", "3D"),
+        new("arcade", "Arcade", "An arcade in the evening, where the machines play by themselves. A button at the top opens crane machines to play.", "3D"),
         new("sea", "Lighthouse", "Open sea with a lighthouse, under the sky of this hour.", "3D") { Follows = "Time of day and moon" },
         new("weather", "Mountain lake", "A lake among hills, windmills and mountains, with the live weather and time of day of your location.", "3D") { Follows = "Weather, time of day, seasons and moon", Outside = true },
         new("planes", "Airplanes", "The aircraft around you right now, above clouds, mountains and sea. A button at the top of the home page opens them to explore.", "3D") { Follows = "Flights, weather and time of day", Outside = true, Things = true, Steps = true },

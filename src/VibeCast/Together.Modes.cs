@@ -116,7 +116,7 @@ public sealed partial class Together
     private void GoTo(PartyItem place)
     {
         if (_window.AppInFront == place.Key) return;
-        var plugin = _window.Plugins.Apps.Concat(_window.DoorApps).FirstOrDefault(a => a.Id == place.Key);
+        var plugin = _window.PageApps.FirstOrDefault(a => a.Id == place.Key);
         var web = WebApp.All.FirstOrDefault(a => a.Id == place.Key);
         var planes = place.Key == PlanesScreen.AppId && !ThemeView.Broken;
         if (!planes && plugin is null && web is null && (place.Key != PartyPlaces.Plex || !_window.HasPlex)) { Tell(place.By, $"Can't open {place.Title}", place.Key == PartyPlaces.Plex ? "You aren't connected to Plex." : "It isn't installed in your VibeCast."); return; }

@@ -161,6 +161,13 @@ public sealed class Settings
     /// <summary>The apps for games stand in a row of their own, under the others.</summary>
     [Personal] public bool GamesRow { get; set; } = true;
 
+    /// <summary>The toys that were won in the arcade, by their id, and how many of each.</summary>
+    [Personal] public Dictionary<string, int> CraneToys { get; set; } = [];
+    /// <summary>The machine that was played last.</summary>
+    [Personal] public string? CraneLast { get; set; }
+    public bool CraneMusic { get; set; } = true;
+    public bool CraneSounds { get; set; } = true;
+
     /// <summary>The order each Plex library was put in, by its key. Only those that are not from A to Z any more.</summary>
     [Personal] public Dictionary<string, string> LibrarySort { get; set; } = [];
 

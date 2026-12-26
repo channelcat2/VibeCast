@@ -76,7 +76,7 @@ internal sealed class FollowScreen : Screen
     {
         var id = b.App == Browsing.Home ? b.Item ?? "" : b.App;
         if (id == PlanesScreen.AppId) return PlanesScreen.Card;
-        return _window.Plugins.Apps.Concat(_window.DoorApps).FirstOrDefault(a => a.Id == id || id.EndsWith("/" + a.Id, StringComparison.Ordinal))?.Look ?? AppLook.All.FirstOrDefault(l => (l.App?.Id ?? PartyPlaces.Plex) == id);
+        return _window.PageApps.FirstOrDefault(a => a.Id == id || id.EndsWith("/" + a.Id, StringComparison.Ordinal))?.Look ?? AppLook.All.FirstOrDefault(l => (l.App?.Id ?? PartyPlaces.Plex) == id);
     }
 
     private async void Draw(Browsing? b)

@@ -9,8 +9,8 @@ namespace VibeCast;
 /// </summary>
 internal static class Toys
 {
-    private const int Piece = 480, Pieces = 5, Most = 14, StayMs = 2500; // Pieces of 10 ms.
-    private sealed class Voice { public required float[] What; public double At, Step; public float Left, Right; }
+    private const int Piece = 480, Pieces = 5, Most = 20, StayMs = 2500; // Pieces of 10 ms.
+    private sealed class Voice { public required float[] What; public double At, Step; public float Left, Right; public string? Goes; public float Now, Loud; }
 
     /// <summary>Whether it may be heard: 0 for not at all, and null for not even trying.</summary>
     public static Func<float?> Loud { get; set; } = () => null;
@@ -59,6 +59,42 @@ internal static class Toys
         Say(_ => what, side, own * loud, 0.015, pitch);
     }
 
+    // ---- The arcade ----
+
+    private static readonly Lazy<Task<Dictionary<string, float[]>>> Arcade = new(() => Task.Run(() => ToySounds.Crane.AsParallel().Select(a => (a.Key, Value: a.Value())).ToDictionary(a => a.Key, a => a.Value)));
+    /// <summary>The same as <see cref="Loud"/>, for sounds that have nothing to do with a party.</summary>
+    public static Func<float?> Free { get; set; } = () => null;
+    public static void ReadyForArcade() => _ = Arcade.Value;
+
+    /// <summary>One of <see cref="ToySounds.Crane"/>.</summary>
+    public static void Crane(string name, double side = 0.5, float loud = 0.5f, double vary = 0.03)
+    {
+        if (Arcade.Value is { IsCompletedSuccessfully: true } all && Free() is { } may) Put(all.Result[name], side, loud, vary, may, Output());
+    }
+
+    /// <summary>One that goes on until its loudness is 0. Asked again with each change.</summary>
+    /// <param name="pace">How quickly it goes, and how high it is.</param>
+    public static void Hum(string name, float loud, double pace = 1)
+    {
+        var may = Free();
+        if (may is null) loud = 0;
+        lock (Gate)
+        {
+            if (Voices.Find(v => v.Goes == name) is { } on) { (on.Loud, on.Step) = (loud, pace); return; }
+            if (loud <= 0 || Arcade.Value is not { IsCompletedSuccessfully: true } all) return;
+            Voices.Add(new() { What = all.Result[name], Step = pace, Left = 1, Right = 1, Goes = name, Loud = loud });
+            Begin(may!.Value, Output());
+        }
+        Go.Set();
+    }
+
+    private static void Begin(float may, string? output)
+    {
+        (_loud, _end) = (may, false);
+        if (_output != output) (_output, _tries) = (output, 0);
+        if (_thread is null) (_thread = new Thread(Work) { IsBackground = true, Name = "Toys", Priority = ThreadPriority.AboveNormal }).Start();
+    }
+
     private static async void Say(Func<(float[][] Shots, float[][] Hits), float[]> what, double side, float loud, double vary, float pitch = 1)
     {
         if (Loud() is not { } may) return;
@@ -66,15 +102,18 @@ internal static class Toys
         float[] sound;
         try { sound = what(await Made.Value.ConfigureAwait(false)); }
         catch (InvalidOperationException) { return; }
+        Put(sound, side, loud, vary, may, output, pitch);
+    }
+
+    private static void Put(float[] sound, double side, float loud, double vary, float may, string? output, float pitch = 1)
+    {
         lock (Gate)
         {
-            (_loud, _end) = (may, false);
-            if (_output != output) (_output, _tries) = (output, 0);
-            if (Voices.Count >= Most) Voices.RemoveAt(0);
+            if (Voices.Count >= Most && Voices.FindIndex(v => v.Goes is null) is >= 0 and var first) Voices.RemoveAt(first);
             var pan = (float)Math.Clamp(side, 0.1, 0.9);
             Voices.Add(new() { What = sound, Step = pitch * (1 + (Any.NextDouble() * 2 - 1) * vary), Left = loud * MathF.Sqrt(2 * (1 - pan)), Right = loud * MathF.Sqrt(2 * pan) });
             Played++;
-            if (_thread is null) (_thread = new Thread(Work) { IsBackground = true, Name = "Toys", Priority = ThreadPriority.AboveNormal }).Start();
+            Begin(may, output);
         }
         Go.Set();
     }
@@ -89,7 +128,16 @@ internal static class Toys
         lock (Gate)
         {
             loud = _loud;
-            foreach (var v in Voices)
+            foreach (var v in Voices.Where(v => v.Goes is not null))
+                for (var i = 0; i < Piece; i++)
+                {
+                    v.Now += Math.Clamp(v.Loud - v.Now, -0.0006f, 0.0006f); // Never at once, or it would click.
+                    var n = (int)v.At;
+                    var s = v.What[n] + (v.What[(n + 1) % v.What.Length] - v.What[n]) * (float)(v.At - n);
+                    (both[i * 2], both[i * 2 + 1]) = (both[i * 2] + s * v.Now, both[i * 2 + 1] + s * v.Now);
+                    v.At = (v.At + v.Step) % v.What.Length;
+                }
+            foreach (var v in Voices.Where(v => v.Goes is null))
                 for (var i = 0; i < Piece; i++, v.At += v.Step)
                 {
                     var n = (int)v.At;
@@ -97,7 +145,7 @@ internal static class Toys
                     var s = v.What[n] + (v.What[n + 1] - v.What[n]) * (float)(v.At - n);
                     (both[i * 2], both[i * 2 + 1]) = (both[i * 2] + s * v.Left, both[i * 2 + 1] + s * v.Right);
                 }
-            Voices.RemoveAll(v => v.At + 1 >= v.What.Length);
+            Voices.RemoveAll(v => v.Goes is null ? v.At + 1 >= v.What.Length : v.Loud <= 0 && v.Now <= 0);
         }
         // Many at once get no louder than one that shouts.
         for (var i = 0; i < both.Length; i++) into[i] = (short)(MathF.Tanh(both[i] * 1.1f) * 0.85f * loud * short.MaxValue);
