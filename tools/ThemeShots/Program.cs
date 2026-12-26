@@ -3,7 +3,7 @@
 // Airplanes: type=B738 airline=ASA (or the number of a livery) turn= shows one close by. ex= ey= ez= is where the camera is, look= up= lean= where it looks, in degrees, and lens= how near.
 // ThemeShots <folder> portraits[:turn=1.5708] draws one of each livery as the interface shows them, and portraits:of=B738,A320[:airline=ASA:big=2] these types.
 // ThemeShots <folder> outline:of=B738,A320 writes the lines of these from the side, from above and from the front, 100 units for a metre with the nose at 1000,2000, to lay them over a photo or a drawing.
-// ThemeShots src/VibeCast/Themes/made made makes the programs of Airplanes anew, after each change of planes.hlsl or themes.hlsli.
+// ThemeShots src/VibeCast/Themes/made made makes the programs of Airplanes and Paper valley anew, after each change of planes.hlsl, valley.hlsl or themes.hlsli.
 // ThemeShots <folder> touches[:from=40:steps=4000] draws Pixel quest for each pixel the fox runs, and says whether stones and slimes only go when it touches them. Run it after each change of quest.hlsl.
 // PACE=1 draws no faster than the home page does, so the card stays as slow as it is there.
 // QUICK=1 only draws, and measures nothing.
@@ -164,7 +164,7 @@ void Planes(List<Vector4> all, PlaneCamera cam, string? near, float turn, int co
 void Made()
 {
     foreach (var old in Directory.GetFiles(folder, "*.cso")) File.Delete(old);
-    Parallel.ForEach(ThemePainter.PlaneParts, p => File.WriteAllBytes(Path.Combine(folder, ThemePainter.Name("planes.hlsl", p.Entry)), ThemePainter.Code("planes.hlsl", p.Entry, p.Profile)));
+    Parallel.ForEach(ThemePainter.Come, p => File.WriteAllBytes(Path.Combine(folder, ThemePainter.Name(p.File, p.Entry)), ThemePainter.Code(p.File, p.Entry, p.Profile)));
 }
 
 // Pixel quest by what is truly drawn: its program then gives what each pixel belongs to in place of its colour.

@@ -3,6 +3,7 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Paper valley: houses, trees and hills fit together in depth, balloons fly high before the mountains, and little paper people live there: they walk their dogs, play, fish and picnic, a train crosses the valley, and by night lanterns rise
 
 ## 0.1.258
 - Arcade: the button takes you into the arcade behind the home page, up to the machines, and Home brings you back the same way

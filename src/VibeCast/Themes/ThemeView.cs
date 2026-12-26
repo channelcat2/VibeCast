@@ -363,10 +363,17 @@ internal sealed class ThemeView : FrameworkElement
     }
     private int _ahead;
 
+    /// <summary>Where themes begin in which things happen, in seconds. Checks with a pretended time always see the same.</summary>
+    private static readonly double Begins =
+#if DEBUG
+        Environment.GetEnvironmentVariable("VIBECAST_NOW") is not null ? 0 :
+#endif
+        Random.Shared.NextDouble() * 30000;
+
     private ThemeMoment Moment(double gone, double free)
     {
         var m = ThemeSky.At(Now, _outside.Place, South);
-        m.Time.X = (float)_seconds;
+        m.Time.X = (float)((_seconds + (_theme.Varies ? Begins : 0)) % 36000);
         m.Time.W = (float)free;
         (m.Bright, m.Second, m.Deep) = (_bright, _second, _deep);
         m.Holiday = new((float)Almanac.Celebrated(Now.LocalDateTime, RegionInfo.CurrentRegion.TwoLetterISORegionName == "US"), 0, 0, 0);

@@ -95,9 +95,7 @@ internal sealed unsafe partial class ThemePainter : IDisposable
 
         // Chance, 256 by 256. Its second half is the first one moved, so that one look gives two layers of a noise in space.
         const int n = 256;
-        var random = new Random(20261223);
-        var first = new ushort[n * n];
-        for (var i = 0; i < first.Length; i++) first[i] = (ushort)random.Next(65536);
+        var first = ThemeChance.All;
         var both = new ushort[n * n * 2];
         for (var y = 0; y < n; y++)
             for (var x = 0; x < n; x++)
@@ -142,6 +140,7 @@ internal sealed unsafe partial class ThemePainter : IDisposable
         (_pixel, _thingVertex, _thingPixel) = (pixel, vertex, thing);
         TakeLaid(name);
         TakeTown(name);
+        TakeValley(name);
     }
 
     // ---- What a theme works out once ----
@@ -250,6 +249,7 @@ internal sealed unsafe partial class ThemePainter : IDisposable
             ((delegate* unmanaged<nint, nint, nint, uint, void>)At(c, 9))(c, _pixel, 0, 0);
             ((delegate* unmanaged<nint, uint, uint, void>)At(c, 13))(c, 3, 0);
             if (_thingPixel != 0 && count > 0) DrawThings(count);
+            DrawValley(now);
         }
         if (_clocks is { } q) { ((delegate* unmanaged<nint, nint, void>)At(c, 28))(c, q.End); ((delegate* unmanaged<nint, nint, void>)At(c, 28))(c, q.Both); }
         Finish();
@@ -367,6 +367,7 @@ internal sealed unsafe partial class ThemePainter : IDisposable
         if (_lay != 0) Marshal.Release(_lay);
         _lay = 0;
         FreePlanes();
+        FreeValley();
         foreach (var p in new[] { _stage, _lent, _otherTarget, _otherTexture, _target, _texture, _blend, _query, _clamp, _wrap, _noiseView, _noise, _things, _moment, _thingPixel, _thingVertex, _pixel, _vertex, _context, _device }) if (p != 0) Marshal.Release(p);
         if (_timer != 0) CloseHandle(_timer);
         _stage = _lent = _otherTarget = _otherTexture = _target = _texture = _blend = _query = _clamp = _wrap = _noiseView = _noise = _things = _moment = _thingPixel = _thingVertex = _pixel = _vertex = _context = _device = 0;
@@ -400,6 +401,7 @@ internal sealed unsafe partial class ThemePainter : IDisposable
                     Code(t.Id + ".hlsl", "Show", "ps_5_0");
                     if (t.Steps) foreach (var (entry, profile) in StepParts) Code(t.Id + ".hlsl", entry, profile);
                     if (Lays.Contains(t.Id)) Code(t.Id + ".hlsl", "Lay", "ps_5_0");
+                    if (t.Id == "valley") foreach (var (entry, profile) in ValleyParts) Code("valley.hlsl", entry, profile);
                     if (!t.Things) continue;
                     Code(t.Id + ".hlsl", "Place", "vs_5_0");
                     Code(t.Id + ".hlsl", "Thing", "ps_5_0");
@@ -425,7 +427,7 @@ internal sealed unsafe partial class ThemePainter : IDisposable
         return $"{Path.GetFileNameWithoutExtension(file)}-{entry}-{Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text.Replace("\r", ""))))[..16]}.cso";
     }
 
-    /// <summary>Airplanes would take up to half a minute to make on a new PC, so its programs come with VibeCast. tools/ThemeShots makes them.</summary>
+    /// <summary>Airplanes would take up to half a minute to make on a new PC, and Paper valley a third of that, so their programs come with VibeCast. tools/ThemeShots makes them.</summary>
     internal static byte[]? Shipped(string name)
     {
         using var s = typeof(ThemePainter).Assembly.GetManifestResourceStream("made/" + name);
@@ -434,8 +436,9 @@ internal sealed unsafe partial class ThemePainter : IDisposable
         s.ReadExactly(made);
         return made;
     }
-    /// <summary>All of Airplanes, for whoever makes them ahead or checks that they are there.</summary>
-    internal static IEnumerable<(string Entry, string Profile)> PlaneParts => StepParts.Concat([("Show", "ps_5_0"), ("Place", "vs_5_0"), ("Thing", "ps_5_0")]);
+    /// <summary>All that come with it, for whoever makes them.</summary>
+    internal static IEnumerable<(string File, string Entry, string Profile)> Come => StepParts.Concat([("Show", "ps_5_0"), ("Place", "vs_5_0"), ("Thing", "ps_5_0")]).Select(p => ("planes.hlsl", p.Item1, p.Item2))
+        .Concat(ValleyParts.Append(("Show", "ps_5_0")).Select(p => ("valley.hlsl", p.Item1, p.Item2)));
 
     internal static byte[] Code(string file, string entry, string profile)
     {

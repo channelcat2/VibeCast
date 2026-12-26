@@ -55,14 +55,17 @@ public class PlaneTests
         Assert.Equal(painted.Count, painted.Distinct().Count());
     }
 
-    /// <summary>After a change of planes.hlsl or themes.hlsli they have to be made anew, or everybody waits for them. tools/ThemeShots says how.</summary>
+    /// <summary>After a change of planes.hlsl, valley.hlsl or themes.hlsli they have to be made anew, or everybody waits for them. tools/ThemeShots says how.</summary>
     [Fact]
     public void The_programs_that_come_with_the_app_are_those_of_the_text()
     {
-        var text = (File.ReadAllText(Source("themes.hlsli")) + "\n" + File.ReadAllText(Source("planes.hlsl"))).Replace("\r", "");
-        var name = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text)))[..16];
         var made = Directory.GetFiles(Source("made"), "*.cso").Select(f => Path.GetFileNameWithoutExtension(f).Split('-')).ToList();
-        Assert.Equal(21, made.Count);
-        Assert.All(made, m => Assert.Equal(name, m[2]));
+        Assert.Equal(25, made.Count);
+        foreach (var (theme, many) in new[] { ("planes", 21), ("valley", 4) })
+        {
+            var text = (File.ReadAllText(Source("themes.hlsli")) + "\n" + File.ReadAllText(Source(theme + ".hlsl"))).Replace("\r", "");
+            var name = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text)))[..16];
+            Assert.Equal(many, made.Count(m => m[0] == theme && m[2] == name));
+        }
     }
 }
