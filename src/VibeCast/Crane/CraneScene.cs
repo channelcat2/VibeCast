@@ -17,6 +17,9 @@ internal sealed class CraneScene(nint window, IReadOnlyList<CraneKind> kinds, IR
     private readonly CraneStand?[] _stands = new CraneStand?[kinds.Count];
     private readonly Dictionary<string, int> _slots = prizes.DistinctBy(p => p.Id).Take(CranePainter.Covers).Index().ToDictionary(p => p.Item.Id, p => p.Index);
     private readonly byte[][]?[] _covers = new byte[CranePainter.Covers][][];
+    private readonly byte[][]?[] _wraps = new byte[CranePainter.Covers][][];
+    private readonly Vector3?[] _tones = new Vector3?[CranePainter.Covers];
+    private byte[][]? _kinds;
     private readonly byte[][]?[] _signs = new byte[CranePainter.Signs][][];
     private CranePainter? _painter;
     private Thread? _thread;
@@ -63,6 +66,8 @@ internal sealed class CraneScene(nint window, IReadOnlyList<CraneKind> kinds, IR
     /// <summary>The mouse points there, from -1 to 1: the claw goes to it.</summary>
     public void Point(float x, float y) => Order(() => { if (_plays) _aimed = new(x, y); });
     public void Cover(string id, byte[][] sizes) => Order(() => { if (_slots.TryGetValue(id, out var i)) { _covers[i] = sizes; _painter?.Cover(i, sizes); } });
+    /// <summary>The back and the spine of its case, and the colour of the rest of it.</summary>
+    public void Wrap(string id, byte[][] sizes, Vector3 tone) => Order(() => { if (_slots.TryGetValue(id, out var i)) { (_wraps[i], _tones[i]) = (sizes, tone); _painter?.Wrap(i, sizes); } });
     public void Say(CraneText where, StorePainting? words) => Order(() => { var i = (int)where; _seenTo[i] = words is null ? 0 : 1; if (words is null) return; _sheets[i]?.Dispose(); _sheets[i] = null; _words[i] = words; });
 
     /// <summary>Which machine is there on the picture, or -1.</summary>
@@ -288,13 +293,14 @@ internal sealed class CraneScene(nint window, IReadOnlyList<CraneKind> kinds, IR
                 var game = CraneGame.Of(kinds[i], prizes, pictured);
                 game.Help = help;
                 game.Played += got => { _over = true; if (++_tried == Tries) (_locked, _ends) = (true, 1.2f); if (got.Count == 0) Toys.Crane("miss", 0.5, 0.35f, 0); Played?.Invoke(got); };
-                var stand = new CraneStand(game, i * CraneCamera.Apart, i) { CoverOf = p => _slots.TryGetValue(p.Id, out var s) && _covers[s] is not null ? s : -1 };
+                var stand = new CraneStand(game, i * CraneCamera.Apart, i) { CoverOf = p => _slots.TryGetValue(p.Id, out var s) && _covers[s] is not null ? s : -1, ToneOf = p => _slots.TryGetValue(p.Id, out var s) && _tones[s] is { } tone ? tone : new(0.03f) };
                 Order(() => _stands[i] = stand);
             }));
             var signs = Task.WhenAll(kinds.Select(k => CraneWords.Sign(CraneLook.Of(k))));
             _painter = new(window);
             var made = clock.ElapsedMilliseconds;
             foreach (var (i, s) in signs.GetAwaiter().GetResult().Index()) _painter.Sign(i, _signs[i] = StoreBlocks.Pack(s.Pixels, CranePainter.SignWide, CranePainter.SignHigh, CranePainter.SignLevels));
+            if (prizes.Any(p => CraneCase.Of(p) is not null)) _painter.Kinds(_kinds = StoreBlocks.Pack(StoreWords.Marks().GetAwaiter().GetResult().Pixels, CranePainter.KindsSize, CranePainter.KindsSize, CranePainter.KindsLevels));
             log($"the cranes: programs after {made} ms, signs after {clock.ElapsedMilliseconds} ms");
             Loop(clock);
             filled.GetAwaiter().GetResult();
@@ -453,6 +459,8 @@ internal sealed class CraneScene(nint window, IReadOnlyList<CraneKind> kinds, IR
         _painter = new(window);
         for (var i = 0; i < _signs.Length; i++) if (_signs[i] is { } s) _painter.Sign(i, s);
         for (var i = 0; i < _covers.Length; i++) if (_covers[i] is { } c) _painter.Cover(i, c);
+        for (var i = 0; i < _wraps.Length; i++) if (_wraps[i] is { } c) _painter.Wrap(i, c);
+        if (_kinds is not null) _painter.Kinds(_kinds);
     }
 
     private volatile bool _shoot;

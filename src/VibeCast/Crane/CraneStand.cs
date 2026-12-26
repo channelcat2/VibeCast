@@ -27,7 +27,7 @@ internal sealed record CraneLook(CraneKind Kind, string Name, string How, bool S
 internal sealed class CraneStand(CraneGame game, float x, int number)
 {
     private static readonly Vector3 White = Vector3.One;
-    private const int Body = 17, LampA = 18, LampB = 19, Paper = 20, Sign = 21, Panel = 22, Glowing = 23, Sweet = 24, Dough = 25, Cover = 26, Plate = 27, Pit = 28, Dome = 29, Glass = 30;
+    private const int Body = 17, LampA = 18, LampB = 19, Paper = 20, Sign = 21, Panel = 22, Glowing = 23, Sweet = 24, Dough = 25, Cover = 26, Plate = 27, Pit = 28, Dome = 29, Cased = 31, Glass = 30;
 
     public CraneGame Game => game;
     public CraneLook Look { get; } = CraneLook.Of(game.Kind);
@@ -41,6 +41,8 @@ internal sealed class CraneStand(CraneGame game, float x, int number)
     private float Unit => game.Kind == CraneKind.Jumbo ? 1.6f : 1;
     /// <summary>Where the pictures of its prizes are, or -1.</summary>
     public Func<CranePrize, int> CoverOf { get; set; } = _ => -1;
+    /// <summary>The colour that goes with the picture of a prize.</summary>
+    public Func<CranePrize, Vector3> ToneOf { get; set; } = _ => new(0.03f);
 
     public CraneShapes Inside { get; } = new();
     public CraneShapes Outside { get; } = new();
@@ -255,7 +257,9 @@ internal sealed class CraneStand(CraneGame game, float x, int number)
             to.Cups.Add(CraneShape.Of(at, turn, default, r, colour, 4));
             to.Domes.Add(CraneShape.Of(at, turn, default, r, Vector3.Lerp(White, colour, 0.5f), Dome));
             // In it is the toy itself, or a small card with the picture.
-            if (CoverOf(prize) is >= 0 and var card && prize.Form != CraneForm.Plush && ToyModel.All.All(t => t.Id != prize.Id)) to.Blocks.Add(CraneShape.Of(at + Vector3.Transform(new(0, r * 0.18f, 0), turn), turn, new Vector3(0.40f, 0.60f, 0.045f) * r, r * 0.02f, White, Cover, card));
+            // A film in its case, as small as it has to be.
+            if (CraneCase.Of(prize) is { } own) { var h = own.In(new Vector3(0.40f, 0.60f, 0.045f) * r); Put(to, prize, own, at + Vector3.Transform(new(0, r * 0.10f, 0), turn), turn, h, r * 0.02f); }
+            else if (CoverOf(prize) is >= 0 and var card && prize.Form != CraneForm.Plush && ToyModel.All.All(t => t.Id != prize.Id)) to.Blocks.Add(CraneShape.Of(at + Vector3.Transform(new(0, r * 0.18f, 0), turn), turn, new Vector3(0.40f, 0.60f, 0.045f) * r, r * 0.02f, White, Cover, card));
             else { var i = Array.IndexOf(ToyModel.All, Small(prize)); to.Dolls[i].Add(CraneShape.Of(at + Vector3.Transform(new(0, r * 0.08f, 0), turn), turn, new(r * 1.42f, 0, 0), 0, White, 0) with { More = new(-1, 0, -1, 0) }); }
             return;
         }
@@ -267,7 +271,14 @@ internal sealed class CraneStand(CraneGame game, float x, int number)
             return;
         }
         var round = 0.0018f * Math.Max(1, Unit) * size;
-        to.Blocks.Add(CraneShape.Of(at, turn, thing.Half * size - new Vector3(round), round, colour, Cover, CoverOf(thing.Prize)));
+        if (thing.Case is { } box) Put(to, thing.Prize, box, at, turn, thing.Half * size, box.Print == CraneCase.Card ? 0.0006f * size : box.Format.Round * Math.Max(thing.Half.X, Math.Max(thing.Half.Y, thing.Half.Z)) * 2 * size / box.Format.High);
+        else to.Blocks.Add(CraneShape.Of(at, turn, thing.Half * size - new Vector3(round), round, colour, Cover, CoverOf(thing.Prize)));
+    }
+    /// <summary>A case or a box with all that is printed on it.</summary>
+    private void Put(CraneShapes to, CranePrize prize, CraneCase box, Vector3 at, Quaternion turn, Vector3 half, float round)
+    {
+        round = Math.Min(round, Math.Min(half.X, Math.Min(half.Y, half.Z)) * 0.6f);
+        to.Blocks.Add(CraneShape.Of(at, turn, half - new Vector3(round), round, ToneOf(prize), Cased) with { More = new(CoverOf(prize), 0, box.Print, 0) });
     }
     private static ToyModel Small(CranePrize p) => ToyModel.All.FirstOrDefault(t => t.Id == p.Id) ?? ToyModel.All[(int)((uint)p.Id.Sum(c => c * 31) % (uint)ToyModel.All.Length)];
 

@@ -30,6 +30,8 @@ StructuredBuffer<float4> Bends : register(t7);
 Texture2D<float> Above : register(t1);
 Texture2DArray Covers : register(t2);
 Texture2DArray Signs : register(t3);
+Texture2DArray Wraps : register(t8);      // The back of a case, and its spine beside it.
+Texture2DArray KindWords : register(t9);  // What stands on a case about its kind, one below the other.
 Texture2D Picture : register(t4);
 Texture2D Bloom : register(t5);
 Texture2DMS<float4, 4> Dots : register(t6);
@@ -323,10 +325,128 @@ float3 Wallpaper(float3 p, float kind)
     return c * lerp(0.05, 1, smoothstep(-0.34, 0.02, p.y));
 }
 
+/// The way to the right, up, and out of the front of a box: its picture is on its largest side, and its longest side goes up.
+void Upright(float3 h, out float3 r, out float3 u, out float3 f)
+{
+    if (h.x < h.y && h.x < h.z) { f = float3(1, 0, 0); if (h.z > h.y) { r = float3(0, -1, 0); u = float3(0, 0, -1); } else { r = float3(0, 0, -1); u = float3(0, 1, 0); } }
+    else if (h.y < h.z) { f = float3(0, 1, 0); if (h.x > h.z) { r = float3(0, 0, 1); u = float3(1, 0, 0); } else { r = float3(1, 0, 0); u = float3(0, 0, -1); } }
+    else { f = float3(0, 0, 1); if (h.x > h.y) { r = float3(0, 1, 0); u = float3(-1, 0, 0); } else { r = float3(1, 0, 0); u = float3(0, 1, 0); } }
+}
+
+// ---- Cases of films and boxes of games ----
+// The same cases as in the video store, see ShowCase in store.hlsl.
+
+#define VHS 0
+#define CLAM 1
+#define DVD 2
+#define BLURAY 3
+#define UHD 4
+#define CARD 5
+
+float Within(float2 p, float2 low, float2 high, float soft) { float2 d = min(p - low, high - p); return saturate(min(d.x, d.y) / soft + 0.5); }
+/// How much of a printed word is there. The places go from 0 to 1.
+float Mark(float2 uv, float row) { return all(uv > 0) && all(uv < 1) ? KindWords.Sample(Fine, float3(uv.x, (row + clamp(uv.y, 0.02, 0.98)) / 8, 0)).r : 0; }
+
+Skin Boxed(Solid i, Thing t, inout float3 n)
+{
+    Skin s = (Skin)0;
+    float3 r, u, f, all3 = t.Half.xyz + t.Half.w;
+    Upright(all3, r, u, f);
+    int kind = (int)(t.More.z + 0.5);
+    float3 h = abs(float3(dot(all3, r), dot(all3, u), dot(all3, f)));
+    // As large as such cases stand in the store, where the widths of their frames come from.
+    float to = (kind >= BLURAY && kind != CARD ? 0.111 : kind == DVD ? 0.117 : 0.120) / h.y;
+    float3 p = float3(dot(i.Own, r), dot(i.Own, u), dot(i.Own, f)) * to;
+    h *= to;
+    float3 o = float3(dot(i.OwnN, r), dot(i.OwnN, u), dot(i.OwnN, f)), a = abs(o);
+    int side = a.z >= a.x && a.z >= a.y ? (o.z > 0 ? 1 : 2) : a.x > a.y ? (o.x < 0 ? 3 : 4) : o.y > 0 ? 5 : 6;
+    float aa = clamp(length(fwidth(p)), 0.00004, 0.0012);
+    float3 deep = t.Colour.rgb;
+    bool paper = kind == VHS || kind == CARD;
+    float3 plastic = paper ? deep : kind == CLAM ? float3(0.74, 0.73, 0.70) : kind == BLURAY ? float3(0.006, 0.085, 0.36) : float3(0.016, 0.016, 0.019);
+    s.Colour = plastic;
+    s.Rough = paper ? 0.30 : 0.28;
+    s.Clear = paper ? 0.55 : 0.7;
+    float2 low = -h.xy, high = h.xy;
+    if (kind == VHS) high.y = low.y + 3 * h.x;
+    else if (kind == CLAM) { low += float2(0.0055, 0.0085); high -= 0.0055; high.y = low.y + 1.5 * (high.x - low.x); }
+    else if (kind == DVD) { low += 0.0034; high -= 0.0034; }
+    else if (kind != CARD) { low += 0.0032; high -= float2(0.0032, 0.0170); }
+    float printed = 0;
+    // Where the paper lies, for the shadow of its frame.
+    float2 at = p.xy, from = low, till = high;
+    if (side == 1)
+    {
+        float2 uv = (p.xy - low) / (high - low);
+        // A poster is half as high again as it is wide. What is too much of it is cut off, but the front of a game has its own shape.
+        if (kind != CARD) uv = float2(uv.x, 0.5 + (uv.y - 0.5) * (high.y - low.y) / ((high.x - low.x) * 1.5));
+        printed = kind == VHS ? step(p.y, high.y) : Within(p.xy, low, high, aa);
+        if (t.More.x >= 0) s.Colour = lerp(s.Colour, Covers.Sample(Fine, float3(uv.x, 1 - uv.y, t.More.x)).rgb, printed);
+        if (kind == VHS)
+        {
+            s.Colour = lerp(s.Colour, float3(0.80, 0.42, 0.06), saturate((0.0007 - abs(p.y - high.y - 0.0012)) / aa + 0.5));
+            s.Colour = lerp(s.Colour, float3(0.90, 0.82, 0.66), (1 - printed) * Mark((p.xy - float2(-0.060, h.y - 0.0180)) / float2(0.120, 0.0150) * float2(1, -1) + float2(0, 1), 0));
+        }
+        else if (kind == BLURAY || kind == UHD) s.Colour = lerp(s.Colour, 0.85, (1 - printed) * Mark((p.xy - float2(-0.062, h.y - 0.0150)) / float2(0.124, 0.0155) * float2(1, -1) + float2(0, 1), kind == UHD ? 3 : 2));
+    }
+    else if (side == 2)
+    {
+        at = float2(-p.x, p.y);
+        from = paper ? -h.xy : -h.xy + 0.0036; till = paper ? h.xy : h.xy - float2(0.0036, kind >= BLURAY ? 0.0170 : 0.0036);
+        float2 uv = (at - from) / (till - from);
+        printed = Within(at, from, till, aa);
+        float3 back = t.More.x >= 0 ? Wraps.Sample(Fine, float3(clamp(uv.x, 0.005, 0.99) * 0.8, 1 - uv.y, t.More.x)).rgb : deep * 0.8;
+        s.Colour = lerp(s.Colour, back, printed);
+    }
+    else if (side == 3)
+    {
+        at = float2(p.z, p.y);
+        from = float2(-h.z, -h.y) + (paper ? 0 : float2(0.0022, 0.0036)); till = float2(h.z, h.y) - (paper ? 0 : float2(0.0022, kind >= BLURAY ? 0.0170 : 0.0036));
+        float2 uv = (at - from) / (till - from);
+        printed = Within(at, from, till, aa);
+        float3 name = t.More.x >= 0 ? Wraps.Sample(Fine, float3(0.8 + clamp(uv.x, 0.03, 0.97) * 0.2, 1 - uv.y, t.More.x)).rgb : deep * 0.9;
+        s.Colour = lerp(s.Colour, name, printed);
+    }
+    else if (!paper)
+    {
+        // Where it opens.
+        s.Colour *= 1 - 0.75 * saturate((0.0005 - abs(p.z)) / aa + 0.5);
+        if (kind == BLURAY) s.Colour *= 1.3;
+        s.Rough = 0.36;
+    }
+    else if (kind == VHS && side == 6) s.Colour = lerp(float3(0.014, 0.014, 0.016), deep, 1 - Within(p.xz, -h.xz + 0.0022, h.xz - 0.0022, aa)); // The cassette is seen from below.
+    if (paper)
+    {
+        // Cardboard that many hands have held is worn at its edges, and most at its corners.
+        float3 d = h - abs(p);
+        float2 e = side <= 2 ? d.xy : side <= 4 ? d.zy : d.xz;
+        float corner = length(max(0.012 - e, 0)) / 0.012, grain = Noise(p * 900 + i.Id * 31) * 0.6 + Noise(p.yxz * 260 + i.Id * 17) * 0.5;
+        float worn = saturate((0.0016 + 0.0016 * corner - min(e.x, e.y)) / 0.0016) * smoothstep(0.52, 0.80, grain + 0.18 * corner) * saturate(1.6 - aa * 900) * (kind == VHS ? 0.8 : 0.35);
+        s.Colour = lerp(s.Colour, float3(0.62, 0.58, 0.51), worn);
+        s.Rough = lerp(s.Rough, 0.8, worn);
+        s.Clear *= 1 - worn;
+    }
+    else if (printed > 0)
+    {
+        // A sheet of paper behind clear film, a little deeper than its frame.
+        s.Colour *= 1 - 0.45 * printed * (1 - Within(at, from + 0.0011, till - 0.0011, 0.0011));
+        s.Rough = lerp(s.Rough, 0.40, printed);
+        s.Clear = lerp(s.Clear, 1, printed);
+    }
+    // Nothing is quite flat, so the lamps bend in it.
+    if (side <= 3)
+    {
+        float2 wave = float2(Noise(float3(p.xy * float2(44, 17), i.Id * 3.1)), Noise(float3(p.xy * float2(25, 34) + 40, i.Id * 5.7))) - 0.5;
+        n = normalize(n + Turned(t, r * wave.x + u * wave.y) * lerp(0.012, 0.034, printed));
+    }
+    return s;
+}
+
 Skin Painted(Solid i, Thing t, inout float3 n)
 {
     Skin s = (Skin)0;
     int paint = (int)(t.Colour.w + 0.5);
+    if (paint == 31) return Boxed(i, t, n);
     s.Colour = t.Colour.rgb;
     s.Rough = 0.4;
     s.Clear = 0;
@@ -370,13 +490,11 @@ Skin Painted(Solid i, Thing t, inout float3 n)
         }
         case 26: // A prize in a box: its picture on the largest sides.
         {
-            float3 h = t.Half.xyz + t.Half.w, o = i.Own / h, a = abs(i.OwnN);
-            int thin = h.x < h.y && h.x < h.z ? 0 : h.y < h.z ? 1 : 2;
-            float2 uv;
-            float face;
-            if (thin == 0) { uv = h.z > h.y ? float2(-o.y * sign(i.OwnN.x), o.z) : float2(-o.z * sign(i.OwnN.x), -o.y); face = a.x; }
-            else if (thin == 1) { uv = h.x > h.z ? float2(-o.z * sign(i.OwnN.y), -o.x) : float2(o.x * sign(i.OwnN.y), o.z); face = a.y; }
-            else { uv = h.x > h.y ? float2(-o.y * sign(i.OwnN.z), o.x) : float2(o.x * sign(i.OwnN.z), -o.y); face = a.z; }
+            float3 r, u, f;
+            Upright(t.Half.xyz + t.Half.w, r, u, f);
+            float3 o = i.Own / (t.Half.xyz + t.Half.w);
+            float face = abs(dot(i.OwnN, f));
+            float2 uv = float2(dot(o, r) * (dot(i.OwnN, f) < 0 ? -1 : 1), -dot(o, u));
             s.Rough = 0.35; s.Clear = 1;
             if (t.More.x < 0) { s.Colour = t.Colour.rgb; break; }
             if (face > 0.7) s.Colour = Covers.Sample(Fine, float3(uv * 0.5 + 0.5, t.More.x)).rgb;

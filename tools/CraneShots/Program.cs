@@ -1,5 +1,5 @@
 // Draws crane machines into pictures: CraneShots <folder> <machine>[:key=value...] ... at 1280x720, or SIZE=2560x1440.
-// Keys: go=x,z (steers there first, in parts of the way) drop=1 (and drops the claw) t=seconds (that go by afterwards) side=1 (from the left) row=1 (all machines, before this one) cards=1 (prizes have pictures) near=0..1 zoom=2 (closer) x= y= (where to, with zoom) lose=1 (no fur)
+// Keys: go=x,z (steers there first, in parts of the way) drop=1 (and drops the claw) t=seconds (that go by afterwards) side=1 (from the left) row=1 (all machines, before this one) cards=1 (prizes have pictures) films=1 (films in their cases) near=0..1 zoom=2 (closer) x= y= (where to, with zoom) lose=1 (no fur)
 // CraneShots <folder> toys draws the portraits of the toys.
 using System.Diagnostics;
 using System.Globalization;
@@ -37,6 +37,16 @@ var toys = ToyModel.All.Select(t => new CranePrize(t.Id, t.Name) { Rarity = t.Ra
 var cards = Enumerable.Range(0, 24).Select(i => new CranePrize("film" + i, new[] { "The Long Harbour", "Paper Moonlight", "Nine Lanterns", "Copper Sky", "Hello, Tuesday", "The Quiet Engine" }[i % 6]) { Rarity = (CraneRarity)(i % 5) }).ToList();
 foreach (var (i, t) in toys.Index()) painter.Cover(i, StoreBlocks.Pack((await CraneWords.Cover(t, portraits[t.Id])).Pixels, CranePainter.CoverWide, CranePainter.CoverHigh, CranePainter.CoverLevels));
 foreach (var (i, t) in cards.Index()) painter.Cover(i + 13, StoreBlocks.Pack((await CraneWords.Cover(t, null)).Pixels, CranePainter.CoverWide, CranePainter.CoverHigh, CranePainter.CoverLevels));
+int[] years = [1984, 1992, 1999, 2003, 2009, 2013, 2019, 2024];
+var films = Enumerable.Range(0, 11).Select(i => new CranePrize("case" + i, new[] { "The Long Harbour", "Paper Moonlight", "Nine Lanterns", "Copper Sky", "Hello, Tuesday", "The Quiet Engine" }[i % 6]) { Rarity = (CraneRarity)(i % 5), Kind = i == 10 ? CraneKindOf.Game : i == 9 ? CraneKindOf.Video : i % 5 == 4 ? CraneKindOf.Series : CraneKindOf.Film, Year = years[i % 8], Detail = i == 2 ? "Animation · 1 h 30 min" : "Drama · 1 h 48 min", Story = "A keeper of a lighthouse finds letters in bottles that have not been written yet, and sets out to meet the person who will send them." }).ToList();
+var tones = new Vector3[films.Count];
+painter.Kinds(StoreBlocks.Pack((await StoreWords.Marks()).Pixels, CranePainter.KindsSize, CranePainter.KindsSize, CranePainter.KindsLevels));
+foreach (var (i, t) in films.Index())
+{
+    var front = (await CraneWords.Cover(t, null)).Pixels;
+    painter.Cover(i + 37, StoreBlocks.Pack(front, CranePainter.CoverWide, CranePainter.CoverHigh, CranePainter.CoverLevels));
+    painter.Wrap(i + 37, StoreBlocks.Pack((await CraneWords.Wrap(t, CraneCase.Of(t)!.Value, tones[i] = StorePictures.ToneOf(front))).Pixels, CranePainter.WrapWide, CranePainter.WrapHigh, CranePainter.WrapLevels));
+}
 Console.WriteLine($"signs and boxes after {clock.ElapsedMilliseconds} ms");
 var number = 0;
 foreach (var shot in args.Skip(1))
@@ -46,11 +56,12 @@ foreach (var shot in args.Skip(1))
     float Key(string k, float or) => keys.TryGetValue(k, out var v) ? float.Parse(v) : or;
     var kind = Enum.Parse<CraneKind>(parts[0], true);
     var pictured = Key("cards", 0) > 0;
-    var prizes = pictured ? cards : toys;
+    var filmed = Key("films", 0) > 0;
+    var prizes = filmed ? films : pictured ? cards : toys;
     var row = Key("row", 0) > 0;
     var at = Array.FindIndex(CraneLook.All, l => l.Kind == kind);
     var stands = CraneLook.All.Index().Where(l => l.Item.Kind == kind || Math.Abs(l.Index - at) < (row ? 3 : 2) && Key("side", 0) == 0 && Key("alone", 0) == 0).AsParallel().AsOrdered()
-        .Select(l => new CraneStand(CraneGame.Of(l.Item.Kind, prizes, pictured, 5), l.Index * CraneCamera.Apart, l.Index) { CoverOf = p => prizes.IndexOf(p) + (pictured ? 13 : 0) }).ToList();
+        .Select(l => new CraneStand(CraneGame.Of(l.Item.Kind, prizes, pictured, 5), l.Index * CraneCamera.Apart, l.Index) { CoverOf = p => prizes.IndexOf(p) + (filmed ? 37 : pictured ? 13 : 0), ToneOf = p => films.IndexOf(p) is >= 0 and var n ? tones[n] : new(0.03f) }).ToList();
     var stand = stands.First(s => s.Game.Kind == kind);
     var game = stand.Game;
     if (keys.TryGetValue("go", out var go))

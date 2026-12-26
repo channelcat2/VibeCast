@@ -138,7 +138,7 @@ public sealed class BridgeGame : UfoGame
     {
         var p = One();
         var k = SizeOf(p);
-        var half = new Vector3(0.0530f, 0.0425f, 0.096f) * new Vector3(Math.Min(k, 1.08f), Math.Min(k, 1.1f), k);
+        var half = Sized(p, new Vector3(0.0530f, 0.0425f, 0.096f) * new Vector3(Math.Min(k, 1.08f), Math.Min(k, 1.1f), k));
         var t = Box(p, half, 0.26f / (8 * half.X * half.Y * half.Z), 0.40f);
         t.Body.Put(on.At + new Vector3(0, half.Y + 0.0005f, Between(-0.004f, 0.004f)), Quaternion.CreateFromAxisAngle(Vector3.UnitY, Between(-0.10f, 0.10f)));
         return t;
@@ -160,12 +160,14 @@ public sealed class RingGame : UfoGame
     protected override CraneThing Set(Stand on)
     {
         var p = One();
-        var half = new Vector3(0.054f, 0.072f, 0.040f) * SizeOf(p);
+        var half = Sized(p, new Vector3(0.054f, 0.072f, 0.040f) * SizeOf(p));
         // The ring stands upright, in line with the way to the front.
         const float ring = 0.030f, thin = 0.0034f;
         var c = new Vector3(0, half.Y + ring + 0.004f, 0.004f);
         Vector3 On(int i) { var (s, o) = MathF.SinCos(i * MathF.Tau / 12); return c + new Vector3(0, o * ring, s * ring); }
-        var t = Box(p, half, 0.30f / (8 * half.X * half.Y * half.Z), 0.36f, [.. Enumerable.Range(0, 12).Select(i => Part.Rod(On(i), On(i + 1), thin).Of(0.38f, density: 300, paint: CranePaint.Gold)), Part.Rod(new(0, half.Y - 0.002f, 0.004f), new(0, half.Y + 0.004f, 0.004f), 0.010f).Of(0.3f, density: 300, paint: CranePaint.Gold)]);
+        var t = Box(p, half, 0.30f / (8 * half.X * half.Y * half.Z), 0.36f, [.. Enumerable.Range(0, 12).Select(i => Part.Rod(On(i), On(i + 1), thin).Of(0.38f, density: 300, paint: CranePaint.Gold)), Part.Rod(new(0, half.Y - 0.002f, 0.004f), new(0, half.Y + 0.004f, 0.004f), 0.010f).Of(0.3f, density: 300, paint: CranePaint.Gold),
+            // A thin case stands on a foot.
+            .. half.Z < 0.02f ? [Part.Block(new(0, 0.003f - half.Y, 0), new(half.X * 0.7f, 0.003f, 0.034f), round: 0.0015f).Of(0.36f, density: 900, paint: CranePaint.White)] : Array.Empty<Part>()]);
         t.Body.Put(on.At + new Vector3(0, half.Y + 0.0005f, 0), Quaternion.CreateFromAxisAngle(Vector3.UnitY, Between(-0.35f, 0.35f)));
         return t;
     }
@@ -187,8 +189,10 @@ public sealed class TowerGame : UfoGame
     protected override float Below => -0.24f;
     protected override CraneThing Set(Stand on) => throw new NotSupportedException();
     protected override void Fill() { Stack(); Settle(2); }
+    private int _all = Layers * 4;
     private void Stack()
     {
+        if (Prizes.Any(p => CraneCase.Of(p) is not null)) { Pile(); return; }
         foreach (var x in Places)
             for (var y = 0; y < Layers * 2; y++)
             {
@@ -198,10 +202,29 @@ public sealed class TowerGame : UfoGame
                 t.Body.Put(new(x + (across ? 0 : off), Half.Y + y / 2 * (Half.Y * 2 + 0.0002f), Edge - Half.Z - 0.006f + (across ? off : 0)), Quaternion.CreateFromAxisAngle(Vector3.UnitY, (across ? MathF.PI / 2 : 0) + Between(-0.012f, 0.012f)));
             }
     }
+    /// <summary>Films lie flat on each other, as on the table of somebody who has far too many.</summary>
+    private void Pile()
+    {
+        _all = 0;
+        foreach (var x in new[] { -0.23f, -0.07f, 0.09f, 0.25f })
+        {
+            var y = 0f;
+            while (y < 0.24f)
+            {
+                var p = One();
+                var half = Sized(p, new Vector3(0.0475f, 0.0165f, 0.0683f));
+                var t = Box(p, half, 0.055f / (8 * half.X * half.Y * half.Z), 0.36f);
+                // Their names look to the front.
+                t.Body.Put(new(x + Between(-0.003f, 0.003f), y + half.Y + 0.0001f, Edge - half.X + 0.028f + Between(-0.003f, 0.003f)), Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.PI / 2 + Between(-0.05f, 0.05f)));
+                y += half.Y * 2 + 0.0002f;
+                _all++;
+            }
+        }
+    }
     protected override void After()
     {
         if (Stage != CraneStage.Ready) return;
-        var (left, all) = (Things.Count(t => !t.Won), Layers * 4);
+        var (left, all) = (Things.Count(t => !t.Won), _all);
         if (left == all) Full();
         // One box here and there is no tower any more, so it is built up anew before the last ones are gone.
         if (left == all || !Refills && left > all * 0.12f || Rules.Refill && left > all * 0.45f) return;

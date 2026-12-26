@@ -107,7 +107,7 @@ internal abstract class CranePage : Screen
         try
         {
             var toys = all.Any(p => ToyModel.All.Any(t => t.Id == p.Id)) ? await CraneWords.Portraits : null;
-            await Task.WhenAll(all.Select(async p => { var painted = await CraneWords.Cover(p, toys?.GetValueOrDefault(p.Id)); var sizes = await Task.Run(() => Packed(painted.Pixels)); if (!Closed) scene.Cover(p.Id, sizes); }));
+            await Task.WhenAll(all.Select(async p => { var painted = await CraneWords.Cover(p, toys?.GetValueOrDefault(p.Id)); var sizes = await Task.Run(() => Packed(painted.Pixels)); if (!Closed) scene.Cover(p.Id, sizes); await Wrapped(p, painted.Pixels); }));
             using var few = new SemaphoreSlim(4);
             await Task.WhenAll(all.Select(async p =>
             {
@@ -115,7 +115,10 @@ internal abstract class CranePage : Screen
                 try
                 {
                     if (await Front(p) is not { } b) return;
-                    var sizes = await Task.Run(() => Packed(StorePictures.Pixels(b, CranePainter.CoverWide, CranePainter.CoverHigh)));
+                    var pixels = await Task.Run(() => StorePictures.Pixels(b, CranePainter.CoverWide, CranePainter.CoverHigh));
+                    var sizes = await Task.Run(() => Packed(pixels));
+                    if (Closed) return;
+                    await Wrapped(p, pixels);
                     if (!Closed) scene.Cover(p.Id, sizes);
                 }
                 catch (Exception e) when (e is not OperationCanceledException) { PluginManager.Log("arcade", $"no picture for a prize: {e.Message}"); } // Its painted front stays.
@@ -123,6 +126,16 @@ internal abstract class CranePage : Screen
             }));
         }
         catch (OperationCanceledException) { }
+
+        // The rest of its case, in the colour of its picture.
+        async Task Wrapped(CranePrize p, byte[] front)
+        {
+            if (CraneCase.Of(p) is not { } box) return;
+            var tone = StorePictures.ToneOf(front);
+            var wrap = await CraneWords.Wrap(p, box, tone);
+            var sizes = await Task.Run(() => StoreBlocks.Pack(wrap.Pixels, CranePainter.WrapWide, CranePainter.WrapHigh, CranePainter.WrapLevels));
+            if (!Closed) scene.Wrap(p.Id, sizes, tone);
+        }
     }
 
     /// <summary>Whether somebody sees it, and how large it is.</summary>

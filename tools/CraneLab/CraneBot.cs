@@ -62,7 +62,7 @@ internal static class CraneBot
     {
         BridgeGame or RingGame => g.Things.Where(t => !t.Won).ElementAtOrDefault(0),
         TowerGame => g.Things.Where(t => !t.Won).OrderByDescending(t => t.Body.At.Z).ThenBy(t => t.Body.At.Y).FirstOrDefault(),
-        ClawGame => g.Things.Where(t => !t.Won && t.Body.At.Y > 0 && t.Body.At.X > g.Room.From.X && t.Body.At.X < g.Room.To.X && t.Body.At.Z < g.Room.To.Y && t.Body.At.Z > g.Room.From.Y).OrderByDescending(t => t.Body.At.Y).FirstOrDefault(),
+        ClawGame => g.Things.Where(t => !t.Won && t.Body.At.Y > 0 && t.Body.At.X > g.Room.From.X && t.Body.At.X < g.Room.To.X && t.Body.At.Z < g.Room.To.Y && t.Body.At.Z > g.Room.From.Y).OrderByDescending(t => t.Body.At.Y).FirstOrDefault() ?? g.Things.FirstOrDefault(t => !t.Won),
         _ => g.Things.FirstOrDefault(t => t.Prize is not null && !t.Won),
     };
 
@@ -80,7 +80,7 @@ internal static class CraneBot
             return new(end.X, end.Z);
         }
         if (g is RingGame) { var r = t.Body.Out(new(0, t.Half.Y + 0.034f, 0.004f)); return new(r.X, r.Z); }
-        if (g is TowerGame) return new(-0.07f, -0.012f);
-        return new(at.X, at.Z);
+        if (g is TowerGame) return new(g.Things.Where(x => !x.Won).MaxBy(x => x.Body.At.Y)!.Body.At.X, -0.012f);
+        return new(Math.Clamp(at.X, g.Room.From.X, g.Room.To.X), Math.Clamp(at.Z, g.Room.From.Y, g.Room.To.Y));
     }
 }

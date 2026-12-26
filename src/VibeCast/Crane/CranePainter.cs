@@ -63,6 +63,8 @@ internal sealed class CraneShapes
 internal sealed unsafe class CranePainter : IDisposable
 {
     public const int CoverWide = 512, CoverHigh = 768, CoverLevels = 8, Covers = 48, SignWide = 1024, SignHigh = 256, SignLevels = 7, Signs = 9;
+    /// <summary>The back of a case and its spine beside it, and the words that say what kind of case it is.</summary>
+    public const int WrapWide = 640, WrapBack = 512, WrapHigh = 768, WrapLevels = 6, KindsSize = 1024, KindsLevels = 8;
     private const int Most = 6144, MostBends = 16384, Samples = 4, Glows = 5, Above = 1536;
     /// <summary>Where the programs are read from, and kept when they are made.</summary>
     public static Func<string> Source { get; set; } = () => { using var s = typeof(CranePainter).Assembly.GetManifestResourceStream("crane.hlsl")!; return new StreamReader(s).ReadToEnd(); };
@@ -82,12 +84,12 @@ internal sealed unsafe class CranePainter : IDisposable
     private readonly Dictionary<string, ID3D11PixelShader> _show = [];
     private readonly ID3D11InputLayout _layout;
     private readonly ID3D11Buffer _frame, _draw, _panel, _things, _bends;
-    private readonly ID3D11ShaderResourceView _thingsView, _bendsView, _aboveView, _coversView, _signsView;
+    private readonly ID3D11ShaderResourceView _thingsView, _bendsView, _aboveView, _coversView, _signsView, _wrapsView, _kindsView;
     private readonly ID3D11SamplerState _smooth, _fine, _under;
     private readonly ID3D11RasterizerState _solid, _flat, _over;
     private readonly ID3D11DepthStencilState _deep, _see, _no, _down;
     private readonly ID3D11BlendState _add, _mix, _hair;
-    private readonly ID3D11Texture2D _above, _covers, _signs;
+    private readonly ID3D11Texture2D _above, _covers, _signs, _wraps, _kinds;
     private readonly ID3D11DepthStencilView _aboveTarget;
     private readonly Mesh _block, _rod, _plate;
     private readonly (Mesh Fine, Mesh Rough)[] _toys;
@@ -159,6 +161,8 @@ internal sealed unsafe class CranePainter : IDisposable
         ID3D11Texture2D Array(int w, int h, int count, int levels) => _device.CreateTexture2D(new Texture2DDescription(Format.BC1_UNorm_SRgb, (uint)w, (uint)h, (uint)count, (uint)levels, BindFlags.ShaderResource));
         (_covers, _signs) = (Array(CoverWide, CoverHigh, Covers, CoverLevels), Array(SignWide, SignHigh, Signs, SignLevels));
         (_coversView, _signsView) = (_device.CreateShaderResourceView(_covers), _device.CreateShaderResourceView(_signs));
+        (_wraps, _kinds) = (Array(WrapWide, WrapHigh, Covers, WrapLevels), Array(KindsSize, KindsSize, 1, KindsLevels));
+        (_wrapsView, _kindsView) = (_device.CreateShaderResourceView(_wraps), _device.CreateShaderResourceView(_kinds));
         Mesh Made(CraneMesh m) => new(Fixed(m.Points, BindFlags.VertexBuffer), Fixed(m.Corners, BindFlags.IndexBuffer), m.Corners.Length);
         (_block, _rod, _plate) = (Made(CraneMesh.Block()), Made(CraneMesh.Rod()), Made(CraneMesh.Plate()));
         _toys = [.. ToyMeshes.Value.GetAwaiter().GetResult().Select(t => (Made(t.Fine), Made(t.Rough)))];
@@ -184,6 +188,9 @@ internal sealed unsafe class CranePainter : IDisposable
     }
     /// <summary>The front of a prize, packed by <see cref="StoreBlocks"/>.</summary>
     public void Cover(int slot, byte[][] sizes) => Blocks(_covers, slot, sizes, CoverWide, CoverLevels);
+    /// <summary>The back and the spine of the same prize, see <see cref="CraneWords.Wrap"/>.</summary>
+    public void Wrap(int slot, byte[][] sizes) => Blocks(_wraps, slot, sizes, WrapWide, WrapLevels);
+    public void Kinds(byte[][] sizes) => Blocks(_kinds, 0, sizes, KindsSize, KindsLevels);
     public void Sign(int slot, byte[][] sizes) => Blocks(_signs, slot, sizes, SignWide, SignLevels);
 
     public StoreSheet Sheet(StorePainting of)
@@ -279,6 +286,7 @@ internal sealed unsafe class CranePainter : IDisposable
         _context.VSSetShaderResource(0, _thingsView);
         _context.VSSetShaderResource(7, _bendsView);
         _context.PSSetShaderResources(0, [_thingsView, _aboveView, _coversView, _signsView]);
+        _context.PSSetShaderResources(8, [_wrapsView, _kindsView]);
         _context.PSSetSamplers(0, [_smooth, _fine, _under]);
         _context.OMSetRenderTargets(_sceneTarget!, _depthView);
         _context.RSSetViewport(0, 0, _sceneSize.W, _sceneSize.H);
@@ -501,7 +509,7 @@ internal sealed unsafe class CranePainter : IDisposable
         Let();
         foreach (var c in _clocks) { c.Whole.Dispose(); c.From.Dispose(); c.To.Dispose(); }
         foreach (var t in _toys) { t.Fine.Dispose(); t.Rough.Dispose(); }
-        foreach (var o in new IDisposable?[] { _block, _rod, _plate, _thingsView, _things, _bendsView, _bends, _frame, _draw, _panel, _aboveView, _aboveTarget, _above, _coversView, _covers, _signsView, _signs, _smooth, _fine, _under, _solid, _flat, _over, _deep, _see, _no, _down, _add, _mix, _hair, _layout, _target, _own }.Concat(_place.Values).Concat(_show.Values)) o?.Dispose();
+        foreach (var o in new IDisposable?[] { _block, _rod, _plate, _thingsView, _things, _bendsView, _bends, _frame, _draw, _panel, _aboveView, _aboveTarget, _above, _coversView, _covers, _signsView, _signs, _wrapsView, _wraps, _kindsView, _kinds, _smooth, _fine, _under, _solid, _flat, _over, _deep, _see, _no, _down, _add, _mix, _hair, _layout, _target, _own }.Concat(_place.Values).Concat(_show.Values)) o?.Dispose();
         _context.ClearState();
         _context.Flush();
         if (_free != 0) CloseHandle(_free);

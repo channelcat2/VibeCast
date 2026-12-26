@@ -63,6 +63,50 @@ internal static class CraneWords
         d.DrawRectangle(null, new Pen(B(Colors.White, 0.85), 10), new(5, 5, w - 10, h - 10));
     });
 
+    // ---- Cases ----
+
+    /// <summary>The back of the case of a prize, and beside it its spine, as <see cref="CranePainter.Wrap"/> takes them.</summary>
+    /// <param name="tone">The colour that goes with its picture, see <see cref="StorePictures.ToneOf"/>.</param>
+    public static async Task<StorePainting> Wrap(CranePrize prize, CraneCase box, Vector3 tone)
+    {
+        var (c, title) = (StoreWords.Shown(tone), CraneCase.TitleOf(prize));
+        var film = box.Print != CraneCase.Card;
+        var back = film ? await StoreWords.Back(title, box.Format, c, prize.Detail is { Length: > 0 } d ? new PlexItem { Tagline = d } : null, null) : await Painted.Paint(StoreWords.HeldWide, StoreWords.HeldHigh, p => Behind(p, prize, c));
+        var side = film ? await StoreWords.Side(title, box.Format, c) : await Painted.Paint(StoreWords.SpineWide, StoreWords.HeldHigh, p => Name(p, prize, c, StoreWords.HeldHigh * box.Size.Z / box.Size.Y));
+        return await Painted.Paint(CranePainter.WrapWide, CranePainter.WrapHigh, p =>
+        {
+            static BitmapSource Of(StorePainting s) { var b = BitmapSource.Create(s.Width, s.Height, 96, 96, PixelFormats.Bgr32, null, s.Pixels, s.Width * 4); b.Freeze(); return b; }
+            p.DrawImage(Of(back), new(0, 0, CranePainter.WrapBack, CranePainter.WrapHigh));
+            p.DrawImage(Of(side), new(CranePainter.WrapBack, 0, CranePainter.WrapWide - CranePainter.WrapBack, CranePainter.WrapHigh));
+        });
+    }
+
+    private static void Behind(DrawingContext d, CranePrize prize, Color c)
+    {
+        const double w = StoreWords.HeldWide, h = StoreWords.HeldHigh, edge = 64;
+        d.DrawRectangle(new LinearGradientBrush(c, Dim(c, 0.55), 90), null, new(0, 0, w, h));
+        var y = edge;
+        void Write(FormattedText t, double gap) { d.DrawText(t, new(edge, y)); y += t.Height + gap; }
+        Write(Text(prize.Title, 64, Colors.White, true, w - 2 * edge, 3), 14);
+        if (prize.Detail is { Length: > 0 } line) Write(Text(line, 32, Rgb(0xFFD87A), wide: w - 2 * edge, lines: 2, bold: true), 34);
+        if (prize.Story is { Length: > 0 } story) Write(Text(story, 32, Rgb(0xF2EEE6), wide: w - 2 * edge, lines: (int)Math.Max(2, (h - 190 - y) / 44)), 0);
+        d.DrawRectangle(B(Rgb(0xF2EEE6)), null, new(0, h - 130, w, 130));
+        if (prize.Year is { } year) d.DrawText(Text(year.ToString(CultureInfo.InvariantCulture), 44, Rgb(0x1A1720), true), new(edge, h - 96));
+        var code = new Random(prize.Id.Aggregate(7, (n, ch) => unchecked(n * 31 + ch)));
+        for (var x = w - edge - 200; x < w - edge;) { double thick = code.Next(1, 4) * 2; d.DrawRectangle(B(Rgb(0x1A1720)), null, new(x, h - 108, thick, 84)); x += thick + code.Next(1, 4) * 2; }
+    }
+
+    private static void Name(DrawingContext d, CranePrize prize, Color c, double wide)
+    {
+        d.PushTransform(new ScaleTransform(StoreWords.SpineWide / wide, 1));
+        d.DrawRectangle(B(c), null, new(0, 0, wide, StoreWords.HeldHigh));
+        d.PushTransform(new RotateTransform(90));
+        var t = Text(prize.Title, wide * 0.50, Colors.White, true, StoreWords.HeldHigh - 160);
+        d.DrawText(t, new(80, -wide / 2 - t.Height / 2));
+        d.Pop();
+        d.Pop();
+    }
+
     // ---- Portraits ----
 
     private static readonly Lazy<Task<IReadOnlyDictionary<string, BitmapSource>>> _portraits = new(() => Task.Run(Portraits_));

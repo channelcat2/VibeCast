@@ -38,6 +38,8 @@ public sealed class CraneThing(Solid body, CranePrize? prize)
     /// <summary>The soft toy it is, how high it is, or null for a box or a capsule.</summary>
     public ToyModel? Toy { get; init; }
     public float High { get; init; }
+    /// <summary>What it lies in, when that is known.</summary>
+    public CraneCase? Case { get; init; }
     /// <summary>Half the size of a box. A capsule has its radius in all three.</summary>
     public Vector3 Half { get; init; }
     public CraneForm Form { get; init; }
@@ -156,7 +158,9 @@ public abstract class CraneGame
     public void Restock() => _restocks = true;
     private bool _restocks;
     /// <summary>What was won may be replaced now. Not while somebody plays, unless nothing is left.</summary>
-    protected bool Refills { get { if (!Things.Any(t => t is { Prize: not null, Won: false })) _restocks = true; return Rules.Refill || _restocks; } }
+    protected bool Refills { get { if (!Things.Any(t => t is { Prize: not null, Won: false } && Reaches(t))) _restocks = true; return Rules.Refill || _restocks; } }
+    /// <summary>The arm can get to it.</summary>
+    protected virtual bool Reaches(CraneThing t) => true;
     /// <summary>All of it is there again.</summary>
     protected void Full() => _restocks = false;
     protected void Remove(CraneThing t) { foreach (var s in t.Limbs) World.Remove(s); Things.Remove(t); }
@@ -166,7 +170,7 @@ public abstract class CraneGame
 
     private readonly List<CranePrize> _bag;
     protected CranePrize Next() => _bag[_next++ % _bag.Count];
-    protected CraneForm FormOf(CranePrize p, CraneForm usual) => p.Form != CraneForm.Auto ? p.Form : Pictured ? CraneForm.Box : usual;
+    protected CraneForm FormOf(CranePrize p, CraneForm usual) => p.Form != CraneForm.Auto ? p.Form : Pictured || p.Kind != CraneKindOf.None ? CraneForm.Box : usual;
     protected static float SizeOf(CranePrize p) => p.Size switch { CraneSize.Small => 0.88f, CraneSize.Large => 1.12f, _ => 1f };
     public static uint ColourOf(CraneRarity r) => r switch { CraneRarity.Uncommon => 0x3FBF5F, CraneRarity.Rare => 0x2F8CFF, CraneRarity.Epic => 0xA24BFF, CraneRarity.Legendary => 0xFFB01F, _ => 0xD9DEE6 };
 
@@ -181,7 +185,9 @@ public abstract class CraneGame
         return Put(new(limbs[0], p) { Toy = toy, High = high, Form = CraneForm.Plush, Limbs = limbs });
     }
     protected CraneThing Box(CranePrize p, Vector3 half, float density = 170, float friction = 0.42f, IEnumerable<Part>? more = null) =>
-        Put(new(World.Add(new Solid([Part.Block(Vector3.Zero, half).Of(friction, 0.08f, density: density), .. more ?? []]) { Drag = 0.1f, SpinDrag = 0.5f }), p) { Half = half, Form = CraneForm.Box, Colour = ColourOf(p.Rarity) });
+        Put(new(World.Add(new Solid([Part.Block(Vector3.Zero, half).Of(friction, 0.08f, density: density), .. more ?? []]) { Drag = 0.1f, SpinDrag = 0.5f }), p) { Half = half, Form = CraneForm.Box, Colour = ColourOf(p.Rarity), Case = CraneCase.Of(p) });
+    /// <summary>Half the size of what lies where a plain box of that half would.</summary>
+    protected static Vector3 Sized(CranePrize p, Vector3 half) => CraneCase.Of(p)?.In(half) ?? half;
     protected CraneThing Capsule(CranePrize? p, float radius, uint colour, float density = 160, float bounce = 0.30f, float roll = 0.0012f) =>
         Put(new(World.Add(new Solid([Part.Ball(Vector3.Zero, radius).Of(0.40f, bounce, roll: roll, density: density)]) { Drag = 0.1f, SpinDrag = 0.5f }), p) { Half = new(radius), Form = CraneForm.Capsule, Colour = colour });
     private CraneThing Put(CraneThing t) { foreach (var s in t.Limbs) s.Tag = t; Things.Add(t); return t; }

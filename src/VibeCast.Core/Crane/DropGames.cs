@@ -142,7 +142,7 @@ public sealed class TakoyakiGame : DropGame
     private void Place()
     {
         var p = Next();
-        var t = FormOf(p, CraneForm.Plush) == CraneForm.Plush ? Toy(p, 0.20f * SizeOf(p)) : Box(p, new Vector3(0.062f, 0.088f, 0.036f) * SizeOf(p), 150);
+        var t = FormOf(p, CraneForm.Plush) == CraneForm.Plush ? Toy(p, 0.20f * SizeOf(p)) : Box(p, Sized(p, new Vector3(0.062f, 0.088f, 0.036f) * SizeOf(p)), 150);
         t.Put(_stage + new Vector3(0, t.Toy is null ? t.Half.Y + 0.001f : t.High * 0.5f, 0), Quaternion.CreateFromAxisAngle(Vector3.UnitY, 0.25f));
         _prize = t;
     }
@@ -281,7 +281,7 @@ public sealed class SweetsGame : DropGame
     private CraneThing Treat()
     {
         var p = Next();
-        return FormOf(p, CraneForm.Capsule) == CraneForm.Box ? Box(p, new Vector3(0.030f, 0.043f, 0.015f) * SizeOf(p), 210, 0.34f) : Capsule(p, 0.027f * SizeOf(p), ColourOf(p.Rarity), 170, 0.2f, 0.0016f);
+        return FormOf(p, CraneForm.Capsule) == CraneForm.Box ? Box(p, Sized(p, new Vector3(0.030f, 0.043f, 0.015f) * SizeOf(p)), 210, 0.34f) : Capsule(p, 0.027f * SizeOf(p), ColourOf(p.Rarity), 170, 0.2f, 0.0016f);
     }
 
     protected override void Fill()
