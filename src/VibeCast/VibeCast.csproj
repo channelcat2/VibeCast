@@ -56,12 +56,13 @@
     <EmbeddedResource Include="instagram.js" LogicalName="instagram.js" />
     <!-- The pictures of the app tiles. tools/tiles/tiles.py draws them. -->
     <EmbeddedResource Include="Themes\made\*.cso" LogicalName="made/%(Filename)%(Extension)" />
-    <EmbeddedResource Include="Themes\*.hlsl;Themes\*.hlsli;Themes\*.jpg;Themes\town-*.png;Themes\*.bin" LogicalName="themes/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Themes\*.hlsl;Themes\*.hlsli;Themes\*.jpg;Themes\town-*.png;Themes\room-*.png;Themes\*.bin" LogicalName="themes/%(Filename)%(Extension)" />
     <EmbeddedResource Include="Fair\fair.hlsl" LogicalName="fair.hlsl" />
     <EmbeddedResource Include="Fair\consoles\*.png" LogicalName="consoles.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Store\store.hlsl" LogicalName="store.hlsl" />
     <EmbeddedResource Include="Store\store-figure.hlsl" LogicalName="store-figure.hlsl" />
     <EmbeddedResource Include="Crane\crane.hlsl" LogicalName="crane.hlsl" />
+    <EmbeddedResource Include="Crane\room.hlsl" LogicalName="room.hlsl" />
     <EmbeddedResource Include="tiles\*" LogicalName="tiles/%(Filename)%(Extension)" />
     <EmbeddedResource Include="preview.html" LogicalName="preview.html" />
     <EmbeddedResource Include="Cable\breaks.html" LogicalName="breaks.html" />

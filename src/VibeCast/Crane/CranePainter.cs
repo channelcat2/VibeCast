@@ -1,6 +1,8 @@
 using System.IO;
 using System.Numerics;
 using System.Runtime.InteropServices;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using Vortice.Direct3D;
 using Vortice.Direct3D11;
 using Vortice.DXGI;
@@ -49,17 +51,10 @@ internal unsafe struct CraneFrameValues
 [StructLayout(LayoutKind.Sequential)]
 internal struct CranePanelValues { public Vector4 Where, From, Tint, Shape, Screen; }
 
-/// <summary>From where a picture was made that lies before the machines, in their room, and how much of it is still seen.</summary>
-/// <param name="Lens">Half of what it shows at a distance of 1, from the middle to the top.</param>
-/// <param name="Whole">The same of the picture of the distances, which is always 16 by 9.</param>
-/// <param name="Scale">How large a metre of it is here.</param>
-/// <param name="Middle">From here it gives way, as far as <paramref name="Reach"/>.</param>
-/// <param name="Stays">How much of what is beside the machines is never taken away.</param>
-/// <param name="Soft">How far out of focus it is, in parts of its height.</param>
-internal readonly record struct CraneBackdrop(Vector3 Eye, Vector3 To, float Lens, float Whole, float Scale, Vector3 Middle, float Reach, float Seen, float Stays, float Soft)
-{
-    public const float Near = 2;
-}
+/// <summary>How the room is to be drawn, see Seen in room.hlsl.</summary>
+/// <param name="Time">Of the home page, in seconds: the games on the old cabinets go on as they do there.</param>
+/// <param name="Soft">How far out of focus the old cabinets are, in parts of the height.</param>
+internal readonly record struct CraneRoom(float Time, float Soft = 0);
 
 /// <summary>What there is to draw, sorted by its mesh.</summary>
 internal sealed class CraneShapes
@@ -81,13 +76,21 @@ internal sealed unsafe class CranePainter : IDisposable
     /// <summary>Where the programs are read from, and kept when they are made.</summary>
     public static Func<string> Source { get; set; } = () => { using var s = typeof(CranePainter).Assembly.GetManifestResourceStream("crane.hlsl")!; return new StreamReader(s).ReadToEnd(); };
     public static string? Kept { get; set; }
+    /// <summary>A file among those of the themes.</summary>
+    public static Func<string, Stream> Themed { get; set; } = name => typeof(CranePainter).Assembly.GetManifestResourceStream("themes/" + name) ?? throw new FileNotFoundException(name);
+    /// <summary>The room is the one of the home page, so its program begins with that of the theme.</summary>
+    public static Func<string> RoomSource { get; set; } = () =>
+    {
+        static string Text(Stream? s) { using var r = new StreamReader(s!); return r.ReadToEnd(); }
+        return Text(Themed("themes.hlsli")) + "\n" + Text(Themed("arcade.hlsl")) + "\n" + Text(typeof(CranePainter).Assembly.GetManifestResourceStream("room.hlsl"));
+    };
 
     private sealed record Mesh(ID3D11Buffer Points, ID3D11Buffer Corners, int Count) : IDisposable { public void Dispose() { Points.Dispose(); Corners.Dispose(); } }
     /// <summary>The triangles of all toys, sharp and coarse. They take a moment, and never change.</summary>
     private static readonly Lazy<Task<(CraneMesh Fine, CraneMesh Rough)[]>> ToyMeshes = new(() => Task.Run(() => ToyModel.All.AsParallel().AsOrdered().Select(t => (CraneMesh.Toy(t, 44), CraneMesh.Toy(t, 26))).ToArray()));
     public static void Prepare() => _ = ToyMeshes.Value;
     private static readonly string[] Places = ["PlaceThing", "PlaceAbove", "PlaceToy", "PlaceSpark", "PlaceWhole", "PlacePanel"];
-    private static readonly string[] Shows = ["ShowThing", "ShowToy", "ShowCup", "ShowDome", "ShowSpark", "ShowRoom", "ShowOnce", "ShowBright", "ShowHalf", "ShowTwice", "ShowFinish", "ShowPanel", "ShowStill"];
+    private static readonly string[] Shows = ["ShowThing", "ShowToy", "ShowCup", "ShowDome", "ShowSpark", "ShowOnce", "ShowBright", "ShowHalf", "ShowTwice", "ShowFinish", "ShowPanel"];
     /// <summary>The programs, compiled or as they were kept.</summary>
     private static readonly object Compiling = new();
     private static Dictionary<string, byte[]> Codes()
@@ -95,7 +98,10 @@ internal sealed unsafe class CranePainter : IDisposable
         lock (Compiling)
         {
             var source = Source();
-            return Places.Select(n => (Name: n, Kind: "vs_5_0")).Concat(Shows.Select(n => (Name: n, Kind: "ps_5_0"))).AsParallel().ToDictionary(e => e.Name, e => Shaders.Made("crane", source, e.Name, e.Kind, Kept));
+            var room = Task.Run(() => { var text = RoomSource(); return new[] { ("ShowRoom", "ps_5_0"), ("PlaceOld", "vs_5_0"), ("ShowOld", "ps_5_0"), ("ShowLid", "ps_5_0"), ("ShowSoft", "ps_5_0") }.AsParallel().Select(e => (Name: e.Item1, Code: Shaders.Made("craneroom", text, e.Item1, e.Item2, Kept))).ToArray(); });
+            var all = Places.Select(n => (Name: n, Kind: "vs_5_0")).Concat(Shows.Select(n => (Name: n, Kind: "ps_5_0"))).AsParallel().ToDictionary(e => e.Name, e => Shaders.Made("crane", source, e.Name, e.Kind, Kept));
+            foreach (var (name, code) in room.GetAwaiter().GetResult()) all[name] = code;
+            return all;
         }
     }
     /// <summary>Compiles them ahead, which takes a second or two after each new version, so that nobody waits for it later.</summary>
@@ -108,10 +114,10 @@ internal sealed unsafe class CranePainter : IDisposable
     private readonly nint _free;
     private readonly Dictionary<string, ID3D11VertexShader> _place = [];
     private readonly Dictionary<string, ID3D11PixelShader> _show = [];
-    private readonly ID3D11InputLayout _layout;
-    private readonly ID3D11Buffer _frame, _draw, _panel, _things, _bends;
+    private readonly ID3D11InputLayout _layout, _oldLayout;
+    private readonly ID3D11Buffer _frame, _draw, _panel, _seen, _moment, _things, _bends;
     private readonly ID3D11ShaderResourceView _thingsView, _bendsView, _aboveView, _coversView, _signsView, _wrapsView, _kindsView;
-    private readonly ID3D11SamplerState _smooth, _fine, _under;
+    private readonly ID3D11SamplerState _smooth, _fine, _under, _wrap;
     private readonly ID3D11RasterizerState _solid, _flat, _over;
     private readonly ID3D11DepthStencilState _deep, _see, _no, _down;
     private readonly ID3D11BlendState _add, _mix, _hair;
@@ -124,7 +130,7 @@ internal sealed unsafe class CranePainter : IDisposable
     private ID3D11Texture2D? _many, _depth, _scene, _own;
     private ID3D11RenderTargetView? _target, _sceneTarget, _onceTarget;
     private ID3D11DepthStencilView? _depthView;
-    private ID3D11ShaderResourceView? _sceneView, _manyView;
+    private ID3D11ShaderResourceView? _sceneView, _manyView, _deepView;
     private readonly (ID3D11Texture2D Texture, ID3D11RenderTargetView Target, ID3D11ShaderResourceView View, int W, int H)[] _glow = new (ID3D11Texture2D, ID3D11RenderTargetView, ID3D11ShaderResourceView, int, int)[Glows];
 
     private readonly (ID3D11Query Whole, ID3D11Query From, ID3D11Query To, bool Asked)[] _clocks = new (ID3D11Query, ID3D11Query, ID3D11Query, bool)[4];
@@ -157,17 +163,19 @@ internal sealed unsafe class CranePainter : IDisposable
 
         // The programs are made beside each other, which only the very first visit notices.
         var codes = Codes();
-        foreach (var n in Places) _place[n] = _device.CreateVertexShader(codes[n]);
-        foreach (var n in Shows) _show[n] = _device.CreatePixelShader(codes[n]);
+        foreach (var n in Places.Append("PlaceOld")) _place[n] = _device.CreateVertexShader(codes[n]);
+        foreach (var n in Shows.Concat(["ShowRoom", "ShowOld", "ShowLid", "ShowSoft"])) _show[n] = _device.CreatePixelShader(codes[n]);
         _layout = _device.CreateInputLayout([new InputElementDescription("POSITION", 0, Format.R32G32B32_Float, 0, 0), new InputElementDescription("NORMAL", 0, Format.R32G32B32_Float, 12, 0), new InputElementDescription("COLOR", 0, Format.R32_UInt, 24, 0), new InputElementDescription("BLENDINDICES", 0, Format.R32_UInt, 28, 0)], codes["PlaceToy"]);
+        _oldLayout = _device.CreateInputLayout([new InputElementDescription("POSITION", 0, Format.R32G32B32_Float, 0, 0), new InputElementDescription("COLOR", 0, Format.R8G8B8A8_UNorm, 12, 0)], codes["PlaceOld"]);
         ID3D11Buffer Constants(int size) => _device.CreateBuffer(new BufferDescription((uint)size, BindFlags.ConstantBuffer, ResourceUsage.Dynamic, CpuAccessFlags.Write));
-        (_frame, _draw, _panel) = (Constants(sizeof(CraneFrameValues)), Constants(32), Constants(sizeof(CranePanelValues)));
+        (_frame, _draw, _panel, _seen, _moment) = (Constants(sizeof(CraneFrameValues)), Constants(32), Constants(sizeof(CranePanelValues)), Constants(64), Constants(sizeof(HomeMoment)));
         _things = _device.CreateBuffer(new BufferDescription((uint)(Most * sizeof(CraneShape)), BindFlags.ShaderResource, ResourceUsage.Dynamic, CpuAccessFlags.Write, ResourceOptionFlags.BufferStructured, (uint)sizeof(CraneShape)));
         _thingsView = _device.CreateShaderResourceView(_things);
         _bends = _device.CreateBuffer(new BufferDescription(MostBends * 16, BindFlags.ShaderResource, ResourceUsage.Dynamic, CpuAccessFlags.Write, ResourceOptionFlags.BufferStructured, 16));
         _bendsView = _device.CreateShaderResourceView(_bends);
         _smooth = _device.CreateSamplerState(new SamplerDescription(Filter.MinMagMipLinear, TextureAddressMode.Clamp));
         _fine = _device.CreateSamplerState(new SamplerDescription(Filter.Anisotropic, TextureAddressMode.Clamp, 0, 8));
+        _wrap = _device.CreateSamplerState(new SamplerDescription(Filter.Anisotropic, TextureAddressMode.Wrap, 0, 8));
         _under = _device.CreateSamplerState(new SamplerDescription(Filter.ComparisonMinMagMipLinear, TextureAddressMode.Clamp, 0, 1, ComparisonFunction.LessEqual));
         _solid = _device.CreateRasterizerState(new RasterizerDescription(CullMode.Back, FillMode.Solid) { FrontCounterClockwise = true, MultisampleEnable = true, DepthClipEnable = true });
         _flat = _device.CreateRasterizerState(new RasterizerDescription(CullMode.None, FillMode.Solid) { FrontCounterClockwise = true, MultisampleEnable = true, DepthClipEnable = true });
@@ -266,10 +274,11 @@ internal sealed unsafe class CranePainter : IDisposable
         var (w, h) = ((uint)inside.W, (uint)inside.H);
         _many = _device.CreateTexture2D(new Texture2DDescription(Format.R11G11B10_Float, w, h, 1, 1, BindFlags.RenderTarget | BindFlags.ShaderResource, sampleCount: Samples));
         _sceneTarget = _device.CreateRenderTargetView(_many);
-        _depth = _device.CreateTexture2D(new Texture2DDescription(Format.D32_Float, w, h, 1, 1, BindFlags.DepthStencil, sampleCount: Samples));
-        _depthView = _device.CreateDepthStencilView(_depth);
+        _depth = _device.CreateTexture2D(new Texture2DDescription(Format.R32_Typeless, w, h, 1, 1, BindFlags.DepthStencil | BindFlags.ShaderResource, sampleCount: Samples));
+        _depthView = _device.CreateDepthStencilView(_depth, new DepthStencilViewDescription(_depth, DepthStencilViewDimension.Texture2DMultisampled, Format.D32_Float));
+        _deepView = _device.CreateShaderResourceView(_depth, new ShaderResourceViewDescription(_depth, ShaderResourceViewDimension.Texture2DMultisampled, Format.R32_Float));
         _manyView = _device.CreateShaderResourceView(_many);
-        _scene = _device.CreateTexture2D(new Texture2DDescription(Format.R11G11B10_Float, w, h, 1, 1, BindFlags.RenderTarget | BindFlags.ShaderResource));
+        _scene = _device.CreateTexture2D(new Texture2DDescription(Format.R16G16B16A16_Float, w, h, 1, 1, BindFlags.RenderTarget | BindFlags.ShaderResource));
         _onceTarget = _device.CreateRenderTargetView(_scene);
         _sceneView = _device.CreateShaderResourceView(_scene);
         for (var i = 0; i < Glows; i++)
@@ -284,7 +293,7 @@ internal sealed unsafe class CranePainter : IDisposable
     /// <summary>Gives back what only a picture that is being drawn needs. In 4K that is most of the memory.</summary>
     public void Let()
     {
-        _manyView?.Dispose(); _onceTarget?.Dispose(); (_manyView, _onceTarget) = (null, null);
+        _manyView?.Dispose(); _deepView?.Dispose(); _onceTarget?.Dispose(); (_manyView, _deepView, _onceTarget) = (null, null, null);
         _sceneTarget?.Dispose(); _many?.Dispose(); _depthView?.Dispose(); _depth?.Dispose(); _sceneView?.Dispose(); _scene?.Dispose();
         (_sceneTarget, _many, _depthView, _depth, _sceneView, _scene) = (null, null, null, null, null, null);
         foreach (var g in _glow) { g.View?.Dispose(); g.Target?.Dispose(); g.Texture?.Dispose(); }
@@ -319,7 +328,7 @@ internal sealed unsafe class CranePainter : IDisposable
     /// <summary>A new picture, with the room in it.</summary>
     /// <param name="frame">Of any of the machines: only the room and the eye count.</param>
     /// <param name="plain">Nothing but this colour, instead of the room.</param>
-    public void Begin(in CraneFrameValues frame, Vector3? plain = null)
+    public void Begin(in CraneFrameValues frame, Vector3? plain = null, CraneRoom room = default)
     {
         ref var clock = ref _clocks[_clock];
         if (clock.Asked && _context.GetData(clock.Whole, AsyncGetDataFlags.None, out QueryDataTimestampDisjoint d) && _context.GetData(clock.From, AsyncGetDataFlags.None, out ulong from) && _context.GetData(clock.To, AsyncGetDataFlags.None, out ulong to) && !d.Disjoint)
@@ -329,8 +338,137 @@ internal sealed unsafe class CranePainter : IDisposable
         _context.ClearDepthStencilView(_depthView!, DepthStencilClearFlags.Depth, 0, 0);
         Write(_frame, frame);
         Bind();
-        if (plain is { } c) _context.ClearRenderTargetView(_sceneTarget!, new Color4(c.X, c.Y, c.Z, 1)); else Whole("ShowRoom");
+        if (plain is { } c) _context.ClearRenderTargetView(_sceneTarget!, new Color4(c.X, c.Y, c.Z, 1)); else Room(room);
     }
+
+    // ---- The room ----
+
+    /// <summary>The pictures of the room, from t0 on as room.hlsl reads them, and behind them the machines as the home page has them.</summary>
+    private ID3D11ShaderResourceView[]? _roomViews;
+    /// <summary>All of the old cabinets in one small picture and smaller ones, for those out of focus.</summary>
+    private ID3D11Texture2D? _soft;
+    private ID3D11ShaderResourceView? _softView;
+    private ID3D11RenderTargetView? _softTarget;
+    /// <summary>The old cabinets: points with their colour, and corners.</summary>
+    private Mesh? _old;
+    private static readonly (string Name, Format Format, bool Sizes)[] RoomParts =
+        [("arcade-still.jpg", Format.B8G8R8A8_UNorm, false), ("arcade-neon.jpg", Format.B8G8R8A8_UNorm, false), ("arcade-glow.jpg", Format.B8G8R8X8_UNorm, false), ("room-far.png", Format.R16_UNorm, false),
+         ("room-wall.jpg", Format.B8G8R8X8_UNorm, false), ("room-ceiling.jpg", Format.B8G8R8X8_UNorm, false), ("room-floor.jpg", Format.B8G8R8X8_UNorm, false), ("room-carpet.jpg", Format.B8G8R8X8_UNorm, true),
+         ("arcade-cranes.jpg", Format.B8G8R8A8_UNorm, false), ("arcade-chase.jpg", Format.B8G8R8X8_UNorm, false)];
+    /// <summary>Without the machines, for the one who makes their picture.</summary>
+    internal static bool NoCranes { get; set; }
+
+    /// <summary>Reads the pictures of the room. Otherwise that happens with the first picture of it.</summary>
+    public void Furnish()
+    {
+        if (_roomViews is not null) return;
+        static byte[] Read(string name, PixelFormat as_, out int w, out int h)
+        {
+            using var file = Themed(name);
+            var b = new FormatConvertedBitmap(BitmapDecoder.Create(file, BitmapCreateOptions.IgnoreColorProfile | BitmapCreateOptions.DelayCreation, BitmapCacheOption.None).Frames[0], as_, null, 0);
+            (w, h) = (b.PixelWidth, b.PixelHeight);
+            var line = w * as_.BitsPerPixel / 8;
+            var all = new byte[line * h];
+            b.CopyPixels(all, line, 0);
+            return all;
+        }
+        var parts = NoCranes ? RoomParts[..^2] : RoomParts;
+        var read = new (byte[] Dots, int W, int H)[parts.Length];
+        Parallel.For(0, parts.Length, i =>
+        {
+            var dots = Read(parts[i].Name, parts[i].Format == Format.R16_UNorm ? PixelFormats.Gray16 : PixelFormats.Bgr32, out var w, out var h);
+            if (parts[i].Format == Format.B8G8R8A8_UNorm)
+            {
+                // What goes into the fourth channel, as ThemePictures has it.
+                var (from, back) = parts[i].Name switch { "arcade-still.jpg" => ("arcade-about.jpg", 1), "arcade-neon.jpg" => ("arcade-about.jpg", 2), _ => ("arcade-shape.jpg", 1) };
+                var more = Read(from, PixelFormats.Bgr32, out var wide, out var high);
+                for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) dots[(y * w + x) * 4 + 3] = more[(y * high / h * wide + x * wide / w) * 4 + 3 - back];
+            }
+            read[i] = (dots, w, h);
+        });
+        var made = new List<ID3D11ShaderResourceView>();
+        foreach (var (part, (dots, w, h)) in parts.Zip(read))
+        {
+            var line = (uint)(dots.Length / h);
+            using var t = _device.CreateTexture2D(new Texture2DDescription(part.Format, (uint)w, (uint)h, 1, part.Sizes ? 0u : 1, part.Sizes ? BindFlags.ShaderResource | BindFlags.RenderTarget : BindFlags.ShaderResource, miscFlags: part.Sizes ? ResourceOptionFlags.GenerateMips : 0));
+            fixed (byte* p = dots) _context.UpdateSubresource(t, 0, null, (nint)p, line, 0);
+            var view = _device.CreateShaderResourceView(t);
+            if (part.Sizes) _context.GenerateMips(view);
+            made.Add(view);
+        }
+        using (var file = new MemoryStream())
+        {
+            using (var from = Themed("room-cabinets.bin")) from.CopyTo(file);
+            var all = file.ToArray();
+            var (points, corners) = (BitConverter.ToInt32(all, 0), BitConverter.ToInt32(all, 4));
+            _old = new(Fixed(all[8..(8 + points * 16)], BindFlags.VertexBuffer), Fixed(all[(8 + points * 16)..], BindFlags.IndexBuffer), corners);
+        }
+        // Chance, as the themes have it.
+        const int n = 256;
+        var both = new ushort[n * n * 2];
+        for (var y = 0; y < n; y++) for (var x = 0; x < n; x++) (both[(y * n + x) * 2], both[(y * n + x) * 2 + 1]) = (ThemeChance.All[y * n + x], ThemeChance.All[((y + 17) & 255) * n + ((x + 37) & 255)]);
+        using var chance = _device.CreateTexture2D(new Texture2DDescription(Format.R16G16_UNorm, n, n, 1, 1, BindFlags.ShaderResource));
+        fixed (ushort* p = both) _context.UpdateSubresource(chance, 0, null, (nint)p, n * 4, 0);
+        made.Insert(0, _device.CreateShaderResourceView(chance));
+        _roomViews = [.. made];
+    }
+
+    private void Room(CraneRoom room)
+    {
+        Furnish();
+        var v = _roomViews!;
+        Write(_seen, (new Vector4(CraneCamera.HomeEye, CraneCamera.HomeWhole), new Vector4(CraneCamera.HomeTo, room.Time), new Vector4(CraneCamera.HomeClaw, CraneCamera.HomeScale), new Vector4(room.Soft, _sceneSize.H, 0, 0)));
+        _context.PSSetConstantBuffers(3, [_frame, _seen]);
+        _context.PSSetShaderResources(0, [v[0], v[1], v[2], v[3]]);
+        _context.PSSetShaderResources(6, [v[4], v[5], v[6], v[7], v[8]]);
+        _context.PSSetSamplers(0, [_wrap, _smooth]);
+        _context.VSSetConstantBuffers(3, [_frame, _seen]);
+        if (room.Soft > 0)
+        {
+            if (_soft is null)
+            {
+                _soft = _device.CreateTexture2D(new Texture2DDescription(Format.R16G16B16A16_Float, 960, 540, 1, 0, BindFlags.ShaderResource | BindFlags.RenderTarget, miscFlags: ResourceOptionFlags.GenerateMips));
+                (_softView, _softTarget) = (_device.CreateShaderResourceView(_soft), _device.CreateRenderTargetView(_soft, new RenderTargetViewDescription(_soft, RenderTargetViewDimension.Texture2D, Format.R16G16B16A16_Float)));
+            }
+            _context.OMSetRenderTargets(_softTarget!, null);
+            _context.RSSetViewport(0, 0, 960, 540);
+            Whole("ShowSoft");
+            _context.OMSetRenderTargets(_sceneTarget!, _depthView);
+            _context.RSSetViewport(0, 0, _sceneSize.W, _sceneSize.H);
+            _context.GenerateMips(_softView!);
+            _context.PSSetShaderResource(11, _softView!);
+        }
+        Whole("ShowRoom");
+        _context.IASetInputLayout(_oldLayout);
+        _context.OMSetDepthStencilState(_deep);
+        _context.VSSetShader(_place["PlaceOld"]);
+        _context.PSSetShader(_show["ShowOld"]);
+        _context.IASetVertexBuffer(0, _old!.Points, 16);
+        _context.IASetIndexBuffer(_old.Corners, Format.R32_UInt, 0);
+        _context.DrawIndexed((uint)_old.Count, 0, 0);
+        _context.PSUnsetShaderResource(11);
+        // The machines always stand before them, and only what they cover is not the room.
+        _context.ClearDepthStencilView(_depthView!, DepthStencilClearFlags.Depth, 0, 0);
+        Bind();
+    }
+
+    /// <summary>The home page itself over what is there, see ShowLid in room.hlsl.</summary>
+    private void Lid(float time, float seen)
+    {
+        if (seen <= 0 || _roomViews is not { Length: > 10 } v) return;
+        // As Moment in themes.hlsli, with nothing of the page over it.
+        Write(_moment, new HomeMoment { Size = new(_size.W, _size.H, 1f / _size.W, 1f / _size.H), Time = new(time, 0, 0, 1) });
+        Write(_seen, (default(Vector4), default(Vector4), default(Vector4), new Vector4(0, 0, seen, 0)));
+        _context.PSSetConstantBuffer(0, _moment);
+        _context.PSSetConstantBuffer(4, _seen);
+        _context.PSSetShaderResources(0, [v[0], v[1], v[2], v[3], v[9], v[10]]);
+        _context.PSSetSamplers(0, [_wrap, _smooth]);
+        Whole("ShowLid", _mix);
+        _context.PSSetConstantBuffer(0, _frame);
+        _context.PSSetSamplers(0, [_smooth, _fine, _under]);
+    }
+    [StructLayout(LayoutKind.Sequential)]
+    private struct HomeMoment { public Vector4 Size, Time; private fixed float _rest[12 * 4]; }
 
     private void Whole(string show, ID3D11BlendState? blend = null)
     {
@@ -453,27 +591,14 @@ internal sealed unsafe class CranePainter : IDisposable
 
     /// <param name="seen">0 is dark.</param>
     /// <param name="bare">Without the shine, and the same everywhere.</param>
-    private StoreSheet? _still;
-    private ID3D11Texture2D? _far;
-    private ID3D11ShaderResourceView? _farView;
-    /// <summary>What was on the screen before the machines, and how near all in it is: red is <see cref="CraneBackdrop.Near"/> through the distance.</summary>
-    public void Still(StorePainting? picture, StorePainting? near)
-    {
-        _still?.Dispose(); _farView?.Dispose(); _far?.Dispose();
-        (_still, _far, _farView) = (null, null, null);
-        if (picture is null || near is null) return;
-        _still = Sheet(picture);
-        _far = _device.CreateTexture2D(new Texture2DDescription(Format.B8G8R8A8_UNorm, (uint)near.Width, (uint)near.Height, 1, 1, BindFlags.ShaderResource));
-        fixed (byte* p = near.Pixels) _context.UpdateSubresource(_far, 0, null, (nint)p, (uint)near.Width * 4, 0);
-        _farView = _device.CreateShaderResourceView(_far);
-    }
-
-    public void End(IReadOnlyList<StorePanel> panels, float seen, bool bare = false, CraneBackdrop? before = null)
+    public void End(IReadOnlyList<StorePanel> panels, float seen, bool bare = false, float lid = 0, float time = 0)
     {
         _context.OMSetRenderTargets(_onceTarget!);
         _context.PSSetShaderResource(6, _manyView!);
+        _context.PSSetShaderResource(10, _deepView!);
         Whole("ShowOnce");
         _context.PSUnsetShaderResource(6);
+        _context.PSUnsetShaderResource(10);
         // What is very bright shines over what is beside it.
         void Pass(string show, ID3D11ShaderResourceView from, (int W, int H) of, ID3D11RenderTargetView to, (int W, int H) size)
         {
@@ -507,13 +632,7 @@ internal sealed unsafe class CranePainter : IDisposable
         Write(_panel, new CranePanelValues { Tint = new(bare ? 1 : 0, 0, 0, seen), Screen = new(0, 0, 1f / _size.W, 1f / _size.H) });
         Whole("ShowFinish");
         _context.PSUnsetShaderResource(5);
-        if (before is { } b && _still is not null)
-        {
-            _context.PSSetShaderResource(4, _still.View);
-            _context.PSSetShaderResource(10, _farView!);
-            Write(_panel, new CranePanelValues { Where = new(b.Eye, b.Lens), From = new(b.To, b.Reach), Tint = new(b.Middle, b.Seen), Shape = new((float)_size.W / _size.H, 0, CraneBackdrop.Near * b.Scale, b.Lens / b.Whole), Screen = new(b.Stays, b.Soft, 0, 0) });
-            Whole("ShowStill", _mix);
-        }
+        Lid(time, lid);
 
         _context.IASetInputLayout(null);
         _context.IASetPrimitiveTopology(PrimitiveTopology.TriangleStrip);
@@ -550,12 +669,24 @@ internal sealed unsafe class CranePainter : IDisposable
         return new(all, _size.W, _size.H);
     }
 
+    /// <summary>How much of each dot the machines cover, from 0 to 1.</summary>
+    internal float[] Covered()
+    {
+        using var copy = _device.CreateTexture2D(new Texture2DDescription(Format.R16G16B16A16_Float, (uint)_sceneSize.W, (uint)_sceneSize.H, 1, 1, BindFlags.None, ResourceUsage.Staging, CpuAccessFlags.Read));
+        _context.CopyResource(copy, _scene!);
+        var map = _context.Map(copy, 0, MapMode.Read);
+        var all = new float[_sceneSize.W * _sceneSize.H];
+        for (var y = 0; y < _sceneSize.H; y++) for (var x = 0; x < _sceneSize.W; x++) all[y * _sceneSize.W + x] = (float)((Half*)((byte*)map.DataPointer + y * map.RowPitch))[x * 4 + 3];
+        _context.Unmap(copy, 0);
+        return all;
+    }
+
     public void Dispose()
     {
         Let();
         foreach (var c in _clocks) { c.Whole.Dispose(); c.From.Dispose(); c.To.Dispose(); }
         foreach (var t in _toys) { t.Fine.Dispose(); t.Rough.Dispose(); }
-        foreach (var o in new IDisposable?[] { _block, _rod, _plate, _thingsView, _things, _bendsView, _bends, _frame, _draw, _panel, _aboveView, _aboveTarget, _above, _coversView, _covers, _signsView, _signs, _wrapsView, _wraps, _kindsView, _kinds, _smooth, _fine, _under, _solid, _flat, _over, _deep, _see, _no, _down, _add, _mix, _hair, _layout, _target, _own }.Concat(_place.Values).Concat(_show.Values)) o?.Dispose();
+        foreach (var o in new IDisposable?[] { _block, _rod, _plate, _thingsView, _things, _bendsView, _bends, _frame, _draw, _panel, _seen, _moment, _wrap, _aboveView, _aboveTarget, _above, _coversView, _covers, _signsView, _signs, _wrapsView, _wraps, _kindsView, _kinds, _smooth, _fine, _under, _solid, _flat, _over, _deep, _see, _no, _down, _add, _mix, _hair, _layout, _oldLayout, _old, _soft, _softView, _softTarget, _target, _own }.Concat(_place.Values).Concat(_show.Values).Concat(_roomViews ?? [])) o?.Dispose();
         _context.ClearState();
         _context.Flush();
         if (_free != 0) CloseHandle(_free);

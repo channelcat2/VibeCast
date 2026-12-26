@@ -15,7 +15,9 @@ It needs Python with Blender as a module (`pip install bpy`), and numpy, scipy, 
 **Arcade**
 
 1. `python art.py <art>` draws the signs, sides, posters and the carpet.
-2. `python arcade.py <work> <art> 2560 28`, then `python finish.py arcade <work> ../../src/VibeCast/Themes`.
+2. `arcade.py <work> <art> 2560 96` in Blender (`blender -b --factory-startup -P`) builds the room, renders its light, the bare wall, floor and ceiling as far as the crane machines go, how far away everything is, and the shapes of the old cabinets. `OLD=1` in front puts back the claw machine, the pinball tables and the change machine that stood where the crane machines are now.
+3. `python finish.py arcade <work> ../../src/VibeCast/Themes` makes the pictures of the theme. The ones there now were made with `python arcaderow.py <work> <old work> <art> <pictures from before> ../../src/VibeCast/Themes`: it keeps the signs as they were, changes their light to what the new room has, and takes everything right of the old cabinets from the new room. It also makes the `room-*` files, from which `Crane/room.hlsl` shows the same room from anywhere.
+4. `CraneShots src/VibeCast/Themes home` (`tools/CraneShots`, in Release) draws the crane machines into it: `arcade-cranes.jpg`, `-shape` and `-chase`. Do this again after each change of how the first two machines look, or they change as one goes to them. `CraneShots <folder> Classic:way=1 Classic:way=1:lid=1` draws both sides of that moment, which should be the same.
 
 **Neon drive**
 

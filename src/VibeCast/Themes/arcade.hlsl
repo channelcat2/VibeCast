@@ -1,10 +1,11 @@
 // An arcade in the evening, when nobody is there and the machines play by themselves. How light falls in the room was worked out ahead of time, see tools/Rooms:
-// from lamps, tubes and signs, from the neon on the wall, from the screens, and from small lamps that blink. Here it comes together again, and the games run.
+// from lamps, tubes and signs, from the neon on the wall and from the screens. Here it comes together again, and the games run.
+// The crane machines at the right are those one can go to. Crane/room.hlsl shows this same room from wherever one goes in it, with the machines themselves.
 Texture2D<float4> Still : register(t1);  // Light that stays as it is, and how near things are: 2 through their distance in metres.
 Texture2D<float4> Neon : register(t2);   // Light of the neon sign, and where screens are.
 Texture2D<float4> Glow : register(t3);   // How much light comes from three groups of screens,
-Texture2D<float4> LampA : register(t4);  // and from two groups of lamps.
-Texture2D<float4> LampB : register(t5);
+Texture2D<float4> Cranes : register(t4); // The crane machines as they are on the screen, and how much they cover. tools/CraneShots draws them.
+Texture2D<float4> Chase : register(t5);  // How bright their bulbs are at three moments, as they run around the signs.
 
 
 static const int Screens = 6;
@@ -142,12 +143,9 @@ float3 tube(int k, float2 u, float t, float px)
     return c + 0.004;
 }
 
-float4 Show(Point v) : SV_Target
+/// The light that comes from a place in the picture of the room. px is how much of a screen a pixel is.
+float3 Room(float2 at, float t, float px)
 {
-    float t = Time.x; float2 p = place(v.uv);
-    // The picture covers the page. We stand there and look about a little: what is near moves more than what is far.
-    float wide = Size.x * Size.w, big = max(1, wide * 9 / 16) * 1 / 1.035; float2 q = float2(p.x * 9 / 16, p.y - 0.5) * big / max(1, wide * 9 / 16) * (wide > 16.0 / 9 ? 16.0 / 9 / wide : 1) + 0.5;
-    float2 look = float2(sin(t * 0.083) + 0.3 * sin(t * 0.19 + 1), 0.45 * sin(t * 0.067 + 2)); float2 at = q; [unroll] for (int n = 0; n < 2; n++) at = q + look * float2(0.0105, 0.0085) * (Still.SampleLevel(Clamp, at, 0).a - 0.42);
     float4 still = Still.SampleLevel(Clamp, at, 0), neon = Neon.SampleLevel(Clamp, at, 0); float3 c = light(still.rgb);
     // The sign. One of its letters is old, and stutters now and then.
     float old = 1; if (at.x > 0.594 && at.x < 0.636 && at.y < 0.26) { float s = fmod(t, 17); old = s < 1.7 ? 0.25 + 0.75 * step(0.45, noise(float2(t * 13, 2))) : 1; }
@@ -155,18 +153,35 @@ float4 Show(Point v) : SV_Target
     // Each group of screens shines in the colours that its games have just now.
     float3 much = light(Glow.SampleLevel(Clamp, at, 0).rgb); float w = t * 0.35;
     c += much.x * lerp(float3(1.15, 0.42, 0.30), float3(0.95, 0.55, 0.62), noise(float2(w, 1))) * (0.75 + 0.35 * noise(float2(t * 2.1, 2))) + much.y * lerp(float3(0.42, 0.42, 1.05), float3(0.30, 0.95, 0.85), noise(float2(w, 5))) * (0.70 + 0.45 * noise(float2(t * 2.6, 7))) + much.z * lerp(float3(0.22, 0.52, 1.20), float3(0.35, 0.85, 1.0), noise(float2(w, 9))) * (0.78 + 0.35 * noise(float2(t * 1.9, 11)));
-    // Lamps that blink in turns.
-    float beat = frac(t * 0.85), on = smoothstep(0, 0.08, beat) * smoothstep(0.58, 0.46, beat), off = smoothstep(0.50, 0.58, beat) * smoothstep(1.04, 0.96, beat); c += light(LampA.SampleLevel(Clamp, at, 0).rgb) * (0.12 + 0.95 * on) + light(LampB.SampleLevel(Clamp, at, 0).rgb) * (0.12 + 0.95 * off);
     // The screens themselves, and what shines around them.
     [loop] for (int k = 0; k < Screens; k++)
     {
         float3 h = mul(Screen[k], float3(at, 1)); float2 u = h.xy / h.z; if (h.z <= 0 || any(abs(u - 0.5) > 1.0)) continue;
-        float px = 1 / (Size.y * 0.115); float far = length(max(abs(u - 0.5) - 0.5, 0));
+        float far = length(max(abs(u - 0.5) - 0.5, 0));
         float3 tone_ = Lights[k] == 0 ? float3(1.0, 0.45, 0.38) : Lights[k] == 1 ? float3(0.45, 0.60, 1.0) : float3(0.30, 0.65, 1.1); c += tone_ * 0.030 * exp(-far * 7);
         [branch] if (far < 0.05 && neon.a > 0.01) c = lerp(c, c * 0.55 + tube(k, u, t, px) * 1.45, neon.a);
     }
     // Dust in the air, where light falls through it.
-    float air = clouds(float2(p.x * 1.6 + t * 0.012, p.y * 1.9 - t * 0.007), 3); c += float3(0.016, 0.007, 0.030) * air * smoothstep(1.0, 0.1, p.y);
-    float2 o = v.uv - 0.5; c *= 1 - 0.55 * dot(o, o);
-    return shown(c * 1.12, v.at.xy);
+    float2 p = float2((at.x - 0.5) * 16 / 9, at.y - 0.5) * 1.035 + float2(0, 0.5);
+    float air = clouds(float2(p.x * 1.6 + t * 0.012, p.y * 1.9 - t * 0.007), 3); return c + float3(0.016, 0.007, 0.030) * air * smoothstep(1.0, 0.1, p.y);
+}
+/// How we look about a little: what is near moves more than what is far. ThemeView.Sway says the same.
+float2 Look(float t) { return float2(sin(t * 0.083) + 0.3 * sin(t * 0.19 + 1), 0.45 * sin(t * 0.067 + 2)); }
+
+/// While the page lies over it, bright places are dimmer, as in shown().
+float4 dimmed(float4 c, float clear) { c.rgb *= lerp(lerp(1, 0.68, smoothstep(0.22, 0.80, dot(c.rgb, float3(0.3, 0.59, 0.11)))), 1, clear); return c; }
+
+float4 Show(Point v) : SV_Target
+{
+    float t = Time.x; float2 p = place(v.uv);
+    // The picture covers the page.
+    float wide = Size.x * Size.w; float2 q = float2(p.x * 9 / 16, p.y - 0.5) / 1.035 * (wide > 16.0 / 9 ? 16.0 / 9 / wide : 1) + 0.5;
+    float2 at = q, look = Look(t); [unroll] for (int n = 0; n < 2; n++) at = q + look * float2(0.0105, 0.0085) * (Still.SampleLevel(Clamp, at, 0).a - 0.42);
+    float3 c = Room(at, t, 1 / (Size.y * 0.115)); float2 o = v.uv - 0.5; c *= 1 - 0.55 * dot(o, o);
+    float4 back = shown(c * 1.12, v.at.xy, 1);
+    // The machines stand where the room hardly moves.
+    float4 cranes = Cranes.SampleLevel(Clamp, q, 0); float3 run = Chase.SampleLevel(Clamp, q, 0).rgb;
+    float3 w = saturate(1 - 3 * abs(frac(t / 0.6 - float3(0, 1, 2) / 3 + 0.5) - 0.5));
+    back.rgb = saturate(back.rgb * (1 - cranes.a) + cranes.rgb + dot(run, w) * float3(1, 0.88, 0.58));
+    return dimmed(back, Time.w);
 }

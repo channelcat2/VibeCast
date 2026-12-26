@@ -1716,7 +1716,7 @@ public sealed partial class MainWindow : Window, IShell
         catch (Exception e) when (Plugins.Blame(e)) { GoHome(); _home.ShowMessage($"Can't open {app.Look.Name}", e.Message); return; }
         // The arcade behind the home page has these machines in it, so one only goes up to them.
         var walks = !crosses && _atHome && page is ArcadeScreen && _home.GiveWay();
-        if (walks) ((ArcadeScreen)page).Out = _home.Stand;
+        if (walks) ((ArcadeScreen)page).Out = _home.Backdrop();
         (_atHome, _homeDepth, _plugin) = (false, _stack.Count, app);
         Sounds.Play(Cue.Open);
         Preview.Stop();
@@ -3673,6 +3673,7 @@ public sealed partial class MainWindow : Window, IShell
         }
         if (key == Nav.Escape && RemoteActions.Trying) key = Nav.Back; // Ends the trying, and opens no menu.
         _hurry?.TrySetResult();
+        (Page as CranePage)?.Rush();
         if (_webLeaves) EndHomeward(); // Keys must not go to a website that is on its way out.
         if (_playback.Ending)
         {
