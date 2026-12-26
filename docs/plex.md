@@ -13,7 +13,7 @@ The ☰ button beside them opens the [quick menu](getting-started.md#the-quick-m
 
 The title in focus shows its artwork behind the page, with a rating, its quality and description. Rows and grids have no ratings: only the title in focus and the one under the mouse show theirs, in the grids of **Films** and **TV Shows** in the column beside them, and a title's own page shows all of them. The ratings have the same icons as in [Discover](discover.md#ratings), and **Ratings** and **Rating source** in **Settings > Apps** apply here too. Rest on it and a little of it plays without sound. Plex is not told about that, so nothing counts as watched. **Settings > Playback > Previews** turns it off.
 
-- **Continue Watching** shows how much is left of each title. OK plays on from there.
+- **Continue Watching** shows how much is left of each title, and no ratings under the pictures. OK plays on from there.
 - Hold OK or Enter, press Y or △ on a controller, or right-click for more: start over, subtitles, audio, marking it watched, and removing it from Continue Watching.
 
 ### In a library

@@ -158,7 +158,7 @@ public sealed class HomeScreen : BoardScreen
     private void Fill(int row, int column)
     {
         _resume = _hubs.Where(h => h.IsResume).SelectMany(h => h.Metadata!).ToHashSet();
-        Board.SetRows(_hubs.Select(h => new BoardRow(h.Title, h.IsResume ? TileShape.Wide : TileShape.Poster, h.Metadata!.Count, i => h.Metadata[i])).ToList(), row, column);
+        Board.SetRows(_hubs.Select(h => new BoardRow(h.Title, h.IsResume ? TileShape.Wide : TileShape.Poster, h.Metadata!.Count, i => h.Metadata[i]) { Going = h.IsResume }).ToList(), row, column);
     }
 
     internal override void Left(PlexItem film, long at)
