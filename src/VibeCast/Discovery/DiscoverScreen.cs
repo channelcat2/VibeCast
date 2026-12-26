@@ -134,50 +134,58 @@ internal sealed class DiscoverScreen : Screen, ITakesSpeech
     /// <summary>What was watched, from the Plex server and from the history of the streaming apps. It stays on this PC.</summary>
     private async Task Learn()
     {
+        try { _seen.TrySetResult(await LearnAsync(_window, Finds, Taste, () => _closed, () => { if (!_inside && Taste.Any) Preview(); })); }
+        finally { _seen.TrySetResult([]); } // The anime pages wait for it.
+    }
+
+    /// <param name="known">Is called each time when more is known.</param>
+    internal static async Task<List<SeenTitle>> LearnAsync(MainWindow window, Finds finds, Taste taste, Func<bool> closed, Action? known = null)
+    {
         List<(int Title, DateTime? When, SeenTitle Seen)> all = [];
         try
         {
 #if DEBUG
             if (MadeUp.On && Environment.GetEnvironmentVariable("VIBECAST_WATCHED") is { } made)
             {
-                Taste.Take(made.Split(';').Select(n => n.Split('@')).Select(n => (Finds.Atlas.OfName(n[0], null, null), n.Length > 1 ? DateTime.Now.AddDays(-int.Parse(n[1])) : (DateTime?)null)));
-                _seen.TrySetResult([.. made.Split(';').Select(n => new SeenTitle([n.Split('@')[0]], null, Finds.Atlas.OfName(n.Split('@')[0], null, false) < 0, "netflix", null))]);
-                if (!_inside) Preview();
-                return;
+                taste.Take(made.Split(';').Select(n => n.Split('@')).Select(n => (finds.Atlas.OfName(n[0], null, null), n.Length > 1 ? DateTime.Now.AddDays(-int.Parse(n[1])) : (DateTime?)null)));
+                known?.Invoke();
+                return [.. made.Split(';').Select(n => new SeenTitle([n.Split('@')[0]], null, finds.Atlas.OfName(n.Split('@')[0], null, false) < 0, "netflix", null))];
             }
 #endif
             // Without a year a name can be that of something else. No match says nothing: it may have been watched all the same.
-            foreach (var h in _window.Seen.Titles)
+            foreach (var h in window.Seen.Titles)
             {
-                var title = Finds.Atlas.OfName(h.Title, h.Year, h.Series);
+                var title = finds.Atlas.OfName(h.Title, h.Year, h.Series);
                 DateTime? when = h.Estimated ? null : DateTimeOffset.FromUnixTimeSeconds(h.When).LocalDateTime;
-                all.Add((title, when, new([h.Title], h.Year, h.Series, h.App, when, h.App != "crunchyroll" && title >= 0 && !IsAnime(title))));
+                all.Add((title, when, new([h.Title], h.Year, h.Series, h.App, when, h.App != "crunchyroll" && title >= 0 && !IsAnime(finds, title))));
             }
             if (all.Count > 0) Know();
-            if (_window.Server is not { } server) return;
+            if (window.Server is not { } server) return Titles();
             var watched = await server.GetLatelyWatchedAsync(800);
-            if (_closed) return;
+            if (closed()) return Titles();
             foreach (var i in watched)
             {
-                var title = Finds.Atlas.OfPlex(PlexOnline.IdOf(i.GuidUri)) is var a and >= 0 ? a : i.TmdbId is { } id ? Finds.Atlas.OfTmdb(i.Type == "show", id) : Finds.Atlas.OfName(i.Title, i.Year, i.Type == "show");
+                var title = finds.Atlas.OfPlex(PlexOnline.IdOf(i.GuidUri)) is var a and >= 0 ? a : i.TmdbId is { } id ? finds.Atlas.OfTmdb(i.Type == "show", id) : finds.Atlas.OfName(i.Title, i.Year, i.Type == "show");
                 var when = DateTimeOffset.FromUnixTimeSeconds(i.LastViewedAt).LocalDateTime;
                 all.Add((title, when, new([i.Title], i.Year, i.Type == "show", "plex", when)));
             }
             Know();
         }
         catch (Exception e) when (Errors.IsNetwork(e)) { }
-        finally { _seen.TrySetResult([.. Latest(all).Select(t => t.Seen)]); }
+        return Titles();
+
+        List<SeenTitle> Titles() => [.. Latest(all).Select(t => t.Seen)];
 
         void Know()
         {
-            Taste.Take(Latest(all).Select(t => (t.Title, t.When)));
-            if (!_inside && Taste.Any) Preview();
+            taste.Take(Latest(all).Select(t => (t.Title, t.When)));
+            known?.Invoke();
         }
         // Those with a time first. Of the others only the order is known.
         static IEnumerable<(int Title, DateTime? When, SeenTitle Seen)> Latest(List<(int Title, DateTime? When, SeenTitle Seen)> all) => all.OrderByDescending(t => t.When ?? DateTime.MinValue);
     }
 
-    private bool IsAnime(int title) => Finds.Atlas.Genre("Anime") is >= 0 and var g && (Finds.Atlas.Titles[title].Genres >> g & 1) != 0;
+    private static bool IsAnime(Finds finds, int title) => finds.Atlas.Genre("Anime") is >= 0 and var g && (finds.Atlas.Titles[title].Genres >> g & 1) != 0;
 
     private async Task News()
     {
@@ -251,7 +259,7 @@ internal sealed class DiscoverScreen : Screen, ITakesSpeech
     {
         _settle.Stop();
         if (_way != _ways[_choice]) Preview();
-        if (_way is FairWay) { _window.Open(new FairScreen(_window, Finds, Taste, Open)); return; }
+        if (_way is FairWay) { _window.Open(new FairScreen(_window, (Finds, Taste), Open)); return; }
         if (_way is AnimeWay) { _window.Open(new AnimeScreen(_window, _seen.Task)); return; } // A page of its own, and Back returns to the question.
         _inside = true;
         Ui.Animate(_hub, OpacityProperty, 0, 220);
@@ -349,17 +357,18 @@ internal sealed class DiscoverScreen : Screen, ITakesSpeech
     public void Say(string text) => Tell(-1, text);
 
     /// <summary>The page of a title, with where it can be watched.</summary>
-    public void Open(int title)
+    public void Open(int title) => Open(_window, Finds, title);
+    internal static void Open(MainWindow window, Finds finds, int title)
     {
-        var f = Finds[title];
+        var f = finds[title];
         // With what the map knows, so that the page has a title before Plex answers, and without an internet connection too.
-        var genres = Finds.Atlas.Genres;
+        var genres = finds.Atlas.Genres;
         var found = f.Found ?? new FoundTitle
         {
             Type = f.Series ? "tv" : "movie", Id = f.Atlas!.Tmdb, PlexId = f.PlexId, Title = f.Name, Year = f.Year.ToString(), Minutes = f.Series ? 0 : f.Atlas.Minutes,
             Genres = [.. Enumerable.Range(0, genres.Length).Where(g => (f.Atlas.Genres >> g & 1) != 0).Take(3).Select(g => genres[g])],
         };
-        Discover.Open(_window, found.ToItem(), false);
+        Discover.Open(window, found.ToItem(), false);
     }
 
     /// <summary>What is like this title, as a way of its own. Back returns to where one was.</summary>
