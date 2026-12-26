@@ -9,9 +9,33 @@
     uniform highp float Flip;
     out highp vec2 v_Uv;
     void main() { vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); v_Uv = Flip > 0. ? vec2(p.x, 1. - p.y) : p; gl_Position = vec4(p * 2. - 1., 0, 1); }`;
+  // An HDR video comes as it is stored, in colours that a canvas doesn't have. This turns it into ordinary ones, in the way the browser does it for a screen without HDR.
+  const calm = `#version 300 es
+    precision highp float;
+    uniform sampler2D Src_at;
+    uniform bool Hlg;
+    in vec2 v_Uv;
+    out vec4 o;
+    void main() {
+      vec3 c = texture(Src_at, v_Uv).rgb;
+      if (Hlg) {
+        c = mix(c * c / 3., (exp((c - .55991073) / .17883277) + .28466892) / 12., step(.5, c));
+        c *= 1000. * pow(max(dot(c, vec3(.2627, .678, .0593)), 1e-6), .2);
+      } else {
+        vec3 p = pow(c, vec3(1. / 78.84375));
+        c = 10000. * pow(max(p - .8359375, 0.) / (18.8515625 - 18.6875 * p), vec3(1. / .1593017578125));
+      }
+      c /= 203.;
+      float top = max(c.r, max(c.g, c.b));
+      const float brightest = 1000. / 203.;
+      c *= (1. + top / (brightest * brightest)) / (1. + top);
+      c = clamp(mat3(1.660491, -.12455, -.018151, -.587641, 1.1329, -.100579, -.07285, -.008349, 1.11873) * c, 0., 1.);
+      o = vec4(mix(12.92 * c, 1.055 * pow(c, vec3(1. / 2.4)) - .055, step(.0031308, c)), 1);
+    }`;
   const most = 16384;
   let on = true, film = null, canvas = null, gl = null, parallel = null, programs = new Map(), vertex = null;
   let plan = null, coming = null, source = null, black = null, asked = '', number = 0, turn = 0, looking = 0, frame = 0, wrong = null, lost = 0;
+  let hdr = '', ordinary = null, checked = 0, due = false;
 
   /** The video that fills the page. Small ones, such as previews in a list, stay as they are. */
   function find() {
@@ -82,6 +106,7 @@
     programs = new Map();
     vertex = null;
     source = texture();
+    ordinary = null;
     black = texture();
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 255]));
     const mine = canvas;
@@ -89,7 +114,7 @@
       if (canvas !== mine) return;
       e.preventDefault();
       canvas.remove();
-      canvas = gl = plan = coming = null;
+      canvas = gl = plan = coming = ordinary = null;
       asked = '';
       if (++lost > 3) fail('graphics lost');
     });
@@ -162,6 +187,36 @@
     draw();
   }
 
+  /** Whether it is an HDR video, and of which kind. Asked again now and then, as the same player goes on with other videos. */
+  function kind() {
+    if (number < checked) return;
+    checked = number + 30;
+    try { const f = new VideoFrame(film); hdr = f.colorSpace.transfer; f.close(); }
+    catch { hdr = ''; }
+    if (hdr !== 'pq' && hdr !== 'hlg') hdr = '';
+  }
+  /** The picture in ordinary colours. */
+  function calmed() {
+    if (!hdr) return source;
+    const p = program(calm), w = film.videoWidth, h = film.videoHeight;
+    if (!ready(p)) return null;
+    if (ordinary?.w !== w || ordinary.h !== h) {
+      if (ordinary) { gl.deleteTexture(ordinary.texture); gl.deleteFramebuffer(ordinary.frame); }
+      ordinary = { w, h, texture: texture(), frame: gl.createFramebuffer() };
+      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, w, h);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, ordinary.frame);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, ordinary.texture, 0);
+      gl.bindTexture(gl.TEXTURE_2D, source);
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, ordinary.frame);
+    gl.viewport(0, 0, w, h);
+    gl.useProgram(p.it);
+    gl.uniform1f(p.flip, 0);
+    gl.uniform1i(gl.getUniformLocation(p.it, 'Hlg'), hdr === 'hlg' ? 1 : 0);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    return ordinary.texture;
+  }
+
   const time = new Float32Array(1), count = new Uint32Array(1);
   /** The picture that the video shows now. */
   function draw() {
@@ -171,6 +226,10 @@
     gl.bindTexture(gl.TEXTURE_2D, source);
     try { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, film); }
     catch (x) { fail(x.name === 'SecurityError' ? 'protected' : x.name); return; }
+    kind();
+    const picture = calmed();
+    due = !picture; // Still being compiled. A paused video has no next picture that would ask again.
+    if (due) return;
     time[0] = performance.now() / 1000 % 3600;
     count[0] = ++number;
     const [w, h] = plan.size;
@@ -190,7 +249,7 @@
       gl.viewport(x, y, pw, ph);
       gl.useProgram(s.program.it);
       gl.uniform1f(s.program.flip, to ? 0 : h);
-      for (const [unit, t] of [s.source === -1 ? source : black, plan.made[s.a]?.texture ?? black, plan.made[s.b]?.texture ?? black].entries()) {
+      for (const [unit, t] of [s.source === -1 ? picture : black, plan.made[s.a]?.texture ?? black, plan.made[s.b]?.texture ?? black].entries()) {
         gl.activeTexture(gl.TEXTURE0 + unit);
         gl.bindTexture(gl.TEXTURE_2D, t);
       }
@@ -207,7 +266,7 @@
   function each(v) {
     frame = v.requestVideoFrameCallback(() => { if (film !== v || !on) return; each(v); draw(); });
   }
-  const gone = e => { if (e.target === film) { hide(); wrong = null; } }; // Another video in the same player. Its first picture brings the canvas back.
+  const gone = e => { if (e.target === film) { hide(); wrong = null; checked = 0; } }; // Another video in the same player. Its first picture brings the canvas back.
   function take(v) {
     if (film) { film.cancelVideoFrameCallback(frame); film.removeEventListener('emptied', gone); }
     hide();
@@ -215,6 +274,7 @@
     film = v;
     asked = '';
     wrong = null;
+    checked = 0;
     if (!v) return;
     v.addEventListener('emptied', gone);
     each(v);
@@ -234,6 +294,7 @@
       follow();
       ask();
       prepare();
+      if (due) draw();
     } catch (x) { fail(String(x.message || x).slice(0, 200)); }
   }
   look();
@@ -252,6 +313,6 @@
       canvas = gl = null;
       delete window.__vibecastFilter;
     },
-    state: () => ({ film: !!film, seen, wrong, number, size: canvas && [canvas.width, canvas.height], steps: plan?.turns[0].map(s => s.shader), context: gl }),
+    state: () => ({ film: !!film, seen, wrong, hdr, number, size: canvas && [canvas.width, canvas.height], steps: plan?.turns[0].map(s => s.shader), context: gl }),
   };
 })();
