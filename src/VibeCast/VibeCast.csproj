@@ -19,6 +19,7 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- Over remote desktop WPF otherwise draws with the processor, which takes a whole core and halves the frame rate. -->
+    <PackageReference Include="BepuPhysics" Version="2.4.0" />
     <PackageReference Include="QRCoder" Version="1.10.0" />
     <RuntimeHostConfigurationOption Include="Switch.System.Windows.Media.EnableHardwareAccelerationInRdp" Value="true" />
     <InternalsVisibleTo Include="Smooth" />
@@ -54,6 +55,7 @@
     <!-- The pictures of the app tiles. tools/tiles/tiles.py draws them. -->
     <EmbeddedResource Include="Themes\made\*.cso" LogicalName="made/%(Filename)%(Extension)" />
     <EmbeddedResource Include="Themes\*.hlsl;Themes\*.hlsli;Themes\*.jpg" LogicalName="themes/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Fair\fair.hlsl" LogicalName="fair.hlsl" />
     <EmbeddedResource Include="Store\store.hlsl" LogicalName="store.hlsl" />
     <EmbeddedResource Include="Store\store-figure.hlsl" LogicalName="store-figure.hlsl" />
     <EmbeddedResource Include="Crane\crane.hlsl" LogicalName="crane.hlsl" />

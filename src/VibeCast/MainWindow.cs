@@ -707,6 +707,7 @@ public sealed partial class MainWindow : Window, IShell
     {
         if (Flight is { } planes) foreach (var item in planes.Items()) yield return item;
         if (Page is DiscoverScreen discover) foreach (var item in discover.Items()) yield return item;
+        if (Page is FairScreen fair) foreach (var item in fair.Items()) yield return item;
         if (Page is AnimeScreen anime) foreach (var item in anime.Items()) yield return item;
         if (Page is StoreScreen store) foreach (var item in store.Items()) yield return item;
         if (Page is CranePage cranes) foreach (var item in cranes.Items()) yield return item;
@@ -2108,7 +2109,7 @@ public sealed partial class MainWindow : Window, IShell
     private void Surround()
     {
         var colour = (_stack.Count > 0 ? _stack.Peek().Background : null) ?? Ui.Background;
-        var whole = _stack.Count > 0 && _stack.Peek() is DiscoverScreen or StoreScreen or CranePage or FoundScreen or AnimeScreen or AnimeTitleScreen; // Its picture goes on beside the page.
+        var whole = _stack.Count > 0 && _stack.Peek() is DiscoverScreen or FairScreen or StoreScreen or CranePage or FoundScreen or AnimeScreen or AnimeTitleScreen; // Its picture goes on beside the page.
         if (colour == _surrounded && whole == _whole) return;
         _whole = whole;
         _behind.Fill = _surrounded = colour;

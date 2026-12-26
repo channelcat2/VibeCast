@@ -1,6 +1,6 @@
 ---
 title: Discover
-description: Eight ways to find your next film or series, in a space of 16,000 posters.
+description: Nine ways to find your next film or series, in a space of 16,000 posters.
 ---
 
 Discover is a card on the home page, below what you were watching. It knows some 16,000 films and series, and shows them as posters in one large space. However you look for something, they fly to where they belong.
@@ -17,6 +17,7 @@ Left and Right choose how you want to find something, and the posters behind sho
 | **More like this** | One title in the middle, and around it others with what they have in common. OK makes one of them the middle, and so on. Up, or typing on a keyboard, searches for a title to start with. |
 | **Anime** | New episodes and seasons, picks that go with what you watched, and what fans say and recommend. See [Anime](#anime). |
 | **Surprise me** | One press, one title. Right gives another. |
+| **Play for it** | Card packs and carnival games, and what you win is what you watch. See [Play for it](#play-for-it). |
 
 OK on a title opens its page, which says where you can watch it. Play/Pause, P or X on a controller shows more like the title in focus in most of the ways, and **More like this** in the menu does so in all of them. The line at the bottom says what the buttons do.
 
@@ -53,6 +54,27 @@ The page of a title has **Where to watch**. It opens your own Plex or the servic
 In a party, **Let the party vote** in the menu asks everyone to choose between the title in focus and the next ones, and **Ask the party** on a title's page asks about that one.
 
 Scores, reviews and recommendations come from [AniList](https://anilist.co). Adult titles are left out.
+
+## Play for it
+
+**Play for it** lets a game decide what you watch. The cards turning at the top are what can be won, from common to legendary. The better known and better rated a title is, the rarer its card.
+
+The first row is what you play for: a mix for you, films, series, YouTube videos, titles from your own Plex, or something scary, funny or cozy. **Ask for anything…** takes your own words, such as "funny films from the eighties" or "cooking videos". On this page you can also hold the microphone button of your remote and say it.
+
+| | |
+| --- | --- |
+| **Card packs** | Choose a pack, rip it open and turn its five cards. One of them is always rare or better. |
+| **Balloon darts** | Three darts and fifteen balloons, each with a prize. The rare ones never hold still. |
+| **Bottle toss** | Knock down the stacks with five balls to win what hangs above them. |
+| **Prize wheel** | Press when the lamps are full, and let it spin. |
+| **Prize drop** | Drop three discs through the pegs, and win what they land on. |
+| **High striker** | Hit in the green to ring the bell. |
+
+The arrows aim and OK throws, or use the stick of a controller or the mouse. The line at the bottom says what the buttons do. After the game, choose one of the cards to watch it: a film or series opens its page with **Where to watch**, and a video plays at once. **Winnings** keeps what you won until VibeCast closes.
+
+**Players** lets up to six people take turns with the same remote. Everyone keeps one card, and at the end you choose between those or **Spin to decide**. In a [party](server.md), **Let the party vote** asks everyone.
+
+With the [Assistant](assistant.md) set up, it adds titles that fit what you ask for. It gets your words, and what you watched only if you allow that in its settings. **Assistant picks** turns this off. The games work without it.
 
 ## Search in More like this
 

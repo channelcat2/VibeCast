@@ -47,6 +47,18 @@ internal static class Toys
         Say(_ => what, side, loud * (own ? 1 : 0.7f), cue is "gulp" or "munch" or "flick" or "clink" or "whoosh" ? 0.08 : 0.02);
     }
 
+    private static readonly Lazy<Task<Dictionary<string, (float[] What, float Loud)>>> Fair = new(() => Task.Run(() => ToySounds.Fair.AsParallel().Select(a => (a.Key, Value: (a.Value.Make(), a.Value.Loud))).ToDictionary(a => a.Key, a => a.Value)));
+    public static void ReadyForFair() => _ = Fair.Value;
+
+    /// <summary>One of the sounds of the packs and games in Discover.</summary>
+    /// <param name="pitch">1 as it is, 2 an octave higher.</param>
+    public static async void Play(string cue, double side, float loud = 1, float pitch = 1)
+    {
+        if (!ToySounds.Fair.ContainsKey(cue) || Loud() is null) return;
+        var (what, own) = (await Fair.Value.ConfigureAwait(false))[cue];
+        Say(_ => what, side, own * loud, 0.015, pitch);
+    }
+
     // ---- The arcade ----
 
     private static readonly Lazy<Task<Dictionary<string, float[]>>> Arcade = new(() => Task.Run(() => ToySounds.Crane.AsParallel().Select(a => (a.Key, Value: a.Value())).ToDictionary(a => a.Key, a => a.Value)));
@@ -83,23 +95,23 @@ internal static class Toys
         if (_thread is null) (_thread = new Thread(Work) { IsBackground = true, Name = "Toys", Priority = ThreadPriority.AboveNormal }).Start();
     }
 
-    private static async void Say(Func<(float[][] Shots, float[][] Hits), float[]> what, double side, float loud, double vary)
+    private static async void Say(Func<(float[][] Shots, float[][] Hits), float[]> what, double side, float loud, double vary, float pitch = 1)
     {
         if (Loud() is not { } may) return;
         var output = Output();
         float[] sound;
         try { sound = what(await Made.Value.ConfigureAwait(false)); }
         catch (InvalidOperationException) { return; }
-        Put(sound, side, loud, vary, may, output);
+        Put(sound, side, loud, vary, may, output, pitch);
     }
 
-    private static void Put(float[] sound, double side, float loud, double vary, float may, string? output)
+    private static void Put(float[] sound, double side, float loud, double vary, float may, string? output, float pitch = 1)
     {
         lock (Gate)
         {
             if (Voices.Count >= Most && Voices.FindIndex(v => v.Goes is null) is >= 0 and var first) Voices.RemoveAt(first);
             var pan = (float)Math.Clamp(side, 0.1, 0.9);
-            Voices.Add(new() { What = sound, Step = 1 + (Any.NextDouble() * 2 - 1) * vary, Left = loud * MathF.Sqrt(2 * (1 - pan)), Right = loud * MathF.Sqrt(2 * pan) });
+            Voices.Add(new() { What = sound, Step = pitch * (1 + (Any.NextDouble() * 2 - 1) * vary), Left = loud * MathF.Sqrt(2 * (1 - pan)), Right = loud * MathF.Sqrt(2 * pan) });
             Played++;
             Begin(may, output);
         }

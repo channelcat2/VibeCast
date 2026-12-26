@@ -7,7 +7,7 @@ description: Play eight crane machines with your remote, a controller, the keybo
 
 ![The row of crane machines](pictures/arcade.webp)
 
-While the **Arcade** [theme](getting-started.html#themes) is on, a button with a claw is at the top of the home page. It opens a row of crane machines. Left and Right choose one, and OK plays it. There is no limit to how often you play.
+While the **Arcade** [theme](getting-started.html#the-home-page) is on, a button with a claw is at the top of the home page. It opens a row of crane machines. Left and Right choose one, and OK plays it. There is no limit to how often you play.
 
 ## The machines
 

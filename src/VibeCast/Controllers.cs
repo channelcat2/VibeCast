@@ -74,6 +74,11 @@ public sealed unsafe class Controllers : IDisposable
     internal static (float X, float Y, float Zoom) Right { get { lock (RightLock) return _right; } private set { lock (RightLock) _right = value; } }
     private static (float, float, float) _right;
     private static readonly Lock RightLock = new();
+
+    /// <summary>Lets the controllers shake, for something that is felt in a game of VibeCast.</summary>
+    /// <param name="much">From 0 to 1.</param>
+    public static void Shake(float much, int ms) { lock (RightLock) if (_shake is not { } s || much > s.Much) _shake = (Math.Clamp(much, 0, 1), ms); }
+    private static (float Much, int Ms)? _shake;
     /// <summary>Their buttons are being tried, and do nothing else.</summary>
     public bool Trying { get; set; }
 
@@ -128,6 +133,9 @@ public sealed unsafe class Controllers : IDisposable
                     SDL_UpdateGamepads();
                     var (holding, logoHeld, fires) = (false, false, false);
                     var free = StickFree;
+                    (float Much, int Ms)? shake;
+                    lock (RightLock) (shake, _shake) = (_shake, null);
+                    if (shake is { } sh && front && !Trying) foreach (var o in _open.Values) SDL_RumbleGamepad(o.Pad, (ushort)(sh.Much * sh.Much * 52000), (ushort)(sh.Much * 42000), (uint)sh.Ms);
                     (float X, float Y, float Zoom) right = default;
                     var (stick, cross) = (Vector2.Zero, Vector2.Zero);
                     foreach (var o in _open.Values)

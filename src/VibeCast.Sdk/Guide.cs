@@ -270,4 +270,23 @@ public sealed record Assistant(Func<string, bool> Takes, Action<string, Action?>
     /// Since version 30.
     /// </summary>
     public Action<string, byte[], Action?>? Hear { get; init; }
+    /// <summary>
+    /// Names films and series for a wish, for the packs and games of Discover. It says nothing and shows nothing by itself. Null for an assistant that
+    /// can only be talked to. Since version 37.
+    /// </summary>
+    public Func<SuggestWish, CancellationToken, Task<IReadOnlyList<Suggestion>>>? Suggest { get; init; }
+    /// <summary>Whether <see cref="Suggest"/> would answer now. Must know at once. Since version 37.</summary>
+    public Func<bool>? CanSuggest { get; init; }
 }
+
+/// <summary>What titles are wanted for. Since version 37.</summary>
+/// <param name="Words">As somebody said it, or the name of what they chose.</param>
+/// <param name="Most">How many are of use.</param>
+public sealed record SuggestWish(string Words, int Most)
+{
+    /// <summary>Only series, only films, or either.</summary>
+    public bool? Series { get; init; }
+}
+/// <summary>A title that an assistant names. VibeCast looks it up, and leaves it out when there is no such title. Since version 37.</summary>
+/// <param name="Why">A few words for whoever gets it.</param>
+public sealed record Suggestion(string Title, int? Year, bool Series, string Why);

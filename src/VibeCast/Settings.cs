@@ -41,6 +41,8 @@ public sealed class Settings
     public bool ModesForDolby { get; set; }
     /// <summary>Set Windows to surround while something plays that needs it. See <see cref="SurroundOutput"/>.</summary>
     public bool AutoSurround { get; set; } = true;
+    /// <summary>The assistant adds titles to what can be won in Discover.</summary>
+    public bool FairHelp { get; set; } = true;
     /// <summary>How subtitles look in films and in the streaming apps.</summary>
     [Personal] public Core.SubtitleStyle Subtitles { get; set; } = new();
     /// <summary>The icons of the people in the party, their reactions and messages, over what is on.</summary>

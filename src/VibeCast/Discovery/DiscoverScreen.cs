@@ -103,13 +103,13 @@ internal sealed class DiscoverScreen : Screen, ITakesSpeech
         _view.Pictured += () => Ui.Animate(_loading, OpacityProperty, 0, 300);
         _view.Drawn += Follow;
         _wide.Children.Insert(0, _view);
-        _ways = [new MapWay(this), new NewWay(this), new DuelWay(this), new MoodWay(this), new YearsWay(this), new LikeWay(this), new AnimeWay(this), new SurpriseWay(this)];
+        _ways = [new MapWay(this), new NewWay(this), new DuelWay(this), new MoodWay(this), new YearsWay(this), new LikeWay(this), new AnimeWay(this), new SurpriseWay(this), new FairWay(this)];
         foreach (var w in _ways)
         {
             var mark = new Path { Data = Geometry.Parse(w.Mark), Fill = Ui.Text, Stretch = Stretch.Uniform, Width = 38, Height = 38 };
-            var name = Ui.Label(w.Name, 21, bold: true);
+            var name = Ui.Label(w.Name, 20, bold: true);
             name.HorizontalAlignment = HorizontalAlignment.Center;
-            var box = new Border { Width = 214, Height = 124, Margin = new(6, 0, 6, 0), CornerRadius = new(20), BorderThickness = new(3), Child = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { mark, name.Margin(0, 12, 0, 0) } } };
+            var box = new Border { Width = 190, Height = 124, Margin = new(5, 0, 5, 0), CornerRadius = new(20), BorderThickness = new(3), Child = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { mark, name.Margin(0, 12, 0, 0) } } };
             var at = _cards.Count;
             box.MouseLeftButtonDown += (_, e) => e.Handled = true;
             box.MouseLeftButtonUp += (_, e) => { e.Handled = true; Touch(); if (_choice != at) Choose(at); Go(); };
@@ -251,6 +251,7 @@ internal sealed class DiscoverScreen : Screen, ITakesSpeech
     {
         _settle.Stop();
         if (_way != _ways[_choice]) Preview();
+        if (_way is FairWay) { _window.Open(new FairScreen(_window, Finds, Taste, Open)); return; }
         if (_way is AnimeWay) { _window.Open(new AnimeScreen(_window, _seen.Task)); return; } // A page of its own, and Back returns to the question.
         _inside = true;
         Ui.Animate(_hub, OpacityProperty, 0, 220);

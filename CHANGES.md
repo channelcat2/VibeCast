@@ -6,6 +6,12 @@ The app shows this list when a new version is ready, after an update, and under 
 - Arcade theme: a new button at the top of the home page opens an arcade with eight crane machines to play
 - Three are classic claw machines, four are skill machines like those in Japan, and one is a sweet pusher. The toys you win are kept
 
+## 0.1.248
+- Discover: Play for it has card packs to rip open and five carnival games. What you win is what you watch
+- Play for it: hold the microphone button and say what you want to win, such as "funny films from the eighties"
+- Play for it: up to six players take turns, and then you choose, spin the wheel or let the party vote
+- Play for it: the Assistant can add titles that fit what you ask for, with its next version
+
 ## 0.1.247
 - Neon drive: the sun, the city and the hills now turn together with the road, and move much less
 
