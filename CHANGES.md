@@ -3,6 +3,7 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- The menus fade to the colors of another theme instead of jumping to them
 
 ## 0.1.274
 - Cable TV: each TV provider has its own emblem and a TV set of its time, which shows what its channels have
