@@ -99,7 +99,7 @@ A bar comes up at the bottom, with what belongs to it right above. Left and Righ
 - **Party** is your own character. Invite friends here, see what is next, and send emojis. See [Watch together](server.md#watch-together).
 - **What is on** has the name of the film, game or app you are in, with **Pause**, its subtitles, audio and settings. On the home page it is what you can continue.
 - **Search** looks for films, series and videos.
-- **Settings** has the volume, all settings, the theme, [profiles](profiles.md), exit and [Update VibeCast](install.md). Go to the volume and press Left or Right, or OK to mute. A small sign on **Settings** says that an update is ready.
+- **Settings** has the volume, all settings, the theme, [profiles](profiles.md), [Update VibeCast](install.md) and exit. Go to the volume and press Left or Right, or OK to mute. A small sign on **Settings** says that an update is ready.
 
 ## Settings worth a look
 
@@ -107,6 +107,7 @@ A bar comes up at the bottom, with what belongs to it right above. Left and Righ
 | --- | --- |
 | **Sound > Dolby Atmos and surround** | Sends the sound untouched to a receiver, soundbar or TV |
 | **Picture > HDR in YouTube and Netflix** | Turns Windows HDR on for them |
+| **Picture > Full screen** | Full screen or a window. F11 does the same |
 | **Devices > Remotes** | Pairs a remote and sets its buttons |
 | **Playback > Previews** | Plays a little of the title you rest on |
 | **Sound > Menu sounds** | The quiet sounds of the menus |

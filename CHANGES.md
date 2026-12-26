@@ -3,8 +3,14 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.269
 - Arcade: the crane machines stand in the arcade behind the home page now, and you walk up to them without a cut
 - Arcade: the way home starts as soon as you press the button, and your apps fly back in at the end of it
+
+## 0.1.268
+- Quick menu: Update VibeCast comes right before Exit VibeCast under Settings
+- Full screen moved from the quick menu to Settings > Picture. F11 still works
 
 ## 0.1.267
 - Play for it: the crane machines are really easy now. The claw nearly always gets something, often several films or games at once

@@ -507,6 +507,7 @@ internal sealed class OptionsPage : Screen
             Switch(picture, MenuIcons.Chip, "Hardware decoding", "Uses the graphics card to decode video. Only turn this off if you see picture errors.", () => s.HardwareDecoding, v => s.HardwareDecoding = v),
             Pick(picture, MenuIcons.Screen, "Screen", "Which display VibeCast uses. Takes effect the next time VibeCast starts.",
                 displays.Select(d => (d.Device, $"{d.Name} ({d.Width}×{d.Height})")).ToList(), () => Displays.Choose(s.Display).Device, v => s.Display = v),
+            new(picture, MenuIcons.Full, "Full screen", () => "When off, VibeCast runs in a window. Keyboard shortcut: F11.") { On = () => ((MainWindow)shell).Fullscreen, Do = () => ((MainWindow)shell).ToggleFullscreen() },
 
             Pick(sound, MenuIcons.Surround, "Dolby Atmos and surround", "Sends Dolby and DTS audio unchanged to a TV, soundbar or receiver over HDMI. Required for Atmos. "
                 + "For headphones, a DAC or PC speakers, choose Decode on this PC. When audio is sent to a receiver, use the receiver's volume, because VibeCast's own has no effect on it. To control it from VibeCast, add it in Devices > Receivers.",
