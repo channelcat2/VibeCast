@@ -1384,6 +1384,13 @@ public sealed class WebHost : Grid
         if (kind.GetString() is "place" or "places" or "seen" && WebApp.All.FirstOrDefault(a => a.Id == app) is { } service && source?.StartsWith(new Uri(service.Home).GetLeftPart(UriPartial.Authority) + "/", StringComparison.Ordinal) == true)
             History?.Take(service.Id, doc.RootElement, DateTimeOffset.UtcNow.ToUnixTimeSeconds());
         if (kind.GetString() is "seen") return;
+        if (kind.GetString() is "seenat" or "seenkeep")
+        {
+            if (WebApp.All.FirstOrDefault(a => a.Id == app) is { } read && source?.StartsWith(new Uri(read.Home).GetLeftPart(UriPartial.Authority) + "/", StringComparison.Ordinal) == true
+                && History?.Place(read.Id, doc.RootElement, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()) is { } place)
+                RunIn(view, $"window.__vibecastSeenAt?.({JsonSerializer.Serialize(place, JsonSerializerOptions.Web)})");
+            return;
+        }
         if (kind.GetString() is "place" or "places")
         {
             // Also from a page that was just left: pausing its film is what makes it say where that was.
@@ -1532,6 +1539,12 @@ public sealed class WebHost : Grid
     /// <summary>Somebody chose it, at that place in the page, or turned the wheel of the mouse over it (1 or -1).</summary>
     internal event Action<Point, int>? VolumeWanted;
     private void TellVolume() => Run($"window.__vibecastVolume = {JsonSerializer.Serialize(_volume)}; window.dispatchEvent(new Event('vibecastvolume'))");
+
+    private static async void RunIn(WebView2 view, string script)
+    {
+        try { if (view.CoreWebView2 is { } c) await c.ExecuteScriptAsync(script); }
+        catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException or ObjectDisposedException) { Debug.WriteLine(e); }
+    }
 
     private async void Run(string script)
     {

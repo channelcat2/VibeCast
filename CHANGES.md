@@ -3,6 +3,7 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Netflix and Crunchyroll: your watch history is read once, in about half an hour, and then remembered. Discover shows how far it is
 
 ## 0.1.264
 - Play for it: videos and games you win always open, also with a large library of retro games

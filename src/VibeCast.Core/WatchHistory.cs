@@ -9,6 +9,15 @@ namespace VibeCast.Core;
 /// <param name="Last">Of a series, the episode that was watched last, as the service names it.</param>
 public sealed record WatchedTitle(string App, string Id, string Title, int? Year, bool Series, long When, bool Estimated, string? Last = null);
 
+/// <summary>How far the list of what was watched has been read in a service, for one of its profiles. Times are in Unix milliseconds.</summary>
+/// <param name="Last">The latest entry that is known. All that is older is known too, except for what is still being read.</param>
+/// <param name="Next">The part that comes next, while older ones are still missing. 0 when all is read.</param>
+/// <param name="Until">What is older than this was known before.</param>
+/// <param name="Rest">Until then nothing is asked for, after <paramref name="Fails"/> failures in a row.</param>
+/// <param name="Tried">When it last asked for what is new. <paramref name="Asked"/> is when it asked for anything.</param>
+/// <param name="Read">How many entries were read so far, of <paramref name="Total"/>, which is 0 when the service does not say.</param>
+public sealed record ReadPlace(long Last = 0, int Next = 0, long Until = 0, int Fails = 0, long Rest = 0, long Tried = 0, long Asked = 0, int Read = 0, int Total = 0);
+
 /// <summary>
 /// What was watched in the streaming apps, for suggestions: one entry for each film or series, and those that were finished stay. It is kept on this PC, for
 /// each profile by itself, and nothing in it is sent anywhere, unless the person allows the assistant plugin to. What was watched in Plex is not in it, for its server is asked for that.
@@ -28,7 +37,91 @@ public sealed partial class WatchHistory
     public IReadOnlyList<WatchedTitle> Titles { get { lock (_gate) return _titles; } }
     public event Action? Changed;
 
-    public WatchHistory(string file) => _titles = Load(_file = file);
+    public WatchHistory(string file) => (_titles, _places) = (Load(_file = file), LoadPlaces(file));
+
+    // ---- How far it was read ----
+
+    /// <summary>By service and profile there. It lies beside the history, because each is only right with the other.</summary>
+    private Dictionary<string, ReadPlace> _places;
+    private static string PlacesOf(string file) => Path.ChangeExtension(file, ".read.json");
+    private static Dictionary<string, ReadPlace> LoadPlaces(string file)
+    {
+        try { return JsonSerializer.Deserialize<Dictionary<string, ReadPlace?>>(File.ReadAllText(PlacesOf(file)))?.Where(p => p.Value is not null).ToDictionary(p => p.Key, p => p.Value!) ?? []; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { return []; }
+    }
+
+    private void SavePlaces() => Write(PlacesOf(_file), _places);
+
+    private static void Write<T>(string file, T what)
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            File.WriteAllText(file + ".tmp", JsonSerializer.Serialize(what));
+            File.Move(file + ".tmp", file, true);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* It is kept until VibeCast closes. */ }
+    }
+
+    /// <summary>Of a service whose list is still being read, how far that is. Null when all is read, or nothing yet.</summary>
+    public ReadPlace? Reading(string app)
+    {
+        lock (_gate) return _places.Where(p => p.Key.StartsWith(app + "|", StringComparison.Ordinal)).Select(p => p.Value).OrderByDescending(p => p.Asked).FirstOrDefault() is { Next: > 0 } on ? on : null;
+    }
+
+    /// <summary>The same in words for the person, such as "Reading your Netflix watch history: 1,250 of 4,970". Null when nothing is being read.</summary>
+    /// <param name="name">What the service is called.</param>
+    /// <param name="now">In Unix milliseconds.</param>
+    public string? ReadingWords(string app, string name, long now)
+    {
+        if (Reading(app) is not { } p) return null;
+        var us = System.Globalization.CultureInfo.InvariantCulture;
+        var far = p.Total > p.Read ? string.Create(us, $"{p.Read:N0} of {p.Total:N0}") : string.Create(us, $"{p.Read:N0} so far");
+        var words = $"Reading your {name} watch history: {far}";
+        return p.Rest > now ? $"{words}. It continues after {DateTimeOffset.FromUnixTimeMilliseconds(p.Rest).LocalDateTime.ToString("MMMM d, h tt", us)}." : $"{words}. It continues while {name} is open.";
+    }
+
+    /// <summary>
+    /// A service's page wants to know how far it is ("seenat"), or tells it ("seenkeep"). Gives the answer to the first. Until 0.1.264 the page itself kept that,
+    /// and then it comes with the question as "old". It only counts when what was read then is here as well.
+    /// </summary>
+    /// <param name="now">In Unix milliseconds.</param>
+    public ReadPlace? Place(string app, JsonElement message, long now)
+    {
+        if (!Has(app) || message.ValueKind != JsonValueKind.Object || Text(message, "whose") is not { } whose || !Identity().IsMatch(whose)) return null;
+        var key = app + "|" + whose;
+        lock (_gate)
+        {
+            if (Text(message, "vibecast") == "seenkeep")
+            {
+                if (!message.TryGetProperty("place", out var p) || p.ValueKind != JsonValueKind.Object) return null;
+                _places[key] = new(Time(p, "last"), Count(p, "next"), Time(p, "until"), Count(p, "fails"), Time(p, "rest"), Time(p, "tried"), Time(p, "asked"), Count(p, "read"), Count(p, "total"));
+                SavePlaces();
+                return null;
+            }
+            if (_places.TryGetValue(key, out var known)) return known;
+            var place = new ReadPlace();
+            if (message.TryGetProperty("old", out var old) && old.ValueKind == JsonValueKind.Object)
+            {
+                place = place with { Fails = Count(old, "fails"), Rest = Time(old, "rest") };
+                // The oldest way read all of it at once, after which a service may have had enough. It gets two days of quiet.
+                if (app == "netflix" && old.TryGetProperty("whole", out _)) place = place with { Rest = now + 2 * 86400000L };
+                if (_titles.Any(t => t.App == app))
+                {
+                    place = place with { Last = Time(old, "last"), Tried = Time(old, "tried") };
+                    if (old.TryGetProperty("back", out var back) && back.ValueKind == JsonValueKind.Object) place = place with { Next = Count(back, "next"), Until = Time(back, "until") };
+                }
+            }
+            _places[key] = place;
+            SavePlaces();
+            return place;
+        }
+    }
+
+    private static long Time(JsonElement e, string name) => e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetDouble(out var d) && d is > 0 and < 1e14 ? (long)d : 0;
+    private static int Count(JsonElement e, string name) => (int)Math.Min(1_000_000, Time(e, name));
+
+    // ---- What was watched ----
 
     /// <summary>Somebody else watches, whose history is in this file.</summary>
     public void Open(string file)
@@ -36,7 +129,7 @@ public sealed partial class WatchHistory
         lock (_gate)
         {
             if (file == _file) return;
-            _titles = Load(_file = file);
+            (_titles, _places) = (Load(_file = file), LoadPlaces(file));
         }
         Changed?.Invoke();
     }
@@ -78,6 +171,9 @@ public sealed partial class WatchHistory
     {
         lock (_gate)
         {
+            // It is read again after the next sign-in. A service that wanted its rest still gets it.
+            foreach (var (key, p) in _places.Where(p => p.Key.StartsWith(app + "|", StringComparison.Ordinal)).ToList()) _places[key] = new(Fails: p.Fails, Rest: p.Rest);
+            SavePlaces();
             if (_titles.All(t => t.App != app)) return;
             Set(_titles.Where(t => t.App != app));
         }
@@ -112,13 +208,7 @@ public sealed partial class WatchHistory
     private void Set(IEnumerable<WatchedTitle> titles)
     {
         _titles = Order(titles);
-        try
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(_file)!);
-            File.WriteAllText(_file + ".tmp", JsonSerializer.Serialize(_titles));
-            File.Move(_file + ".tmp", _file, true);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* It is kept until VibeCast closes. */ }
+        Write(_file, _titles);
     }
 
     private static WatchedTitle? Read(string app, JsonElement e, long now, long guess, bool estimated)

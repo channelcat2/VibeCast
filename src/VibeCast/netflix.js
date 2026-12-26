@@ -354,12 +354,16 @@ if (window === window.top && location.hostname === 'www.netflix.com' && !window.
   /** What was watched, also on other devices, as one entry for each series in a part of the list. */
   async function tellSeen() {
     const whose = used(), when = v => v.date > 1e11 ? v.date : v.date * 1000;
-    if (toldSeen || !whose || gate() || watched()) return;
+    if (toldSeen || !whose || gate()) return;
     toldSeen = true;
-    if (Date.now() - localStorage.getItem('vibecast-refused') < 2 * 86400000) return; // It had enough lately, or could not be reached.
     await vibecastSeenGently({
-      whose, when, stop: () => !!watched() || document.hidden || Date.now() < quiet, note: what => send('note', { what }),
-      load: async at => { const a = await activity(whose, at); return { items: a.viewedItems, end: a.vhSize > 0 && (at + 1) * seenPart >= a.vhSize }; },
+      // A film that is on has started well before anything else is asked for.
+      whose, when, stop: () => document.hidden || !!watched() && !(document.querySelector('video')?.currentTime > 30), note: what => send('note', { what }),
+      async load(at) {
+        if (Date.now() - localStorage.getItem('vibecast-refused') < 2 * 86400000) throw new Error('Netflix refused something else');
+        const a = await activity(whose, at);
+        return { items: a.viewedItems, total: a.vhSize, end: a.vhSize > 0 && (at + 1) * seenPart >= a.vhSize };
+      },
       tell(items) {
         const found = new Map(); // The latest first.
         for (const v of items) {
@@ -371,7 +375,7 @@ if (window === window.top && location.hostname === 'www.netflix.com' && !window.
       },
     });
   }
-  if (!watched()) setInterval(() => { if (!toldSeen && !document.hidden) tellSeen(); }, 6000); // After the rows, which matter more, and once it is known who watches.
+  setInterval(() => { if (!toldSeen && !document.hidden) tellSeen(); }, 6000); // After the rows, which matter more, and once it is known who watches.
 
   setInterval(() => { if (document.querySelector('video')?.paused === false) tell(); }, 15000);
   document.addEventListener('pause', tell, true);
