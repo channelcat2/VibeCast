@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Northern lights: the mountains look real now, with ridges, rock and snow that take the colors of the lights
+- Northern lights: a true night sky with the Big Dipper, fewer stars, each as bright as it really is, and a soft Milky Way
 
 ## 0.1.260
 - Play for it: a new page in three clear steps, a pack, a game and your prize, with new icons and animations
