@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Media;
@@ -6,9 +5,6 @@ using System.Windows.Media.Imaging;
 using VibeCast.Core;
 
 namespace VibeCast;
-
-/// <summary>Something painted: blue, green, red and how much of it there is, already multiplied by that.</summary>
-internal sealed record StorePainting(byte[] Pixels, int Width, int Height);
 
 /// <summary>All that is written in the store: its signs, the backs of the boxes, and the words beside one in the hand. A thread of its own paints them.</summary>
 internal static class StoreWords
@@ -18,43 +14,11 @@ internal static class StoreWords
 
     private static readonly Color Dark = Rgb(0x0B4247), Cream = Rgb(0xFFF1D6), Gold = Rgb(0xF6B23C), Coral = Rgb(0xEE6A55), Ink = Rgb(0x14252A);
     private static readonly FontFamily Round = new("Segoe UI Variable Display, Segoe UI"), Fat = new("Segoe UI Black, Segoe UI"), Script = new("Segoe Script, Segoe Print, Segoe UI");
-    private static readonly BlockingCollection<Action> Jobs = [];
-    private static readonly Lazy<Thread> Painter = new(() =>
-    {
-        var t = new Thread(() => { foreach (var j in Jobs.GetConsumingEnumerable()) j(); }) { IsBackground = true, Name = "Store words", Priority = ThreadPriority.BelowNormal };
-        t.SetApartmentState(ApartmentState.STA);
-        t.Start();
-        return t;
-    });
-
     private static Color Rgb(uint c) => Color.FromRgb((byte)(c >> 16), (byte)(c >> 8), (byte)c);
     private static SolidColorBrush B(Color c, double seen = 1) { var b = new SolidColorBrush(c) { Opacity = seen }; b.Freeze(); return b; }
 
-    public static Task<StorePainting> Paint(int width, int height, Action<DrawingContext> draw)
-    {
-        _ = Painter.Value;
-        var done = new TaskCompletionSource<StorePainting>(TaskCreationOptions.RunContinuationsAsynchronously);
-        Jobs.Add(() =>
-        {
-            try
-            {
-                var v = new DrawingVisual();
-                using (var d = v.RenderOpen()) draw(d);
-                done.SetResult(Of(v, width, height));
-            }
-            catch (Exception e) { done.SetException(e); }
-        });
-        return done.Task;
-    }
-
-    internal static StorePainting Of(Visual v, int width, int height)
-    {
-        var b = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
-        b.Render(v);
-        var all = new byte[width * height * 4];
-        b.CopyPixels(all, width * 4, 0);
-        return new(all, width, height);
-    }
+    public static Task<StorePainting> Paint(int width, int height, Action<DrawingContext> draw) => Painted.Paint(width, height, draw);
+    internal static StorePainting Of(Visual v, int width, int height) => Painted.Of(v, width, height);
 
     private static FormattedText Text(string text, double size, Color colour, FontFamily? font = null, bool bold = false, double wide = 0, int lines = 1, double seen = 1)
     {

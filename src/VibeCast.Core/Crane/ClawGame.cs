@@ -148,7 +148,7 @@ public sealed class ClawGame : CraneGame
         {
             while (x < -w + _hole + step * 0.5f && z > d - _hole - step * 0.5f) Along();
             var t = Make();
-            t.Body.Put(new(x + Between(-0.01f, 0.01f), y, z + Between(-0.01f, 0.01f)), Any());
+            t.Body.Put(new(x + Between(-0.01f, 0.01f), y, z + Between(-0.01f, 0.01f)), Kind == CraneKind.Capsules ? Any() : Quaternion.CreateFromYawPitchRoll(Between(-0.9f, 0.9f), Between(-0.5f, 0.3f), Between(-0.6f, 0.6f)));
             Along();
         }
         void Along() { x += step; if (x > w - step / 2 + 0.001f) { x = -w + step / 2; z += step; if (z > d - step / 2 + 0.001f) (z, y) = (-d + step / 2, y + step); } }

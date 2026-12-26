@@ -1,8 +1,6 @@
 using System.IO;
 using System.Numerics;
 using System.Runtime.InteropServices;
-using System.Security.Cryptography;
-using System.Text;
 using Vortice.Direct3D;
 using Vortice.Direct3D11;
 using Vortice.DXGI;
@@ -32,21 +30,6 @@ internal struct StoreCase
 
 [StructLayout(LayoutKind.Sequential)]
 internal unsafe struct StoreFrameValues { public Matrix4x4 ViewProj; public Vector4 Eye, Size, VolMin, VolInv, Room, Lamps, Mood, Spot; public fixed float Feet[8 * 4]; }
-
-[StructLayout(LayoutKind.Sequential)]
-internal struct StorePanelValues { public Vector4 Where, From, Tint, Shape; }
-
-/// <summary>Something flat over the picture, in dots: painted words, or without them a pane (Shape 1 dark from below, 2 with round corners).</summary>
-internal readonly record struct StorePanel(StoreSheet? Sheet, Vector4 Where, float Seen, int Shape = 0, float Round = 0, Vector3 Colour = default);
-
-/// <summary>Painted words on the graphics card.</summary>
-internal sealed class StoreSheet(ID3D11Texture2D texture, ID3D11ShaderResourceView view, int width, int height) : IDisposable
-{
-    public ID3D11ShaderResourceView View => view;
-    public int Width => width;
-    public int Height => height;
-    public void Dispose() { view.Dispose(); texture.Dispose(); }
-}
 
 /// <summary>Draws the video store on a window of its own. Belongs to one thread.</summary>
 internal sealed unsafe class StorePainter : IDisposable
@@ -399,30 +382,7 @@ internal sealed unsafe class StorePainter : IDisposable
             var face = AvatarFigure.Source;
             source += StoreFigures.Values + face[face.IndexOf("float hash(", StringComparison.Ordinal)..face.IndexOf("float4 Show(", StringComparison.Ordinal)] + Read("store-figure.hlsl");
         }
-        var text = Encoding.UTF8.GetBytes(source.Replace("\r", ""));
-        var kept = ThemePainter.Kept is { } folder ? Path.Combine(folder, $"store-{entry}-{Convert.ToHexString(SHA256.HashData(text))[..16]}.cso") : null;
-        try { if (kept is not null && File.Exists(kept) && File.ReadAllBytes(kept) is { Length: > 64 } made && made.AsSpan(0, 4).SequenceEqual("DXBC"u8)) return made; }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-        nint code = 0, errors = 0;
-        try
-        {
-            var hr = D3DCompile(text, (nuint)text.Length, "store.hlsl", 0, 0, entry, profile, 1 << 15, 0, &code, &errors);
-            if (hr < 0) throw new COMException($"store.hlsl {entry}: " + (errors == 0 ? "" : Marshal.PtrToStringAnsi(((delegate* unmanaged<nint, nint>)(*(void***)errors)[3])(errors))), hr);
-            var result = new byte[(int)((delegate* unmanaged<nint, nuint>)(*(void***)code)[4])(code)];
-            Marshal.Copy(((delegate* unmanaged<nint, nint>)(*(void***)code)[3])(code), result, 0, result.Length);
-            try
-            {
-                if (kept is not null)
-                {
-                    Directory.CreateDirectory(Path.GetDirectoryName(kept)!);
-                    foreach (var old in Directory.GetFiles(Path.GetDirectoryName(kept)!, $"store-{entry}-*.cso")) File.Delete(old);
-                    File.WriteAllBytes(kept, result);
-                }
-            }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-            return result;
-        }
-        finally { if (code != 0) Marshal.Release(code); if (errors != 0) Marshal.Release(errors); }
+        return Shaders.Made("store", source, entry, profile, ThemePainter.Kept);
     }
 
     public void Dispose()
@@ -445,5 +405,4 @@ internal sealed unsafe class StorePainter : IDisposable
     [DllImport("user32")] private static extern bool GetClientRect(nint hwnd, out Box r);
     [DllImport("kernel32")] private static extern uint WaitForSingleObjectEx(nint handle, uint ms, bool alertable);
     [DllImport("kernel32")] private static extern bool CloseHandle(nint handle);
-    [DllImport("d3dcompiler_47", CharSet = CharSet.Ansi)] private static extern int D3DCompile(byte[] source, nuint size, string? name, nint defines, nint include, string entry, string profile, uint flags, uint more, nint* code, nint* errors);
 }
