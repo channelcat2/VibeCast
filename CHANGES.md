@@ -3,6 +3,7 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Netflix: a title shows its rating only while it is selected, and Continue watching and Watch it again show none
 
 ## 0.1.259
 - Quick menu: a new look, with more color and movement, the picture of what is on and how far it is, and centered icons
