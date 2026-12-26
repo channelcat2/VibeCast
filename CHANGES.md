@@ -3,7 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
-- YouTube, Twitch and Instagram videos can have a filter now, such as a picture tube or film grain. Press Menu during a video and choose Filter. Needs the Video filters plugin 1.3
+- YouTube, Twitch and Instagram: videos can have a filter now, such as a picture tube. Press Menu during one and choose Filter
+- This needs version 1.3 of the Video filters plugin. HDR videos play in SDR while a filter is on
 - Online videos remember their own filter, apart from films and games. Without one, the picture is as before
 
 ## 0.1.252
