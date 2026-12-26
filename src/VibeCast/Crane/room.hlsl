@@ -32,7 +32,7 @@ float3 bare(int plane, float3 p)
 {
     float u = (p.x - X0) / (XE - X0);
     if (plane == 0) return light(Wall.SampleLevel(Clamp, float2(u, 1 - p.z / H), 0).rgb);
-    if (plane == 1) return light(Floor.SampleLevel(Clamp, float2(u, p.y / YE), 0).rgb) * carpet(p.xy);
+    if (plane == 1) return light(Floor.SampleLevel(Clamp, float2(u, p.y / YE), 0).rgb) * (carpet(p.xy) * 0.65 + 0.047); // Its fibres shine a little, as measured in the picture.
     return light(Ceiling.SampleLevel(Clamp, float2(u, 1 - p.y / YE), 0).rgb);
 }
 
@@ -119,7 +119,19 @@ float4 ShowOld(Old i) : SV_Target
     if (any(abs(uv - 0.5) > 0.5)) before = 1;
     before *= saturate(distance((MachineEye.xyz * MachinePlace.w + MachinePlace.xyz) / Row.w, float3(HomeAt.x - Row.x, HomeAt.z, Row.y - HomeAt.y)) * 8 - 0.4);
     float3 c = before < 1 ? laid(saturate(uv)) : 0;
-    return float4(lerp(c, i.Tone * float3(0.10, 0.08, 0.16) + 0.002, before), 1);
+    if (before > 0)
+    {
+        // It looks as it does right beside what hid it, unless it is one of the bright edges.
+        float3 other = i.Tone * float3(0.10, 0.08, 0.16) + 0.002; float bright = max(i.Tone.r, max(i.Tone.g, i.Tone.b));
+        [loop] for (int n = 1; n < 24; n++)
+        {
+            float2 at = uv + float2((n & 1 ? 1 : -1) * ((n + 1) >> 1) * 0.006, 0);
+            if (any(abs(at - 0.5) > 0.49) || abs(length(i.P - HomeAt.xyz) - FarAway.SampleLevel(Clamp, at, 0) * 16) > 0.12) continue;
+            other = lerp(laid(at), other, smoothstep(0.25, 0.5, bright)); break;
+        }
+        c = lerp(c, other, before);
+    }
+    return float4(c, 1);
 }
 
 /// The home page itself, over what is there: for the moment in which one picture takes over from the other.
