@@ -61,6 +61,8 @@ Scores, reviews and recommendations come from [AniList](https://anilist.co). Adu
 
 **1. Choose a ticket.** It says what you play for, such as films, series, something scary or your retro games. **Make your own** prints one for anything you like: type what you feel like, such as "heist films from the nineties" or "old YouTube Poop videos", or hold the microphone button of your remote and say it.
 
+Tickets you make are kept until you delete them. Each one remembers the source it was made for, such as Retro games, YouTube or Netflix, and its prizes only come from there. It shows whenever that source is among those you have chosen at the top, and always with **Everything**. The icon on the ticket says which source it is. Press Down on a ticket of your own for **Delete ticket**. **Undo** brings it back as long as you stay on the page with the tickets.
+
 **2. Choose a game.** The icons on each game show how many tries you get, and they count down while you play.
 
 | | Tries | |

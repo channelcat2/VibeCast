@@ -48,6 +48,8 @@ public sealed class Settings
     public bool FairHelp { get; set; } = true;
     /// <summary>Where the prizes of Play for it come from, see <see cref="Core.PrizeSources"/>, and what makes them rare.</summary>
     [Personal] public List<string> FairFrom { get; set; } = [];
+    /// <summary>The tickets that somebody made there, the newest first.</summary>
+    [Personal] public List<FairTicket> FairTickets { get; set; } = [];
     [Personal] public string? FairRule { get; set; }
     [Personal] public string? FairLuck { get; set; }
     /// <summary>How subtitles look in films and in the streaming apps.</summary>

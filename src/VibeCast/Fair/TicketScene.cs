@@ -11,9 +11,10 @@ internal sealed class TicketScene : FairScene
 {
     private static readonly Vector3 Half = new(0.96f, 0.64f, 0.012f);
     private const float Around = 3.5f, Apart = 0.555f, High = 0.22f, Slot = -0.62f;
-    private readonly List<PackKind> _kinds;
-    private readonly FairPicture[] _fronts;
-    private readonly Follow3[] _all;
+    private sealed class One(PackKind kind, FairPicture front, Follow3 at) { public PackKind Kind = kind; public FairPicture Front = front; public Follow3 At = at; public float Gone; }
+    private readonly List<One> _all;
+    private readonly List<One> _gone = []; // Deleted ones, on their way out.
+    private readonly Func<PackKind, IReadOnlyList<FairMark>> _marks;
     private int _on;
     private float _turn, _since, _comes = 0.10f, _next = 0.35f, _out, _glow;
     private bool _makes, _seals, _taken;
@@ -27,24 +28,25 @@ internal sealed class TicketScene : FairScene
     public event Action<PackKind>? Sealed;
     /// <summary>Another ticket is in front now.</summary>
     public event Action<PackKind>? Picked;
-    public PackKind On => _kinds[_on];
+    public PackKind On => _all[_on].Kind;
 
     /// <param name="make">The one in front is new, and is being printed until <see cref="Seal"/>.</param>
-    public TicketScene(IReadOnlyList<PackKind> kinds, int on = 0, bool make = false)
+    /// <param name="marks">The signs of the sources of a ticket.</param>
+    public TicketScene(IReadOnlyList<PackKind> kinds, int on, bool make, Func<PackKind, IReadOnlyList<FairMark>> marks)
     {
-        (_kinds, _makes) = ([.. kinds], make);
-        _fronts = [.. kinds.Select(Front)];
+        (_makes, _marks) = (make, marks);
         _turn = _on = Math.Clamp(on, 0, kinds.Count - 1);
-        _all = [.. kinds.Select((_, i) => new Follow3(make ? i == _on ? Coming() : Aside(i) : Place(i) with { At = Place(i).At + new Vector3(0, 3.2f + Math.Abs(i - _on) * 0.5f, 0) }))];
+        _all = [.. kinds.Select((k, i) => new One(k, Front(k), new(make ? i == _on ? Coming() : Aside(i) : Place(i) with { At = Place(i).At + new Vector3(0, 3.2f + Math.Abs(i - _on) * 0.5f, 0) })))];
         (Frame.Low, Frame.High) = (new(0.022f, 0.008f, 0.020f), new(0.110f, 0.032f, 0.070f));
     }
 
     private static readonly Dictionary<string, FairPicture> Fronts = [];
-    private static FairPicture Front(PackKind k)
+    private FairPicture Front(PackKind k)
     {
         // The ones that come with VibeCast stay the same, so their pictures do too.
         if (Fronts.TryGetValue(k.Id, out var there)) return there;
-        var made = new FairPicture(ct => FairArt.Ticket(k, ct));
+        var marks = _marks(k);
+        var made = new FairPicture(ct => FairArt.Ticket(k, marks, ct));
         return PackKind.All.Contains(k) || k.Id is "make" or "mix" ? Fronts[k.Id] = made : made;
     }
 
@@ -54,11 +56,42 @@ internal sealed class TicketScene : FairScene
     /// <param name="kind">What it is called in the end.</param>
     public void Seal(PackKind kind)
     {
-        if (kind != On) (_kinds[_on], _fronts[_on]) = (kind, Front(kind));
+        if (kind != On) (_all[_on].Kind, _all[_on].Front) = (kind, Front(kind));
         _seals = true;
     }
 
-    public override IEnumerable<(Nav Key, string Does)> Hints => _makes ? [] : _kinds.Count == 1 ? [(Nav.Select, "Play for this")] : [(Nav.Right, "Look through the tickets"), (Nav.Select, On.Id == PackKind.Make.Id ? "Make your own" : "Play for this")];
+    /// <summary>The one in front falls out of the strip, and the next one takes its place.</summary>
+    /// <returns>Where it was, or -1 when it can't go now.</returns>
+    public int Remove()
+    {
+        if (_makes || _taken || _all.Count < 2) return -1;
+        var (at, one) = (_on, _all[_on]);
+        _all.RemoveAt(at);
+        _gone.Add(one);
+        one.At.Push(new(-0.8f, 2.4f, 1.4f), new(-2.2f, 1.2f, 3.4f));
+        Sound("fair-rip", 0, 0.7f, 0.85f);
+        Shreds(one.At.Now.At, 12, 1.2f, Cream);
+        _on = Math.Min(at, _all.Count - 1);
+        // The strip closes from the right, or from the left when it was the last.
+        _turn = _on < at ? _on + 1 : _on - 0.6f;
+        Start();
+        return at;
+    }
+
+    /// <summary>A deleted one comes back to where it was.</summary>
+    public void Return(PackKind kind, int at)
+    {
+        if (_makes || _taken) return;
+        _on = Math.Clamp(at, 0, _all.Count);
+        _turn = _on;
+        _gone.RemoveAll(g => g.Kind.Id == kind.Id);
+        _all.Insert(_on, new(kind, Front(kind), new(Pose3.Of(new(0, -2.6f, 0.9f), 0.4f, 0, -0.5f, 1))));
+        Sound("fair-land", 0, 0.8f, 1.15f);
+        Glitter(new(0, High, 0.4f), 26, 2.2f, FairFrame.Rgb(kind.Two), 0.04f, 0.6f, 0.7f);
+        Start();
+    }
+
+    public override IEnumerable<(Nav Key, string Does)> Hints => _makes ? [] : _all.Count == 1 ? [(Nav.Select, "Play for this")] : [(Nav.Right, "Look through the tickets"), (Nav.Select, On.Id == PackKind.Make.Id ? "Make your own" : "Play for this")];
 
     private Pose3 Place(int i)
     {
@@ -76,7 +109,7 @@ internal sealed class TicketScene : FairScene
         if (_makes) return key is not (Nav.Back or Nav.Menu);
         if (key is Nav.Left or Nav.Right)
         {
-            var to = Math.Clamp(_on + (key == Nav.Left ? -1 : 1), 0, _kinds.Count - 1);
+            var to = Math.Clamp(_on + (key == Nav.Left ? -1 : 1), 0, _all.Count - 1);
             if (to != _on) Go(to);
             return true;
         }
@@ -88,8 +121,8 @@ internal sealed class TicketScene : FairScene
         {
             (_taken, _goes) = (true, kind);
             _out = 0;
-            var at = _all[_on].Now.At;
-            _all[_on].Push(new(0, 1.2f, 3.4f), new(-2.5f, 1.5f, -1.2f));
+            var at = _all[_on].At.Now.At;
+            _all[_on].At.Push(new(0, 1.2f, 3.4f), new(-2.5f, 1.5f, -1.2f));
             Sound("fair-rip", 0, 0.75f, 1.45f);
             Shake(0.22f);
             foreach (var side in new[] { -1, 1 }) Shreds(at + new Vector3(side * Half.X, 0, 0), 9, 1.3f, Cream);
@@ -117,7 +150,7 @@ internal sealed class TicketScene : FairScene
         if (_makes) return;
         // The one under the pointer comes to the front, and the one in front is taken.
         var (from, way) = Frame.Line(at, Aspect);
-        var under = Enumerable.Range(0, _all.Length).Where(i => Math.Abs(i - _on) <= 3 && Hit(_all[i].Now)).OrderBy(i => Math.Abs(i - _on)).ToList();
+        var under = Enumerable.Range(0, _all.Count).Where(i => Math.Abs(i - _on) <= 3 && Hit(_all[i].At.Now)).OrderBy(i => Math.Abs(i - _on)).ToList();
         if (under.Count == 0) return;
         if (under[0] == _on) OnNav(Nav.Select); else Go(under[0]);
 
@@ -160,7 +193,7 @@ internal sealed class TicketScene : FairScene
         if (_makes) Print(dt);
         _glow += ((_makes || _taken ? 0 : 1) - _glow) * (1 - MathF.Exp(-dt * 6));
         var fast = Math.Clamp(_slide.X, -6, 6);
-        for (var i = 0; i < _all.Length; i++)
+        for (var i = 0; i < _all.Count; i++)
         {
             var mine = i == _on;
             var to = _makes ? mine ? Coming() : Aside(i) : Place(i);
@@ -169,16 +202,23 @@ internal sealed class TicketScene : FairScene
                 to = Pose3.Of(to.At, (i - _turn) * Apart + MathF.Sin(Time * 0.8f) * 0.10f + _mouse.X * 0.10f, MathF.Cos(Time * 0.63f) * 0.05f - _mouse.Y * 0.04f, 0.012f * MathF.Sin(Time * 1.3f), 1.10f);
                 if (_taken) to = Pose3.Of(new(0, 0.42f, 1.6f), 0.12f, 0.05f, -0.05f, 1);
             }
-            if (_makes && mine) _all[i] = new(to);
-            else _all[i].Go(to, dt, _taken && mine ? 1.2f : 1.7f, 0.74f);
-            var at = _all[i].Now;
+            if (_makes && mine) _all[i].At = new(to);
+            else _all[i].At.Go(to, dt, _taken && mine ? 1.2f : 1.7f, 0.74f);
+            var (at, kind) = (_all[i].At.Now, _all[i].Kind);
             if (Math.Abs(at.At.X) > 6.5f || Math.Abs(i - _turn) * Apart > 1.9f) continue;
             var near = 1 - Math.Min(1, Math.Abs(i - _turn));
             if (mine) f.Spark(at.At - new Vector3(0, 0, 0.6f), new(2.3f, 1.6f), Vector3.Lerp(FairFrame.Rgb(On.One), FairFrame.Rgb(On.Two), 0.5f), 0.42f * near * _glow);
             // The strip flutters when it runs along.
             var bend = 0.035f * MathF.Sin(Time * 1.4f + i * 1.1f) + (mine ? 0 : -0.10f) + fast * 0.02f;
-            f.Add(FairShape.Card, at.Matrix, Half, Vector3.Lerp(FairFrame.Rgb(_kinds[i].One), FairFrame.Rgb(_kinds[i].Two), 0.35f), FairStuff.Ticket, picture: _fronts[i], extra: new(bend, 0, 0, mine ? 0 : 0.42f * (1 - near)));
+            f.Add(FairShape.Card, at.Matrix, Half, Vector3.Lerp(FairFrame.Rgb(kind.One), FairFrame.Rgb(kind.Two), 0.35f), FairStuff.Ticket, picture: _all[i].Front, extra: new(bend, 0, 0, mine ? 0 : 0.42f * (1 - near)));
         }
+        foreach (var g in _gone)
+        {
+            g.Gone += dt;
+            g.At.Go(Pose3.Of(new(-0.7f, -3.4f, 1.6f), -0.7f, 0.9f, 1.3f, 0.8f), dt, 0.55f, 0.95f);
+            f.Add(FairShape.Card, g.At.Now.Matrix, Half, Vector3.Lerp(FairFrame.Rgb(g.Kind.One), FairFrame.Rgb(g.Kind.Two), 0.35f), FairStuff.Ticket, picture: g.Front, extra: new(-0.25f * Math.Min(1, g.Gone * 2), 0, 0, 0.2f * Math.Min(1, g.Gone)));
+        }
+        _gone.RemoveAll(g => g.Gone > 1.5f);
         // It is only taken for as long as the page needs to go on, for it can also come back here.
         if (_taken && _out > 1.6f) _taken = false;
     }
@@ -216,7 +256,7 @@ internal sealed class TicketScene : FairScene
         if (!_seals || _comes < 1 || _since < 1.5f) return;
         // Out, with a jump and a turn, and the stamp comes down.
         _makes = false;
-        _all[_on].Push(new(0, 2.6f, 2.0f), new(0, 13, 0));
+        _all[_on].At.Push(new(0, 2.6f, 2.0f), new(0, 13, 0));
         var top = new Vector3(0, 0.1f, 0.4f);
         Sound("fair-land", 0, 1.1f, 1.1f);
         Sound("fair-win", 0, 0.8f);
@@ -230,5 +270,5 @@ internal sealed class TicketScene : FairScene
     }
 
     /// <summary>For checks.</summary>
-    internal string Describe() => $"tickets on {On.Id}{(_makes ? $", printed {_comes:0.00}" : "")}{(_taken ? ", taken" : "")}";
+    internal string Describe() => $"{_all.Count} tickets on {On.Id}{(_makes ? $", printed {_comes:0.00}" : "")}{(_taken ? ", taken" : "")}";
 }

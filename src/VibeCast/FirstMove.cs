@@ -72,16 +72,18 @@ internal sealed class FirstMove
         return $"{first}, then {second}";
     }
 
-    /// <summary>How fast the card ran, four times a second. It takes a moment to say so the first time, so not on the thread of the page.</summary>
+    /// <summary>How fast the card ran and how many pages of memory had been fetched, four times a second. It takes a moment to say so the first time, so not on the thread of the page.</summary>
     private string Clocks()
     {
         var all = new List<string>();
+        var pages = new List<uint>();
         while (!_over && Now < Rests.LastsMs)
         {
             all.Add($"{CardClock.Now}/{CardClock.Memory}");
+            pages.Add(Memory.Now.Faults - _before.Memory.Faults);
             Thread.Sleep((int)Math.Max(1, all.Count * Part - Now));
         }
-        return string.Join(" ", all);
+        return $"{string.Join(" ", all)} MHz (memory after the stroke), and memory pages fetched by then were {string.Join(" ", pages)}";
     }
 
     private async void End()
@@ -94,7 +96,7 @@ internal sealed class FirstMove
         var (screen, card) = (await _screen, await _card);
         _now = null;
         InputLog.Note(FormattableString.Invariant($"{_what}: {_motion}. In all the page had {_first}, then {_second}; each quarter of a second {string.Join(" ", _pages)}. Windows {screen}. ")
-            + FormattableString.Invariant($"The card ran at {card} MHz (memory after the stroke). The page was busy for {spent:0} ms, at most {longest.Ms:0} at once{(longest.What is null ? "" : $" ({longest.What})")}, .NET stood still for {stood.TotalMilliseconds:0} ms, {pictures} pictures were unpacked, ")
+            + FormattableString.Invariant($"The card ran at {card}. The page was busy for {spent:0} ms, at most {longest.Ms:0} at once{(longest.What is null ? "" : $" ({longest.What})")}, .NET stood still for {stood.TotalMilliseconds:0} ms, {pictures} pictures were unpacked, ")
             + $"{memory.Faults - _before.Memory.Faults} pages of memory were fetched, in use {_before.Memory.Mb} to {memory.Mb} MB");
     }
 
