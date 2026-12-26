@@ -9,6 +9,7 @@ The app shows this list when a new version is ready, after an update, and under 
 - Paper valley: the train has real wheels with spokes, and they turn as it goes
 - Mountain lake: the mountains stand on the land instead of floating, and no stars or clouds shine through them
 - Video filters: ready for Anime, a filter that redraws old anime in Plex and on YouTube. Update the plugin to get it
+- Assistant: knows which title is selected in Discover, Anime and Cable TV when you ask about it
 
 ## 0.1.262
 - Plex: on the page of a film the time left no longer lies under the buttons

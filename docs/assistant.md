@@ -23,6 +23,7 @@ To add a key, choose **Get a key**. The page of the service opens on the PC, whe
 ## Asking
 
 - The assistant hears everything you ask, also when it is only a title such as "Inception": its matches show right away, while the assistant answers. Commands such as "open Netflix" and "pause" work at once without it, and in a text box your words are typed.
+- It looks first in the app that is open. In YouTube, "5.1 test" brings up videos, in Plex your library comes first, and in Retro games your games. A film from your library or an app you name still wins, such as "Inception" or "cats on YouTube", and on the home page it looks everywhere. For Twitch and Instagram it opens their own search.
 - Keep talking. It knows what you asked before, so "something shorter" is enough. For three hours after you close it, it still does, and it knows which of its suggestions you opened. **Start over** begins a new conversation.
 - OK opens the page of a film or series, and starts a video or game. Play starts it right away. Hold OK to see what else you can do.
 - For YouTube, say what kind of video you want: "the newest review of that phone", "a long video about black holes", "something live from space", "the most watched one", "in 4K". It reads who made each video, how many watched it, how old it is and the beginning of its description, and picks from those.
@@ -67,10 +68,10 @@ If it answers too often, set **When it answers** to **Wishes and questions**, wh
 
 ## What is sent
 
-Your words as text, the time, and the titles that VibeCast finds for them, with their descriptions and whether they are in your library. They go only to the service you chose. The rest is up to you, for each profile:
+Your words as text, the time, the name of the app that is open, and the titles that VibeCast finds for them, with their descriptions and whether they are in your library. They go only to the service you chose. The rest is up to you, for each profile:
 
 - **What I watched and played** is off. When it is on, titles from your history go along when a question needs them: what you watched in Plex, Netflix, Crunchyroll and other apps, and the games you played, with when that was. Netflix and Crunchyroll tell VibeCast their history when you open them, and it is kept on your PC
-- **What's on the screen** is off. When it is on, the name of the app goes along with each question, and when you ask about what is on, its title, description, cast and what was said so far. After that, the title and how far you are go along with your next questions. When you ask for a scene or the quality, all of the subtitles, the chapters or the details of the player go along too. Never a picture or its sound.
+- **What's on the screen** is off. When it is on and you ask about what is on, its title goes along, with its description, cast and what was said so far. After that, the title and how far you are go along with your next questions. When you ask for a scene or the quality, all of the subtitles, the chapters or the details of the player go along too. Never a picture or its sound.
 - **Send my voice as a recording** is off. When it is on, the service hears what you said to the assistant instead of reading it, which helps with names and accents. Commands stay on your PC. Gemini takes recordings, and so does ChatGPT with a key and the model GPT-6.3 Astra. ChatGPT with your plan, Claude and Grok don't. With a free Gemini key, Google may use the recording to improve its products.
 - **Search the internet** is on. The service then looks up what is new.
 
