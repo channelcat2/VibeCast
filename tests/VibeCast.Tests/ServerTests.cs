@@ -19,12 +19,29 @@ public sealed class RunningServer : IAsyncLifetime
     {
         for (var tries = 0; ; tries++)
         {
-            using (var l = new TcpListener(IPAddress.Loopback, 0)) { l.Start(); Address = $"127.0.0.1:{((IPEndPoint)l.LocalEndpoint).Port}"; }
+            Address = $"127.0.0.1:{Port()}";
             // Another program can take the port before the server does.
             try { await Start(); return; }
             catch (IOException e) when (tries < 5 && e.Message.Contains("address already in use")) { }
         }
     }
+
+    /// <summary>
+    /// A free port that stays free while the server starts again. Windows gives out those from 49152 on, and Linux those from 32768 on, to every
+    /// connection, so one of them could be gone in that moment.
+    /// </summary>
+    private static int Port()
+    {
+        for (var tries = 0; ; tries++)
+        {
+            var port = Random.Shared.Next(10_000, 30_000);
+            if (!Given.TryAdd(port, true)) continue;
+            // Something else may be there, or Windows may have set it aside.
+            try { using var l = new TcpListener(IPAddress.Loopback, port); l.Start(); return port; }
+            catch (SocketException) when (tries < 100) { }
+        }
+    }
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<int, bool> Given = [];
 
     public async Task Start()
     {
