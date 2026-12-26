@@ -34,6 +34,8 @@ While a box to type in is open, what you say is typed into it instead, so you ca
 
 Your PC turns the words into text by itself, with OpenAI's Whisper, so nothing you say is sent anywhere. It understands English and downloads 190 MB once. With the [Assistant](assistant.md) plugin, wishes and questions go to the service you chose for it, as text or, only if you turn that on, as a recording. Titles and commands still stay on your PC.
 
+If VibeCast says "Remote reconnecting", the Bluetooth connection broke while you were using the remote. The message goes away when the remote is back. If you see it often, plug the PC's Bluetooth adapter into a USB extension cable, away from other USB receivers and in sight of where you sit.
+
 If VibeCast says "Can't hear the remote", it is reconnecting to the microphone. Try again after a few seconds.
 
 ### Make every button work

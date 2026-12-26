@@ -294,6 +294,13 @@ public sealed partial class MainWindow : Window, IShell
         MenuHold = new MenuHold(HoldMenu);
         RemoteActions = new RemoteActions(this, _remotes);
         OtherRemotes = new OtherRemotes(this, _remotes);
+        const string Reconnecting = "Remote reconnecting";
+        _remotes.Broke += () =>
+        {
+            if (_closing || InHand.With != Hand.Remote || Saver!.On || Together.Note.IsOpen) return; // Nobody misses it, or something that can be answered is there.
+            Together.Note.Show(null, Reconnecting, "Its Bluetooth connection was interrupted.", MenuIcons.Remote, stays: TimeSpan.FromSeconds(20));
+        };
+        _remotes.Back += () => { if (Together.Note.IsOpen && Together.Note.Title == Reconnecting) Together.Note.Close(); };
         Voice = new VoiceSearch(this, _remotes, RemoteActions, Speech);
         OverGame = new OverGame(this, () => MayCover);
         _pads = new Controllers(() => _padsOn, OnPad)
