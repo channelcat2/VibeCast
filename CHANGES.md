@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.261
 - Plex: the quick menu has a Plex card on its pages, with your server, who is watching, people and playlists
 - Plex: invite friends to your server, choose their libraries, and change or remove their access
 - Plex: see who is watching and how it plays, stop a playback, and look through the watch history
