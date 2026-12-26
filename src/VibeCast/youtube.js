@@ -908,6 +908,39 @@
     if (line && (zone !== 'rows' || row() !== line || line.index !== place(line))) { zone = 'rows'; at = rows.indexOf(line); line.index = place(line); paint(true); }
     play(true, line ? item() : v);
   }
+  /** How far a film is ahead of the clock, from its last pictures. A film that is slowed down shows few pictures and moves on against the clock between
+   *  them, so its speed is counted in. Without that it looked like a jump each time, nothing was ever known, and the film stayed slow and fell seconds behind. */
+  function vibecastPace() {
+    let seen = [], slip = 0, speed = 1, since = 0;
+    const moved = now => slip + (speed - 1) * (now - since) / 1000;
+    return {
+      goes(rate, now) { [slip, since, speed] = [moved(now), now, rate]; },
+      saw(ahead, now) {
+        const a = ahead - moved(now);
+        if (Math.abs(a - (seen.at(-1) ?? a)) > .2) seen = []; // It jumped, or waited for data.
+        seen = [...seen.slice(-4), a];
+      },
+      forget() { seen = []; },
+      known: () => seen.length > 2,
+      ahead: now => seen.toSorted((a, b) => a - b)[seen.length >> 1] + moved(now),
+    };
+  }
+  /** How fast a film runs that is this many seconds behind its preview. Never so slow that its pictures come too seldom to go by. */
+  const catchUp = behind => Math.abs(behind) < .012 ? 1 : Math.max(.4, Math.min(2, 1 + behind * 4));
+  /** Writes into the log how a film took over from its preview, and whether it went back by itself in the seconds after that. */
+  function tellTakeover(film, id, ad) {
+    const { same, after, behind, jumps } = swap, from = film.currentTime, began = performance.now(), sound = /(ec|ac)-3|opus|mp4a/.exec(film.closest('#movie_player')?.getStatsForNerds?.()?.codecs || '')?.[0];
+    let was = from, back = '';
+    const look = setInterval(() => {
+      const now = film.currentTime, past = performance.now() - began, here = film.isConnected && location.pathname === '/watch' && new URLSearchParams(location.search).get('v') === id && !open;
+      if (here && !ad && !back && now < was - .15) back = `, WENT BACK ${(was - now).toFixed(1)} s after ${(past / 1000).toFixed(1)} s`;
+      was = now;
+      if (here && past < 6000) return;
+      clearInterval(look);
+      send('note', { what: `video after ${(after / 1000).toFixed(1)} s, ${ad ? 'with an advert' : same ? 'in step with its preview' : Number.isFinite(behind) ? `${behind} ms behind its preview` : 'without a preview to follow'}, at ${from.toFixed(1)} s, ${jumps} jumps, sound ${sound || 'unknown'}${back}` });
+    }, 100);
+  }
+  // Plays the chosen film.
   /**
    * @param sure Nobody needs to be asked any more whether it plays now.
    * @param which What to play, also when it has no card any more. Otherwise it is the chosen card.
@@ -949,12 +982,15 @@
     }, later)));
     // The preview goes on while the player loads. The film starts behind it, muted, and is brought onto the very same picture: with a jump when it is far off, and
     // then by running a little faster or slower. When both are in step and everything around the film has come to rest, one melts into the other.
-    let was, lead = .2, tries = 0, loud, film, filmAhead = [], steady = 0, settled = 0, laid = '', grown = 0, since = 0, first = 0, tick = began, calm = began, jumped = 0;
+    let was, lead = .2, tries = 0, loud, film, pace = vibecastPace(), steady = 0, settled = 0, laid = '', grown = 0, since = 0, first = 0, tick = began, calm = began, jumped = 0;
+    const run = speed => { if (Math.abs(film.playbackRate - speed) > .01) { film.playbackRate = speed; pace.goes(speed, performance.now()); } };
     const reveal = same => {
       clearInterval(waiting);
-      if (film) { film.playbackRate = rate; performance.mark('vc-swap'); swap = { same: !!same, after: Math.round(performance.now() - began), ran: Math.round(performance.now() - first), behind: Math.round((middle(ahead) - middle(filmAhead)) * 1000), jumps: tries, high: film.videoHeight, previewHigh, full: !!document.fullscreenElement }; }
+      if (film) { const behind = middle(ahead) - pace.ahead(performance.now()); run(rate); performance.mark('vc-swap'); swap = { same: !!same, after: Math.round(performance.now() - began), ran: Math.round(performance.now() - first), behind: Math.round(behind * 1000), jumps: tries, high: film.videoHeight, previewHigh, full: !!document.fullscreenElement }; }
+      const ad = !!film?.closest('.ad-showing');
       loud?.();
       hide(busy, same);
+      if (film && !v.live) tellTakeover(film, v.id, ad);
     };
     let rate = 1;
     clearInterval(waiting);
@@ -965,9 +1001,9 @@
       if (video && video !== film) {
         film = video;
         rate = film.playbackRate;
-        filmAhead = [];
-        const mine = film;
-        pictures(mine, a => { if (film !== mine || !busy) return false; if (Math.abs(a - (filmAhead.at(-1) ?? 0)) > .2) filmAhead = []; filmAhead = [...filmAhead.slice(-4), a]; });
+        const mine = film, its = pace = vibecastPace();
+        its.goes(rate, now);
+        pictures(mine, a => { if (film !== mine || !busy) return false; its.saw(a, performance.now()); });
       }
       const there = location.pathname === '/watch' && new URLSearchParams(location.search).get('v') === v.id && film && !film.paused && film.readyState > 2;
       const runs = there && was !== undefined && film.currentTime > was && film.currentTime < was + 1;
@@ -987,22 +1023,23 @@
       const place = [!!document.fullscreenElement, p.matches(':popover-open'), p.matches('.ytp-fullscreen'), film.clientWidth, film.clientHeight].join();
       if (place !== laid) [laid, settled] = [place, now];
       const rests = now - calm > 200 && now - settled > 250;
-      if (!playing || impatient || now - first > 4000) { reveal(); return; }
+      const behind = pace.known() && ahead.length > 2 ? middle(ahead) - pace.ahead(now) : NaN; // Not known yet.
+      // Taking over now would jump by so much. A film that is still getting there has a little longer.
+      if (!playing || impatient || now - first > (Math.abs(behind) > .1 ? 6000 : 4000)) { reveal(); return; }
       if (v.live || p.classList.contains('ad-showing')) { if (rests || now - first > 1200) reveal(); return; } // Nothing to be in step with.
-      if (now - jumped < 120 || filmAhead.length < 3 || ahead.length < 3) return;
-      const behind = middle(ahead) - middle(filmAhead);
+      if (now - jumped < 120 || isNaN(behind)) return;
       if (Math.abs(behind) > .9 && tries < 4) {
         if (tries++) lead = Math.max(0, Math.min(1.5, lead + behind));
         jumped = now;
-        filmAhead = [];
-        film.playbackRate = rate;
+        pace.forget();
+        run(rate);
         p.seekTo(previewAt() + lead, true);
         was = undefined;
         return;
       }
       if (film.videoHeight !== grown) [grown, since] = [film.videoHeight, now];
-      const speed = Math.abs(behind) < .012 ? rate : rate * Math.max(.1, Math.min(2, 1 + behind * 4));
-      if (Math.abs(film.playbackRate - speed) > .01) film.playbackRate = speed;
+      const speed = rate * catchUp(behind);
+      run(speed);
       if (speed !== rate) steady = 0; else steady ||= now;
       // It may begin with a coarser picture than the preview, which gets better soon.
       const sharp = grown >= previewHigh || now - since > 900;

@@ -3,6 +3,7 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- YouTube: a video no longer jumps back a moment when it goes from its preview to the full screen
 
 ## 0.1.244
 - Crunchyroll: OK skips the intro at any time while it plays, without opening the controls
