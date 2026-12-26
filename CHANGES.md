@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Holiday town: the people are drawn anew in the style of the houses, with long coats, shawls, aprons and knitted caps
+- Holiday town: people walk slower and more naturally, children go hand in hand with adults, and skaters glide
 
 ## 0.1.261
 - Plex: the quick menu has a Plex card on its pages, with your server, who is watching, people and playlists

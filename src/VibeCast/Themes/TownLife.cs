@@ -110,9 +110,9 @@ internal static class TownLife
 
     // ---- What they wear ----
 
-    private static readonly uint[] Coats = [0x8E2323, 0x23395B, 0xC08A2E, 0x2F5D3A, 0xB08D62, 0x6B2440, 0x1F6A70, 0x5B616B, 0x9C4A24, 0x3C3360, 0xD8CDB8, 0x27303A];
-    private static readonly uint[] Shirts = [0xD9D4C7, 0x5C8FBF, 0xD98A6A, 0xE3C25B, 0x6FA37B, 0xB65B6B, 0x3F6EA0, 0xEDE6DA, 0x9A86C0, 0xD0605A, 0x4C9A95, 0xE8A9A0];
-    private static readonly uint[] Trousers = [0x23262E, 0x2B3550, 0x4A3A2C, 0x3A3D42, 0x5A4C3A, 0x1D2A3A];
+    // The colours of the houses: bricks, shutters, plaster, timber and slate.
+    private static readonly uint[] Coats = [0x9A4A3C, 0x3E6249, 0xB98A48, 0x6F4E38, 0x556E88, 0x7C4450, 0x8B8782, 0xB5633F, 0x7E8C6C, 0x5F7596, 0xA33B34, 0xC4AE8A];
+    private static readonly uint[] Shirts = [0x7F97AE, 0xB56A54, 0xC79C5C, 0x7F9673, 0xA3626C, 0x5E7FA0, 0xD3C4A6, 0x8E7FA3, 0xB24A40, 0x5C8478, 0xC98C74, 0x4F7257];
     private static Vector3 Rgb(uint c)
     {
         static float F(uint v) => MathF.Pow((v & 255) / 255f, 2.2f);
@@ -131,7 +131,10 @@ internal static class TownLife
     /// <summary>How far one has come who starts to walk at 0 and needs a second to be at full speed: what Smooth adds up to.</summary>
     private static float Begun(float x) => x <= 0 ? 0 : x >= 1 ? x - 0.5f : x * x * x - x * x * x * x / 2;
 
-    private struct Somebody { public Vector3 At; public float Heading, Phase, Gait, Size, Style, Alpha; public Kind Kind; public Vector3 Coat, Legs; public float Far; }
+    /// <summary>How far one comes with a left and a right step: 2 * Half / Rest in holidays.hlsl.</summary>
+    private const float Steps = 2 * 0.29f / 0.62f;
+
+    private struct Somebody { public Vector3 At; public float Heading, Phase, Gait, Size, Style, Alpha; public Kind Kind; public Vector3 Coat; public float Holds; public float Far; }
 
     /// <summary>Everybody at this moment, those far away first. Returns how many there are.</summary>
     /// <param name="day">The number of the holiday, or 0.</param>
@@ -157,17 +160,17 @@ internal static class TownLife
         {
             float C(int k) => Chance(who, when, k);
             var coat = Rgb((warm ? Shirts : Coats)[(int)(C(20) * 11.99f)]);
-            if (day == 2 && C(24) < 0.55f) coat = Rgb(0xA81E1A);
-            if (day == 4 && C(24) < 0.6f) coat = Rgb(C(25) < 0.5f ? 0x2E8B45u : 0x1F6B39u);
-            if (day == 3 && C(24) < 0.4f) coat = Rgb(0xC03A52);
-            return new() { Coat = coat, Legs = Rgb(Trousers[(int)(C(21) * 5.99f)]), Style = C(22), Size = child ? 0.62f + 0.14f * C(23) : 0.94f + 0.13f * C(23), Alpha = 1 };
+            if (day == 2 && C(24) < 0.55f) coat = Rgb(0xA8362C);
+            if (day == 4 && C(24) < 0.6f) coat = Rgb(C(25) < 0.5f ? 0x4C8A57u : 0x35694Au);
+            if (day == 3 && C(24) < 0.4f) coat = Rgb(0xB4505E);
+            return new() { Coat = coat, Style = C(22), Size = child ? 0.62f + 0.14f * C(23) : 0.94f + 0.13f * C(23), Alpha = 1 };
         }
 
         // ---- On their way ----
-        var slots = low ? 9 : 15;
+        var slots = low ? 11 : 19;
         for (var i = 0; i < slots; i++)
         {
-            var every = 62 + 41 * Chance(i, 1, 0);
+            var every = 135 + 50 * Chance(i, 1, 0); // Longer than the longest way takes.
             var u0 = (t + 10000 * Chance(i, 2, 0)) / every;
             var when = (int)Math.Floor(u0);
             var u = (float)(u0 - when) * every;
@@ -176,20 +179,25 @@ internal static class TownLife
             var way = Ways[(int)(C(1) * Ways.Length * 0.9999f)];
             var back = C(2) < 0.5f;
             var child = C(3) < 0.14f;
-            var pace = child ? 1.35f + 0.5f * C(4) : 1.05f + 0.38f * C(4);
+            var pace = child ? 0.80f + 0.25f * C(4) : 0.68f + 0.24f * C(4);
             // Some stop on their way and look around.
             float stop = C(5) < 0.38f ? (0.25f + 0.5f * C(6)) * way.Length / pace : 1e6f, stay = 3 + 7 * C(7);
             var s = pace * (u - (stop < 1e5f ? Begun(u - stop) - Begun(u - stop - stay) : 0));
             if (s > way.Length) continue;
+            // While they slow down their steps get shorter, but not slower: that way no foot slides.
+            var walked = pace * (u < stop + 1 ? u : u < stop + stay ? stop + 1 : u - stay + 1);
             var gait = stop < 1e5f ? 1 - Smooth(0, 1, u - stop) + Smooth(0, 1, u - stop - stay) : 1;
             bool from = back ? way.ToDoor : way.FromDoor, to = back ? way.FromDoor : way.ToDoor;
             var with = C(8); // Alone, two together, or with a dog.
             for (var k = 0; k < (with < 0.34f ? 2 : 1); k++)
             {
-                var one = Dressed(i + 100 * (k + 1), when, child || k == 1 && C(9) < 0.3f);
-                var aside = 0.42f * (C(10) - 0.5f) + (k == 1 ? 0.68f : 0) + 0.35f; // Those who meet pass on the right.
+                // A child goes by the hand, and so do some who belong together.
+                var holds = with < 0.34f && (!child && C(9) < 0.65f);
+                var one = Dressed(i + 100 * (k + 1), when, child || k == 1 && C(9) < 0.4f);
+                one.Holds = holds ? k == 0 ? -1 : 1 : 0;
+                var aside = 0.42f * (C(10) - 0.5f) + (k == 1 ? holds ? 0.60f : 0.72f : 0) + 0.35f; // Those who meet pass on the right.
                 Go(ref one, way, back, s, aside, gait, from, to);
-                one.Phase = s / (1.33f * one.Size) + k * 0.31f;
+                one.Phase = walked / (Steps * one.Size) + (holds ? 0 : k * 0.31f);
                 one.Kind = Kind.Walks;
                 Add(one);
             }
@@ -197,8 +205,9 @@ internal static class TownLife
             {
                 var dog = new Somebody { Kind = Kind.Dog, Size = 0.75f + 0.45f * C(11), Coat = Rgb(C(12) switch { < 0.3f => 0x6A4526u, < 0.55f => 0x2A2422u, < 0.8f => 0xB78C56u, _ => 0xC9C0B0u }), Style = C(13), Alpha = 1 };
                 Go(ref dog, way, back, s + 1.0f + 0.35f * MathF.Sin((float)(t * 0.31 + i)), -0.75f + 0.25f * MathF.Sin((float)(t * 0.23 + i * 2)), gait, from, to);
-                dog.Phase = s / (0.62f * dog.Size);
+                dog.Phase = walked / (0.47f * dog.Size);
                 dog.Gait = gait;
+                if (from) dog.Alpha *= Smooth(0, 0.8f, s); // It comes out of the door with them, and is not there before.
                 Add(dog);
             }
         }
@@ -248,18 +257,18 @@ internal static class TownLife
         if (awake > 0.6f)
             for (var i = 0; i < 3; i++)
             {
-                // They chase each other around the snowman, or what stands there on other days, and rest in between.
+                // They walk and hop around the snowman, or what stands there on other days, and stop for a while to look at it.
                 var one = Dressed(i + 900, 0, true);
-                var round = (float)((t * 0.047 + 0.2) % 1);
-                var run = Smooth(0.05f, 0.12f, round) * Smooth(0.78f, 0.70f, round);
-                var turns = 5 * (float)(Math.Floor(t * 0.047 + 0.2) + Smooth(0.05f, 0.78f, round));
-                var angle = -turns % 1 * MathF.Tau - i * 0.85f;
+                const float Lap = 10.4f, Pace = 1.05f, Walk = 16, Look = 7;
+                var u = (t + 3.1 * i * 0.2) % (Walk + Look); var laps = Math.Floor((t + 3.1 * i * 0.2) / (Walk + Look));
+                var v = (float)u; var run = Smooth(0, 1, v) * (1 - Smooth(0, 1, v - Walk));
+                var far = Pace * (laps * Walk + Begun(v) - Begun(v - Walk)); // Metres.
+                var angle = -(float)(far / Lap % 1) * MathF.Tau - i * 0.95f;
                 var (rx, ry) = (1.75f + 0.12f * i, 1.55f);
                 var p = new Vector2(5.7f + rx * MathF.Cos(angle), 56.6f + ry * MathF.Sin(angle));
                 one.At = new(p, Ground(p, snow));
-                var ahead = MathF.Atan2(-ry * MathF.Cos(angle), rx * MathF.Sin(angle));
-                one.Heading = ahead;
-                one.Phase = (turns * MathF.Tau * 1.7f + i * 0.4f) / (1.33f * one.Size) % 1000;
+                one.Heading = MathF.Atan2(-ry * MathF.Cos(angle), rx * MathF.Sin(angle)) - (1 - run) * 0.9f; // To the right is what they look at.
+                one.Phase = (float)(Pace * (laps * (Walk + 1) + Math.Min(u, Walk + 1)) / (Steps * one.Size) % 1000) + i * 0.4f;
                 one.Gait = run;
                 one.Kind = Kind.Walks;
                 Add(one);
@@ -271,7 +280,7 @@ internal static class TownLife
             {
                 var one = Dressed(i + 1100, 0, i is 1 or 4);
                 // Round the pond the same way, as people do, so nobody skates through anybody. Each is now a bit faster and now a bit slower, further in or further out.
-                double Round(double at) => at * 0.27 + (i + 0.20 * Math.Sin(at * 0.083 + i * 2.1) + 0.08 * Math.Sin(at * 0.31 + i * 1.3)) * Math.Tau / 6;
+                double Round(double at) => at * 0.185 + (i + 0.20 * Math.Sin(at * 0.083 + i * 2.1) + 0.08 * Math.Sin(at * 0.31 + i * 1.3)) * Math.Tau / 6;
                 Vector2 Spot(double at)
                 {
                     double a = Round(at), wide = 0.86 + 0.14 * Math.Sin(at * 0.117 + i * 1.9);
@@ -280,8 +289,9 @@ internal static class TownLife
                 var (p, q) = (Spot(t), Spot(t + 0.1));
                 one.At = new(p, Water);
                 one.Heading = MathF.Atan2(q.Y - p.Y, q.X - p.X);
-                one.Phase = (float)((t * (0.42 + 0.05 * Chance(i, 5, 0)) + i * 0.3) % 1000);
-                one.Gait = Smooth(0.15f, 0.9f, Vector2.Distance(p, q) / 0.1f);
+                one.Phase = (float)((t * (0.36 + 0.05 * Chance(i, 5, 0)) + i * 0.3) % 1000);
+                // Some strokes, and then they glide for a while.
+                one.Gait = 0.12f + 0.88f * Smooth(-0.55f, 0.1f, MathF.Sin((float)(t * (0.39 + 0.03 * i) + i * 1.7)));
                 one.Kind = Kind.Skates;
                 Add(one);
             }
@@ -325,7 +335,7 @@ internal static class TownLife
             things[i * 4] = new(s.At, s.Heading);
             things[i * 4 + 1] = new((float)s.Kind, s.Phase % 1000, s.Gait, s.Size);
             things[i * 4 + 2] = new(s.Coat, s.Style);
-            things[i * 4 + 3] = new(s.Legs, s.Alpha);
+            things[i * 4 + 3] = new(s.Holds, 0, 0, s.Alpha);
         }
         return n;
     }
