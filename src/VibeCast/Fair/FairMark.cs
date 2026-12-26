@@ -87,7 +87,7 @@ internal sealed class FairMark
     public FrameworkElement Show(double high)
     {
         var v = new DrawingGroup();
-        using (var d = v.Open()) Draw(d, 0, 0, high);
+        using (var d = v.Open()) Draw(d, 0, 0, _console is { } c ? Math.Min(high, 1.25 * high / Math.Sqrt(1.9 * c.PixelHeight / c.PixelWidth)) : high); // A console that stands is no higher than its line.
         v.Freeze();
         return new System.Windows.Controls.Image { Source = new DrawingImage(v), Stretch = Stretch.None, VerticalAlignment = VerticalAlignment.Center };
     }

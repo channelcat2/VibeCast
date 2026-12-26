@@ -249,6 +249,15 @@ public sealed record AppGame(string Id, string Title, Func<Screen> Open)
     public DateTime? Played { get; init; }
     public bool Wide { get; init; }
     public Func<int, CancellationToken, Task<BitmapSource?>>? Picture { get; init; }
+    /// <summary>How many can play it at once, or null when that isn't known. Since version 42.</summary>
+    public int? Players { get; init; }
+    /// <summary>Whom to thank for <see cref="About"/>, such as "Wikipedia, CC BY-SA 4.0". It is shown below it. Since version 42.</summary>
+    public string Credit { get; init; } = "";
+    /// <summary>
+    /// What helps to choose it, such as "9/10 in Edge", or null when nothing is known. It may ask a service on the internet, so VibeCast calls it only for a
+    /// single game that somebody looks at. The plugin has to keep the answers. Since version 42.
+    /// </summary>
+    public Func<CancellationToken, Task<string?>>? Rating { get; init; }
 }
 
 /// <summary>

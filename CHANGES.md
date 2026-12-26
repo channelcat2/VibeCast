@@ -6,6 +6,8 @@ The app shows this list when a new version is ready, after an update, and under 
 - Play for it: a ticket in your own words always gets prizes, and says it when nothing fits exactly
 - Voice: when something goes wrong, VibeCast says what happened and what to do, larger and longer than before
 - Arcade: the crane machines stay sharp on large screens. They were often drawn smaller than the graphics card could manage
+- Play for it: Rip a pack is the first game. The pack sinks, and the cards slide up out of it one after the other
+- Play for it: retro games you win say what you do in them, how many can play, and a rating where one is known
 
 ## 0.1.271
 - Filter menu: saving a preset is under Customize now, for videos and games, so the menu is shorter

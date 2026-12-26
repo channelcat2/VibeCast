@@ -35,7 +35,8 @@ internal sealed partial class FairScreen : Screen, ITakesSpeech
     private readonly TextBlock _head = Centred(Ui.Label("", 44, bold: true)), _sub = Centred(Ui.Label("", 23));
     private readonly StackPanel _sign = new();
     // Below: what is in front.
-    private readonly TextBlock _name = Centred(Ui.Label("", 44, bold: true)), _facts = Centred(Ui.Label("", 23)), _why = Centred(Ui.Label("", 21, Ui.Accent, true)), _rare = Centred(Ui.Label("", 20, bold: true));
+    private readonly TextBlock _name = Centred(Ui.Label("", 44, bold: true)), _facts = Centred(Ui.Label("", 23)), _why = Centred(Ui.Label("", 21, Ui.Accent, true)), _rare = Centred(Ui.Label("", 20, bold: true)), _rating = Centred(Ui.Label("", 21, Ui.Accent, true)), _story = Centred(Ui.Label("", 21)), _credit = Centred(Ui.Label("", 15, Ui.Dim));
+    private CancellationTokenSource? _asks; // For the rating of the one that is looked at.
     private readonly StackPanel _told = new();
     /// <summary>The facts, with the sign of where it is.</summary>
     private readonly StackPanel _line2 = new() { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
@@ -90,8 +91,9 @@ internal sealed partial class FairScreen : Screen, ITakesSpeech
         _bar.Children.Add(_pills);
         _sign.Children.Add(_head);
         _sign.Children.Add(_sub.Margin(0, 6, 0, 0));
-        foreach (var t in new FrameworkElement[] { _rare, _name, _line2.Margin(0, 6, 0, 0), _why.Margin(0, 6, 0, 0), _odds.Margin(0, 16, 0, 0) }) _told.Children.Add(t);
+        foreach (var t in new FrameworkElement[] { _rare, _name, _line2.Margin(0, 6, 0, 0), _rating.Margin(0, 5, 0, 0), _why.Margin(0, 6, 0, 0), _story.Margin(0, 8, 0, 0), _credit.Margin(0, 3, 0, 0), _odds.Margin(0, 16, 0, 0) }) _told.Children.Add(t);
         (_name.TextWrapping, _name.TextTrimming, _name.MaxWidth) = (TextWrapping.NoWrap, TextTrimming.CharacterEllipsis, 1200);
+        (_story.TextWrapping, _story.MaxWidth, _story.TextAlignment) = (TextWrapping.Wrap, 1120, TextAlignment.Center);
         _games.Row(FairGame.All.Select(Tile));
         _games.Children.Add(_gameAbout.Margin(0, 16, 0, 0));
         _games.Moved += () => _gameAbout.Text = _games.On?.About ?? "";
@@ -265,14 +267,37 @@ internal sealed partial class FairScreen : Screen, ITakesSpeech
     {
         _on = p;
         _odds.Visibility = Visibility.Collapsed;
+        _asks?.Cancel();
+        _asks = null;
         if (p is null) { Ui.Animate(_toldBox, OpacityProperty, 0, 160); return; }
         (_rare.Text, _rare.Foreground) = ($"{p.Rarity}{(p.Reason.Length > 0 ? "  ·  " + p.Reason : "")}", Tone(p.Rarity));
         (_name.Text, _facts.Text, _why.Text) = (p.Name, p.Detail, p.Why);
-        (_mark.Content, _mark.Visibility) = (p.Mark?.Show(38), p.Mark is null ? Visibility.Collapsed : Visibility.Visible);
+        (_story.Text, _credit.Text, _rating.Text) = (p.Story, p.Story.Length > 0 ? p.Credit : "", "");
+                (_mark.Content, _mark.Visibility) = (p.Mark?.Show(38), p.Mark is null ? Visibility.Collapsed : Visibility.Visible);
         Shown();
+        if (p.Rating is not { } rating) return;
+        _rating.Visibility = Visibility.Hidden; // Its line is kept free, so that nothing jumps when it comes.
+        Rated(p, rating, (_asks = new()).Token);
     }
+    /// <summary>A rating may take a moment, and may have to be looked up. So it is only asked for once somebody has stayed at this one.</summary>
+    private async void Rated(Prize p, Func<CancellationToken, Task<string?>> rating, CancellationToken ct)
+    {
+        try
+        {
+            await Task.Delay(350, ct);
+            var said = await Task.Run(() => rating(ct), ct);
+            if (_on != p || ct.IsCancellationRequested) return;
+            if (string.IsNullOrEmpty(said)) { _rating.Visibility = Visibility.Collapsed; return; }
+            (_rating.Text, _rating.Visibility, _rating.Opacity) = (said, Visibility.Visible, 0);
+            Ui.Animate(_rating, OpacityProperty, 1, 260);
+        }
+        catch (Exception e) when (e is OperationCanceledException or System.Net.Http.HttpRequestException or System.IO.IOException or System.Text.Json.JsonException) { if (_on == p && !ct.IsCancellationRequested) _rating.Visibility = Visibility.Collapsed; }
+    }
+
     private void Tell(PackKind k)
     {
+        _asks?.Cancel();
+        (_story.Text, _credit.Text, _rating.Text) = ("", "", "");
         _on = null;
         _mark.Visibility = Visibility.Collapsed;
         (_rare.Text, _name.Text, _facts.Text, _why.Text) = ("", k.Name, k.About, "");
@@ -288,7 +313,7 @@ internal sealed partial class FairScreen : Screen, ITakesSpeech
     }
     private void Shown()
     {
-        foreach (var t in new[] { _rare, _why, _facts }) t.Visibility = t.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        foreach (var t in new[] { _rare, _why, _facts, _rating, _story, _credit }) t.Visibility = t.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         Ui.Animate(_toldBox, OpacityProperty, 1, 220);
     }
 

@@ -4,8 +4,8 @@ using VibeCast.Core;
 namespace VibeCast;
 
 /// <summary>
-/// A card pack that is ripped open. Its top is torn off, by pulling along with the mouse or a stick, or press by press, and the cards are turned over one after
-/// the other, the best one last.
+/// A card pack that is ripped open. Its top is torn off, by pulling along with the mouse or a stick, or press by press. Then it sinks to the bottom of the screen,
+/// and one card after the other slides up out of it to its place, without a pause between. There they are turned over, the best one last.
 /// </summary>
 internal sealed class PackScene : FairScene
 {
@@ -125,9 +125,8 @@ internal sealed class PackScene : FairScene
     {
         _since += dt;
         var f = Frame;
-        f.Box(new(0, -1.34f, 4), new(30, 0.1f, 14), FairFrame.Rgb(0x1C1836), FairStuff.Floor, casts: false);
-        var cards = _part is Part.Cards or Part.Done;
-        Look(_part switch { Part.Tear => new(_mouse.X * 0.12f, 0.35f, 3.9f), Part.Torn => new(0, 0.3f, 4.4f), _ => new(0, 0.05f, 6.0f) }, cards ? new(0, -0.05f, 0) : new(0, 0.02f, 0), dt, 0.55f);
+        f.Box(new(0, -1.34f - (_part == Part.Tear ? 0 : 2.2f * Ease(_since, 0, 0.55f)), 4), new(30, 0.1f, 14), FairFrame.Rgb(0x1C1836), FairStuff.Floor, casts: false);
+        Look(_part == Part.Tear ? new(_mouse.X * 0.12f, 0.35f, 3.9f) : new(0, 0.05f, 6.0f), new(0, _part == Part.Tear ? 0.02f : -0.05f, 0), dt, 0.55f);
         var c = Vector3.Lerp(FairFrame.Rgb(On.One), FairFrame.Rgb(On.Two), 0.5f);
         (f.TintA, f.TintB) = (new(Vector3.Lerp(FairFrame.Rgb(On.One), new(0.8f), 0.12f) * 1.4f, 1.8f), new(Vector3.Lerp(FairFrame.Rgb(On.Two), new(0.8f), 0.12f) * 1.2f, 1.8f));
 
@@ -176,9 +175,10 @@ internal sealed class PackScene : FairScene
             var jerk = _strain * 0.030f;
             to = Pose3.Of(new(jerk * MathF.Sin(Time * 47), 0.04f + 0.02f * MathF.Sin(Time * 1.6f), 0.35f), _waits ? MathF.Sin(Time * 2.2f) * 0.3f : -0.16f + 0.30f * _torn + jerk * MathF.Sin(Time * 39), 0.10f, -0.05f * _strain + jerk * MathF.Cos(Time * 53), 1.06f);
         }
-        else to = Pose3.Of(new(0, _since < 0.75f ? -0.80f : -6, 0.2f), 0.1f, 0.12f, 0.05f, 1.06f);
-        if (_part >= Part.Torn && _since > 2.4f) return;
-        _pack.Go(to, dt, _part >= Part.Torn ? 0.8f : 1.5f, 0.72f);
+        else if (_since < Out) to = Pose3.Of(new(0, -1.66f + 0.012f * MathF.Sin(Time * 3), 0.3f), 0.05f * MathF.Sin(Time * 1.7f), 0.20f, 0.02f * MathF.Sin(Time * 2.3f), 1.06f);
+        else to = Pose3.Of(new(0.5f, -6.5f, 0.6f), 1.2f, 0.7f, -0.8f, 1.06f); // It is empty.
+        if (_part >= Part.Torn && _since > Out + 2.2f) return;
+        _pack.Go(to, dt, _part == Part.Tear ? 1.5f : _since < Out ? 1.35f : 0.55f, _part == Part.Tear ? 0.72f : 0.85f);
         var half = new Vector3(0.62f, 0.95f, 0.105f);
         // A puff of air comes out when it is opened.
         var full = _part >= Part.Torn ? 0.55f : 1 - 0.25f * Math.Clamp(_torn, 0, 1);
@@ -210,12 +210,42 @@ internal sealed class PackScene : FairScene
         Frame.Add(FairShape.Pack, place, new(0.62f, 0.95f, 0.105f), Vector3.Lerp(FairFrame.Rgb(kind.One), FairFrame.Rgb(kind.Two), 0.35f), FairStuff.Foil, picture: _front, extra: new(1, 1, 0.4f, 0.8f));
     }
 
+    // How the cards leave the pack: when the first one does, how long after it each other one, and how long one takes to its place.
+    private const float Begins = 0.42f, Apart = 0.21f, Takes = 0.72f;
+    /// <summary>The last card is out of the pack, so that can go.</summary>
+    private float Out => Begins + Apart * (_cards.Count - 1) + 0.40f;
+
+    /// <summary>A card on its way: straight up out of the pack, whichever way that leans, and in one bow on to its place.</summary>
+    private Pose3 Slides(int i, float dt)
+    {
+        var inside = _pack.Now;
+        var t = _since - Begins - Apart * i;
+        var from = inside.At + Vector3.Transform(new Vector3(0, -0.05f, 0.006f * (_cards.Count / 2f - i)) * inside.Size, inside.Turn);
+        var lies = Quaternion.Normalize(inside.Turn * Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.PI));
+        if (t < 0) return new(from, lies, 0.92f * inside.Size);
+        if (t < dt)
+        {
+            Sound("fair-flip", Slot(i).X / 4, 0.75f, 1.15f + i * 0.07f);
+            _pack.Push(new(0, -0.9f, 0), new(0, 0, (i % 2 == 0 ? 1 : -1) * 0.7f));
+            Glitter(from + new Vector3(0, 0.95f, 0.1f), 10, 1.5f, FairFrame.Rare[(int)_cards[^1].Prize.Rarity], 0.035f, 0.25f, 0.8f, way: new(0, 1, 0.2f));
+        }
+        // Quick out of the pack, and soft into its place.
+        var k = 1 - MathF.Pow(1 - Math.Clamp(t / Takes, 0, 1), 2.4f);
+        var up = Vector3.Transform(Vector3.UnitY, inside.Turn);
+        var (a, b, c, d) = (from, from + up * 1.95f, Slot(i) + new Vector3(0, 0.62f, 0.42f), Slot(i));
+        var n = 1 - k;
+        var at = a * (n * n * n) + b * (3 * n * n * k) + c * (3 * n * k * k) + d * (k * k * k);
+        // It turns to its place once it is out, and leans into the bow.
+        var turn = Quaternion.Slerp(lies, Quaternion.CreateFromYawPitchRoll(MathF.PI, 0, 0), Ease(k, 0.35f, 1));
+        var lean = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, -Slot(i).X * 0.16f * MathF.Sin(MathF.PI * Ease(k, 0.3f, 1)));
+        return new(at, Quaternion.Normalize(lean * turn), float.Lerp(0.92f * inside.Size, 0.94f, k));
+    }
+
     private void Cards(float dt)
     {
-        if (_part == Part.Torn && _since > 1.05f)
+        if (_part == Part.Torn && _since > Begins + Apart * (_cards.Count - 1) + Takes)
         {
             _part = Part.Cards;
-            Sound("fair-deal");
             Turn();
         }
         var next = _cards.FindIndex(c => !c.Open);
@@ -224,15 +254,11 @@ internal sealed class PackScene : FairScene
             var (p, at, turned, open, seen, bend) = _cards[i];
             Pose3 to;
             var quick = 1.7f;
-            if (_part == Part.Torn && _since < 0.72f)
+            if (_part == Part.Torn)
             {
-                // They slide out of the pack, whichever way that leans.
-                var inside = _pack.Now;
-                var slides = new Vector3(0, 1.62f * Ease(_since, 0.12f, 0.70f) - 0.05f, 0.006f * (_cards.Count / 2f - i)) * inside.Size;
-                at = new(new(inside.At + Vector3.Transform(slides, inside.Turn), Quaternion.Normalize(inside.Turn * Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.PI)), 0.92f * inside.Size));
+                at = new(Slides(i, dt));
                 to = at.Now;
             }
-            else if (_part == Part.Torn) to = Pose3.Of(new(0, 0.35f, 0.25f + 0.012f * (_cards.Count - i)), MathF.PI, 0, 0, 0.98f);
             else if (!open)
             {
                 var up = i == next ? 1 : 0;
