@@ -52,8 +52,8 @@ public sealed class Playback
     private readonly Chip _skipChip;
     private const double BarHeight = 360;
     private readonly TextBlock _title = Ui.Label("", 34, bold: true), _sub = Ui.Label("", 21, Ui.Dim), _state = Ui.Label("", 24, Ui.Accent, true);
-    private readonly TextBlock _now = Ui.Label("0:00", 25, bold: true), _left = Ui.Label("", 22, Showcase.Soft);
-    private readonly StackPanel _times;
+    private readonly TextBlock _now = Ui.Label("0:00", 25, bold: true), _left = Ui.Label("", 22, Showcase.Soft), _ends = Ui.Label("", 22, Showcase.Soft);
+    private readonly Whole _times;
     private readonly ScaleTransform _knobSize = new(), _open = new();
     private bool _hovering;
     private readonly StackPanel _facts = new();
@@ -125,16 +125,20 @@ public sealed class Playback
         _scrub.LostMouseCapture += (_, _) => EndScrub();
         _scrub.MouseLeave += (_, _) => { if (!_dragging) HideHover(); };
         _state.HorizontalAlignment = HorizontalAlignment.Right;
-        foreach (var t in new[] { _now, _left }) System.Windows.Documents.Typography.SetNumeralAlignment(t, FontNumeralAlignment.Tabular); // So that the seconds do not make it tremble.
+        foreach (var t in new[] { _now, _left, _ends }) System.Windows.Documents.Typography.SetNumeralAlignment(t, FontNumeralAlignment.Tabular); // So that the seconds do not make it tremble.
         _left.Margin = new Thickness(18, 0, 0, 0);
-        _now.VerticalAlignment = _left.VerticalAlignment = VerticalAlignment.Center;
-        _times = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Height = 82, Margin = new Thickness(0, 6, 0, 0), Children = { _now, _left } };
+        _now.VerticalAlignment = _left.VerticalAlignment = _ends.VerticalAlignment = VerticalAlignment.Center;
+        _times = new Whole { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Height = 82, Margin = new Thickness(30, 6, 0, 0), Children = { _now, _left, _ends } };
+        // What stands at the end of a line gets only the room that is left there, so that nothing lies over anything in a narrow window.
+        DockPanel.SetDock(_buttons, Dock.Left);
+        DockPanel.SetDock(_state, Dock.Right);
+        _state.Margin = new Thickness(24, 0, 0, 0);
         _bar = new OverlayWindow(window, new Border
         {
             Background = MakeShade(),
             Padding = new Thickness(70, 70, 70, 26),
             VerticalAlignment = VerticalAlignment.Stretch,
-            Child = _controls = Ui.Stack(_names = Ui.Stack(new Grid { Children = { _title, _state } }, _sub), new Canvas { Children = { _hover } }, _scrub, new Grid { Children = { _buttons, _times } }),
+            Child = _controls = Ui.Stack(_names = Ui.Stack(new DockPanel { Children = { _state, _title } }, _sub), new Canvas { Children = { _hover } }, _scrub, new DockPanel { Children = { _buttons, _times } }),
         });
         _controls.VerticalAlignment = VerticalAlignment.Bottom;
         _names.RenderTransform = new TranslateTransform();
@@ -1602,7 +1606,8 @@ public sealed class Playback
         _state.Text = !_started ? "Loading…" : _paused ? "Paused" : _buffering ? "Buffering…" : "";
         var (pos, len) = (Position, Length);
         _now.Text = Ui.Time(pos);
-        _left.Text = len > 0 ? $"{Ui.Time(len - pos)} left   ·   ends at {DateTime.Now.AddMilliseconds(len - pos):t}" : "";
+        _left.Text = len > 0 ? $"{Ui.Time(len - pos)} left" : "";
+        _ends.Text = len > 0 ? $"   ·   ends at {DateTime.Now.AddMilliseconds(len - pos):t}" : "";
         if (_paused != _pauseDrawn) BuildButtons();
         PlaceFill(len > 0 ? Math.Clamp((double)pos / len, 0, 1) * _track.ActualWidth : 0);
     }

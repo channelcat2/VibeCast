@@ -23,7 +23,7 @@ public static class Details
 /// <summary>What the pages of films and series share: buttons over rows with the cast, trailers and similar titles.</summary>
 public abstract class TitleScreen : BoardScreen
 {
-    protected const double RowsTop = 556;
+    protected const double RowsTop = 556, WordsTop = 48, ButtonsTop = 484;
     protected readonly ChipRow Buttons = new() { HorizontalAlignment = HorizontalAlignment.Left };
     private readonly ScrollViewer _buttonBox;
     protected List<PlexItem> Related = [];
@@ -141,20 +141,24 @@ public sealed class MovieScreen : TitleScreen
     private readonly WrapPanel _badges = new() { Margin = new Thickness(0, 14, 0, 0) };
     private readonly System.Windows.Shapes.Rectangle _done = new() { Fill = Ui.Accent, RadiusX = 3, RadiusY = 3, HorizontalAlignment = HorizontalAlignment.Left };
     private readonly Grid _bar;
-    private readonly StackPanel _words;
+    private readonly Lines _words;
     private PlexItem _item;
+    /// <summary>What is wrong. It takes no room while nothing is.</summary>
+    private string Note { set => (_note.Text, _note.Visibility) = (value, value.Length > 0 ? Visibility.Visible : Visibility.Collapsed); }
     private bool _shown;
 
-    public MovieScreen(IShell shell, PlexItem item) : base(shell, 0, 484, false)
+    public MovieScreen(IShell shell, PlexItem item) : base(shell, 0, ButtonsTop, false)
     {
         _item = item;
         _summary.MaxHeight = 126;
         _bar = new Grid { Width = 300, Height = 7, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 4, 18, 0), Children = { new System.Windows.Shapes.Rectangle { Fill = Showcase.Glassy, RadiusX = 3, RadiusY = 3 }, _done } };
         var time = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 14, 0, 0), Children = { _bar, _when } };
-        _words = Ui.Stack(_head, _tagline, _meta, _badges, _summary, time, _note).Margin(70, 48, 0, 0);
+        // The buttons have their place whatever is known about a film, so a long description gets shorter. All of it is under About.
+        _words = new Lines(ButtonsTop - WordsTop - 20, _summary, _tagline) { Margin = new Thickness(70, WordsTop, 0, 0) };
+        foreach (var e in new UIElement[] { _head, _tagline, _meta, _badges, _summary, time, _note }) _words.Children.Add(e);
         (_words.HorizontalAlignment, _words.VerticalAlignment) = (HorizontalAlignment.Left, VerticalAlignment.Top);
         Children.Add(_words);
-        Status.Text = "";
+        Status.Text = Note = "";
         FocusRow(Buttons);
         Board.Activated += i => Details.Open(shell, i);
         Paint(false);
@@ -194,7 +198,7 @@ public sealed class MovieScreen : TitleScreen
             Paint(true);
             BuildRows();
         }
-        catch (Exception e) when (Errors.IsNetwork(e)) { _note.Text = "Can't reach the server."; }
+        catch (Exception e) when (Errors.IsNetwork(e)) { Note = "Can't reach the server."; }
     }
 
     private void Paint(bool full)
@@ -213,7 +217,7 @@ public sealed class MovieScreen : TitleScreen
             _badges.Children.Clear();
             var media = MediaChoice.Best(_item);
             foreach (var b in media?.Badges() ?? []) _badges.Children.Add(Ui.Badge(b));
-            _note.Text = media?.Hdr == HdrKind.DolbyVisionOnly
+            Note = media?.Hdr == HdrKind.DolbyVisionOnly
                 ? "This file only has a Dolby Vision (profile 5) picture. VLC can't decode that, so colours will look wrong." : "";
         }
         BuildButtons();
@@ -254,7 +258,7 @@ public sealed class MovieScreen : TitleScreen
             await Shell.Server.SetWatchedAsync(_item, _item.ViewCount == 0);
             OnShown();
         }
-        catch (Exception e) when (Errors.IsNetwork(e)) { _note.Text = "Can't reach the server."; }
+        catch (Exception e) when (Errors.IsNetwork(e)) { Note = "Can't reach the server."; }
     }
 
     public override bool OnNav(Nav key)

@@ -198,7 +198,7 @@ public sealed class FakePlex : IDisposable
         }
         if (path.StartsWith("/library/metadata/") && int.TryParse(path[18..], out var key))
         {
-            Container(c, new { Metadata = new[] { key >= 90_000 ? Clip(key - 90_000, "trailer", "Official trailer") : key >= 6000 ? Episode((key - 6000) / 100, (key - 6000) % 100, Left(key)) : Movie(key, _films is null ? Left(key) : 0) } });
+            Container(c, new { Metadata = new[] { key >= 90_000 ? Clip(key - 90_000, "trailer", "Official trailer") : key >= 6000 ? Episode((key - 6000) / 100, (key - 6000) % 100, Left(key)) : Movie(key, _films is null ? Left(key) : Begun) } });
             return;
         }
         c.Response.StatusCode = 404;
@@ -264,6 +264,8 @@ public sealed class FakePlex : IDisposable
     private static readonly int LastSeason = int.TryParse(Environment.GetEnvironmentVariable("FAKE_LAST"), out var n) ? Math.Min(n, 99) : 10;
     /// <summary>FAKE_SEASONS=14 gives the series so many seasons.</summary>
     private static readonly int Seasons = int.TryParse(Environment.GetEnvironmentVariable("FAKE_SEASONS"), out var n) ? Math.Clamp(n, 1, 30) : 3;
+    /// <summary>FAKE_DV5=1 has every film only with a Dolby Vision picture that VLC cannot decode. FAKE_LEFT=1500000 has every named film watched that far on its page, in milliseconds.</summary>
+    private static readonly long Begun = long.TryParse(Environment.GetEnvironmentVariable("FAKE_LEFT"), out var n) ? n : 0;
     private long Left(int key) => _going.FirstOrDefault(g => g.Key == key).At;
     private List<(int Key, long At)> _going = [(3, 1_500_000), (6102, 600_000), (7, 3_000_000)];
 
@@ -305,7 +307,7 @@ public sealed class FakePlex : IDisposable
             Part = new[] { new { id = 1, key = "/library/parts/1/0/low.mkv" } } },
         new { videoResolution = "4k", width = 3840, height = 2160, bitrate = "60000", videoCodec = "hevc", audioCodec = "truehd", audioChannels = 8,
             Part = new[] { new { id = 2, key = "/library/parts/2/0/file.mkv", indexes = "sd", Stream = (object[])[
-                new { id = 10, streamType = 1, index = 0, codec = "hevc", colorTrc = "smpte2084", DOVIPresent = "1", DOVIProfile = 8, frameRate = 23.976, selected = true },
+                new { id = 10, streamType = 1, index = 0, codec = "hevc", colorTrc = "smpte2084", DOVIPresent = "1", DOVIProfile = Environment.GetEnvironmentVariable("FAKE_DV5") == "1" ? 5 : 8, frameRate = 23.976, selected = true },
                 new { id = 11, streamType = 2, index = 1, codec = "truehd", channels = 8, displayTitle = "English (TRUEHD 7.1)", extendedDisplayTitle = "TrueHD Atmos 7.1 (English)", selected = english },
                 new { id = 12, streamType = 2, index = 2, codec = "ac3", channels = 6, displayTitle = "French (AC3 5.1)", selected = !english },
                 new { id = 13, streamType = 3, index = 3, codec = "srt", displayTitle = "English (SRT)" },
