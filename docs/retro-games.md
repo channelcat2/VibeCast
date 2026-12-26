@@ -117,7 +117,7 @@ While something takes a moment, such as reading a large folder for the first tim
 
 ### Boxes, manuals and cartridges
 
-The page of each game has its **Box**, its **Manual**, and its **Cartridge**, which is called **Disc**, **Disk** or **Game board** where a game comes on one of those. In the game room, **View box** is at the bottom right, beside **Play** and **More**: press X or Square on a controller, Play/Pause on a remote or F4 on a keyboard, or click it. The box comes off the shelf into your hand, and the booklet and the cartridge or disc come out of the box. While you play, **View manual** in the menu holds it in front of the television, and the game waits.
+The page of each game has its **Box**, its **Manual**, and its **Cartridge**, which is called **Disc**, **Disk** or **Game board** where a game comes on one of those. In the game room, **View box** is at the bottom right, beside **Play** and **More**: press X or Square on a controller, Play/Pause on a remote or F4 on a keyboard, or click it. The box comes off the shelf into your hand, and the booklet and the cartridge or disc come out of the box. While you play, **Manual & guide** in the menu has the manual, the box and a [game guide](#game-guides), and the game waits. A manual opens at the page you last read, for each game and each profile.
 
 - Left and Right turn the box, the cartridge or the disc around, or turn a page. Up and Down tip them. Up twice shows the contacts of a cartridge.
 - In the game room, the box opens for its manual. While it is loading, it looks out of the box, and then it comes out into your hands.
@@ -135,6 +135,18 @@ In the game room the boxes are built like the real ones. A Genesis game comes in
 When you start a game, its box lies down beside the console and opens, and the game comes out of it. The box stays there, open, until the game goes back into it.
 
 Cardboard boxes have their real tops, bottoms and narrow sides where somebody scanned them. That is nearly every American Super Nintendo game, and a few games for the NES, the Nintendo 64 and the Game Boys. For many others one narrow side is real, and the rest is painted to match. For PC games the tops and bottoms are always painted.
+
+### Game guides
+
+**Game guide**, under **Manual & guide** in the menu while you play and in the options of a game, opens the guide on [StrategyWiki](https://strategywiki.org), a free wiki with walkthroughs written by its readers. VibeCast shows the website itself and copies nothing from it, so it needs the internet. It looks for the name of the game, and shows the search when there is no page with exactly that name.
+
+- Up and Down scroll, Page up and Page down scroll further. Left and Right choose a link, and OK opens it.
+- Back returns to the previous page, and then to the game. Next time, the guide opens where you stopped reading, for each game and each profile.
+- Menu has the table of contents, a search and the text size.
+- **A guide of your own** opens in its place: put it beside the game as a PDF, text or HTML file with the name of the game and the word guide, such as `Metroid (USA) guide.txt`. For a game with a folder of its own, `guide.txt` in that folder will do. StrategyWiki is then in the menu of the guide.
+- The website may check your browser first. That usually takes a few seconds and goes by itself. If it asks for a click, use a mouse.
+
+### Where boxes and manuals come from
 
 The sides of the boxes come from the [LaunchBox Games Database](https://gamesdb.launchbox-app.com) and the [Internet Archive](https://archive.org), and the manuals from the Internet Archive. A manual is fetched when you open it, so the first look takes some seconds, for the large PlayStation 2 manuals up to about 20, and is then kept. As soon as a manual is open, all its pages load ahead. A [VibeCast server](server.md#boxes-labels-and-manuals) keeps the manuals and boxes of its games for every PC. The setting for boxes and pictures turns this off too.
 
@@ -211,10 +223,11 @@ The first game you play after opening VibeCast says for a moment how the menu op
 The menu in a game has everything else:
 
 - **Save and Load** keep up to 20 moments, each with a picture that has the filter of the game. It also saves by itself, so a game goes on where you left it. The Xbox 360, the PlayStation 3 and the Wii U can't keep moments, so there only the saves of the games themselves count. With a [VibeCast server](server.md), saves can follow you to another room, or be [shared with everyone](server.md#your-saves-and-shared-saves).
-- **Controllers**: up to five. **Assign buttons**, in the menu of a game under Controllers, shows the real controller of each console, and its buttons light up as you press yours. Press OK on a button in the list, and then the one you want on your controller. It goes for all consoles or for one. **Fast forward** is in the list too, also for a console that starts without it. The same page chooses who is which player. In a party where everybody runs the game themselves, nobody can fast forward.
+- **Controllers**: up to five. **Assign buttons**, in the menu of a game under **Players**, shows the real controller of each console, and its buttons light up as you press yours. Press OK on a button in the list, and then the one you want on your controller. It goes for all consoles or for one. **Fast forward** is in the list too, also for a console that starts without it. The same page chooses who is which player. In a party where everybody runs the game themselves, nobody can fast forward.
+- **Menu while you play**: **Save, load, reset**, **Filters** for picture and sound, **Players** for controllers and the party, **Manual & guide**, **Game settings** and **Exit game**. Reset asks before it starts the game over. Games with more to offer, such as another disc or an on-screen keyboard, show that too.
 - **Picture filter**: games for the TV start on a picture tube, with the preset **Vivid television**, those for a handheld on its small screen. What you choose in a game is for that game. **Apply to** below it gives it to all games of the console, or to all consoles with the same kind of screen: picture tubes, handhelds or computers. The menu says which choice is in use. Games and consoles with a filter of their own keep it, until you let them follow under **Custom filters**.
 - **Screen layout**: the Wii U has a second screen, in its GamePad. The settings of a game show the TV, the GamePad, or both. While you play, Back (View, Create or −) and the right stick pressed in together switch to the GamePad and back. When the GamePad is seen, press the right stick in to touch its screen: the stick moves a pointer and A touches. Press it again to give the stick back to the game. A mouse touches too.
 - **Black borders**: the Nintendo 64 leaves a few lines black around its picture, which a TV hid. VibeCast finds and hides them. **Game settings** can show them.
-- **Sound**: the filter and the mode, in one menu. Left and Right change them, and OK shows the full list. By default a game plays its original sound. The **Sound filter** is a television, an arcade cabinet, a tape and more. The **Sound mode**, such as Game, Cinema or Hall, fills your surround speakers with the stereo or mono sound of a game. VibeCast sets Windows to 7.1 or 5.1 meanwhile, if your TV or receiver supports it. See [picture and sound](picture-and-sound.md#sound-modes). **Apply to: All games** uses both for all games.
+- **Sound**: the filter and the mode, in the menu of a game under **Filters**. Left and Right change them, and OK shows the full list. By default a game plays its original sound. The **Sound filter** is a television, an arcade cabinet, a tape and more. The **Sound mode**, such as Game, Cinema or Hall, fills your surround speakers with the stereo or mono sound of a game. VibeCast sets Windows to 7.1 or 5.1 meanwhile, if your TV or receiver supports it. See [picture and sound](picture-and-sound.md#sound-modes). **Apply to: All games** uses both for all games.
 
 The source, and the emulators it uses, are in [VibeCast-plugin-retro](https://github.com/channelcat2/VibeCast-plugin-retro).

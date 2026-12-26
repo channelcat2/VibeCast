@@ -211,7 +211,8 @@ public sealed class PopupMenu
     }
 
     /// <summary>Makes the bar and its window once while nobody waits for them. The first time takes ten times as long as all others.</summary>
-    internal void Warm(Func<IReadOnlyList<BarSection>> bar)
+    /// <param name="film">The same as it is over a film, whose card has more on it.</param>
+    internal void Warm(Func<IReadOnlyList<BarSection>> bar, Func<IReadOnlyList<BarSection>> film)
     {
         if (IsOpen || _low is not null) return;
         var low = LowWindow();
@@ -223,6 +224,31 @@ public sealed class PopupMenu
         {
             await Task.Delay(Settle);
             await Calm();
+            // What comes up in it later, one thing at a time, so that whoever moves about on the page meanwhile notices nothing. None of it may make a sound.
+            QuickBar? over = null;
+            var list = new MenuList(56, 23);
+            foreach (var step in new Action[]
+            {
+                () => over = new QuickBar(film, null, _ => { }, BarWide), () => _barBox.Child = over, () => over!.Arrive(),
+                () => over!.Find("Pause"), () => over!.Find("Subtitles"),
+                () => over!.Over(() => BarCard.Of(new("", () => { }) { Sub = () => [new("Yes", () => { }) { Icon = MenuIcons.Play }, new("No", () => { }) { Icon = MenuIcons.Pause }] }), null),
+                () => over!.Back(), () => over!.To("other"),
+                () =>
+                {
+                    list.Fill([MenuItem.Heading("Subtitles"), new("Off", () => { }, Current: true), new("English", () => { }) { Icon = MenuIcons.Subtitles, Value = () => "On" }, new("Names", () => { }, Then.Stay) { On = () => true }], 1);
+                    (list.Width, list.Height, list.VerticalAlignment) = (600, list.ContentHeight, VerticalAlignment.Bottom);
+                    _barBox.Child = list;
+                    list.Focus(1, moving: false);
+                    list.Active = true;
+                },
+                () => list.Focus(2),
+            })
+            {
+                await _window.Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+                if (turn != _turn || IsOpen) return;
+                step();
+                await Task.Delay(120);
+            }
             if (turn == _turn && !IsOpen) Vanish();
         }
     }

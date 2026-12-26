@@ -7,8 +7,14 @@ using VibeCast.Core;
 
 namespace VibeCast;
 
+/// <summary>Where an app or a film belongs on the home page, in units of the window.</summary>
+/// <param name="Corner">How round it is there.</param>
+/// <param name="Print">What the page shows there, drawn as large as asked for.</param>
+public readonly record struct HomePlace(Rect Area, double Corner, Func<int, int, ImageSource?> Print);
+
 // The way from an app to the home page. The app shrinks into its card over a kept picture of the home page, and Windows moves both, so nothing waits for
-// the page itself. That is drawn under them meanwhile, and takes over once it is there. What the app leaves behind is cleared up last.
+// the page itself. That is drawn under them meanwhile, and takes over once it is there. The app stays whole on the way. Only where it has come to rest
+// does the card's own picture come in over it. What the app leaves behind is cleared up last.
 public sealed partial class MainWindow
 {
     /// <summary>Shows the home page. Whatever is playing stops or pauses.</summary>
@@ -88,7 +94,13 @@ public sealed partial class MainWindow
     /// <summary>The app that was left, as a picture on its way to its card. It lies over everything, so that whatever is under it can change unseen.</summary>
     /// <param name="Still">Null for a film, which moves with its own window. Such a window stays until the movement is over.</param>
     /// <param name="Shape">Of what is seen in it: a film has black bars, which are not to go along.</param>
-    private sealed record Homeward(Still? Still, Glide Glide, Glide.Look Full, double Shape);
+    private sealed record Homeward(Still? Still, Glide Glide, Glide.Look Full, double Shape)
+    {
+        /// <summary>Where it comes to rest, in dots of the screen. Null when it has no place in sight and just fades.</summary>
+        public Rect? Rest { get; set; }
+        /// <summary>The picture of its card, which comes in there.</summary>
+        public Task<Dissolve?>? Lid { get; set; }
+    }
     private Homeward? _homeward, _early;
     private bool _filmLeft; // The film that was left has not ended yet, but nothing here waits for that.
     private bool _owed; // The screen and the sound are still as the app wanted them.
@@ -115,6 +127,9 @@ public sealed partial class MainWindow
             return _homeward = new(null, moving, WholeLook, ViewSize.Width / ViewSize.Height);
         }
         if (Still.Take(Handle) is not { } still) return null;
+#if DEBUG
+        if (still.Black && FirstDesktop.Unseen && _web.App is null && Still.Of(Dev.Drawn(this)) is { } painted) { still.Dispose(); still = painted; } // Windows has no picture of WPF's pages there.
+#endif
         // Nobody may copy a protected film, but Windows can move the window that shows it.
         if (still.Black && _web.PageWindow is not 0 and var page && Glide.Take(Handle, page, WholeLook) is { } guarded)
         {
@@ -210,7 +225,7 @@ public sealed partial class MainWindow
     // ---- The movement ----
 
     /// <summary>The app shrinks into its card, over the picture of the page. False when that is not possible.</summary>
-    private bool SetOff(Homeward way, (Rect Area, double Corner)? card)
+    private bool SetOff(Homeward way, HomePlace? card)
     {
         if (_homePicture is not { } page || _black is not { } black) return false;
         var all = way.Full.Window;
@@ -219,16 +234,25 @@ public sealed partial class MainWindow
         catch (COMException e) { VlcEngine.Log("home: " + e.Message); return false; }
     }
 
-    private void Shrink(Homeward way, (Rect Area, double Corner)? card)
+    private void Shrink(Homeward way, HomePlace? card)
     {
-        if (card is { } c && way.Still is not { Black: true } && _home.Sheet is null && InSight(c.Area)) { IntoCard(way.Glide, way.Full, c, way.Shape); return; }
+        if (card is { } c && way.Still is not { Black: true } && _home.Sheet is null && InSight(c.Area))
+        {
+            var to = Dots(c.Area);
+            var there = Glide.In(to, way.Full.Window.Size, way.Shape, c.Corner * UiScale * Dpi);
+            VlcEngine.Log(FormattableString.Invariant($"home: into {to} as {there}"));
+            way.Glide.Move(way.Full, there, HomeMs);
+            way.Rest = to;
+            return;
+        }
+        VlcEngine.Log($"home: fades on its way, {(way.Still is { Black: true } ? "as its picture is black" : card is null ? "as it has no place here" : "as its place is not in sight")}");
         var small = way.Full.Window;
         small.Inflate(-small.Width * 0.05, -small.Height * 0.05);
         way.Glide.Move(way.Full, new(small, small, 22 * UiScale * Dpi, 0), HomeMs * 7 / 10);
     }
 
     /// <summary>Waits for the page, and lets it take over. Buttons work all the while.</summary>
-    private async Task FlyHome(Homeward? way, (Rect Area, double Corner)? card, bool covered, WayHome note)
+    private async Task FlyHome(Homeward? way, HomePlace? card, bool covered, WayHome note)
     {
         var moves = Task.Delay(HomeMs + 20);
         var hurry = _hurry = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -243,11 +267,13 @@ public sealed partial class MainWindow
             }
             if (covered)
             {
+                MakeLid(way!, card);
                 // The page takes over when its picture has come to rest. Before that, both would be seen at once, one a little larger than the other. Its
                 // theme begins then too, so that the graphics card has time for the movement.
                 await Task.WhenAny(moves, hurry.Task);
                 note.Shrunk();
                 if (_homeward != way) return;
+                var change = BecomeCard(way!, hurry.Task); // Does not wait for the page, whose picture shows the same card.
                 if (_home.Whole) _ = _home.Landed();
                 else
                 {
@@ -257,17 +283,20 @@ public sealed partial class MainWindow
                 if (_homeward != way) return;
                 var ms = hurry.Task.IsCompleted ? HurryMs : LiftMs;
                 way!.Glide.Lift(ms);
-                await Task.WhenAll(moves, Task.Delay(ms + 20));
+                await Task.Delay(ms + 20);
                 if (_homeward != way) return;
                 note.Over();
+                await change;
             }
             else
             {
                 if (way is not null) Shrink(way, card);
                 note.Moving();
                 _home.Arrive(HomeMs);
-                await Task.Delay(HomeMs + 20);
+                if (way is not null) MakeLid(way, card);
+                await Task.WhenAny(Task.Delay(HomeMs + 20), hurry.Task);
                 note.Over();
+                if (way is not null && _homeward == way) await BecomeCard(way, hurry.Task);
             }
         }
         catch (COMException e) { VlcEngine.Log("home: " + e.Message); }
@@ -287,15 +316,34 @@ public sealed partial class MainWindow
         catch (COMException e) { VlcEngine.Log("home: " + e.Message); }
     }
 
-    /// <summary>Shrinks into a card of the home page and melts into it.</summary>
-    private void IntoCard(Glide glide, Glide.Look full, (Rect Area, double Corner) card, double shape)
+    /// <summary>A part of the window in whole dots of the screen.</summary>
+    private Rect Dots(Rect area)
     {
-        var to = card.Area;
-        to.Scale(Dpi, Dpi);
-        var there = Glide.In(to, full.Window.Size, shape, card.Corner * UiScale * Dpi);
-        VlcEngine.Log(FormattableString.Invariant($"home: into {to} as {there}"));
-        glide.Move(full, there, HomeMs);
-        glide.Fade(1, 0, HomeMs / 2, HomeMs / 2); // By then it is almost there, and has the size and the corners of the card.
+        area.Scale(Dpi, Dpi);
+        return new(Math.Round(area.X), Math.Round(area.Y), Math.Round(area.Width), Math.Round(area.Height));
+    }
+
+    /// <summary>Draws the picture of the card while the app is on its way there.</summary>
+    private static void MakeLid(Homeward way, HomePlace? card)
+    {
+        if (way.Rest is not { } to || card?.Print((int)to.Width, (int)to.Height) is not { } print) return;
+#if DEBUG
+        using (var file = System.IO.File.Create(System.IO.Path.Combine(Settings.Folder, "card.png"))) new System.Windows.Media.Imaging.PngBitmapEncoder { Frames = { System.Windows.Media.Imaging.BitmapFrame.Create((System.Windows.Media.Imaging.BitmapSource)print) } }.Save(file);
+#endif
+        way.Lid = Dissolve.Ready(print, (int)to.Width, (int)to.Height, to.Size, false, new(1, 1));
+    }
+
+    /// <summary>The app has come to rest in its card. The card's own picture comes in over it, from the edges to the middle. A button cuts that short.</summary>
+    private async Task BecomeCard(Homeward way, Task cut)
+    {
+        if (way.Rest is not { } to) return; // It has faded on its way.
+        var lid = way.Lid is null || await Task.WhenAny(way.Lid, cut) == cut ? null : await way.Lid;
+        if (_homeward != way) return;
+        if (lid is not null && !cut.IsCompleted && way.Glide.Lay(lid, to.TopLeft, false)) await Task.WhenAny(lid.Run(false, PartMs, _ => new(1, 1)), cut);
+        if (_homeward != way) return;
+        var melt = cut.IsCompleted ? HurryMs : lid is null ? 220 : MeltMs;
+        way.Glide.Fade(1, 0, melt);
+        await Task.Delay(melt + 20);
     }
 
     /// <summary>What the page looks like now has reached the screen, and a browser that was moved aside is gone from it.</summary>
@@ -352,6 +400,7 @@ public sealed partial class MainWindow
             else if (way.Still is null) { if (_webLeaves) LeaveWeb(); else HideVideo(); }
             way.Glide.Dispose();
             way.Still?.Dispose();
+            way.Lid?.ContinueWith(t => t.Result?.Dispose(), default, TaskContinuationOptions.OnlyOnRanToCompletion, TaskScheduler.Default); // It may still be in the making.
         }
         if (_atHome) _home.FocusLeft();
         if (_live is not null && _atHome) _ui.Visibility = Visibility.Collapsed;

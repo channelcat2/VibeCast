@@ -6,6 +6,7 @@ Texture2D<float4> BulbLit : register(t3); // How much comes from each group of b
 Texture2D<float4> Marks : register(t4);   // Snow, water, and what the wind moves.
 Texture2D<float4> Glowing : register(t5); // What a lens spreads around windows and lanterns,
 Texture2D<float4> Shining : register(t6); // and around the first three groups.
+Texture2D<float4> Indoors : register(t7); // Which window is nearest, and where garlands hang. A quarter as large.
 
 static const float Wide = 3440.0 / 1440, View = 0.46602; // Of the pictures: how wide they are for their height, and how high at a distance of one.
 // The colours of the day: of the sky at the horizon and above, as in town.py, and of what floats in the air. Then how many flakes fall.
@@ -45,6 +46,31 @@ void dress()
     default: Low = float3(0.235, 0.215, 0.285); Top = float3(0.022, 0.060, 0.185); Night = float3(0.34, 0.37, 0.52); Falls = 0.70; Glow = float3(0.64, 0.22, 0.075); Stars = 0.16; Wet = false; Air = 0; break;
     }
 }
+// >>> life.py
+// The windows of Holiday town, from tools/HolidayTown/life.py: the middle and half the size of each, then how much it leans and whether it was dark and can be lit, and where the roof ends that hangs over it.
+static const int RoomCount = 59;
+static const float4 Rooms[RoomCount + 1] = { float4(0, 0, 0, 0),
+    float4(-0.85461, 0.58571, 0.01993, 0.02510), float4(-0.85105, 0.68755, 0.01984, 0.02489), float4(-0.79809, 0.47934, 0.01249, 0.01474), float4(-0.66974, 0.56529, 0.01674, 0.02329), float4(-0.66716, 0.65978, 0.01667, 0.02310),
+    float4(-0.62896, 0.45097, 0.01684, 0.02043), float4(-0.59420, 0.56344, 0.01650, 0.02311), float4(-0.59192, 0.65724, 0.01643, 0.02294), float4(-0.51976, 0.56161, 0.01626, 0.02295), float4(-0.51778, 0.65475, 0.01619, 0.02277),
+    float4(-0.48794, 0.44907, 0.01638, 0.02015), float4(-0.44639, 0.55980, 0.01602, 0.02278), float4(-0.44471, 0.65228, 0.01596, 0.02261), float4(-0.40400, 0.30593, 0.00578, 0.00723), float4(-0.35479, 0.56920, 0.01386, 0.01747),
+    float4(-0.29486, 0.44963, 0.01615, 0.02054), float4(-0.29386, 0.53304, 0.01609, 0.02041), float4(-0.21786, 0.37767, 0.01455, 0.01754), float4(-0.21723, 0.44915, 0.01603, 0.02047), float4(-0.21649, 0.53226, 0.01598, 0.02033),
+    float4(-0.14015, 0.44865, 0.01591, 0.02040), float4(-0.13967, 0.53148, 0.01587, 0.02026), float4(-0.13920, 0.61376, 0.01581, 0.02013), float4(0.12908, 0.57909, 0.01334, 0.01742), float4(0.12946, 0.50791, 0.01338, 0.01752),
+    float4(0.18863, 0.42424, 0.01227, 0.01549), float4(0.18972, 0.57909, 0.01334, 0.01742), float4(0.25110, 0.50791, 0.01338, 0.01752), float4(0.35124, 0.43630, 0.01434, 0.01824), float4(0.53068, 0.27702, 0.00623, 0.00739),
+    float4(0.54367, 0.30719, 0.00600, 0.00866), float4(0.57098, 0.34246, 0.00723, 0.00858), float4(0.60996, 0.37794, 0.00810, 0.01011), float4(0.64897, 0.53126, 0.01496, 0.02042), float4(0.66106, 0.32764, 0.00596, 0.00817),
+    float4(0.66195, 0.29433, 0.00597, 0.00819), float4(0.67631, 0.26572, 0.00602, 0.00700), float4(0.70828, 0.31575, 0.00766, 0.00939), float4(0.71492, 0.61600, 0.01508, 0.02040), float4(0.71736, 0.53259, 0.01513, 0.02054),
+    float4(0.74890, 0.28283, 0.00702, 0.00807), float4(0.75408, 0.46132, 0.01534, 0.01766), float4(0.78659, 0.53394, 0.01532, 0.02067), float4(0.78676, 0.35445, 0.00783, 0.00948), float4(0.78799, 0.31579, 0.00784, 0.00950),
+    float4(0.82973, 0.32923, 0.00648, 0.00892), float4(0.85372, 0.61972, 0.01545, 0.02065), float4(0.85667, 0.53530, 0.01551, 0.02079), float4(0.85937, 0.32934, 0.00656, 0.00897), float4(0.87545, 0.29801, 0.00678, 0.00769),
+    float4(0.91979, 0.32956, 0.00673, 0.00909), float4(1.00541, 0.63774, 0.01810, 0.02222), float4(1.00915, 0.54687, 0.01818, 0.02239), float4(1.01679, 0.40196, 0.01269, 0.01479), float4(1.03424, 0.22545, 0.00635, 0.00704),
+    float4(1.08870, 0.64177, 0.01855, 0.02249), float4(1.09281, 0.54979, 0.01863, 0.02266), float4(1.13911, 0.47163, 0.01817, 0.01955), float4(1.13980, 0.30585, 0.00780, 0.00918),
+};
+static const float3 Leans[RoomCount + 1] = { float3(0, 0, 0),
+    float3(-0.039, 0, -1.00), float3(-0.054, 0, -1.00), float3(-0.026, 0, -1.00), float3(-0.025, 0, -0.49), float3(-0.034, 0, -1.00), float3(-0.014, 0, -1.00), float3(-0.025, 0, -0.52), float3(-0.034, 0, -1.00), float3(-0.024, 1, -0.48), float3(-0.034, 0, -1.00), float3(-0.014, 0, -1.00), float3(-0.025, 1, -0.51),
+    float3(-0.034, 0, -1.00), float3(0.001, 0, -1.00), float3(-0.017, 0, -0.40), float3(-0.006, 0, -1.00), float3(-0.010, 0, -1.00), float3(-0.003, 1, -1.00), float3(-0.006, 1, -1.00), float3(-0.010, 1, -1.00), float3(-0.006, 0, -1.00), float3(-0.010, 0, -1.00), float3(-0.014, 0, -1.00), float3(0.000, 0, -1.00),
+    float3(0.000, 0, -0.40), float3(0.000, 0, -1.00), float3(0.000, 0, -1.00), float3(0.000, 0, -0.40), float3(0.005, 0, -1.00), float3(-0.002, 0, -0.81), float3(-0.000, 0, -1.00), float3(0.005, 0, -1.00), float3(0.012, 0, -1.00), float3(0.019, 0, -1.00), float3(0.002, 0, -1.00), float3(-0.002, 1, -1.00),
+    float3(-0.006, 0, -1.00), float3(0.001, 0, -1.00), float3(0.027, 0, -1.00), float3(0.020, 0, -1.00), float3(-0.004, 0, -1.00), float3(0.013, 0, -1.00), float3(0.019, 0, -1.00), float3(0.006, 0, -1.00), float3(0.001, 0, -1.00), float3(0.004, 0, -1.00), float3(0.027, 0, -1.00), float3(0.020, 0, -1.00),
+    float3(0.003, 0, -1.00), float3(-0.003, 0, -1.00), float3(0.003, 0, -1.00), float3(0.048, 0, -1.00), float3(0.035, 0, -1.00), float3(0.009, 0, -1.00), float3(-0.020, 0, -1.00), float3(0.048, 0, -1.00), float3(0.035, 0, -1.00), float3(0.023, 0, -1.00), float3(-0.002, 0, -1.00),
+};
+// <<< life.py
 static const float2 MoonAt = float2(0.137, 0.080);
 
 float3 light(float3 e) { return (exp2(e * 9.00282) - 1) / 64; } // log2(1 + 64 * 8), as in finish.py.
@@ -52,6 +78,45 @@ float light1(float e) { return (exp2(e * 9.00282) - 1) / 64; }
 
 /// From where a point is, as place() says it, to the pictures.
 float2 spot(float2 p) { return float2(p.x / Wide + 0.5, p.y); }
+
+/// From the page to the picture, and what one pixel is there.
+float2 framed(float2 uv, out float px)
+{
+    // A page that is wider than the pictures loses some above and below.
+    float shape = Size.x * Size.w, zoom = max(1, shape / Wide);
+    px = Size.w / zoom;
+    float2 p = float2((uv.x - 0.5) * shape, uv.y);
+    if (zoom > 1) p = float2(p.x / zoom, 0.37 + (p.y - 0.37) / zoom);
+    // A little closer, so that no edge shows when the camera breathes.
+    return (p - float2(0, 0.42)) * 0.985 + float2(0, 0.42);
+}
+float2 unframed(float2 p)
+{
+    float shape = Size.x * Size.w, zoom = max(1, shape / Wide);
+    p = (p - float2(0, 0.42)) / 0.985 + float2(0, 0.42);
+    if (zoom > 1) p = float2(p.x * zoom, 0.37 + (p.y - 0.37) * zoom);
+    return float2(p.x / shape + 0.5, p.y);
+}
+/// The camera breathes: what is near moves more than what is far.
+float2 swayed(float t) { return float2(sin(t * 0.090) + 0.35 * sin(t * 0.213), 0.40 * sin(t * 0.127 + 1)) * 0.0066; }
+
+/// The two ropes of the cable car, from the valley up to the mountain. TownLife.cs has the same two ends, and the same bow between them.
+float ropes(float2 at, float metres, float px)
+{
+    [branch] if (at.x < 0.30 || at.y > 0.35) return 0;
+    float all = 0;
+    [unroll] for (int k = 0; k < 2; k++)
+    {
+        // Where along it the rope is above this place. The bow changes only how high it is, and that hardly how far away.
+        float x0 = 75 + (k ? 2.2 : -2.2), X = at.x * 0.46602, zz = 11, u = 0;
+        float a0 = 260 * 0.9961947 - zz * 0.0871557, a1 = 940 * 0.9961947 - 133 * 0.0871557;
+        u = (x0 - X * a0) / (X * a1 - 406);
+        float z = zz + 133 * u - 36 * u * (1 - u) + 4.0, y = 260 + 940 * u, ahead = y * 0.9961947 - z * 0.0871557;
+        float high = 0.5 - (z * 0.9961947 + y * 0.0871557) / (ahead * 0.46602), wide = 0.11 / (ahead * 0.46602);
+        all += saturate(u * 50) * step(u, 1) * smoothstep(0.62, 0.30, u) * saturate((wide + px * 0.5 - abs(at.y - high)) / px) * min(1, wide * 2 / px) * smoothstep(0.76, 0.84, metres / ahead);
+    }
+    return saturate(all);
+}
 
 /// Clouds of a day: how thick they are, and how much of the sun gets to that place.
 float2 heap(float2 p, float t)
@@ -243,7 +308,7 @@ float smoke(float2 p, float metres, float t)
         float n = clouds(float3(z.x * 1.2, z.y * 0.75, i * 3.1 + t * 0.10), 4);
         s += exp(-x * x * 1.5) * smoothstep(0.24, 0.72, n + 0.16 * exp(-u * 0.6)) * exp(-u * 0.20) * smoothstep(-0.2, 0.3, q.y) * smoothstep(15, 9, u) * (0.45 + 0.55 * h);
     }
-    return saturate(s * 0.62);
+    return saturate(s * 0.78);
 }
 
 // ---- Somebody comes past now and then ----
@@ -364,17 +429,118 @@ float3 fire(float2 p, Shell s, float px)
 
 float3 film(float3 c) { return saturate(c * (2.51 * c + 0.03) / (c * (2.43 * c + 0.59) + 0.14)); }
 
+/// What is in the air between here and something that many metres away: fog, fireflies, petals, leaves and snow.
+float3 between(float3 c, float2 p, float metres, float t, float px, float3 around, float3 flash)
+{
+    [branch] if (Mist > 0)
+    {
+        // Fog creeps over the ground, and takes the light of lanterns and faces.
+        float low = smoothstep(0.40, 0.72, p.y) * smoothstep(9, 45, metres) + 0.55 * smoothstep(0.86, 1.02, p.y);
+        float n = clouds(float3(p.x * 2.3 - t * 0.022, p.y * 7.5 + 0.02 * t, t * 0.045), 5);
+        c = lerp(c, Night * 0.62 + around * 0.85, low * smoothstep(0.30, 0.78, n) * 0.46 * Mist);
+    }
+    [branch] if (Air == 3) c += flies(p, metres, t, px);
+    // Snow falls between here and there, and takes the colour of the light it comes past.
+    static const float Away[9] = { 2.6, 3.9, 5.8, 8.6, 12.5, 18, 26, 40, 62 };
+    float3 flake = Night * 1.05 + around * 1.5 + flash * 2;
+    int many = Holiday.z > 0.5 ? 6 : 9;
+    [branch] if (Air == 1 || Air == 2)
+    {
+        [loop] for (int l = 2; l < many - 1; l++)
+        {
+            float a = Away[l];
+            if (metres < a * 0.9) break;
+            float3 k = leaf(p, a, t, l, px);
+            // They are lit by the same sky as the town, and by lamps they come past.
+            c = lerp(c, lerp(AirA, AirB, k.y) * k.z * (Night * 1.15 + around * 1.1 + flash * 2 + 0.02), k.x * smoothstep(a * 0.9, a * 1.05, metres) * 0.95);
+        }
+    }
+    [branch] if (Air == 0) [loop] for (int l = 0; l < many; l++)
+    {
+        float a = Away[l];
+        if (metres < a * 0.9) break;
+        float k = saturate(flakes(p, a, t, l, px)) * smoothstep(a * 0.9, a * 1.05, metres);
+        c = lerp(c, flake * lerp(1.25, 0.95, l / 8.0), k * lerp(0.50, 0.92, saturate(l / 3.0)));
+    }
+    return c;
+}
+
+/// As a camera sees it.
+float4 taken(float3 c, float2 uv, float2 at, float clear)
+{
+    float2 o = uv - 0.5;
+    c *= 1 - 0.60 * dot(o, o);
+    c *= lerp(1.12, 1.55, clear) * Bright2;
+    c = max(0, c - 0.010) * (Day == 13 ? float3(0.99, 1.02, 0.95) : float3(1.02, 1.0, 0.98)); // Dark places are dark.
+    // Bright light keeps its colour longer than with a curve for each part of it.
+    float most = max(c.r, max(c.g, max(c.b, 1e-4)));
+    c = lerp(film(c), c / most * film(most).x, 0.55);
+    float grey2 = dot(c, float3(0.25, 0.65, 0.10));
+    c = saturate(lerp(grey2, c, 1.08));
+    c = c < 0.0031308 ? c * 12.92 : 1.055 * pow(max(c, 1e-6), 1 / 2.4) - 0.055;
+    // While the page lies over it, bright places are dimmer, so that white words stay readable on them.
+    c *= lerp(lerp(1, 0.70, smoothstep(0.30, 0.90, dot(c, float3(0.3, 0.59, 0.11)))), 1, clear);
+    float n = frac(52.9829189 * frac(dot(at, float2(0.06711056, 0.00583715))));
+    return float4(saturate(c + (n - 0.5) / 255), 1);
+}
+
+// ---- At home ----
+
+/// How much of a window's own light is left at a place near it, and what comes to it. It goes on and off, and somebody comes past behind the curtain.
+float3 home(uint n, float2 at, float t, float px, float3 day, float3 warm, out float3 inner)
+{
+    inner = 0;
+    float4 r = Rooms[n]; float3 lean = Leans[n];
+    float2 q = at - r.xy; q.y -= lean.x * q.x;
+    float2 u = q / r.zw; // -1 to 1 inside of it.
+    float2 out2 = max(abs(q) - r.zw, 0);
+    float near = exp(-dot(out2, out2) / (r.w * r.w * 0.22));
+    // Each has its own times. At night most are dark.
+    float2 a = hash2(float2(n, 3.1)), b;
+    float every = 110 + 260 * a.x, k = t / every + a.y * 9, i = floor(k), since = (k - i) * every;
+    float night = Time.y < 12 ? smoothstep(6.5, 4.5, Time.y) : smoothstep(22, 24, Time.y);
+    float share = lerp(lean.y > 0.5 ? 0.34 : 0.87, lean.y > 0.5 ? 0.06 : 0.34, night * (Day == 1 ? 0.2 : 1));
+    b = hash2(float2(n * 1.7, i)); float now = b.x < share ? 1 : 0;
+    b = hash2(float2(n * 1.7, i - 1)); float then = b.x < share ? 1 : 0;
+    float on = lerp(then, now, smoothstep(0, 0.35, since)), inside2;
+    {
+        // Glass, without its white frame and the bars.
+        float2 w = px / r.zw; float2 k = saturate(0.5 - (abs(u - float2(0, 0.02)) - float2(0.80, 0.86)) / w), bar = saturate((abs(u - float2(0, -0.24)) - float2(0.045, 0.035)) / w + 0.5);
+        inside2 = k.x * k.y * bar.x * bar.y * saturate((u.y - lean.z) / w.y);
+    }
+    float3 seen = 1;
+    [branch] if (inside2 > 0 && on > 0)
+    {
+        // Somebody walks through the room, stops, and goes on. One sees the shadow on the curtain.
+        float2 c = hash2(float2(n, 7.7)); float e = t / (19 + 23 * c.x) + c.y * 5, w = frac(e);
+        float2 d = hash2(float2(n, floor(e)));
+        [branch] if (d.x < 0.55)
+        {
+            float x = (d.y < 0.5 ? 1 : -1) * lerp(-2.2, 2.2, 0.5 * (smoothstep(0.05, 0.30 + 0.2 * d.y, w) + smoothstep(0.55, 0.85, w)));
+            float2 z = float2((u.x - x) * r.z / r.w, u.y - 0.04 * abs(sin(e * 40)));
+            float body = min(length((z - float2(0, 0.95)) * float2(1.0, 0.62)) - 0.52, length((z - float2(0, -0.12)) * float2(1.15, 1)) - 0.25);
+            seen *= 1 - 0.62 * smoothstep(0.16, -0.10, body);
+        }
+        // A television in a few of them.
+        [branch] if (a.y > 0.86) seen *= lerp(float3(1, 1, 1), float3(0.30, 0.62, 1.35) * (0.55 + 0.9 * noise(float2(t * 1.9, n * 5.3)) * noise(float2(t * 0.45, n * 3.3)) * 2), 0.75);
+    }
+    if (lean.y > 0.5)
+    {
+        // It was dark when the town was lit, so its light is made here: between the white bars, where one saw into the room.
+        float glass = inside2;
+        float curtain = 0.72 + 0.28 * smoothstep(0.35, 0.75, abs(u.x)) + 0.12 * sin(u.x * 26);
+        inner = float3(2.3, 1.12, 0.36) * (glass * 0.62 * curtain * (1 - 0.35 * u.y * u.y) + 0.020 * near) * seen * on * Lamps;
+        return 1;
+    }
+    return lerp(1, lerp(0.05, 1, on), near) * lerp(1, seen, inside2);
+}
+
 float4 Show(Point v) : SV_Target
 {
     dress();
     float t = Time.x, clear = Time.w;
-    // A page that is wider than the pictures loses some above and below.
-    float shape = Size.x * Size.w, px = Size.w, zoom = max(1, shape / Wide);
-    float2 p = float2((v.uv.x - 0.5) * shape, v.uv.y);
-    if (zoom > 1) { p = float2(p.x / zoom, 0.37 + (p.y - 0.37) / zoom); px /= zoom; }
-    // The camera breathes: what is near moves more than what is far. A little closer, so that no edge shows.
-    p = (p - float2(0, 0.42)) * 0.985 + float2(0, 0.42);
-    float2 sway = float2(sin(t * 0.090) + 0.35 * sin(t * 0.213), 0.40 * sin(t * 0.127 + 1)) * 0.0052;
+    float shape = Size.x * Size.w, px;
+    float2 p = framed(v.uv, px), sway = swayed(t);
     float2 at = p;
     [unroll] for (int k = 0; k < 3; k++) at = p + sway * (WarmLit.SampleLevel(Clamp, spot(at), 0).a - 0.45);
     float2 uv = spot(at);
@@ -383,12 +549,16 @@ float4 Show(Point v) : SV_Target
     float mark = marks.b;
     float gust = noise(float2(p.x * 1.7 - t * 0.35, t * 0.10)) * (0.6 + Wind.w);
     float near = WarmLit.SampleLevel(Clamp, uv, 0).a;
-    uv += mark * gust * near * float2(sin(t * 1.35 + p.x * 23 + p.y * 9), 0.45 * sin(t * 1.1 + p.x * 31)) * 0.00105;
+    uv += mark * gust * near * float2(sin(t * 1.35 + p.x * 23 + p.y * 9) + 0.5 * sin(t * 2.9 + p.x * 71 - p.y * 40), 0.45 * sin(t * 1.1 + p.x * 31) + 0.35 * sin(t * 2.3 + p.x * 57 + p.y * 83)) * 0.0021;
 
     // Open water is never still.
     if (Wet && marks.g > 0.3) uv += marks.g * float2(sin(p.y * 420 + t * 1.3 + 5 * noise(float2(p.x * 14, p.y * 60 + t * 0.3))), 0.6 * sin(p.y * 610 - t * 1.7 + p.x * 40)) * 0.0011;
 
-    float4 s = SkyLit.SampleLevel(Clamp, uv, 0), w = WarmLit.SampleLevel(Clamp, uv, 0), b = BulbLit.SampleLevel(Clamp, uv, 0);
+    // Garlands swing, each part of them a little later than the one beside it.
+    float4 room = Indoors.SampleLevel(Clamp, uv, 0);
+    float2 swing = room.b * float2(0.5 * sin(t * 1.25 + p.x * 7), sin(t * 1.55 + p.x * 11 + p.y * 30) + 0.4 * sin(t * 2.7 + p.x * 26)) * (0.0007 + 0.0011 * gust);
+    if (Light || Day == 2 || Day == 3 || Day == 6) uv += swing;
+    float4 s = SkyLit.SampleLevel(Clamp, uv, 0), w = WarmLit.SampleLevel(Clamp, uv, 0), b = BulbLit.SampleLevel(Clamp, Light ? uv : uv + swing, 0);
     near = max(w.a, 1e-3);
     float metres = s.a > 0.5 ? 36 / near : 9000;
     float3 c = 0;
@@ -428,6 +598,14 @@ float4 Show(Point v) : SV_Target
     float3 warm = light(w.rgb) * candle * Lamps;
     float3 around = light(Glowing.SampleLevel(Clamp, uv, 0).rgb) * (0.96 + 0.08 * noise(float2(uv.x * 9, t * 0.8))) * Lamps;
     float3 rays = light(Shining.SampleLevel(Clamp, uv, 0).rgb) * slow.xyz;
+    // People are at home behind the windows.
+    float3 inner = 0, left = 1;
+    {
+        uint3 r = (uint3)(Indoors.Load(int3(uv * float2(860, 360), 0)).rgb * 255 + 0.5);
+        uint n = r.r;
+        [branch] if (n > 0 && n <= RoomCount) { left = home(n, at, t, px, day, warm, inner); left = lerp(1, left, room.g); inner *= room.g; }
+    }
+    warm = warm * left + inner; around *= lerp(1, left, 0.7);
     around += rays.x * Tone[0] + rays.y * Tone[1] + rays.z * Tone[2];
 
     coloured *= lerp(1, Lamps, 0.6);
@@ -468,6 +646,7 @@ float4 Show(Point v) : SV_Target
         c += sparks * lerp(0.62, 1, clear) * smoothstep(160, 200, metres) * smoothstep(0.27, 0.21, p.y);
     }
 
+    c = lerp(c, 0.10 * Low, 0.75 * ropes(at, metres, px));
     // Cold air lies between the houses and in the woods, and drifts.
     float2 z = float2(p.x * 1.6 - t * 0.010, p.y * 5.5);
     float deep = saturate((metres - 85) / 320) * smoothstep(0.10, 0.27, p.y);
@@ -509,50 +688,522 @@ float4 Show(Point v) : SV_Target
     }
 
     c += around * 0.21;
-    [branch] if (Mist > 0)
+    c = between(c, p, metres, t, px, around, flash);
+    return taken(c, v.uv, v.at.xy, clear);
+}
+
+// ---- Who is out: TownLife.cs says where, and each is drawn over the picture, behind whatever stands nearer ----
+
+struct One { float3 at; float heading; float kind, phase, gait, size; float3 coat; float style; float3 legs; float solid; };
+cbuffer All : register(b1) { One Ones[128]; };
+
+static const float3 EyeAt = float3(0, 0, 12);
+static const float2 Down = float2(0.0871557, 0.9961947); // Sine and cosine of how far the camera looks down.
+/// Where a point of the town is in the picture, and how far away.
+float3 seenAt(float3 p)
+{
+    p -= EyeAt;
+    float ahead = p.y * Down.y - p.z * Down.x, up = p.z * Down.y + p.y * Down.x;
+    return float3(p.x / (ahead * View), 0.5 - up / (ahead * View), ahead);
+}
+float3 lookAt(float2 at) { float x = at.x * View, u = (0.5 - at.y) * View; return normalize(float3(x, Down.y + u * Down.x, u * Down.y - Down.x)); }
+/// How much what is that far away moves as the camera breathes, for in the pictures it is where it is without that.
+float2 moved(float away, float2 sway) { return sway * (saturate(36 / away) - 0.45); }
+
+/// Where the sun is, and how bright: as SKY in town.py has it.
+void sunny(out float3 to, out float3 tone, out float fill)
+{
+    float side = 52, high = 30, power = 0.55; tone = float3(0.62, 0.76, 1.0); fill = 1;
+    [branch] switch (Day)
     {
-        // Fog creeps over the ground, and takes the light of lanterns and faces.
-        float low = smoothstep(0.40, 0.72, p.y) * smoothstep(9, 45, metres) + 0.55 * smoothstep(0.86, 1.02, p.y);
-        float n = clouds(float3(p.x * 2.3 - t * 0.022, p.y * 7.5 + 0.02 * t, t * 0.045), 5);
-        c = lerp(c, Night * 0.62 + around * 0.85, low * smoothstep(0.30, 0.78, n) * 0.46 * Mist);
+    case 1: high = 34; power = 0.30; break;
+    case 2: high = 34; power = 0.60; tone = float3(0.70, 0.62, 0.95); fill = 1.8; break;
+    case 3: side = -120; high = 15; power = 1.6; tone = float3(1.0, 0.50, 0.42); fill = 1.7; break;
+    case 4: side = 140; high = 30; power = 3.0; tone = float3(1.0, 0.88, 0.66); break;
+    case 5: side = 118; high = 24; power = 3.2; tone = float3(1.0, 0.80, 0.58); break;
+    case 6: high = 34; power = 0.50; fill = 1.9; break;
+    case 7: side = 44; high = 26; power = 0.85; tone = float3(0.90, 0.70, 0.55); fill = 1.5; break;
+    case 8: side = -116; high = 14; power = 2.7; tone = float3(1.0, 0.50, 0.20); fill = 1.6; break;
+    case 9: break;
+    case 10: side = 122; high = 34; power = 3.2; tone = float3(1.0, 0.86, 0.66); break;
+    case 11: side = -116; high = 14; power = 2.6; tone = float3(1.0, 0.50, 0.22); fill = 1.7; break;
+    case 12: side = 118; high = 19; power = 3.0; tone = float3(1.0, 0.66, 0.34); break;
+    default: side = 118; high = 13; power = 1.25; tone = float3(1.0, 0.52, 0.30); break;
     }
-    [branch] if (Air == 3) c += flies(p, metres, t, px);
-    // Snow falls between here and there, and takes the colour of the light it comes past.
-    static const float Away[9] = { 2.6, 3.9, 5.8, 8.6, 12.5, 18, 26, 40, 62 };
-    float3 flake = Night * 1.05 + around * 1.5 + flash * 2;
-    int many = Holiday.z > 0.5 ? 6 : 9;
-    [branch] if (Air == 1 || Air == 2)
+    side *= PI / 180; high *= PI / 180;
+    to = float3(sin(side) * cos(high), cos(side) * cos(high), sin(high));
+    tone *= power / PI;
+}
+
+// How a body stands. x is ahead, y to the left, z up, for somebody 1.72 m tall.
+static float3 Hip[2], Knee[2], Foot[2], Toe[2], Shoulder[2], Elbow[2], Hand[2];
+static float3 Pelvis, Chest, Head; static float2 Nod;
+static One Who; static float Skirt, Cold, Child;
+
+float3 bent(float3 a, float3 b, float l1, float l2, float3 pole)
+{
+    float3 d = b - a; float l = min(length(d), (l1 + l2) * 0.999); d = normalize(d);
+    float x = (l1 * l1 - l2 * l2 + l * l) / (2 * l), h = sqrt(max(l1 * l1 - x * x, 0));
+    return a + d * x + normalize(pole - d * dot(pole, d)) * h;
+}
+
+void stand()
+{
+    int kind = (int)(Who.kind + 0.5); float g = kind == 1 ? 0 : Who.gait, f = Who.phase;
+    float lean = 0.03 + 0.05 * g;
+    Pelvis = float3(0, 0, 0.90 - 0.022 * g * cos(4 * PI * f + 0.6)); Pelvis.y = 0.022 * g * sin(2 * PI * f);
+    float headTurn = 0;
+    if (kind == 1)
     {
-        [loop] for (int l = 2; l < many - 1; l++)
+        // The weight goes from one leg to the other, and the head turns.
+        Pelvis.y = 0.045 * sin(f * 2 * PI); Pelvis.z = 0.905 - 0.012 * abs(sin(f * 2 * PI));
+        headTurn = 0.55 * sin(f * 9.1 + Who.style * 20) * sin(f * 3.7);
+    }
+    if (kind == 2) { lean = 0.13 + 0.25 * g; Pelvis = float3(-0.08 * g, 0.07 * g * sin(2 * PI * f), 0.89 - 0.10 * g); }
+    [unroll] for (int k = 0; k < 2; k++)
+    {
+        float side = k ? -1 : 1, c = frac(f + 0.5 * k), pitch = 0;
+        float3 foot;
+        if (kind == 2)
         {
-            float a = Away[l];
-            if (metres < a * 0.9) break;
-            float3 k = leaf(p, a, t, l, px);
-            // They are lit by the same sky as the town, and by lamps they come past.
-            c = lerp(c, lerp(AirA, AirB, k.y) * k.z * (Night * 1.15 + around * 1.1 + flash * 2 + 0.02), k.x * smoothstep(a * 0.9, a * 1.05, metres) * 0.95);
+            // One leg pushes to the side and back while the other glides.
+            float e = smoothstep(0.02, 0.40, c) * smoothstep(0.62, 0.44, c) * g, up = smoothstep(0.42, 0.52, c) * smoothstep(0.92, 0.6, c) * g;
+            foot = float3(0.05 - 0.42 * e - 0.10 * up, side * (0.09 + 0.36 * e), 0.10 + 0.13 * up); pitch = -0.4 * up;
+        }
+        else
+        {
+            float x, z = 0;
+            if (c < 0.6) { x = lerp(0.40, -0.40, c / 0.6); pitch = 0.30 * smoothstep(0.10, 0, c) - 0.55 * smoothstep(0.42, 0.6, c); z = 0.07 * smoothstep(0.42, 0.6, c); }
+            else { float u = (c - 0.6) / 0.4; x = lerp(-0.40, 0.40, u * u * (3 - 2 * u)); z = 0.07 + 0.09 * sin(PI * u) - 0.07 * u; pitch = lerp(-0.75, 0.30, u); }
+            foot = float3(x * g + 0.02, side * lerp(0.115, 0.085, g), 0.085 + z * g); pitch *= g;
+        }
+        Hip[k] = Pelvis + float3(0, side * 0.085, -0.02);
+        Foot[k] = foot;
+        Knee[k] = bent(Hip[k], foot, 0.425, 0.425, float3(1, side * 0.12, 0));
+        Toe[k] = foot + float3(0.150 * cos(pitch), side * 0.02, 0.150 * sin(pitch) - 0.035);
+    }
+    Chest = Pelvis + float3(sin(lean) * 0.44, -Pelvis.y * 0.7, cos(lean) * 0.44);
+    float twist = 0.10 * g * cos(2 * PI * f);
+    [unroll] for (int a = 0; a < 2; a++)
+    {
+        float side = a ? -1 : 1;
+        Shoulder[a] = Chest + float3(-side * twist, side * 0.172, 0.005);
+        float swing = -0.50 * g * cos(2 * PI * f) * side, out2 = 0.10;
+        float bend = 0.30 + 0.25 * g + 0.25 * max(swing, 0);
+        if (kind == 2) { swing = -0.95 * g * sin(2 * PI * f + 0.4) * side; bend = 0.7; out2 = 0.35; }
+        if (kind == 1)
+        {
+            // A cup in one hand, that is lifted now and then, or both hands in the pockets.
+            float cup = smoothstep(0.55, 0.9, sin(f * 7.0 + Who.style * 40));
+            if (Who.style > 0.35 && a == 1) { swing = lerp(0.35, 0.95, cup); bend = lerp(1.35, 1.95, cup); out2 = -0.12; }
+            else { swing = -0.12; bend = 0.65; out2 = 0.16; }
+        }
+        else if (kind == 0 && Who.style < 0.30 && Cold > 0.5 && Child < 0.5) { swing *= 0.2; swing -= 0.15; bend = 0.75; out2 = 0.18; } // Hands in the pockets.
+        Elbow[a] = Shoulder[a] + 0.275 * normalize(float3(sin(swing), side * out2, -cos(swing)));
+        Hand[a] = Elbow[a] + 0.255 * normalize(float3(sin(swing + bend), side * (kind == 2 ? 0.1 : -0.12), -cos(swing + bend)));
+    }
+    Head = Chest + float3(0.035 + lean * 0.12, 0, 0.275);
+    sincos(headTurn, Nod.x, Nod.y);
+}
+
+float cone(float3 p, float3 a, float3 b, float r1, float r2)
+{
+    float3 q = p - a, d = b - a; float h = saturate(dot(q, d) / dot(d, d));
+    return length(q - d * h) - lerp(r1, r2, h);
+}
+float rounded(float3 p, float3 b, float r) { float3 d = abs(p) - b + r; return length(max(d, 0)) + min(max(d.x, max(d.y, d.z)), 0) - r; }
+void nearer(inout float2 d, float e, float m) { if (e < d.x) d = float2(e, m); }
+
+/// How far it is to somebody, and what of them is nearest: 0 coat, 1 legs, 2 skin, 3 boots, 4 scarf, 5 hat, 6 hair, 7 trim, 8 bag, 9 white.
+float2 person(float3 p)
+{
+    float2 d = float2(9, 0);
+    float2 legs = 9;
+    [unroll] for (int k = 0; k < 2; k++)
+    {
+        float l = min(cone(p, Hip[k], Knee[k], 0.082, 0.060), cone(p, Knee[k], Foot[k], 0.058, 0.044));
+        nearer(d, l, Skirt > 0.5 && Cold < 0.5 ? 2 : 1);
+        nearer(d, min(cone(p, Foot[k] + float3(-0.035, 0, -0.035), Toe[k], 0.050, 0.042), Cold > 0.5 ? cone(p, Foot[k], lerp(Foot[k], Knee[k], 0.45), 0.055, 0.060) : 9), 3);
+    }
+    // The body is wider than deep. A coat goes down over the hips, a long one or a skirt to the knees.
+    float3 mid = (Knee[0] + Knee[1]) * 0.5, axis = Chest - Pelvis;
+    float3 q = p; float h = saturate((p.z - Pelvis.z) / (Chest.z - Pelvis.z)); q.x = (q.x - lerp(Pelvis.x, Chest.x, h)) * 1.38 + lerp(Pelvis.x, Chest.x, h);
+    float body = cone(q, Pelvis + float3(0, 0, -0.03), Chest + float3(0, 0, -0.01), Cold > 0.5 ? 0.168 : 0.148, Cold > 0.5 ? 0.172 : 0.158) * 0.80;
+    float hem = Who.kind > 1.5 ? Pelvis.z - 0.09 : Skirt > 0.5 ? 0.50 : Cold > 0.5 ? 0.76 : 0.88;
+    float3 foot = float3(mid.x * 0.55, mid.y * 0.5, hem), s = p - lerp(foot, Pelvis, saturate((p.z - hem) / (Pelvis.z - hem)));
+    float wide = lerp(Skirt > 0.5 ? 0.215 : 0.185, 0.155, saturate((p.z - hem) / (Pelvis.z - hem)));
+    float flare = max(length(s.xy * float2(1.15, 1)) - wide - 0.006 * sin(atan2(s.y, s.x) * 7), max(hem - p.z, p.z - Pelvis.z - 0.08)) * 0.70;
+    body = max(smin(body, flare, 0.05), (hem - p.z) * 0.7);
+    nearer(d, cone(p, Pelvis + float3(0, 0.05, -0.02), Pelvis + float3(0, -0.05, -0.02), 0.100, 0.100), 1);
+    body = smin(body, min(cone(p, Shoulder[0], Chest + float3(0, 0, 0.075), 0.066, 0.062), cone(p, Shoulder[1], Chest + float3(0, 0, 0.075), 0.066, 0.062)), 0.05);
+    [unroll] for (int a = 0; a < 2; a++)
+    {
+        float up = cone(p, Shoulder[a], Elbow[a], Cold > 0.5 ? 0.072 : 0.056, Cold > 0.5 ? 0.058 : 0.043), low = cone(p, Elbow[a], Hand[a], Cold > 0.5 ? 0.058 : 0.040, Cold > 0.5 ? 0.048 : 0.030);
+        body = smin(body, up, 0.03);
+        if (Cold > 0.5) body = smin(body, low, 0.02); else nearer(d, low, 2);
+        nearer(d, length(p - Hand[a] - normalize(Hand[a] - Elbow[a]) * 0.045) - 0.046, Cold > 0.5 ? 4 : 2);
+    }
+    nearer(d, body, 0);
+    float3 z = p - Head; z.xy = float2(z.x * Nod.y + z.y * Nod.x, z.y * Nod.y - z.x * Nod.x);
+    float big = 1 + 0.32 * Child;
+    z /= big;
+    float skull = length(z * float3(1.0, 1.14, 0.90)) - 0.108;
+    nearer(d, min(smin(skull, length(z - float3(0.105, 0, -0.020)) - 0.016, 0.02), cone(p, Chest, Head, 0.055, 0.05)) * 0.9, 2);
+    if (Day == 7 && Child > 0.5 && Who.style < 0.5)
+    {
+        // A ghost, under a sheet.
+        float3 g = p - float3(0, 0, 0); float r = lerp(0.33, 0.17, saturate((p.z - 0.25) / 1.1)) + 0.012 * sin(atan2(g.y, g.x) * 9 + p.z * 4);
+        nearer(d, min(max(length(p.xy - Head.xy * saturate(p.z / Head.z)) - r, max(0.16 - p.z, p.z - Head.z)), length((p - Head) * float3(1, 1, 0.9)) - 0.172) * 0.8, z.x > 0.09 && length(float2(abs(z.y) - 0.05, z.z - 0.02)) < 0.028 ? 3 : 9);
+        return d;
+    }
+    // Eyes. One sees them only of those who come close.
+    if (z.x > 0.07 && length(float2(abs(z.y) - 0.040, z.z - 0.004)) < 0.013 && d.y == 2) d.y = 13;
+    // Hair, longer for some.
+    float hair = max(length((z - float3(-0.014, 0, 0.010)) * float3(1, 1.08, 0.92)) - 0.120, z.x * 0.9 + z.z * -0.35 - 0.045);
+    if (Who.style > 0.5) hair = smin(hair, cone(z, float3(-0.055, 0, 0), float3(-0.085, 0, -0.17), 0.085, 0.055), 0.03);
+    nearer(d, hair, 6);
+    float hat = frac(Who.style * 7.3);
+    if (Cold > 0.5)
+    {
+        // A scarf with one end that hangs, and a cap of wool with a bobble, or a hat with a brim.
+        float3 n = p - (Chest + float3(0.02, 0, 0.135)); n.z += n.x * 0.25;
+        nearer(d, length(float2(length(n.xy * float2(0.95, 1)) - 0.080, n.z)) - 0.047, 4);
+        nearer(d, rounded(p - Chest - float3(0.155, 0.055, -0.07), float3(0.022, 0.045, 0.17), 0.02), 4);
+        if (Day == 9 && hat < 0.34 || hat < 0.72)
+        {
+            float cap = max(length((z - float3(-0.008, 0, 0.022)) * float3(1, 1.05, 0.86)) - 0.128, -z.z + 0.026 + z.x * 0.25);
+            bool santa = Day == 9 && hat < 0.34;
+            if (santa) cap = min(cap, min(cone(z, float3(-0.01, 0, 0.10), float3(-0.09, 0.03, 0.22), 0.095, 0.045), cone(z, float3(-0.09, 0.03, 0.22), float3(-0.17, 0.06, 0.14), 0.045, 0.022)));
+            nearer(d, cap, santa ? 10 : 5);
+            nearer(d, length(z - (santa ? float3(-0.18, 0.065, 0.12) : float3(-0.02, 0, 0.180))) - 0.040, santa ? 9 : 7);
+            float3 e = z - float3(-0.004, 0, 0.040); e.z -= e.x * 0.25;
+            nearer(d, (length(float2(length(e.xy * float2(0.97, 1.02)) - 0.114, e.z * 0.75)) - 0.022), santa ? 9 : 7);
+        }
+        else if (hat < 0.88 || Day == 7)
+        {
+            float crown = rounded(z - float3(-0.005, 0, 0.115), float3(0.105, 0.098, 0.062), 0.05), brim = max(length(z.xy * float2(0.9, 1)) - 0.185, abs(z.z - 0.060 - 0.6 * z.y * z.y) - 0.008);
+            if (Day == 7) crown = cone(z, float3(0, 0, 0.07), float3(-0.05, 0, 0.36), 0.105, 0.008);
+            nearer(d, min(crown, brim * 0.8), 5);
         }
     }
-    [branch] if (Air == 0) [loop] for (int l = 0; l < many; l++)
+    else if (hat > 0.72 || Day == 4 && hat > 0.4) nearer(d, min(rounded(z - float3(-0.005, 0, 0.105), float3(0.108, 0.100, 0.055), 0.05), max(length(z.xy) - 0.215, abs(z.z - 0.055) - 0.007) * 0.8), 5);
+    // A bag at the hand, or on the back.
+    if (Who.kind < 0.5 && frac(Who.style * 13.7) > 0.62 && Child < 0.5) nearer(d, rounded(p - Hand[1] - float3(0, 0, -0.26), float3(0.14, 0.055, 0.15), 0.02), 8);
+    else if (Who.kind < 0.5 && frac(Who.style * 13.7) < 0.16) nearer(d, rounded(p - lerp(Pelvis, Chest, 0.62) + float3(0.215, 0, 0), float3(0.085, 0.13, 0.19), 0.07), 8);
+    // A cup.
+    if (Who.kind > 0.5 && Who.kind < 1.5 && Who.style > 0.35) nearer(d, max(length((p - Hand[1]).xy - float2(0.05, 0.0)) - 0.034, abs(p.z - Hand[1].z - 0.02) - 0.05), 9);
+    // Blades under the boots.
+    if (Who.kind > 1.5) [unroll] for (int b = 0; b < 2; b++) nearer(d, max(cone(p, Foot[b] + float3(-0.09, 0, -0.082), Foot[b] + float3(0.18, 0, -0.082), 0.012, 0.012), 0), 7);
+    return d;
+}
+
+/// A dog, 0.62 m from its chest to its tail.
+float2 dog(float3 p)
+{
+    float2 d = float2(9, 0); float g = Who.gait, f = Who.phase, up = 0.012 * g * sin(4 * PI * f);
+    p.z -= up;
+    float3 q = p; q.y *= 1.12;
+    float body = smin(cone(q, float3(0.17, 0, 0.40), float3(-0.20, 0, 0.41), 0.105, 0.080), cone(q, float3(0.20, 0, 0.42), float3(0.33, 0, 0.56), 0.075, 0.058), 0.05);
+    float3 h = p - float3(0.37, 0, 0.60 + 0.015 * sin(f * 9)); h.y += 0.03 * sin(f * 2.3);
+    body = smin(body, cone(h, float3(-0.01, 0, 0.01), float3(0.05, 0, 0.0), 0.070, 0.055), 0.03);
+    body = smin(body, cone(h, float3(0.06, 0, -0.015), float3(0.145, 0, -0.03), 0.040, 0.028), 0.02);
+    nearer(d, length(h - float3(0.172, 0, -0.020)) - 0.015, 3);
+    float3 e = h; e.y = abs(e.y);
+    body = min(body, frac(Who.style * 5) < 0.5 ? cone(e, float3(-0.02, 0.045, 0.05), float3(-0.03, 0.058, 0.115), 0.028, 0.008) : cone(e, float3(-0.02, 0.060, 0.045), float3(-0.01, 0.085, -0.055), 0.022, 0.026));
+    body = min(body, cone(p, float3(-0.27, 0, 0.44), float3(-0.40, 0.07 * sin(f * 11 + 3 * Who.phase), 0.60), 0.030, 0.014));
+    [unroll] for (int k = 0; k < 4; k++)
     {
-        float a = Away[l];
-        if (metres < a * 0.9) break;
-        float k = saturate(flakes(p, a, t, l, px)) * smoothstep(a * 0.9, a * 1.05, metres);
-        c = lerp(c, flake * lerp(1.25, 0.95, l / 8.0), k * lerp(0.50, 0.92, saturate(l / 3.0)));
+        float side = k & 1 ? -1 : 1, front = k < 2 ? 1 : 0, c = frac(f + (k == 1 || k == 2 ? 0.5 : 0));
+        float x = c < 0.55 ? lerp(0.13, -0.13, c / 0.55) : lerp(-0.13, 0.13, smoothstep(0.55, 1, c)), z = c < 0.55 ? 0 : 0.07 * sin(PI * (c - 0.55) / 0.45);
+        float3 a = float3(front ? 0.17 : -0.20, side * 0.062, 0.37), b = float3(a.x + x * g + (front ? 0 : -0.02), side * 0.060, 0.035 + z * g - up);
+        float3 n = bent(a, b, 0.18, 0.18, float3(front ? -1 : 1, 0, 0));
+        body = smin(body, min(cone(p, a, n, 0.050, 0.030), cone(p, n, b, 0.028, 0.021)), 0.02);
+        body = min(body, cone(p, b, b + float3(0.03, 0, -0.01), 0.024, 0.022));
+    }
+    nearer(d, body, 0);
+    nearer(d, length(float2(dot(p - float3(0.27, 0, 0.50), normalize(float3(0.13, 0, 0.14))), length(cross(p - float3(0.27, 0, 0.50), normalize(float3(0.13, 0, 0.14)))) - 0.068)) - 0.012, 4);
+    return d;
+}
+
+/// The upper part of a duck that swims.
+float2 duck(float3 p)
+{
+    float2 d = float2(9, 0);
+    p.z -= 0.012 * sin(Who.phase * 6);
+    float nod = 0.012 * sin(Who.phase * 5);
+    float3 q = p; q.y *= 0.95; q.z *= 1.15;
+    float body = smin(cone(q, float3(0.09, 0, 0.055), float3(-0.10, 0, 0.055), 0.095, 0.075), cone(q, float3(-0.12, 0, 0.075), float3(-0.23, 0, 0.135), 0.05, 0.012), 0.04);
+    nearer(d, body, 0);
+    nearer(d, smin(cone(p, float3(0.14, 0, 0.10), float3(0.165 + nod, 0, 0.21), 0.040, 0.033), length(p - float3(0.180 + nod, 0, 0.245)) - 0.046, 0.02), Who.style < 0.1 ? 11 : 0);
+    nearer(d, rounded(p - float3(0.245 + nod, 0, 0.235), float3(0.036, 0.018, 0.008), 0.006), 12);
+    return d;
+}
+
+float2 map(float3 p) { return Who.kind < 2.5 ? person(p) : Who.kind < 3.5 ? dog(p) : duck(p); }
+
+/// Follows a ray to them, and in ice then the one that it throws back. How far, what it met, how near it came in pixels, and whether that was in the ice.
+/// One loop for both, and one for all looks at the surface: each place that asks map() makes the program larger, and slower to start.
+float4 follow(float3 from, float3 to, float start, float stop, float cone2, bool ice)
+{
+    float s = start, best = 9, at = start, what = 0; bool back = false;
+    [loop] for (int k = 0; k < 64; k++)
+    {
+        float2 d = map(from + to * s);
+        float q = d.x / (cone2 * s);
+        if (q < best) { best = q; at = s; what = d.y; }
+        if (q < 0.25) break;
+        s += d.x * 0.92;
+        if (s > stop)
+        {
+            if (back || !ice || best < 0.9) break;
+            back = true; from.z = -from.z; to.z = -to.z; s = start; stop += 0.2; best = 9;
+        }
+    }
+    return float4(at, what, best, back ? 1 : 0);
+}
+
+static const float3 LampsAt[17] = { float3(-5.4, 52, 3.7), float3(-5.8, 63, 3.7), float3(3.2, 57.2, 3.7), float3(3.4, 69, 3.7), float3(22.2, 58.4, 3.7), float3(21.4, 68, 3.7), float3(-1, 79, 3.7), float3(5.2, 79.5, 3.7), float3(-3.8, 91, 3.9),
+    float3(24.5, 49, 3.7), float3(-11.5, 57, 3.7), float3(5.2, 63.4, 2.1), float3(7.6, 68, 2.1), float3(20, 65.6, 2.1), float3(23.2, 62.6, 2.1), float3(-9.5, 62.2, 2.1), float3(0.5, 101, 4) };
+
+/// Colours of coats, caps and bags.
+float3 Coat(float u)
+{
+    static const float3 All2[9] = { float3(0.42, 0.030, 0.025), float3(0.030, 0.060, 0.170), float3(0.55, 0.26, 0.035), float3(0.040, 0.150, 0.060), float3(0.46, 0.34, 0.20), float3(0.22, 0.025, 0.070), float3(0.020, 0.170, 0.190), float3(0.62, 0.56, 0.48), float3(0.09, 0.05, 0.16) };
+    return All2[(int)(u * 8.99)];
+}
+
+/// What the weather and the day make them wear.
+void clothes(int kind)
+{
+    Cold = Day == 4 || Day == 5 || Day == 6 || Day == 10 || Day == 11 ? 0 : 1;
+    Skirt = frac(Who.style * 3.7) > 0.55 && kind != 2 && Child < 0.5 ? 1 : 0;
+}
+
+/// How somebody stands is worked out once for each of them and not for each pixel, and so is where the lamps are. Round: how far they reach from their middle.
+struct Quad
+{
+    float4 at : SV_Position; nointerpolation uint who : WHO; nointerpolation float round : ROUND; nointerpolation float3 lamp : LAMP; nointerpolation float2 nod : NOD;
+    nointerpolation float3 body[3] : BODY; nointerpolation float3 legs[8] : LEGS; nointerpolation float3 arms[6] : ARMS;
+};
+Quad Place(uint i : SV_VertexID, uint who : SV_InstanceID)
+{
+    dress();
+    One o = Ones[who];
+    Quad q = (Quad)0; q.who = who;
+    int kind = (int)(o.kind + 0.5);
+    float reach = kind == 3 ? 0.62 : 0.75;
+    [branch] if (kind < 3)
+    {
+        Who = o; Child = o.size < 0.8 ? 1 : 0; clothes(kind);
+        stand();
+        q.body[0] = Pelvis; q.body[1] = Chest; q.body[2] = Head; q.nod = Nod;
+        reach = 0.30;
+        [unroll] for (int m = 0; m < 2; m++)
+        {
+            q.legs[m] = Hip[m]; q.legs[2 + m] = Knee[m]; q.legs[4 + m] = Foot[m]; q.legs[6 + m] = Toe[m];
+            q.arms[m] = Shoulder[m]; q.arms[2 + m] = Elbow[m]; q.arms[4 + m] = Hand[m];
+            reach = max(reach, max(max(length(Toe[m].xy) + 0.12, length(Foot[m].xy) + 0.16), max(length(Hand[m].xy) + (m == 1 && kind == 0 ? 0.17 : 0.11), length(Elbow[m].xy) + 0.09)));
+        }
+        reach = max(reach, length(Head.xy) + 0.30);
+    }
+    q.round = reach;
+    [branch] if (kind < 4 || kind == 5)
+    {
+        float3 lamp = 0, here = o.at + float3(0, 0, 1) * o.size; float all = 1e-4;
+        [loop] for (int l = 0; l < 17; l++) { float3 d = LampsAt[l] - here; float w = dot(d, d), k2 = 1 / (w * w + 2); lamp += d / sqrt(w) * k2; all += k2; }
+        q.lamp = lamp / all;
+    }
+    float3 b = kind == 3 ? float3(0.62, 0.62, 0.85) * o.size : kind == 4 ? float3(5, 5, 9) : kind == 5 ? float3(0.75, 0.75, 0.6) : kind == 6 ? float3(1.2, 1.2, 1.0) : float3(reach, reach, 2.0) * o.size;
+    float low = kind == 2 ? -b.z : kind == 4 ? -5 : kind == 5 ? -0.5 : kind == 6 ? -1 : -0.12;
+    float2 from = 9, to = -9;
+    [unroll] for (int k = 0; k < 8; k++)
+    {
+        float3 s = seenAt(o.at + float3(k & 1 ? b.x : -b.x, k & 2 ? b.y : -b.y, k & 4 ? b.z : low));
+        from = min(from, s.xy); to = max(to, s.xy);
+    }
+    if (kind < 4)
+    {
+        // Their shadow on the ground.
+        float3 sun, tone; float fill; sunny(sun, tone, fill);
+        float3 s = seenAt(o.at - float3(sun.xy / max(sun.z, 0.3), 0) * 1.8 * o.size);
+        from = min(from, s.xy - 0.012); to = max(to, s.xy + 0.012);
+    }
+    float2 way = moved(length(o.at - EyeAt), swayed(Time.x));
+    float2 a = unframed(from - way) - 2 * Size.zw, z = unframed(to - way) + 2 * Size.zw;
+    static const float2 Corners[6] = { float2(0, 0), float2(1, 0), float2(0, 1), float2(0, 1), float2(1, 0), float2(1, 1) };
+    float2 uv = lerp(a, z, Corners[i]);
+    if (z.x < 0 || a.x > 1 || o.solid <= 0) uv = -1;
+    q.at = float4(uv * float2(2, -2) + float2(-1, 1), 0, 1);
+    return q;
+}
+
+/// The rope of the cable car and one of its cabins.
+float4 cabin(One o, float2 at, float px, float3 around)
+{
+    static const float3 A = float3(75, 260, 23), B = float3(481, 1200, 156); // As in TownLife.cs.
+    float away = length(o.at - EyeAt), dot2 = px * away * View; // A pixel in metres there.
+    float3 c = seenAt(o.at); float2 q = (at - c.xy) * c.z * View; q.y = -q.y;
+    q = mul(turn(0.035 * sin(o.phase * 0.9)), q - float2(0, 4)) + float2(0, 4);
+    float shell = box(q - float2(0, -0.9), float2(1.35, 0.95)) - 0.35, k = inside(shell, dot2);
+    float hanger = min(seg(q, float2(0, 0.3), float2(0, 4.0)) - 0.10, box(q - float2(0, 4), float2(0.7, 0.10)));
+    float glass = inside(max(abs(q.y + 0.55) - 0.55, max(abs(q.x) - 1.35, 0.07 - abs(abs(q.x) - 0.5))), dot2);
+    float3 sun, tone; float fill; sunny(sun, tone, fill);
+    float3 sky = lerp(Low, Top, 0.4) * fill;
+    float3 paint = (o.style < 0.5 ? float3(0.50, 0.03, 0.02) : float3(0.62, 0.40, 0.05)) * (sky * 1.2 + tone * 0.8 * saturate(0.5 - 0.5 * sun.y));
+    float people = smoothstep(0.02, -0.05, min(length((q - float2(-0.7, -0.75)) * float2(1, 0.8)) - 0.28, length((q - float2(0.35, -0.7)) * float2(1, 0.8)) - 0.30));
+    float3 lit = Light ? sky * 0.6 : float3(1.5, 0.78, 0.28) * (1 - 0.6 * people);
+    float3 col = lerp(paint, lit, glass);
+    float cover = max(k, inside(hanger, dot2));
+    if (k < 0.5) col = lerp(0.03 * sky, col, k);
+    // Its light in the snowy air.
+    return float4(col * cover + (Light ? 0 : float3(1.0, 0.5, 0.16) * 0.085 * exp(-length(q + float2(0, 0.6)) * 0.55)), cover);
+}
+
+float4 Thing(Quad v) : SV_Target
+{
+    dress();
+    One o = Ones[v.who]; Who = o;
+    int kind = (int)(o.kind + 0.5);
+    float t = Time.x, clear = Time.w, px;
+    float2 uv0 = v.at.xy * Size.zw, p = framed(uv0, px), sway = swayed(t);
+    float middle = length(o.at - EyeAt);
+    float2 at = p + moved(middle, sway);
+    // What the picture has here, and how far away that is.
+    float2 there = p;
+    [unroll] for (int k = 0; k < 3; k++) there = p + sway * (WarmLit.SampleLevel(Clamp, spot(there), 0).a - 0.45);
+    float2 uv = spot(there);
+    float near = WarmLit.SampleLevel(Clamp, uv, 0).a, some = SkyLit.SampleLevel(Clamp, uv, 0).a;
+    float metres = some > 0.5 ? 36 / max(near, 1e-3) : 9000;
+    float3 around = light(Glowing.SampleLevel(Clamp, uv, 0).rgb) * Lamps + light(Shining.SampleLevel(Clamp, uv, 0).rgb).x * Tone[0] * (Fires ? 0 : 1);
+
+    [branch] if (kind == 4)
+    {
+        float4 c = cabin(o, at, px, around);
+        c *= smoothstep(0.76, 0.84, metres / middle) * o.solid;
+        float haze = 0.42 * smoothstep(200, 1200, middle);
+        c.rgb = lerp(c.rgb, Low * c.a, haze) + around * 0.21 * c.a;
+        [branch] if (max(c.a, c.r) < 0.004) discard;
+        float3 on = taken(c.rgb / max(c.a, 0.02), uv0, v.at.xy, clear).rgb;
+        return c.a > 0.02 ? float4(on * c.a, c.a) : float4(taken(c.rgb, uv0, v.at.xy, clear).rgb, 0);
+    }
+    [branch] if (kind == 6)
+    {
+        float3 c = seenAt(o.at); float2 q = (at - c.xy) * c.z * View; q.y = -q.y; if (abs(o.heading) > 1) q.x = -q.x;
+        // Seen from the side and a bit from below: both wings go up and down, and glide now and then.
+        float beat = sin(o.phase * 2 * PI) * smoothstep(-0.7, 0.1, sin(o.phase * 0.61 + v.who)), dot2 = px * middle * View;
+        float wing = 9;
+        [unroll] for (int s = 0; s < 2; s++) { float2 tip = float2(-0.16 - 0.12 * s, 0.62 * beat + 0.12 - 0.10 * s), arm = float2(0.05, 0.34 * beat + 0.10); wing = min(wing, min(seg(q, float2(0.02, 0.03), arm) - 0.075, seg(q, arm, tip) - 0.045)); }
+        float d = min(wing, min(seg(q, float2(-0.30, 0), float2(0.26, 0.03)) - 0.065, seg(q, float2(0.26, 0.04), float2(0.42, 0.05)) - 0.03));
+        float a = inside(d, dot2) * smoothstep(-6, 0, metres - middle);
+        [branch] if (a < 0.004) discard;
+        return float4(taken(lerp(o.coat * 2, Low, 0.35), uv0, v.at.xy, clear).rgb * a, a);
     }
 
-    // ---- As a camera sees it ----
-    float2 o = v.uv - 0.5;
-    c *= 1 - 0.60 * dot(o, o);
-    c *= lerp(1.12, 1.55, clear) * Bright2;
-    c = max(0, c - 0.010) * (Day == 13 ? float3(0.99, 1.02, 0.95) : float3(1.02, 1.0, 0.98)); // Dark places are dark.
-    // Bright light keeps its colour longer than with a curve for each part of it.
-    float most = max(c.r, max(c.g, max(c.b, 1e-4)));
-    c = lerp(film(c), c / most * film(most).x, 0.55);
-    float grey2 = dot(c, float3(0.25, 0.65, 0.10));
-    c = saturate(lerp(grey2, c, 1.08));
-    c = c < 0.0031308 ? c * 12.92 : 1.055 * pow(max(c, 1e-6), 1 / 2.4) - 0.055;
-    // While the page lies over it, bright places are dimmer, so that white words stay readable on them.
-    c *= lerp(lerp(1, 0.70, smoothstep(0.30, 0.90, dot(c, float3(0.3, 0.59, 0.11)))), 1, clear);
-    float n = frac(52.9829189 * frac(dot(v.at.xy, float2(0.06711056, 0.00583715))));
-    return float4(saturate(c + (n - 0.5) / 255), 1);
+    Child = kind != 3 && o.size < 0.8 ? 1 : 0;
+    clothes(kind);
+    // Nothing of it shows where something stands nearer. What the ice throws back does: it is seen where the ice is nearer.
+    [branch] if (kind != 2 && metres < middle - 3.2) discard;
+    float3 to = lookAt(at), sun, tone; float fill; sunny(sun, tone, fill);
+    if (kind < 3)
+    {
+        Pelvis = v.body[0]; Chest = v.body[1]; Head = v.body[2]; Nod = v.nod;
+        [unroll] for (int m = 0; m < 2; m++) { Hip[m] = v.legs[m]; Knee[m] = v.legs[2 + m]; Foot[m] = v.legs[4 + m]; Toe[m] = v.legs[6 + m]; Shoulder[m] = v.arms[m]; Elbow[m] = v.arms[2 + m]; Hand[m] = v.arms[4 + m]; }
+    }
+    // To where they are: ahead of them is x, and one is as tall as they are.
+    float2 h; sincos(o.heading, h.x, h.y);
+    float3 e = (EyeAt - o.at) / o.size, r = to;
+    e.xy = float2(e.x * h.y + e.y * h.x, e.y * h.y - e.x * h.x); r.xy = float2(r.x * h.y + r.y * h.x, r.y * h.y - r.x * h.x);
+    float cone2 = px * View * 1.0;
+    // The ray crosses a post around them that is as thick as they reach, or it never comes near.
+    float flat = length(r.xy), mid = -dot(e.xy, r.xy) / (flat * flat), aside = abs(e.x * r.y - e.y * r.x) / flat, wide1 = v.round + cone2 * mid;
+    float4 hit = float4(mid, 0, 9, 0);
+    [branch] if (aside < wide1)
+    {
+        float half1 = sqrt(wide1 * wide1 - aside * aside) / flat, start = mid - half1, stop = mid + half1;
+        // And only between its top and the ground.
+        float top = kind < 3 ? 2.02 : 0.95, falls = min(r.z, -1e-4);
+        if (kind != 2) stop = min(stop, (-0.12 - e.z) / falls);
+        start = max(start, (top - e.z) / falls);
+        [branch] if (start < stop) hit = follow(e, r, start, stop, cone2, kind == 2);
+    }
+    bool mirrored = hit.w > 0.5;
+    float s = hit.x, cover = saturate(hit.z < 0.25 ? 1 : 0.9 - hit.z), cast = mirrored ? cover : 0; // The last bit of an edge.
+    float3 from = mirrored ? float3(e.xy, -e.z) : e, way = mirrored ? float3(r.xy, -r.z) : r;
+    if (mirrored) cover = 0;
+
+    // The ground around their feet: shadows on it, and in ice the skater upside down.
+    float floor2 = -e.z / min(r.z, -1e-4); float3 g = e + r * floor2;
+    float shade = 0;
+    float3 ls = float3(sun.x * h.y + sun.y * h.x, sun.y * h.y - sun.x * h.x, sun.z);
+    float3 wide = kind == 3 ? float3(0.34, 0.10, 0.5) : float3(0.16, 0.17, 1.6);
+    if (kind != 5)
+    {
+        shade = 0.55 * exp(-dot(g.xy / (wide.xy * 1.35), g.xy / (wide.xy * 1.35)));
+        float2 l = -ls.xy / max(ls.z, 0.3) * wide.z, a = g.xy, n = l * saturate(dot(a, l) / dot(l, l));
+        float len = length(n) / max(length(l), 1e-3);
+        shade = max(shade, (Light ? 0.62 : 0.26) * smoothstep(1.35, 0.25, length(a - n) / (0.17 + 0.05 * len)) * (1 - 0.55 * len));
+    }
+    float away = mirrored || cover <= 0 ? floor2 * o.size : s * o.size;
+    // Whoever sells stands behind the counter.
+    float front = smoothstep(-1.5, -0.8, metres - away) * o.solid;
+    if (kind == 1 && o.gait > 0.5) front *= smoothstep(-0.5, 0.5, ((e + r * s).z - 1.0) / (cone2 * s));
+    [branch] if (front <= 0) discard;
+    [branch] if (cover <= 0 && cast <= 0)
+    {
+        float a = saturate(shade) * front * (kind == 5 ? 0 : 1) * smoothstep(3.0, 1.0, abs(metres - away));
+        [branch] if (a < 0.004) discard;
+        return float4(0, 0, 0, a);
+    }
+
+    // ---- What it looks like there ----
+    float3 at3 = from + way * s;
+    static const float2 K = float2(1, -1);
+    float eps = max(0.004, cone2 * s * 0.7);
+    float3 n = 0; float open = 1;
+    [loop] for (int f = 0; f < 5; f++)
+    {
+        float3 k3 = f == 0 ? K.xyy : f == 1 ? K.yyx : f == 2 ? K.yxy : K.xxx;
+        if (f == 4) n = normalize(n);
+        float d = map(at3 + (f == 4 ? n * 0.10 : k3 * eps)).x;
+        if (f == 4) open = saturate(0.35 + 0.65 * d / 0.10); else n += k3 * d; // Folds and creases are darker.
+    }
+    float3 paint = o.coat * 0.92 + 0.012; int m = (int)(hit.y + 0.5);
+    float3 second = Coat(frac(o.style * 23.7)), skin = lerp(float3(0.80, 0.52, 0.40), float3(0.16, 0.085, 0.055), pow(frac(o.style * 31.3), 1.8));
+    if (kind == 3) { paint *= 0.75 + 0.5 * noise(at3 * 9 + o.style * 40); if (m == 4) paint = float3(0.55, 0.03, 0.02); if (m == 3) paint = 0.01; }
+    else if (m == 1) paint = o.legs; else if (m == 2) paint = skin; else if (m == 3) paint = o.legs * 0.35 + float3(0.030, 0.018, 0.010); else if (m == 4) paint = second;
+    else if (m == 5) paint = Day == 7 ? 0.012 : Day == 4 ? float3(0.02, 0.22, 0.06) : Cold > 0.5 ? Coat(frac(o.style * 23.7 + 0.31)) : float3(0.62, 0.48, 0.27);
+    else if (m == 6) paint = lerp(float3(0.035, 0.020, 0.012), float3(0.42, 0.26, 0.10), pow(frac(o.style * 17.9), 2.5));
+    else if (m == 7) paint = kind == 2 && at3.z < 0.2 ? 0.5 : 0.62; else if (m == 8) paint = Coat(frac(o.style * 41.1)) * 0.8 + 0.03; else if (m == 9) paint = 0.72; else if (m == 10) paint = float3(0.52, 0.016, 0.014);
+    else if (m == 13) paint = skin * 0.22; else if (m == 11) paint = float3(0.015, 0.11, 0.050); else if (m == 12) paint = float3(0.62, 0.34, 0.03);
+    if (kind == 0 && m == 0 && Cold > 0.5) paint *= 0.92 + 0.16 * step(0.012, abs(at3.y)) * step(0, at3.x);
+
+    // The light of the town at their feet was worked out with it. Snow gives nearly all of it back, grass and stones only some.
+    float3 foot = 0; float count = 1e-3;
+    [unroll] for (int a = 0; a < 5; a++)
+    {
+        float2 f = spot(seenAt(o.at + float3((a - 2) * 0.35, a & 1 ? 0.5 : -0.5, 0)).xy);
+        float4 w = WarmLit.SampleLevel(Clamp, f, 0); float ok = smoothstep(4, 1.5, abs(36 / max(w.a, 1e-3) - middle));
+        float4 b = BulbLit.SampleLevel(Clamp, f, 0); b = float4(light(b.rgb), light1(b.a));
+        foot += ok * (light(w.rgb) * Lamps + (b.w * Tone[3] + (Fires ? 0 : b.x * Tone[0] + b.y * Tone[1] + b.z * Tone[2])) * lerp(1, Lamps, 0.6)); count += ok;
+    }
+    bool snowy = Air == 0;
+    foot = foot / count * (snowy ? 1.15 : 5.0);
+    float3 lamp = v.lamp; lamp.xy = float2(lamp.x * h.y + lamp.y * h.x, lamp.y * h.y - lamp.x * h.x);
+    float3 day = SkyLit.SampleLevel(Clamp, spot(seenAt(o.at + float3(0, -0.4, 0)).xy), 0).rgb;
+    float3 sky = lerp(lerp(Low, Top, 0.45), Low * (snowy ? 0.85 : 0.35), 0.5 - 0.5 * n.z) * fill;
+    // How much sun gets to where they stand.
+    float3 ground2 = light(day), dark = lerp(Low, Top, 0.4) * fill * (snowy ? 0.8 : 0.12);
+    float sunlit = smoothstep(0.1, 0.8, (dot(ground2, 0.333) - dot(dark, 0.333)) / max(dot(tone, 0.333) * sun.z * (snowy ? 0.8 : 0.12), 1e-4));
+    float3 c = paint * (sky * open + tone * saturate(dot(n, ls)) * lerp(0.25, 1, sunlit) * 1.1 + foot * (0.34 + 2.1 * saturate(dot(n, lamp) * 0.8 + 0.2)) * lerp(0.7, 1, open));
+    // Wool and fur are bright at their edges, against the light.
+    float rim = pow(saturate(1 + dot(n, way)), 3);
+    c += paint * rim * (sky * 0.9 + foot * 0.8 + tone * 0.5 * saturate(dot(way, ls)));
+    if (m == 9 && kind == 1) c += 0;
+    float a2 = (mirrored ? cast * 0.42 * smoothstep(0.35, 0.6, Marks.SampleLevel(Clamp, uv, 0).g) * (0.7 + 0.3 * noise(p * float2(300, 90))) : cover) * front;
+    [branch] if (a2 < 0.004) discard;
+    // The breath of somebody in the cold.
+    c += around * 0.21;
+    float3 flash = 0;
+    c = between(c, p, middle, t, px, around, flash);
+    return float4(taken(c, uv0, v.at.xy, clear).rgb * a2, a2);
 }

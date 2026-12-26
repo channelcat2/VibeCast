@@ -113,20 +113,82 @@ public sealed class Catalog
         return task.WaitAsync(ct);
     }
 
-    private async Task<List<CatalogTitle>> Fetch(string words)
+    private Task<List<CatalogTitle>> Fetch(string words) => Fetch(words, words, null);
+    private async Task<List<CatalogTitle>> Fetch(string? words, string? relevant, object? on)
     {
-        var body = JsonSerializer.Serialize(new Dictionary<string, object>
+        var body = JsonSerializer.Serialize(on ?? new Dictionary<string, object>
         {
             ["operationName"] = "Search",
-            ["variables"] = new Dictionary<string, object> { ["q"] = words, ["country"] = Country, ["language"] = Language, ["first"] = 16 },
+            ["variables"] = new Dictionary<string, object> { ["q"] = words!, ["country"] = Country, ["language"] = Language, ["first"] = 16 },
             ["query"] = Query,
         });
         using var content = new StringContent(body, Encoding.UTF8, "application/json");
         using var r = await Http.PostAsync(Api, content).ConfigureAwait(false);
         r.EnsureSuccessStatusCode();
         using var doc = JsonDocument.Parse(await r.Content.ReadAsStreamAsync().ConfigureAwait(false));
-        return Relevant(words, Parse(doc.RootElement));
+        return relevant is null ? Parse(doc.RootElement) : Relevant(relevant, Parse(doc.RootElement));
     }
+
+    /// <summary>The most watched films and series that come with a subscription to a service here.</summary>
+    /// <param name="service">Its short name in the catalogue, such as "nfx", see <see cref="PrizeSources.Services"/>.</param>
+    /// <param name="kind">"MOVIE", "SHOW" or null for both.</param>
+    public async Task<List<CatalogTitle>> OnAsync(string service, IReadOnlyList<string> genres, int? from, int? to, string? kind, int page, CancellationToken ct = default)
+    {
+        // A name that the catalogue doesn't have in this country would bring everything there is.
+        if (!(await Packages(ct).ConfigureAwait(false)).Contains(service)) return [];
+        const int many = 40; // As one page of its website shows, for one selection of prizes. Its lists are never collected.
+        var key = $"on|{service}|{string.Join(',', genres)}|{from}|{to}|{kind}|{page}";
+        Task<List<CatalogTitle>> task;
+        lock (_known)
+        {
+            if (!_known.TryGetValue(key, out var k) || k.Titles.IsFaulted || k.Titles.IsCanceled || DateTime.UtcNow - k.At > Keep)
+            {
+                if (_known.Count > 200) _known.Clear();
+                var filter = new Dictionary<string, object> { ["packages"] = new[] { service }, ["monetizationTypes"] = new[] { "FLATRATE", "FREE", "ADS" }, ["objectTypes"] = kind is null ? new[] { "MOVIE", "SHOW" } : [kind] };
+                if (genres.Count > 0) filter["genres"] = genres;
+                if (from is not null || to is not null) filter["releaseYear"] = new Dictionary<string, int?> { ["min"] = from, ["max"] = to };
+                k = (DateTime.UtcNow, Fetch(null, null, new Dictionary<string, object>
+                {
+                    ["operationName"] = "On",
+                    ["variables"] = new Dictionary<string, object> { ["country"] = Country, ["language"] = Language, ["first"] = many, ["offset"] = page * many, ["filter"] = filter },
+                    ["query"] = OnQuery,
+                }));
+                _known[key] = k;
+            }
+            task = k.Titles;
+        }
+        return await task.WaitAsync(ct).ConfigureAwait(false);
+    }
+
+    private Task<HashSet<string>>? _packages;
+    /// <summary>The short names of the services there are in this country.</summary>
+    private Task<HashSet<string>> Packages(CancellationToken ct)
+    {
+        lock (_known)
+        {
+            if (_packages is null || _packages.IsFaulted || _packages.IsCanceled) _packages = Read();
+            return _packages.WaitAsync(ct);
+        }
+        async Task<HashSet<string>> Read()
+        {
+            using var content = new StringContent(JsonSerializer.Serialize(new { query = "query Packages($country: Country!) { packages(country: $country, platform: WEB) { shortName } }", variables = new { country = Country } }), Encoding.UTF8, "application/json");
+            using var r = await Http.PostAsync(Api, content).ConfigureAwait(false);
+            r.EnsureSuccessStatusCode();
+            using var doc = JsonDocument.Parse(await r.Content.ReadAsStreamAsync().ConfigureAwait(false));
+            return doc.RootElement.TryGetProperty("data", out var data) && data.TryGetProperty("packages", out var all) && all.ValueKind == JsonValueKind.Array ? [.. all.EnumerateArray().Select(p => Str(p, "shortName")).OfType<string>()] : [];
+        }
+    }
+
+    private const string OnQuery = """
+        query On($country: Country!, $language: Language!, $first: Int!, $offset: Int, $filter: TitleFilter) {
+          popularTitles(country: $country, first: $first, offset: $offset, filter: $filter) {
+            edges { node {
+              id objectType
+              content(country: $country, language: $language) { title originalReleaseYear externalIds { tmdbId } }
+            } }
+          }
+        }
+        """;
 
     /// <summary>The best few, and after them only titles that have one of the words in their name. JustWatch fills up with whatever is popular.</summary>
     public static List<CatalogTitle> Relevant(string words, List<CatalogTitle> titles)

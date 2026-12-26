@@ -41,9 +41,9 @@ public class ThemePictureTests
     {
         var parts = Worn()[theme];
         Assert.Equal(parts.Order(), Directory.GetFiles(Themes(), theme + "-*.jpg").Select(f => Path.GetFileNameWithoutExtension(f)[(theme.Length + 1)..]).Order());
-        // Its program reads them from t1 on, one after the other, and there is room for six.
+        // Its program reads them from t1 on, one after the other, and there is room for seven.
         var read = Regex.Matches(File.ReadAllText(Path.Combine(Themes(), theme + ".hlsl")), @"Texture2D<float4> \w+ : register\(t(\d)\)").Select(m => int.Parse(m.Groups[1].Value)).ToList();
         Assert.Equal(Enumerable.Range(1, read.Count), read);
-        Assert.InRange(read.Count, 1, 6);
+        Assert.InRange(read.Count, 1, 7);
     }
 }

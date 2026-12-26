@@ -173,21 +173,23 @@
       "id": "retro",
       "versions": [
         {
-          "version": "1.90.0",
+          "version": "1.91.0",
           "api": 29,
-          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.90.0/retro-1.90.0.zip",
-          "sha256": "f5c056a4cfee0092224273b06168b882b054dfbe438aa15d3d4a4b55b72ce1ce",
-          "size": 163812050,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.91.0/retro-1.91.0.zip",
+          "sha256": "8ee689470a9e94d83cec38033b89f9f612e05d32f373e92896eced8287b4a4a2",
+          "size": 164207052,
           "requires": {
             "filters": "1.2.2"
           },
           "changes": [
-            "Game room: boxes, cartridges, discs and lids sound softer and more natural when they move"
+            "The menu while you play is regrouped: Save, load, reset; Filters for picture and sound; Players with the controllers and the party; Manual & guide",
+            "Game guides: opens StrategyWiki inside VibeCast, or a guide of your own beside the game",
+            "Manuals and game guides open at the page you last read, for each game and profile"
           ],
           "small": {
-            "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.90.0/retro-1.90.0-update.zip",
-            "sha256": "771d8a8d662e7f33a18758d38c34a21e2e43c823ff4574d8ea7ed872098f1390",
-            "size": 19639900,
+            "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.91.0/retro-1.91.0-update.zip",
+            "sha256": "dc2dcd87e6e077485cb6fc367e0aeee5f72be2db34ed5ba9925b3650afbc8169",
+            "size": 20034902,
             "parts": [
               {
                 "path": "blastem_libretro.dll",
@@ -324,6 +326,19 @@
               }
             ]
           }
+        },
+        {
+          "version": "1.90.0",
+          "api": 29,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.90.0/retro-1.90.0.zip",
+          "sha256": "f5c056a4cfee0092224273b06168b882b054dfbe438aa15d3d4a4b55b72ce1ce",
+          "size": 163812050,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "Game room: boxes, cartridges, discs and lids sound softer and more natural when they move"
+          ]
         },
         {
           "version": "1.89.0",
@@ -2480,19 +2495,20 @@
       "id": "assistant",
       "versions": [
         {
-          "version": "0.10.0",
-          "api": 37,
-          "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.10.0/assistant-0.10.0.zip",
-          "sha256": "91242fc51b3ed3d0c1d1ee2b28987edb20c395aca3a67e586b95b1305111cd75",
-          "size": 21705445,
+          "version": "0.11.0",
+          "api": 39,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.11.0/assistant-0.11.0.zip",
+          "sha256": "41519b478e8a6b33d807c25c194836bc65a824ef1e265262973c5e532ab85201",
+          "size": 21712237,
           "requires": {},
           "changes": [
-            "Names films and series for the card packs and games of Play for it in Discover, after what you ask for"
+            "Play for it: works out what you mean when you make a pack, and names films, series and games that fit",
+            "Play for it: writes the searches for YouTube and checks which videos fit before they become prizes"
           ],
           "small": {
-            "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.10.0/assistant-0.10.0-update.zip",
-            "sha256": "2d942ea61d0780817f56e21a984faf8e0b7bfd403e701f12a44f2792c4d4a2f0",
-            "size": 1245731,
+            "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.11.0/assistant-0.11.0-update.zip",
+            "sha256": "8ef69ec3d2a1084c63c45dd297b0c60ec0a1714224829ff8e75184fd9393e355",
+            "size": 1252523,
             "parts": [
               {
                 "path": "Anthropic.dll",
@@ -2531,6 +2547,17 @@
               }
             ]
           }
+        },
+        {
+          "version": "0.10.0",
+          "api": 37,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.10.0/assistant-0.10.0.zip",
+          "sha256": "91242fc51b3ed3d0c1d1ee2b28987edb20c395aca3a67e586b95b1305111cd75",
+          "size": 21705445,
+          "requires": {},
+          "changes": [
+            "Names films and series for the card packs and games of Play for it in Discover, after what you ask for"
+          ]
         },
         {
           "version": "0.9.0",

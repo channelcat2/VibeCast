@@ -56,7 +56,15 @@ public sealed partial class MainWindow : Window, IShell
     private List<News> _brought = []; // What the update that was just put in brought, until it has been shown.
     private readonly System.Windows.Threading.DispatcherTimer _noticeTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     private string? _noticed;
-    private long _lastInput;
+    private long _lastInput
+    {
+        get;
+        set
+        {
+            field = value;
+            if (!_closing) FirstMove.Press((_atHome || PagesVisible) && !_web.Active && !InGame && !_opening.Arriving && !Saver.On, () => $"on the screen: {Taker}{(ThemeView.Moving ? ", a theme moved" : "")}{(Preview.Playing ? ", a preview played" : "")}");
+        }
+    }
     private bool _restart;
     private CancellationTokenSource _connecting = new();
 
@@ -743,6 +751,9 @@ public sealed partial class MainWindow : Window, IShell
         yield return new("Accounts", () => OwnSettings("Accounts"), Then.Leave) { Icon = MenuIcons.Person, Help = $"Sign out of {app.Name} and other services. Opens on the home page." };
     }
 
+    /// <summary>One of the Plex pages is on.</summary>
+    private bool InPlex => Shows && !_atHome && Page is not FollowScreen && _plugin is null && _tabs.Count > 0 && _connected;
+
     /// <summary>On the home page and the Plex pages.</summary>
     private IEnumerable<MenuItem> PageItems()
     {
@@ -755,9 +766,19 @@ public sealed partial class MainWindow : Window, IShell
         if (Page is CableScreen cable) foreach (var item in cable.Items()) yield return item;
         foreach (var item in OverGame.Lines) yield return item;
         foreach (var item in PluginLines) yield return item;
-        var plex = !_atHome && Page is not FollowScreen && _plugin is null && _tabs.Count > 0 && _connected;
+        var plex = InPlex;
         if (plex && _people.Count > 1) yield return new(Settings.Viewers.Count > 1 ? "Switch Plex user" : "Switch profile", () => { }) { Icon = MenuIcons.Person, Value = () => _who?.Name ?? "", Help = "Choose who is watching on Plex.", Sub = () => PlexPeople(null) };
         if (plex) yield return new("Plex home", _tabs[0].Chip.Activate) { Icon = MenuIcons.Home, Help = "Continue watching and new titles." };
+        if (plex && Page is not PlexManageScreen)
+        {
+            yield return new("Server", () => Open(new PlexManageScreen(this)), Then.Leave) { Icon = SettingsScreen.ServerIcon, Help = "Version, updates and activity of your Plex server." };
+            if (OwnsPlex)
+            {
+                yield return new("Now playing", () => Open(new PlexManageScreen(this, PlexManageScreen.Playing)), Then.Leave) { Icon = MenuIcons.Play, Help = "Who is watching on your server, and in what quality." };
+                yield return new("People", () => Open(new PlexManageScreen(this, PlexManageScreen.People)), Then.Leave) { Icon = MenuIcons.People, Help = "Invite people to your server and choose what they can see." };
+            }
+        }
+        if (plex && Page is not PlexListsScreen) yield return new("Playlists", () => Open(new PlexListsScreen(this)), Then.Leave) { Icon = MenuIcons.Episodes, Help = "Your playlists and the collections of your libraries." };
         if (Page is not AppSettingsScreen)
         {
             if (plex) yield return new("Plex settings", () => Open(new AppSettingsScreen("Plex settings", new OptionsPage(this, OptionsPage.OfPlex(this), OpenOver)))) { Icon = MenuIcons.Settings, Help = "Playback, subtitles, picture and sound for Plex." };
@@ -1620,13 +1641,14 @@ public sealed partial class MainWindow : Window, IShell
         _whoPage.Close(true);
         _keyboard.Close();
         if (_plugin == app && !_playback.Active) return;
+        var over = _overPage;
         var turn = ++_turn;
         var (crosses, way) = (InApp, InApp ? Hold() : null);
         await StopFor(crosses, turn);
         if (_closing || turn != _turn) { LetGo(way); return; }
         if (!crosses) EndHomeward();
         _ = KeepHome();
-        LeavePlugin();
+        if (over && crosses && _plugin is not null && PageStays) KeepUnder(); else LeavePlugin();
         Screen page;
         try { page = app.Open(); }
         catch (Exception e) when (Plugins.Blame(e)) { GoHome(); _home.ShowMessage($"Can't open {app.Look.Name}", e.Message); return; }
@@ -1714,6 +1736,9 @@ public sealed partial class MainWindow : Window, IShell
         if (_returns) (_returns, _backToPage) = (false, true); // Nobody may leave now.
     }
     private bool _keep, _returns; // For the next SwitchTo.
+    private bool _overPage;
+    /// <summary>What this opens stays over the page in front, also when it is a game of a plugin. Back leads here.</summary>
+    internal async Task<string?> OverPage(Func<Task<string?>> open) { _overPage = true; try { return await open(); } finally { _overPage = false; } }
 
     /// <summary>Closes every page of the plugin's app, so that Plex is as it was.</summary>
     /// <param name="id">Only if it belongs to this plugin, which also stops being on the screen.</param>
@@ -2154,6 +2179,8 @@ public sealed partial class MainWindow : Window, IShell
 
     private PlexUser? _who;
     private List<PlexUser> _people = [];
+    /// <summary>The server in use belongs to whoever is signed in, so they can manage it.</summary>
+    internal bool OwnsPlex { get; private set; }
     private string? Token => Settings.Unprotect(Settings.ProtectedToken)
 #if DEBUG
         ?? (Environment.GetEnvironmentVariable("VIBECAST_SERVER") is null || SignsIn ? null : "dev")
@@ -2176,7 +2203,7 @@ public sealed partial class MainWindow : Window, IShell
 
     private async void WhoIsIt(CancellationToken ct)
     {
-        (_who, _people) = (null, []);
+        (_who, _people, OwnsPlex) = (null, [], false);
         if (Token is not { } token) return;
         try
         {
@@ -2185,6 +2212,8 @@ public sealed partial class MainWindow : Window, IShell
             _who = who;
             var people = await _account.GetHomeUsersAsync(Settings.Unprotect(Settings.ProtectedHomeToken) ?? token, ct);
             if (!ct.IsCancellationRequested) _people = people;
+            var own = await OwnPlexAsync(ct);
+            if (!ct.IsCancellationRequested) OwnsPlex = own is not null;
         }
         catch (Exception e) when (Errors.IsNetwork(e)) { } // The menu still has the rest.
     }
@@ -2288,7 +2317,7 @@ public sealed partial class MainWindow : Window, IShell
             _ = _home.Dismiss();
         }
         Preview.Stop();
-        _stack.Peek().Visibility = Visibility.Collapsed;
+        if (s is PlexManageScreen) HideUnder(_stack.Peek(), _barBox.IsVisible ? _barBox.ActualHeight : 0); else _stack.Peek().Visibility = Visibility.Collapsed;
         _barBox.Visibility = Visibility.Collapsed;
         _stack.Push(s);
         _pages.Children.Add(s);
@@ -2345,6 +2374,32 @@ public sealed partial class MainWindow : Window, IShell
     public void ArrangeHome() => _home.Arrange();
     public void ChooseTheme() { EndHomeward(); _home.ChooseTheme(); }
 
+    /// <summary>Leaves a page in sight until the one over it has faded in, so that they dissolve into each other.</summary>
+    /// <param name="bar">The height of the tabs over it, which go at once. The page stays where it was.</param>
+    private async void HideUnder(Screen page, double bar)
+    {
+        var margin = page.Margin;
+        page.Margin = new Thickness(margin.Left, margin.Top + bar, margin.Right, margin.Bottom);
+        await Task.Delay(280);
+        page.Margin = margin;
+        if (_stack.Count > 0 && _stack.Peek() != page) page.Visibility = Visibility.Collapsed;
+    }
+
+    /// <summary>The picture of a page that was closed fades away over the one it was opened from.</summary>
+    private async void FadeAway(Screen gone)
+    {
+        gone.IsHitTestVisible = false;
+        if (_barBox.Visibility == Visibility.Visible)
+        {
+            gone.Margin = new Thickness(0, -_barBox.ActualHeight, 0, 0); // The tabs are back and move the pages down.
+            Ui.Animate(_barBox, OpacityProperty, 1, 240, 0);
+        }
+        _pages.Children.Add(gone);
+        Ui.Animate(gone, OpacityProperty, 0, 240, 1);
+        await Task.Delay(280);
+        _pages.Children.Remove(gone);
+    }
+
     private void Back()
     {
         if (_stack.Count > 1)
@@ -2372,6 +2427,7 @@ public sealed partial class MainWindow : Window, IShell
             else
             {
                 _stack.Peek().OnShown();
+                if (gone is PlexManageScreen && !_pages.Children.Contains(gone)) FadeAway(gone);
                 if (_stack.Peek() is BoardScreen board) board.Arrive(true);
                 else Appear(_stack.Peek(), 1.03);
             }
@@ -2994,13 +3050,13 @@ public sealed partial class MainWindow : Window, IShell
         note?.Moving();
         var landing = _atHome ? _home.Landing : _stack.Peek() is BoardScreen board ? board.Landing
             : _stack.Peek().Picture is { } p ? (p.Area, (_, _) => null) : null;
+        // Without a place of its own on the home page it goes where its app is.
+        HomePlace? goal = landing is { } own && InSight(own.Area) ? new(own.Area, 10, own.Print) : _atHome && _home.PlexCard is { } card && InSight(card.Area) ? card : null;
         Dissolve? lid = null;
-        if (landing is { } place && InSight(place.Area))
+        if (goal is { } place)
         {
-            var to = place.Area;
-            to.Scale(Dpi, Dpi);
-            to = new Rect(Math.Round(to.X), Math.Round(to.Y), Math.Round(to.Width), Math.Round(to.Height));
-            var there = Glide.In(to, full.Window.Size, shape, 10 * UiScale * Dpi);
+            var to = Dots(place.Area);
+            var there = Glide.In(to, full.Window.Size, shape, place.Corner * UiScale * Dpi);
             VlcEngine.Log(FormattableString.Invariant($"home: into {to} as {there}"));
             glide.Move(full, there, FlyMs);
             var flying = Task.Delay(FlyMs + RestMs);
@@ -3020,12 +3076,6 @@ public sealed partial class MainWindow : Window, IShell
                     await Task.WhenAny(Task.Delay(melt + 20), cut.Task);
                 }
             }
-        }
-        else if (_atHome && _home.PlexCard is { } card && InSight(card.Area))
-        {
-            IntoCard(glide, full, card, shape); // It has no place of its own here, so it goes where its app is.
-            if (!covered) Recede(true, HomeMs);
-            await Task.WhenAny(Task.Delay(HomeMs + 20), cut.Task);
         }
         else
         {

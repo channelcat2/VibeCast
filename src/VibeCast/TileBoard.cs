@@ -22,6 +22,8 @@ public sealed class BoardRow(string? title, TileShape shape, int count, Func<int
     public double Peek { get; init; }
     /// <summary>What one can go on watching, from any service. Each title has the mark of its service, Plex too, and none has a rating.</summary>
     public bool Going { get; init; }
+    /// <summary>On a stage: the posters stay posters in focus, for what has no wide picture.</summary>
+    public bool Stays { get; init; }
     internal int Column;
     internal double ScrollX;
 }
@@ -122,7 +124,7 @@ public sealed class TileBoard : FrameworkElement
     public int Row => _row;
     public int Column => IsEmpty ? 0 : _rows[_row].Column;
     public PlexItem? Selected => IsEmpty || _rows[_row].Count == 0 ? null : _rows[_row][_rows[_row].Column];
-    private bool Opens(BoardRow r) => _stage && r.Shape == TileShape.Poster;
+    private bool Opens(BoardRow r) => _stage && r.Shape == TileShape.Poster && !r.Stays;
 
     /// <summary>Where the picture in focus is once everything has come to rest.</summary>
     public Rect FocusArea
@@ -562,7 +564,7 @@ public sealed class TileBoard : FrameworkElement
             for (var i = first; i <= last; i++)
             {
                 if (_tiles.ContainsKey(i)) continue;
-                var t = _tiles[i] = new Tile(_board, _row.Shape, _size, _row[i], _row.Going);
+                var t = _tiles[i] = new Tile(_board, _row.Shape, _size, _row[i], _row.Going, _board.Opens(_row));
                 t.Visual.Offset = new Vector(_board.Inset + i * step, 0);
                 _strip.Children.Add(t.Visual);
                 if (i == _focus) t.SetFocus(true, animate);
@@ -647,12 +649,12 @@ public sealed class TileBoard : FrameworkElement
         public PlexItem? Item { get; private set; }
         public ContainerVisual Visual { get; } = new();
 
-        public Tile(TileBoard board, TileShape shape, Size size, PlexItem? item, bool going)
+        public Tile(TileBoard board, TileShape shape, Size size, PlexItem? item, bool going, bool opens)
         {
             (_board, _shape, _size, _going) = (board, shape, size, going);
             _scale = new ScaleTransform(1, 1, size.Width / 2, size.Height / 2);
             _picture.Transform = _scale;
-            if (board._stage && shape == TileShape.Poster)
+            if (opens)
             {
                 _window = new RectangleGeometry(new Rect(size), 10, 10);
                 _frame = new RectangleGeometry(Around(new Rect(size)), 13, 13);

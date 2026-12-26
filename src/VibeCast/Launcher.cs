@@ -338,7 +338,7 @@ public sealed partial class Launcher : Grid
     /// in units of the window, and how round that is. Null when it has no place in sight, such as an app that is hidden here.
     /// </summary>
     /// <param name="covered">A picture of the page lies over it until <see cref="Landed"/>. So it is in its place at once, and only has to be drawn.</param>
-    public (Rect Area, double Corner)? Await(WebApp? web, PluginApp? plugin, bool covered = false)
+    public HomePlace? Await(WebApp? web, PluginApp? plugin, bool covered = false)
     {
         if (covered) _theme.Held = true;
         var place = Ready(web, plugin, covered);
@@ -391,9 +391,9 @@ public sealed partial class Launcher : Grid
     private bool _coming; // The page is still on its way, and its rows keep still.
 
     /// <summary>Where a film of Plex goes that has no place of its own on the page.</summary>
-    public (Rect Area, double Corner)? PlexCard => Ready(null, null);
+    public HomePlace? PlexCard => Ready(null, null);
 
-    private (Rect Area, double Corner)? Ready(WebApp? web, PluginApp? plugin, bool covered = false)
+    private HomePlace? Ready(WebApp? web, PluginApp? plugin, bool covered = false)
     {
         PutDown();
         Return();
@@ -407,17 +407,17 @@ public sealed partial class Launcher : Grid
         UpdateLayout();
         if (_sheet is not null || Window.GetWindow(this) is not { } window) return null;
         if (_area == Area.Rows && plugin is not null && _doors.Contains(plugin))
-            return _board is { Selected: { } way } rows && way.Door == plugin.Id && TitleMenus.InWindow(rows, rows.FocusArea) is { } door ? (door, 10) : null;
-        if (_area == Area.Rows && plugin is null && _board is { Selected: { } item } board && (item.Web is { } place ? place.App == web?.Id : web is null) && TitleMenus.InWindow(board, board.FocusArea) is { } tile) return (tile, 10);
+            return _board is { Selected: { } way } rows && way.Door == plugin.Id && TitleMenus.InWindow(rows, rows.FocusArea) is { } door ? new(door, 10, rows.FocusPrint) : null;
+        if (_area == Area.Rows && plugin is null && _board is { Selected: { } item } board && (item.Web is { } place ? place.App == web?.Id : web is null) && TitleMenus.InWindow(board, board.FocusArea) is { } tile) return new(tile, 10, board.FocusPrint);
         if (at < 0) return null;
         var line = LineOf(_cards[at]);
         // It was opened from elsewhere, such as by voice. Its card may still be in sight, and the focus stays where it was.
-        if (_area != Area.Apps || at != _index) return !_topHidden ? (line.Cards.TransformToAncestor(window).TransformBounds(new(Canvas.GetLeft(_cards[at]) + line.Shift - line.Slide.X, 0, CardWidth, CardHeight)), 22) : null;
+        if (_area != Area.Apps || at != _index) return !_topHidden ? new(line.Cards.TransformToAncestor(window).TransformBounds(new(Canvas.GetLeft(_cards[at]) + line.Shift - line.Slide.X, 0, CardWidth, CardHeight)), 22, _cards[at].Print) : null;
         // Where it comes to rest, for the line may still be sliding and the card growing.
         var card = new Rect(Canvas.GetLeft(_cards[at]) + line.Shift - line.Slide.X, 0, CardWidth, CardHeight);
         card.Inflate(CardWidth * (Card.Lit - 1) / 2, CardHeight * (Card.Lit - 1) / 2);
         card.Offset(0, Card.Lift);
-        return (line.Cards.TransformToAncestor(window).TransformBounds(card), 22 * Card.Lit);
+        return new(line.Cards.TransformToAncestor(window).TransformBounds(card), 22 * Card.Lit, _cards[at].Print);
     }
 
     /// <summary>The page comes nearer and lights up, while what was in front of it shrinks or fades.</summary>
@@ -1411,6 +1411,7 @@ public sealed partial class Launcher : Grid
         private readonly TranslateTransform _lift = new(), _rise = new(), _slide = new(), _sheenMove = new(-320, 0), _frontMove = new();
         private readonly Rectangle _dim;
         private readonly Border _ring;
+        private readonly Visual _body, _edge;
         private readonly Canvas _mark;
         private readonly Point _markCentre;
         private readonly TileArt? _art;
@@ -1491,8 +1492,10 @@ public sealed partial class Launcher : Grid
                 RenderTransform = _ringMove, BorderBrush = Light.Brush, BorderThickness = new Thickness(4), CornerRadius = new CornerRadius(29),
                 Margin = new Thickness(-8), Opacity = 0, IsHitTestVisible = false,
             };
+            var rim = new Rectangle { Stroke = edge, StrokeThickness = 1.5, RadiusX = 22, RadiusY = 22, IsHitTestVisible = false };
             Children.Add(body);
-            Children.Add(new Rectangle { Stroke = edge, StrokeThickness = 1.5, RadiusX = 22, RadiusY = 22, IsHitTestVisible = false });
+            Children.Add(rim);
+            (_body, _edge) = (body, rim);
             Children.Add(_ring);
             foreach (var a in new[] { _left, _right }) Children.Add(a);
         }
@@ -1551,6 +1554,21 @@ public sealed partial class Launcher : Grid
         {
             foreach (var i in new[] { _back, _front })
                 if (i.Source is { } s) on.Children.Add(new Image { Source = s, Stretch = Stretch.UniformToFill, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
+        }
+
+        /// <summary>What it looks like now, drawn as large as asked for. Its corners are not cut off.</summary>
+        public ImageSource Print(int width, int height)
+        {
+            var (all, v) = (new Rect(0, 0, CardWidth, CardHeight), new DrawingVisual { Transform = new ScaleTransform(width / CardWidth, height / CardHeight) });
+            using (var dc = v.RenderOpen())
+            {
+                dc.DrawRectangle(Look.Fill(), null, all);
+                foreach (var part in new Visual[] { _body, _edge }) dc.DrawRectangle(new VisualBrush(part) { ViewboxUnits = BrushMappingMode.Absolute, Viewbox = all, Stretch = Stretch.Fill }, null, all);
+            }
+            var print = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+            print.Render(v);
+            print.Freeze();
+            return print;
         }
 
         public Point MarkCentre(Visual within) => _mark.TransformToAncestor(within).Transform(_markCentre);
