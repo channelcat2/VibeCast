@@ -75,6 +75,8 @@ internal sealed partial class FairScreen
     /// <param name="on">Null while the one in front has just been deleted.</param>
     private void TicketChips(PackKind? on)
     {
+        // The light begins anew at the other button, and doesn't keep the width of the one that is gone.
+        _after.Active = false;
         _after.Clear();
         if (on is not null && _own.Any(o => o.Id == on.Id)) _after.Add("Delete ticket", () => Delete(on)).Icon(MenuIcons.Trash);
         if (_deleted is not null) _after.Add("Undo", Undelete).Icon(MenuIcons.Restart);
@@ -82,6 +84,7 @@ internal sealed partial class FairScreen
         // On Undo, so that a second press by mistake deletes nothing more.
         if (any) _after.Focus(_deleted is null ? 0 : _after.Children.Count - 1);
         else if (_downHere) (_downHere, _after.Active) = (false, false);
+        _after.Active = _downHere;
         _after.Visibility = any ? Visibility.Visible : Visibility.Collapsed;
         _after.BeginAnimation(OpacityProperty, null);
         _after.Opacity = 1;

@@ -67,6 +67,7 @@ internal sealed partial class FairScreen
         var go = ++_go;
         if (_sheet.Visibility == System.Windows.Visibility.Visible) CloseSheet();
         var kind = PackKind.Of(find.Read(said), from: find.Sources);
+        _making = kind;
         _packs.Remove(kind.Id); // Asked for once more, there may be something else in it.
         var scene = Tickets([PackKind.Make, kind, .. Kinds.Skip(1).Where(k => k.Id != kind.Id)], 1, make: true);
         Enter(At.Make, scene);
@@ -89,10 +90,11 @@ internal sealed partial class FairScreen
         _packs.Remove(kind.Id);
         _packs[made.Id] = Task.FromResult(filled);
         AddOwn(made);
+        _making = made;
         scene.Sealed += k =>
         {
             if (_view.Scene != scene || go != _go) return;
-            _pack = k;
+            (_pack, _making) = (k, null);
             Enter(At.Home, scene);
             // Both count: that nobody understood it, and that something else came in its place.
             var how = filled.How == Helped.Failed ? $"{filled.Said ?? "The Assistant didn't answer."}{(filled.Wrong is null ? " This was found by its words only." : "")}" : filled.Wrong is null ? How(filled.How) : "";
@@ -110,11 +112,18 @@ internal sealed partial class FairScreen
         if (_early is not null) { _early = null; return true; }
         if (_at != At.Make) return false;
         _asking?.Cancel();
-        if (_own is [var made, ..]) { _own.RemoveAt(0); _packs.Remove(made.Id); }
+        if (_making is { } made)
+        {
+            // While it is being printed it is among the kept ones already.
+            if (_own.RemoveAll(o => o.Id == made.Id) > 0) KeepOwn();
+            _packs.Remove(made.Id);
+            _making = null;
+        }
         if (Group) Table(); else Home();
         return true;
     }
     private CancellationTokenSource? _asking;
+    private PackKind? _making;
 
     private static string Cut(string s) => s.Trim() is var t && t.Length > 60 ? t[..58].TrimEnd() + "…" : t;
     private static string How(Helped how) => how switch
@@ -174,8 +183,9 @@ internal sealed partial class FairScreen
         var filled = await Get(k);
         if (_closed || go != _go || _at != At.Games) return;
         _filled = filled.All;
+        if (filled.All.Count == 0) _packs.Remove(k.Id); // The next time it may be found.
         lock (_ring) _ring.Set(filled.All);
-        Head(k.Name, bad: filled.All.Count == 0, line: filled.All.Count == 0 ? filled.Wrong! : $"{Counts(filled.All)} to win. Choose how you want to play for them.{(filled.Wrong is { } w ? " " + w : "")}");
+        Head(k.Name, bad: filled.All.Count == 0, line: filled.All.Count == 0 ? filled.Wrong ?? "Nothing was found." : $"{Counts(filled.All)} to win. Choose how you want to play for them.{(filled.Wrong is { } w ? " " + w : "")}");
     }
 
     /// <summary>Those that have not been seen here yet, as places in a list.</summary>
