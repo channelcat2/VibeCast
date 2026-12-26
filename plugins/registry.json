@@ -2495,20 +2495,22 @@
       "id": "assistant",
       "versions": [
         {
-          "version": "0.11.0",
+          "version": "0.12.0",
           "api": 39,
-          "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.11.0/assistant-0.11.0.zip",
-          "sha256": "41519b478e8a6b33d807c25c194836bc65a824ef1e265262973c5e532ab85201",
-          "size": 21712237,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.12.0/assistant-0.12.0.zip",
+          "sha256": "3755d9e2327196779311010b99623bbe08db14bd912a6a62d9c77572583d6241",
+          "size": 21715654,
           "requires": {},
           "changes": [
-            "Play for it: works out what you mean when you make a pack, and names films, series and games that fit",
-            "Play for it: writes the searches for YouTube and checks which videos fit before they become prizes"
+            "Looks first in the app you are in: 5.1 test in YouTube brings up videos, and in Retro games your games",
+            "A film from your library, or an app you name, still wins wherever you are",
+            "Opens the search of an app when you ask for it, also in Twitch and Instagram",
+            "The name of the open app now goes along with each question, and the settings say so"
           ],
           "small": {
-            "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.11.0/assistant-0.11.0-update.zip",
-            "sha256": "8ef69ec3d2a1084c63c45dd297b0c60ec0a1714224829ff8e75184fd9393e355",
-            "size": 1252523,
+            "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.12.0/assistant-0.12.0-update.zip",
+            "sha256": "678af9e6faf85b81369cdf439ee5d116a90491ed1fc7b9afb411e7f816c18ba2",
+            "size": 1255940,
             "parts": [
               {
                 "path": "Anthropic.dll",
@@ -2547,6 +2549,18 @@
               }
             ]
           }
+        },
+        {
+          "version": "0.11.0",
+          "api": 39,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.11.0/assistant-0.11.0.zip",
+          "sha256": "41519b478e8a6b33d807c25c194836bc65a824ef1e265262973c5e532ab85201",
+          "size": 21712237,
+          "requires": {},
+          "changes": [
+            "Play for it: works out what you mean when you make a pack, and names films, series and games that fit",
+            "Play for it: writes the searches for YouTube and checks which videos fit before they become prizes"
+          ]
         },
         {
           "version": "0.10.0",
