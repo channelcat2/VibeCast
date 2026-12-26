@@ -16,6 +16,7 @@ public sealed class WordPad : StackPanel
     private readonly TextBlock _typed = Ui.Label("", 44, bold: true, maxWidth: 1400);
     private readonly StackPanel _keys = new();
     private readonly List<ChipRow> _rows = [];
+    private readonly KeyRows _places = new();
     private readonly Action<string> _done;
     /// <summary>After each letter, for a page that shows what fits so far.</summary>
     internal event Action? Changed;
@@ -87,7 +88,7 @@ public sealed class WordPad : StackPanel
         ChipRow Row()
         {
             var row = new ChipRow { HoverFocus = true };
-            row.Clicked += () => { _row = _rows.IndexOf(row); Real = false; Paint(); };
+            row.Clicked += () => { (_row, _column, Real) = (_rows.IndexOf(row), row.Index, false); Paint(); };
             _rows.Add(row);
             _keys.Children.Add(row);
             return row;
@@ -102,17 +103,29 @@ public sealed class WordPad : StackPanel
         return chip;
     }
 
+    /// <summary>For checks: the line and place of the key in focus, and the text.</summary>
+    internal string Describe() => $"line {_row} key {_rows[_row].Index} \u201c{Text}\u201d";
+
     private string _told = "";
     private void Paint()
     {
         if (_told != Text) { _told = Text; Changed?.Invoke(); }
-        for (var i = 0; i < _rows.Count; i++)
-        {
-            _rows[i].Active = _active && i == _row;
-            if (i == _row) _rows[i].Focus(_column);
-        }
-        Write(_typed, Text, _empty);
+        KeyRows.Light(_rows, _row, _column, _active);
+        Write(_typed, Tail(Text), _empty);
         if (_offered && _typed.Inlines.FirstInline is Run all) (all.Background, all.Foreground) = (Ui.Accent, Ui.OnAccent);
+    }
+
+    /// <summary>The end of a text that is too long for the box, for that is where one writes.</summary>
+    private string Tail(string text)
+    {
+        var room = (_typed.Parent as FrameworkElement)?.ActualWidth - 48 - 24 ?? 0; // Without the margins and the caret.
+        if (room <= 0 || Wide(text) <= room) return text;
+        var from = 1;
+        while (from < text.Length && Wide("…" + text[from..]) > room) from++;
+        return "…" + text[from..];
+
+        double Wide(string s) => new System.Windows.Media.FormattedText(s, System.Globalization.CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
+            new System.Windows.Media.Typeface(_typed.FontFamily, _typed.FontStyle, _typed.FontWeight, _typed.FontStretch), _typed.FontSize, Ui.Text, 1).WidthIncludingTrailingWhitespace;
     }
 
     /// <summary>What was typed, with the caret after it. An empty box has the caret at its start, before the words that say what goes there.</summary>
@@ -190,7 +203,7 @@ public sealed class WordPad : StackPanel
             case Nav.Up or Nav.Down:
                 var to = _row + (key == Nav.Up ? -1 : 1);
                 if (to < 0 || to >= _rows.Count) return false;
-                _column = row.Index * _rows[to].Children.Count / row.Children.Count; // The last line has fewer, wider keys.
+                _column = _places.Lead(row, _rows[to]);
                 _row = to;
                 Sounds.Play(Cue.Move);
                 Paint();

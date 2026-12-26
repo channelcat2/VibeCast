@@ -273,10 +273,12 @@ internal sealed class WriteScreen : Screen, ITakesSpeech
         _pad = pad;
         var s = Ui.Stack(Ui.Label(title, 46, bold: true).Margin(0, 0, 0, 26), pad, status.Margin(4, 16, 0, 0));
         (s.VerticalAlignment, s.HorizontalAlignment) = (VerticalAlignment.Center, HorizontalAlignment.Center);
+        s.Width = 1100; // The keys stay where they are, however long the text gets.
         Children.Add(s);
     }
 
     internal bool OnPad(PadButton b) => _pad.OnPad(b);
+    internal string Describe() => _pad.Describe();
     public override bool Writing => _pad.Real;
     public override void OnLetter(char c) => _pad.OnText(char.ToLowerInvariant(c).ToString());
     public override bool OnText(string text) => _pad.OnText(text);

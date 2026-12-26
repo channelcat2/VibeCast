@@ -626,6 +626,7 @@ internal static class Dev
                         Controllers.Tilt(int.Parse(arg.Split(',')[0]), 0);
                         await Task.Delay(150);
                         break;
+                    case "keys": Out($"keys: {(w.Page as WriteScreen)?.Describe() ?? "none"}"); break; // Which key of the page that asks for text is lit, and what was written.
                     case "pad": // A press of a controller, such as pad:PlayStation5,South.
                         w.OnPad(new(1, "Pretended", "pretended", Enum.Parse<VibeCast.Core.PadStyle>(arg.Split(',')[0])), Enum.Parse<VibeCast.Core.PadButton>(arg.Split(',')[1]));
                         await Task.Delay(120);
