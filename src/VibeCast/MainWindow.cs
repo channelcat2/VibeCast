@@ -307,6 +307,8 @@ public sealed partial class MainWindow : Window, IShell
         PadLooks.Set(Settings.PadLooks);
         PadLooks.Changed += () => { if (InHand.With == Hand.Controller && _lastPad is { } p) InHand.Take(Hand.Controller, p.Style); };
         if (Settings.RemoteLast || Program.FromRemote) InHand.Take(Hand.Remote, holds: Settings.RemoteHolds || Program.FromRemote);
+        var hand = InHand.With;
+        InHand.Changed += () => { if (InHand.With != hand) InputLog.Note($"In use now: {hand = InHand.With}"); }; // Tells the presses of a remote from those of a controller.
         InHand.Changed += () => { if (InHand.With is Hand.Remote or Hand.Keyboard) (Settings.RemoteLast, Settings.RemoteHolds) = (InHand.With == Hand.Remote, InHand.Holds); }; // Saved when VibeCast ends.
         _padHints = new PadHints(this);
         Saver = new Saver(this, _root);
