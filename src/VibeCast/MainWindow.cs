@@ -2987,13 +2987,13 @@ public sealed partial class MainWindow : Window, IShell
         note?.Moving();
         var landing = _atHome ? _home.Landing : _stack.Peek() is BoardScreen board ? board.Landing
             : _stack.Peek().Picture is { } p ? (p.Area, (_, _) => null) : null;
+        // Without a place of its own on the home page it goes where its app is.
+        HomePlace? goal = landing is { } own && InSight(own.Area) ? new(own.Area, 10, own.Print) : _atHome && _home.PlexCard is { } card && InSight(card.Area) ? card : null;
         Dissolve? lid = null;
-        if (landing is { } place && InSight(place.Area))
+        if (goal is { } place)
         {
-            var to = place.Area;
-            to.Scale(Dpi, Dpi);
-            to = new Rect(Math.Round(to.X), Math.Round(to.Y), Math.Round(to.Width), Math.Round(to.Height));
-            var there = Glide.In(to, full.Window.Size, shape, 10 * UiScale * Dpi);
+            var to = Dots(place.Area);
+            var there = Glide.In(to, full.Window.Size, shape, place.Corner * UiScale * Dpi);
             VlcEngine.Log(FormattableString.Invariant($"home: into {to} as {there}"));
             glide.Move(full, there, FlyMs);
             var flying = Task.Delay(FlyMs + RestMs);
@@ -3013,12 +3013,6 @@ public sealed partial class MainWindow : Window, IShell
                     await Task.WhenAny(Task.Delay(melt + 20), cut.Task);
                 }
             }
-        }
-        else if (_atHome && _home.PlexCard is { } card && InSight(card.Area))
-        {
-            IntoCard(glide, full, card, shape); // It has no place of its own here, so it goes where its app is.
-            if (!covered) Recede(true, HomeMs);
-            await Task.WhenAny(Task.Delay(HomeMs + 20), cut.Task);
         }
         else
         {

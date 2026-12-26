@@ -93,7 +93,7 @@ One menu leads everywhere. Press **Menu** on a remote, which is Input on a Chrom
 
 A bar comes up at the bottom, with what belongs to it right above. Left and Right go along the bar, Up goes into the card, OK chooses, and Back closes it. Films, series and videos go on while it is open. Games pause.
 
-- **Home** goes to the home page. Above it are your apps. The app you leave is paused and keeps its place.
+- **Home** goes to the home page. Above it are your apps. The app you leave is paused and keeps its place. It shrinks into its thumbnail, which only then changes back to the usual one. You can move on at once, without waiting for that.
 - **Party** is your own character. Invite friends here, see what is next, and send emojis. See [Watch together](server.md#watch-together).
 - **What is on** has the name of the film, game or app you are in, with **Pause**, its subtitles, audio and settings. On the home page it is what you can continue.
 - **Search** looks for films, series and videos.
