@@ -66,6 +66,7 @@ The first row is what you play for: a mix for you, films, series, YouTube videos
 | **Card packs** | Choose a pack, rip it open and turn its five cards. One of them is always rare or better. |
 | **Balloon darts** | Three darts and fifteen balloons, each with a prize. The rare ones never hold still. |
 | **Bottle toss** | Knock down the stacks with five balls to win what hangs above them. |
+| **Crane games** | Five tries at one of the eight [crane machines](arcade.md), with the titles as boxes and capsules. The button below the games chooses the machine, or gives you another one each time. |
 | **Prize wheel** | Press when the lamps are full, and let it spin. |
 | **Prize drop** | Drop three discs through the pegs, and win what they land on. |
 | **High striker** | Hit in the green to ring the bell. |

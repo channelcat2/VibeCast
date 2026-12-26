@@ -20,6 +20,8 @@ internal sealed record CraneSetup(CraneKind Kind, IReadOnlyList<CranePrize> Priz
     public Func<CranePrize, CancellationToken, Task<byte[]?>>? Picture { get; init; }
     /// <summary>A prize fell into the chute, and was shown for a moment. The page stays open: whoever opened it closes it, or goes on.</summary>
     public Action<CranePrize>? Won { get; init; }
+    /// <summary>A prize fell into the chute and begins to be held up. That can be before the try has ended, so whoever lets people leave early counts it from here.</summary>
+    public Action<CranePrize>? Shows { get; init; }
     /// <summary>A try has ended, with what was won in it. It comes before <see cref="Won"/>.</summary>
     public Action<IReadOnlyList<CranePrize>>? Played { get; init; }
     /// <summary>How many tries there are, or null for as many as one likes. After the last one <see cref="Ended"/> is called.</summary>

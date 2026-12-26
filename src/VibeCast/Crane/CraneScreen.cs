@@ -22,6 +22,7 @@ internal sealed class CraneScreen(MainWindow window, CraneSetup setup) : CranePa
 
     protected override void OnBegan() => _begun++;
     protected override void OnPlayed(IReadOnlyList<CranePrize> got) => setup.Played?.Invoke(got);
+    protected override void OnShows(CranePrize prize) => setup.Shows?.Invoke(prize);
     protected override void OnWon(CranePrize prize) => setup.Won?.Invoke(prize);
     protected override void OnEnded() => setup.Ended?.Invoke();
 

@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using VibeCast.Core;
 using Path = System.Windows.Shapes.Path;
 
@@ -23,6 +24,7 @@ internal sealed class FairScreen : Screen, ITakesSpeech
         new("packs", "Card packs", "Choose a pack, rip it open and turn the cards. From common to legendary.", "M6 3.2h12v2.2H6zM5 6.4h14V21H5zM12 9.2l1.4 3 3.2.4-2.4 2.2.7 3.2-2.9-1.6-2.9 1.600.7-3.2-2.4-2.2 3.200-.4z", 5, null),
         new("darts", "Balloon darts", "Three darts, fifteen balloons. The rare ones never hold still.", "M12 2.500a6 6.800 0 0 1 1.200 13.500l.8 1.500h-4l.8-1.500A6 6.800 0 0 1 12 2.500zM11.400 18.200h1.200V22h-1.200z", 6, p => new DartScene(p)),
         new("bottles", "Bottle toss", "Knock down the stacks with five balls to win what hangs above them.", "M10.200 2h3.600v5l2 3.200V21a1 1 0 0 1-1 1H9.200a1 1 0 0 1-1-1V10.200l2-3.200z", 3, p => new BottleScene(p)),
+        new("crane", "Crane games", "Five tries at a real machine, another one each time. Or choose the machine below.", ArcadeScreen.Shape, 8, null),
         new("wheel", "Prize wheel", "Press when the lamps are full, and let it spin.", "M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20zM12.900 4.500v5.300l4.600-2.700a8 8 0 0 0-4.600-2.600zM6.500 7.100l4.600 2.700V4.500a8 8 0 0 0-4.600 2.600zM5.600 15.300l4.600-2.700-4.600-2.700a8 8 0 0 0 0 5.400zM11.100 19.500v-5.300l-4.600 2.700a8 8 0 0 0 4.600 2.600zM17.500 16.900l-4.600-2.700v5.300a8 8 0 0 0 4.600-2.600zM18.400 9.900l-4.600 2.700 4.600 2.700a8 8 0 0 0 0-5.400z", 4, p => new WheelScene(p)),
         new("drop", "Prize drop", "Let three discs fall through the pegs.", "M12 2.500a2.500 2.500 0 1 1 0 5 2.500 2.500 0 0 1 0-5zM6 9.500a1.400 1.400 0 1 1 0 2.800 1.400 1.400 0 0 1 0-2.800zM18 9.500a1.400 1.400 0 1 1 0 2.800 1.400 1.400 0 0 1 0-2.800zM12 12a1.400 1.400 0 1 1 0 2.800A1.400 1.400 0 0 1 12 12zM3 16.500h2V20h3.500v-3.500h2V20h3v-3.500h2V20H19v-3.500h2V22H3z", 4, p => new DropScene(p)),
         new("striker", "High striker", "Hit in the green and ring the bell.", "M12 1.500a2.600 2.600 0 0 1 2.600 2.600H9.400A2.600 2.600 0 0 1 12 1.500zM10.600 5.200h2.800v12h-2.800zM7 18.400h10V22H7z", 4, p => new StrikerScene(p)),
@@ -239,10 +241,59 @@ internal sealed class FairScreen : Screen, ITakesSpeech
     {
         Tell(null);
         _rip.Cancel();
+        if (_toy.Id == "crane") { Cranes(); return; }
         if (_toy.Begin is null) { Packs(); return; }
         var some = PrizeOdds.Some([.. _prizes.Select(p => p.Rarity)], _toy.Id switch { "darts" => 15, "wheel" => 12, "drop" => 9, "striker" => 6, _ => 3 }, Random.Shared, Taken(_prizes)).Select(i => _prizes[i]).ToList();
         Enter(At.Game, _toy.Begin(some));
         Head(_toy.Name, "");
+    }
+
+    // ---- The crane machines, which have a page of their own ----
+
+    private CraneKind? _machine;
+    private static int _nextMachine = Random.Shared.Next(CraneLook.All.Length);
+    private CraneScreen? _crane;
+    private readonly List<Prize> _caught = [];
+
+    private void Cranes()
+    {
+        var kind = _machine ?? CraneLook.All[_nextMachine++ % CraneLook.All.Length].Kind;
+        var some = PrizeOdds.Some([.. _prizes.Select(p => p.Rarity)], 24, Random.Shared, Taken(_prizes)).Select(i => _prizes[i]).ToDictionary(p => p.Key);
+        _caught.Clear();
+        CraneScreen? page = null;
+        page = new(_window, new(kind, [.. some.Values.Select(p => new CranePrize(p.Key, p.Name) { About = p.Detail, Rarity = (CraneRarity)p.Rarity, Form = kind == CraneKind.Capsules ? CraneForm.Capsule : CraneForm.Auto })])
+        {
+            Picture = (p, ct) => Cover(some[p.Id], ct), Tries = 5, Player = () => _players > 1 ? $"Player {_turn + 1}" : null,
+            Shows = Caught, Played = got => { foreach (var g in got) Caught(g); }, // Whichever is first.
+            Ended = () => { if (_window.Page == page) _window.CloseScreen(); }, // What was won follows in OnShown.
+        });
+        _crane = page;
+        _window.Open(page);
+        if (_window.Page != page) { _crane = null; Hub(); } // Such as in a party whose host decides.
+
+        void Caught(CranePrize g)
+        {
+            if (_caught.Any(c => c.Key == g.Id)) return;
+            _caught.Add(some[g.Id]);
+            _seen.Add(g.Id);
+        }
+    }
+
+    /// <summary>Back from the machine, after the last try or before.</summary>
+    private void FromCrane()
+    {
+        _crane = null;
+        if (_caught.Count == 0 && _players == 1) { Hub(); Sub("Nothing won this time. Another try costs nothing."); return; }
+        Won([.. _caught.Select((p, i) => (p, Pose3.Of(new((i - (_caught.Count - 1) / 2f) * 1.2f, -3, -6), 0, 0, 0, 0.6f)))]);
+    }
+
+    private static async Task<byte[]?> Cover(Prize p, CancellationToken ct)
+    {
+        if (await p.Picture.LoadAsync(ct).ConfigureAwait(false) is not { } pixels) return null;
+        var jpeg = new JpegBitmapEncoder { QualityLevel = 92, Frames = { BitmapFrame.Create(BitmapSource.Create(FairPainter.Wide, FairPainter.High, 96, 96, PixelFormats.Bgr32, null, pixels, FairPainter.Wide * 4)) } };
+        using var to = new System.IO.MemoryStream();
+        jpeg.Save(to);
+        return to.ToArray();
     }
 
     private void Head(string name, string line) {
@@ -406,6 +457,7 @@ internal sealed class FairScreen : Screen, ITakesSpeech
         _options.Add(_players == 1 ? "Players: 1" : $"Players: {_players}, taking turns", () => { _players = _players % 6 + 1; Options(); }, 21);
         _options.Add("New mix", () => { if (_wish.Id == "videos") Choose(_wish); else { _shuffle = Random.Shared.Next(); Refill(true); } }, 21);
         if (_find.HasHelp) _options.Add(_window.Settings.FairHelp ? "Assistant picks: On" : "Assistant picks: Off", () => { _window.Settings.FairHelp = !_window.Settings.FairHelp; _window.Settings.Save(); Options(); if (_window.Settings.FairHelp) Refill(true); }, 21);
+        _options.Add($"Crane: {(_machine is { } m ? CraneLook.Of(m).Name : "Another each time")}", () => { _machine = _machine is { } was ? CraneLook.All.SkipWhile(l => l.Kind != was).Skip(1).FirstOrDefault()?.Kind : CraneLook.All[0].Kind; Options(); Row(2); }, 21);
         if (Winnings.Count > 0) _options.Add("Winnings", ShowWinnings, 21);
         _options.Focus(at);
     }
@@ -428,6 +480,7 @@ internal sealed class FairScreen : Screen, ITakesSpeech
             0 => "What do you want to win? Or hold the microphone button and say it.",
             2 when _options.Index == 0 => "Everyone takes a turn and keeps one. Then you choose between those.",
             2 when _find.HasHelp && _options.Index == 2 => "The assistant adds titles that fit what you ask for.",
+            2 when _options.Index == (_find.HasHelp ? 3 : 2) => _machine is { } m ? CraneLook.Of(m).How : "The machine for Crane games.",
             2 => " ",
             _ => Toys0[_pick].About,
         };
@@ -569,7 +622,7 @@ internal sealed class FairScreen : Screen, ITakesSpeech
         _view.Runs = IsVisible && _window.PagesVisible && Stopwatch.GetElapsedTime(_touched).TotalSeconds < RestAfter;
         if (!_view.Runs || _window.KeyPage != this) _window.Pads.StickFree = false;
     }
-    public override void OnShown() { Touch(); if (_at == At.Hub) Options(); }
+    public override void OnShown() { Touch(); if (_crane is not null && !_closed) FromCrane(); else if (_at == At.Hub) Options(); }
     public override void OnHidden() => _window.Pads.StickFree = false;
     public override void OnLeaving() => _view.Runs = false;
 
