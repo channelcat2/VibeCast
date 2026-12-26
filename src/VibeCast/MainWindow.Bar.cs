@@ -210,7 +210,7 @@ public sealed partial class MainWindow
     internal void OpenGameMenu(Func<IEnumerable<MenuItem>> items, string title, MenuCard? card, Action closed) => OpenBar(closed, () => Now("Game", MenuIcons.Pad, () =>
     {
         // When everything fits, it stands as the plugin has it.
-        var tiles = BarCard.Tiles(items, items().Count(i => !i.IsHeading) <= BarCard.Fits ? ["Resume"] : ["Resume", "Take back", "Give back", "Take over", "Save", "Load", "Controllers", "Game settings", "Players", "Exit game", "Leave game"]);
+        var tiles = BarCard.Tiles(items, items().Count(i => !i.IsHeading) <= BarCard.Fits ? ["Resume"] : ["Resume", "Exit game", "Leave game", "Take back", "Give back", "Take over", "Save", "Load", "Controllers", "Game settings", "Players"]);
         return new(card?.Title ?? title, card?.Detail ?? "", [.. tiles.Select(t => t.Item.Label == "Resume" ? t with { First = true } : t)]);
     }) with { Tint = Green }, null);
 
