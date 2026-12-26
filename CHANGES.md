@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.267
 - Play for it: the crane machines are really easy now. The claw nearly always gets something, often several films or games at once
 - Arcade: Bridge Walk works like the real ones. The claw can't carry the box, so lift one end after the other
 - Arcade: the claw hangs firmly on its cable, calms down much faster, and casts a soft shadow that shows how far back it is
