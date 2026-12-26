@@ -156,6 +156,7 @@ public sealed partial record PrizeWish(string Name)
     {
         var s = Polite().Replace(Spaces().Replace(said, " ").Trim().TrimEnd('.', '!', '?', ','), "");
         s = OnYouTube().Replace(s, "").Trim();
+        s = Regex.Replace(s, @"^play\s+(?:some\s+|me\s+)?(?=\S+\s+\S)", "", RegexOptions.IgnoreCase);
         return Regex.IsMatch(s, @"^(?:(?:good|great|best|fun|random|youtube)\s+)*(?:videos?|clips?|youtube)?$", RegexOptions.IgnoreCase) ? "best videos of the week" : s;
     }
 

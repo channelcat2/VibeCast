@@ -57,6 +57,17 @@ public class FairSourceTests
     public void Other_things_with_games_are_no_games(string said) => Assert.NotEqual(PrizeKind.Game, Read(said).Kind);
 
     [Fact]
+    public void A_pack_made_from_words_keeps_its_name_and_look()
+    {
+        var pack = PackKind.Of(Read("old YouTube Poop videos"));
+        Assert.Equal((pack.Id, pack.One, pack.Pattern), (PackKind.Of(Read("old YouTube Poop videos")).Id, PackKind.Of(Read("old YouTube Poop videos")).One, PackKind.Of(Read("old YouTube Poop videos")).Pattern));
+        Assert.Contains("old YouTube Poop videos", pack.About);
+        Assert.NotEqual(pack.Id, PackKind.Of(Read("racing games")).Id);
+        Assert.Equal("Poop classics", PackKind.Of(Read("old YouTube Poop videos"), "Poop classics").Name);
+        Assert.DoesNotContain(PackKind.All, k => k.Id == pack.Id);
+    }
+
+    [Fact]
     public void Only_what_is_on_a_service_is_chosen()
     {
         var pool = new PrizePool(Map, new Taste(Map));

@@ -81,7 +81,7 @@ internal sealed class LineScene : FairScene
         var n = _cards.Count;
         var gap = Math.Min(1.34f, 4.9f / Math.Max(1, n - 1));
         var x = (i - (n - 1) / 2f) * gap;
-        return new(x, 0.20f - x * x * 0.012f, -Math.Abs(x) * 0.10f);
+        return new(x, (n == 1 ? 0.02f : 0.20f) - x * x * 0.012f, -Math.Abs(x) * 0.10f); // One alone stands below the heading.
     }
 
     protected override void Move(float dt)

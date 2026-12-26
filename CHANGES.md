@@ -3,6 +3,13 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Play for it: a new page in three clear steps, a pack, a game and your prize, with new icons and animations
+- Play for it: Make a pack turns what you say or type into a sealed pack to rip open
+- Play for it: choose where prizes come from, such as YouTube, Netflix, retro games, all video or all games
+- Play for it: see what makes a prize rare, choose what counts, and set how often rare ones come
+- Play for it: icons show your tries before and during each game, and you choose any of the eight crane machines
+- Play for it: with friends, everyone puts a pack on the table, and a light picks who takes the shot
+- Play for it: asking for videos finds what you asked for, and the Assistant checks that it fits
 
 ## 0.1.258
 - Arcade: the button takes you into the arcade behind the home page, up to the machines, and Home brings you back the same way

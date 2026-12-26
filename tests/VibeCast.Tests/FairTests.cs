@@ -47,7 +47,7 @@ public class FairTests(Xunit.Abstractions.ITestOutputHelper told)
         Assert.False(Read("purple submarine nonsense").Clear);
     }
 
-    [Theory, InlineData("funny cat videos", "funny cat"), InlineData("play some lofi music on youtube", "lofi music"), InlineData("videos", "best videos of the week")]
+    [Theory, InlineData("funny cat videos", "funny cat videos"), InlineData("old YouTube Poop videos", "old YouTube Poop videos"), InlineData("play some lofi music on youtube", "lofi music"), InlineData("videos", "best videos of the week")]
     public void Videos_are_looked_for_by_their_words(string said, string words)
     {
         var wish = Read(said);

@@ -279,14 +279,14 @@ public sealed record Assistant(Func<string, bool> Takes, Action<string, Action?>
     public Func<bool>? CanSuggest { get; init; }
     /// <summary>
     /// Understands what somebody wants to play for: names titles, writes searches for videos and picks games, whichever the words mean. It says nothing and
-    /// shows nothing by itself. Null when it can't. Since version 38.
+    /// shows nothing by itself. Null when it can't. Since version 39.
     /// </summary>
     public Func<PlanWish, CancellationToken, Task<WishPlan?>>? Plan { get; init; }
-    /// <summary>Looks through what a search found, and gives the places of those that are what was meant, the best first. Null when it can't. Since version 38.</summary>
+    /// <summary>Looks through what a search found, and gives the places of those that are what was meant, the best first. Null when it can't. Since version 39.</summary>
     public Func<CheckWish, CancellationToken, Task<IReadOnlyList<int>?>>? Check { get; init; }
 }
 
-/// <summary>What somebody wants to play for. Since version 38.</summary>
+/// <summary>What somebody wants to play for. Since version 39.</summary>
 /// <param name="Words">As somebody said it, or the name of what they chose.</param>
 /// <param name="Most">How many prizes are of use.</param>
 public sealed record PlanWish(string Words, int Most)
@@ -300,7 +300,7 @@ public sealed record PlanWish(string Words, int Most)
     /// <summary>The games that can be won, each with its console.</summary>
     public IReadOnlyList<string> Games { get; init; } = [];
 }
-/// <summary>What an <see cref="Assistant"/> makes of a wish. What the words don't mean stays empty. Since version 38.</summary>
+/// <summary>What an <see cref="Assistant"/> makes of a wish. What the words don't mean stays empty. Since version 39.</summary>
 public sealed record WishPlan
 {
     /// <summary>A short name for it, such as "YouTube Poop classics".</summary>
@@ -310,7 +310,7 @@ public sealed record WishPlan
     /// <summary>Places in <see cref="PlanWish.Games"/>.</summary>
     public IReadOnlyList<int> Games { get; init; } = [];
 }
-/// <summary>What was found for a wish. Since version 38.</summary>
+/// <summary>What was found for a wish. Since version 39.</summary>
 /// <param name="Found">Each with its title and channel.</param>
 public sealed record CheckWish(string Words, IReadOnlyList<string> Found);
 
