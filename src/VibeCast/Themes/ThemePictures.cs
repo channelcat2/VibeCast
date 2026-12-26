@@ -7,78 +7,96 @@ using System.Windows.Media.Imaging;
 namespace VibeCast;
 
 /// <summary>
-/// Themes whose light was worked out ahead of time, as Holiday town: tools/HolidayTown builds the town and follows the light in it, and here come the pictures
-/// of that light. The graphics card only puts them together and moves what is alive, so even a slow one has time left. All of it runs on the thread that draws.
+/// Themes whose light was worked out ahead of time: tools/HolidayTown builds Holiday town and follows the light in it, tools/Rooms does so for Fireside, Neon drive
+/// and Arcade, and here come the pictures of that light. The graphics card only puts them together and moves what is alive, so even a slow one has time left.
+/// All of it runs on the thread that draws.
 /// </summary>
 internal sealed unsafe partial class ThemePainter
 {
-    /// <summary>The days, by the number of the holiday, or 10 and more for spring, summer, autumn and winter.</summary>
+    /// <summary>The days of Holiday town, by the number of the holiday, or 10 and more for spring, summer, autumn and winter.</summary>
     private static readonly Dictionary<int, string> Dressed = new() { [1] = "newyear", [2] = "lunarnewyear", [3] = "valentines", [4] = "stpatricks", [5] = "easter", [6] = "independence", [7] = "halloween", [8] = "thanksgiving", [9] = "christmas", [10] = "spring", [11] = "summer", [12] = "autumn", [13] = "winter" };
 
-    private sealed class Town
+    /// <summary>What a theme with pictures wears, in the order of the pictures its program reads from t1 on. Cover is a picture as large, of which one colour goes into the
+    /// fourth number of each dot. Blue comes first in a picture: 0 is blue, 1 green and 2 red.</summary>
+    private static readonly Dictionary<string, (string Name, string? Cover, int Colour)[]> Worn = new()
     {
-        public string Day = "";
-        /// <summary>Light of the sky and where no sky is; warm light and how near; bulbs in four groups; marks; and what shines around both.</summary>
-        public readonly Layer?[] Parts = new Layer?[6];
+        ["holidays"] = [("sky", "about", 0), ("warm", "about", 1), ("bulbs", "about", 2), ("marks", null, 0), ("glow", null, 0), ("shine", null, 0)],
+        ["fireside"] = [("fire", "about", 2), ("lamps", "about", 1), ("bulbs", null, 0), ("day", null, 0), ("flames", null, 0), ("view", null, 0)],
+        ["neon"] = [("far", "far-cover", 1), ("side", "side-cover", 1), ("small", "small-cover", 1), ("car", "car-cover", 1)],
+        ["arcade"] = [("still", "about", 2), ("neon", "about", 1), ("glow", null, 0), ("lampa", null, 0), ("lampb", null, 0)],
+    };
+
+    /// <summary>The pictures that are on the graphics card.</summary>
+    private sealed class Clothes((string Name, string? Cover, int Colour)[] parts, string of)
+    {
+        /// <summary>What their files are called before the part: the name of the theme, or the town and the day.</summary>
+        public readonly string Of = of;
+        public readonly (string Name, string? Cover, int Colour)[] Names = parts;
+        public readonly Layer?[] Parts = new Layer?[parts.Length];
         public void Free() { foreach (var p in Parts) p?.Free(); Array.Clear(Parts); }
     }
-    private Town? _town;
-    private bool _dresses;
+    private Clothes? _town;
+    /// <summary>The theme that is on, if it has pictures.</summary>
+    private string? _dresses;
 
     /// <summary>Another theme was taken. One that has pictures gets them with the first picture it draws.</summary>
     private void TakeTown(string name)
     {
         _town?.Free();
         _town = null;
-        _dresses = name == "holidays";
+        _dresses = Worn.ContainsKey(name) ? name : null;
     }
 
-    /// <summary>Puts the pictures of the day where the program of Holiday town reads them.</summary>
+    /// <summary>Puts the pictures where the program of the theme reads them. Holiday town has some of its own for each day.</summary>
     private void Dress(in ThemeMoment now)
     {
-        if (!_dresses) return;
-        var k = (int)(now.Holiday.X + 0.5f);
-        if (k == 0) k = 10 + Math.Clamp((int)now.Time.Z, 0, 3);
-        var day = Dressed.GetValueOrDefault(k, "winter");
-        if (_town?.Day != day)
+        if (_dresses is not { } theme) return;
+        var of = theme;
+        if (theme == "holidays")
+        {
+            var k = (int)(now.Holiday.X + 0.5f);
+            if (k == 0) k = 10 + Math.Clamp((int)now.Time.Z, 0, 3);
+            of = "town-" + Dressed.GetValueOrDefault(k, "winter");
+        }
+        if (_town?.Of != of)
         {
             _town?.Free();
             _town = null;
-            var t = new Town { Day = day };
+            var t = new Clothes(Worn[theme], of);
             try { Fill(t); } catch { t.Free(); throw; }
             _town = t;
         }
-        var views = stackalloc nint[6];
-        for (var i = 0; i < 6; i++) views[i] = _town.Parts[i]!.View;
-        ((delegate* unmanaged<nint, uint, uint, nint*, void>)At(_context, 8))(_context, 1, 6, views);
+        var parts = _town.Parts;
+        var views = stackalloc nint[parts.Length];
+        for (var i = 0; i < parts.Length; i++) views[i] = parts[i]!.View;
+        ((delegate* unmanaged<nint, uint, uint, nint*, void>)At(_context, 8))(_context, 1, (uint)parts.Length, views);
     }
 
-    private void Fill(Town t)
+    private void Fill(Clothes t)
     {
         // Reading them takes longest, and each can be read by itself.
-        var names = new[] { "sky", "warm", "bulbs", "about", "marks", "glow", "shine" };
+        var names = t.Names.Select(p => p.Name).Concat(t.Names.Select(p => p.Cover).OfType<string>()).Distinct().ToArray();
         var all = new (nint Dots, int Width, int Height)[names.Length];
         try
         {
-            Parallel.For(0, names.Length, new ParallelOptions { MaxDegreeOfParallelism = 3 }, i => all[i] = Dots($"town-{t.Day}-{names[i]}.jpg"));
-            // About goes into the fourth numbers of the first three: 2 is where no sky is, 1 how near, 0 the fourth group. Blue comes first in a picture.
-            var about = (byte*)all[3].Dots;
-            for (var i = 0; i < 3; i++)
+            Parallel.For(0, names.Length, new ParallelOptions { MaxDegreeOfParallelism = 3 }, i => all[i] = Dots($"{t.Of}-{names[i]}.jpg"));
+            for (var i = 0; i < t.Names.Length; i++)
             {
-                var dots = (byte*)all[i].Dots;
-                var from = i switch { 0 => 0, 1 => 1, _ => 2 };
-                for (long p = 3, n = Math.Min(Bytes(all[i]), Bytes(all[3])); p < n; p += 4) dots[p] = about[p - 3 + from];
-            }
-            var part = 0;
-            foreach (var i in new[] { 0, 1, 2, 4, 5, 6 })
-            {
-                var (dots, w, h) = all[i];
-                var l = t.Parts[part++] = new Layer { Width = w, Height = h };
-                nint p;
-                var f = new Filling { Data = dots, Line = (uint)w * 4 };
+                var (name, cover, colour) = t.Names[i];
+                var one = all[Array.IndexOf(names, name)];
+                if (cover is not null)
+                {
+                    var over = all[Array.IndexOf(names, cover)];
+                    byte* from = (byte*)over.Dots, dots = (byte*)one.Dots;
+                    for (long p = 3, n = Math.Min(Bytes(one), Bytes(over)); p < n; p += 4) dots[p] = from[p - 3 + colour];
+                }
+                var (data, w, h) = one;
+                var l = t.Parts[i] = new Layer { Width = w, Height = h };
+                nint made;
+                var f = new Filling { Data = data, Line = (uint)w * 4 };
                 var d = new TextureDesc { Width = (uint)w, Height = (uint)h, Mips = 1, Array = 1, Format = Bgra, Samples = 1, Usage = 1, Bind = 8 };
-                Check(((delegate* unmanaged<nint, TextureDesc*, Filling*, nint*, int>)At(_device, 5))(_device, &d, &f, &p)); l.Texture = p;
-                Check(((delegate* unmanaged<nint, nint, nint, nint*, int>)At(_device, 7))(_device, l.Texture, 0, &p)); l.View = p;
+                Check(((delegate* unmanaged<nint, TextureDesc*, Filling*, nint*, int>)At(_device, 5))(_device, &d, &f, &made)); l.Texture = made;
+                Check(((delegate* unmanaged<nint, nint, nint, nint*, int>)At(_device, 7))(_device, l.Texture, 0, &made)); l.View = made;
             }
         }
         finally

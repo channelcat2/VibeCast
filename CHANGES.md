@@ -5,6 +5,11 @@ The app shows this list when a new version is ready, after an update, and under 
 ## Next
 - YouTube: the list stays as you left it after a video, also when YouTube loads its page again by itself
 - YouTube: a thumbnail that fails to load is asked for again instead of staying empty
+
+## 0.1.245
+- Arcade is a real room now, with neon, a claw machine, pinball and six games that play by themselves
+- Neon drive is drawn anew: a car, palms, signs and a city lit by the sunset, and a wet road that mirrors them
+- Fireside is drawn anew, with a fire that burns like a real one and a forest behind the window
 - YouTube: a video no longer jumps back a moment when it goes from its preview to the full screen
 
 ## 0.1.244
