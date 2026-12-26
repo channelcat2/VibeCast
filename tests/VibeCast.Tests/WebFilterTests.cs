@@ -115,4 +115,60 @@ public class WebFilterTests(HeadlessEdge edge) : IClassFixture<HeadlessEdge>
         Assert.Equal(1, got.GetProperty("asked").GetInt32());
         Assert.False(got.GetProperty("shown").GetBoolean());
     }
+
+    /// <summary>A step writes four textures at once, and the next one reads them all. That is how the networks of the Anime filter hand on their layers.</summary>
+    [Fact]
+    public async Task OneStepCanWriteFourTextures()
+    {
+        var got = await Run("""
+            window.quiet = true;
+            run();
+            await wait(() => heard.length);
+            const head = `#version 300 es
+              precision highp float;
+              layout(std140) uniform Frame { vec4 F; };
+              uniform highp float Flip;
+              uniform sampler2D A_at, A1_at, A2_at, A3_at;
+              in vec2 v_Uv;
+            `, m = heard[0], constants = btoa('\0'.repeat(16));
+            window.__vibecastFilter.use({ turn: m.turn, size: m.size, layers: [{ width: 8, height: 8, full: false, sheets: 4 }], timeAt: 0, numberAt: 4, shaders: [
+              head + 'layout(location = 0) out vec4 a; layout(location = 1) out vec4 b; layout(location = 2) out vec4 c; layout(location = 3) out vec4 d; void main() { a = vec4(1, 0, 0, 1); b = vec4(0, .5, 0, 1); c = vec4(0, 0, 1, 1); d = vec4(0, .25, 0, 1) + F * 0.; }',
+              head + 'out vec4 o; void main() { o = vec4(texture(A_at, v_Uv).r, texture(A1_at, v_Uv).g + texture(A3_at, v_Uv).g, texture(A2_at, v_Uv).b, 1) + F * 0.; }'],
+              turns: [[{ shader: 0, to: 0, source: -1, a: -2, b: -2, part: null, constants }, { shader: 1, to: -1, source: -2, a: 0, b: -2, part: null, constants }]] });
+            await wait(shows);
+            let c = null;
+            await new Promise(r => { const look = () => film.requestVideoFrameCallback(() => { c = colour(); c[0] > 0 ? r() : look(); }); look(); setTimeout(r, 4000); });
+            const s = window.__vibecastFilter.state();
+            return { c, wrong: s.wrong, error: s.context.getError(), slow: m.slow };
+            """);
+        Assert.True(got.GetProperty("wrong").ValueKind == JsonValueKind.Null, got.GetRawText());
+        Assert.Equal(0, got.GetProperty("error").GetInt32());
+        Assert.Equal(0, got.GetProperty("slow").GetInt32());
+        var c = got.GetProperty("c").EnumerateArray().Select(v => v.GetInt32()).ToArray();
+        Assert.True(c[0] > 250 && c[1] is > 186 and < 196 && c[2] > 250, string.Join(' ', c));
+    }
+
+    /// <summary>The graphics card says that it needs 30 ms for a picture, and there are 30 of them in a second. So the page asks for less, and no more often than that helps.</summary>
+    [Fact]
+    public async Task AsksForLessWhenTheGraphicsCardIsTooSlow()
+    {
+        var got = await Run("""
+            const real = WebGL2RenderingContext.prototype.getExtension;
+            Object.assign(WebGL2RenderingContext.prototype, {
+              getExtension(n) { return n === 'EXT_disjoint_timer_query_webgl2' ? { TIME_ELAPSED_EXT: 1, GPU_DISJOINT_EXT: 2 } : real.call(this, n); },
+              createQuery: () => ({}), beginQuery() {}, endQuery() {}, deleteQuery() {}, getQueryParameter(q, what) { return what === this.QUERY_RESULT_AVAILABLE ? true : heard.at(-1).slow ? 2e6 : 30e6; },
+            });
+            const parameter = WebGL2RenderingContext.prototype.getParameter;
+            WebGL2RenderingContext.prototype.getParameter = function (n) { return n === 2 ? false : parameter.call(this, n); };
+            run();
+            const less = await wait(() => heard.some(m => m.slow > 0), 15000);
+            await new Promise(r => setTimeout(r, 2500));
+            const s = window.__vibecastFilter.state(), slow = heard.filter(m => m.size).map(m => m.slow);
+            window.__vibecastFilter.again();
+            return { less, slow, wrong: s.wrong, afresh: heard.at(-1).slow };
+            """);
+        Assert.True(got.GetProperty("less").GetBoolean(), got.GetRawText());
+        Assert.Equal("[0,1]", got.GetProperty("slow").GetRawText());
+        Assert.Equal(0, got.GetProperty("afresh").GetInt32()); // Another filter or preset begins again with all it can do.
+    }
 }

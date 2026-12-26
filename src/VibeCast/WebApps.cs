@@ -953,6 +953,7 @@ public sealed class WebHost : Grid
             {
                 SourceWidth = (int)vw, SourceHeight = (int)vh, SourceX = from[0], SourceY = from[1], SourceW = from[2], SourceH = from[3], TargetWidth = (int)w, TargetHeight = (int)h, X = to[0], Y = to[1], W = to[2], H = to[3],
                 From = FrameColour.Sdr, To = FrameColour.Sdr, WhiteNits = 203, PeakNits = 203,
+                TooSlow = said.TryGetProperty("slow", out var s) && s.TryGetInt32(out var often) ? Math.Clamp(often, 0, 10) : 0,
             };
             if (now.Filter.ForWeb(frame, now.Values) is not { } web) { _filterProblem[app.Id] = "films only"; await view.CoreWebView2.ExecuteScriptAsync("window.__vibecastFilter?.rest();"); return; }
             script = $"window.__vibecastFilter?.use({JsonSerializer.Serialize(new { turn, size = new[] { (int)w, (int)h }, shaders = web.Shaders, layers = web.Layers, turns = web.Turns, timeAt = web.TimeAt, numberAt = web.NumberAt }, Web)});";

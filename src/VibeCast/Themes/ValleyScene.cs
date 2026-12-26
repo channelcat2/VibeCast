@@ -152,17 +152,36 @@ internal sealed class ValleyScene
         House(part, 3, -0.655f, 0.014f, 1, 0xE6D2B0, 0x3F6A7C, 5); House(part, 3, -0.55f, 0.010f, 1, 0xF2E6D0, 0x7A3A44, 4, true); House(part, 3, -0.44f, 0.016f, -1, 0xD9A06C, 0x5A6C8A, 6); House(part, 3, -0.345f, 0.022f, 1, 0xB5714A, 0x8A3434, 1);
         House(part, 4, 0.58f, 0.022f, 1, 0xC4825A, 0x3F6A5C, 9);
         var x = part * Wide - 0.10f; var foot = Crest(x, 3) + 0.012f;
-        Add(Paper.Mill, 3, x, foot, Tall(foot) * 0.95f, 1, 1, 0, new(Frac(-_t * 0.55 / Math.Tau) * Tau, 0, 0, 0), new(-3.6f, -0.5f, 3.6f, 8.4f));
+        Add(Paper.Mill, 3, x, foot, Tall(foot) * 0.95f, 1, 1, 0, new(Frac(-_t * 0.32 / Math.Tau) * Tau, 0, 0, 0), new(-3.6f, -0.5f, 3.6f, 8.4f));
     }
 
     // ---- What people do ----
 
-    /// <summary>What a place offers right now: it takes turns. Size stands up from the ground like a page of a pop-up book, a bit too far first, and folds away again.</summary>
-    private (float Chance, float Size, float Seed) Turn(double seed, double each)
+    /// <summary>The small things to discover. One or two are there at a time, the rest of the valley is calm.</summary>
+    internal enum Act { None, Beds, Shepherd, Washing, Picnic, Angler, Play, Kite, Swing, Bench, Sled, Fire }
+    private static readonly Act[] Days = [Act.Beds, Act.Shepherd, Act.Washing, Act.Picnic, Act.Angler, Act.Play, Act.Kite, Act.Swing],
+        Winters = [Act.Play, Act.Sled, Act.Shepherd, Act.Angler], Nights = [Act.Fire, Act.Bench, Act.None];
+    private const double Next = 45, Stays = 66; // A new one every so many seconds, and how long it stays.
+    private Act[] Now => _light > 0.4f ? Nights : _winter > 0 ? Winters : Days;
+
+    /// <summary>Which one is the n-th. All have their turn before one comes again, each time in another order. Of the two right in front only one comes in each round.</summary>
+    private static Act Pick(Act[] of, double n, int part)
     {
-        var u = _t / each + Hash(seed, 1); var n = Math.Floor(u); var (since, left) = ((float)((u - n) * each), (float)((1 - u + n) * each));
-        var a = Math.Clamp(since / 0.9f, 0, 1) - 1; a = 1 + 2.7f * a * a * a + 1.7f * a * a; var b = Math.Clamp(left / 0.6f, 0, 1);
-        return (Hash(n, seed + 0.5), Math.Max(a, 0) * b * b, MathF.Floor(Hash(n, seed + 0.8) * 90));
+        var round = Math.Floor(n / of.Length); var at = (int)(n - round * of.Length);
+        Act[] Order(double r) => [.. of.OrderBy(a => Hash(r * 31 + (int)a, part + 0.3))];
+        var now = Order(round); if (now[0] == Order(round - 1)[^1]) (now[0], now[1]) = (now[1], now[0]);
+        return now[at] == Act.Swing && round % 2 == 0 ? Act.Bench : now[at];
+    }
+    /// <summary>What there is in a part of the valley right now. Size stands up from the ground like a page of a pop-up book, a bit too far first, and folds away again.</summary>
+    internal IEnumerable<(Act What, float Size, float Seed)> Shows(int part, double t)
+    {
+        t += part * 1717.0; var first = Math.Floor(t / Next);
+        for (var n = first; (t - n * Next) < Stays; n--)
+        {
+            var (since, left) = ((float)(t - n * Next), (float)(Stays - t + n * Next));
+            var a = Math.Clamp(since / 0.9f, 0, 1) - 1; a = 1 + 2.7f * a * a * a + 1.7f * a * a; var b = Math.Clamp(left / 0.6f, 0, 1);
+            yield return (Pick(Now, n, part), Math.Max(a, 0) * b * b, MathF.Floor(Hash(n, part + 0.8) * 90));
+        }
     }
 
     private void Acts(int part)
@@ -170,35 +189,48 @@ internal sealed class ValleyScene
         var mid = part * Wide; var t = _t;
         (float X, float Foot, float Size) On(int hill, float x, float down) { var f = Crest(mid + x, hill) + down; return (mid + x, f, Tall(f)); }
 
-        // The flock, and who looks after it with a dog.
-        for (var k = 0; k < 7; k++)
+        // What is always there: the flock, a line for the washing, a swing and a bench.
+        for (var k = 0; k < 5; k++)
         {
-            var (x, f, s) = On(3, 0.42f + 0.046f * k + 0.02f * Hash(k, 61 + part) + 0.012f * Sin(t * 0.05 + k * 2.3), 0.056f + 0.034f * Hash(k, 62 + part));
-            Add(Paper.Sheep, 3, x, f, s * 0.95f, Hash(k, 63), Math.Cos(t * 0.05 + k * 2.3) > 0 ? 1 : -1, 0, new(Smooth(-0.2f, 0.3f, Sin(t * 0.21 + k * 9)), 0, 0, 0), new(-0.6f, -0.12f, 0.6f, 0.75f));
+            var (x, f, s) = On(3, 0.44f + 0.055f * k + 0.02f * Hash(k, 61 + part) + 0.010f * Sin(t * 0.03 + k * 2.3), 0.056f + 0.034f * Hash(k, 62 + part));
+            Add(Paper.Sheep, 3, x, f, s * 0.95f, Hash(k, 63), Math.Cos(t * 0.03 + k * 2.3) > 0 ? 1 : -1, 0, new(Smooth(-0.2f, 0.3f, Sin(t * 0.13 + k * 9)), 0, 0, 0), new(-0.6f, -0.12f, 0.6f, 0.75f));
         }
-        {
-            var (x, f, s) = On(3, 0.385f, 0.074f);
-            Thing(Small.Staff, 3, x, f, s, 0, 1, default, new(0.2f, -0.1f, 0.4f, 1.2f)); Someone(3, x, f, s, 140 + part, 1, 0, 0, 1.15f, 0.1f);
-            (x, f, s) = On(3, 0.55f + 0.15f * Sin(t * 0.24), 0.101f); Dog(3, x, f, s, Math.Cos(t * 0.24) > 0 ? 1 : -1, (float)(t * 9 % Math.Tau), 0.7f);
-        }
-        // Work in the beds of the village and at the house.
-        Work(On(3, -0.52f, 0.072f), 3, 0.1f, 1); Work(On(3, -0.43f, 0.086f), 3, 0.55f, -1); Work(On(4, 0.445f, 0.040f), 4, 0.3f, 1);
-        {
-            var (x, f, s) = On(4, 0.75f, 0.034f); if (_day > 0.4f && _winter == 0) { Thing(Small.Washing, 4, x, f, s, 0, 1, default, new(-1.7f, -0.1f, 1.7f, 1.45f)); Someone(4, x + 1.95f * s, f, s, 81, -1, 0, 0, 2.1f + 0.3f * Sin(t * 1.4), 1.7f); }
-        }
-        Rest(On(4, -0.70f, 0.100f), part);
-        Play(On(4, -0.335f, 0.098f), part);
-        if (_winter > 0 && _day > 0.3f) Sled(mid - 0.12f);
+        if (_day > 0.4f && _winter == 0) { var (x, f, s) = On(4, 0.75f, 0.034f); Thing(Small.Washing, 4, x, f, s, 0, 1, default, new(-1.7f, -0.1f, 1.7f, 1.45f)); }
+        { var (x, f, s) = On(5, 0.57f, 0.012f); Thing(Small.Bench, 5, x, f, s, 0, 1, default, new(-2, -0.4f, 2, 0.75f), -0.001f); }
+        var swings = 0f;
 
-        // Before it all, on the nearest hill.
+        foreach (var (what, size, seed) in Shows(part, t))
         {
-            var (x, f, s) = On(5, -0.48f, 0.010f); var a = (_day < 0.2f ? 0.03f : 0.52f) * Sin(t * 1.75); var push = Smooth(-0.3f, -1, Sin(t * 1.75));
-            Thing(Small.Swing, 5, x, f, s, 0, 1, new(a, 0, 0, 0), new(-2.6f, -0.5f, 2.2f, 4.8f), -0.001f);
-            if (_day >= 0.2f) { Someone(5, x + (0.72f + MathF.Sin(a) * 1.95f) * s, f - (2.42f - MathF.Cos(a) * 1.95f - 0.17f) * s, s * 0.78f, 101 + part, 1, 0, 0, 1.9f, 1.7f, sits: true, order: 0.1f);
-            Someone(5, x - 0.55f * s, f + 0.002f, s, 104 + part, 1, 0, 0, 1 + 0.6f * push, 1 + 0.6f * push, order: 0.1f); }
+            (float X, float Foot, float Size) At(int hill, float x, float down) { var a = On(hill, x, down); return (a.X, a.Foot, a.Size * size); }
+            switch (what)
+            {
+                case Act.Beds: Work(At(3, -0.52f, 0.072f), 3, 0.1f, 1); Work(At(3, -0.43f, 0.086f), 3, 0.55f, -1); break;
+                case Act.Shepherd:
+                {
+                    var (x, f, s) = At(3, 0.395f, 0.074f);
+                    Thing(Small.Staff, 3, x, f, s, 0, 1, default, new(0.2f, -0.1f, 0.4f, 1.2f)); Someone(3, x, f, s, 140 + part, 1, 0, 0, 1.15f, 0.1f);
+                    (x, f, s) = At(3, 0.55f + 0.15f * Sin(t * 0.24), 0.101f); Dog(3, x, f, s, Math.Cos(t * 0.24) > 0 ? 1 : -1, (float)(t * 9 % Math.Tau), 0.7f);
+                    break;
+                }
+                case Act.Washing: { var (x, f, s) = At(4, 0.75f, 0.034f); Someone(4, x + 1.95f * Tall(f), f, s, 81, -1, 0, 0, 2.1f + 0.3f * Sin(t * 1.4), 1.7f); break; }
+                case Act.Picnic: case Act.Fire: Rest(At(4, -0.70f, 0.100f), part, what == Act.Fire); break;
+                case Act.Angler: Angler(At(4, 0.105f, 0.030f)); break;
+                case Act.Play: Play(At(4, -0.335f, 0.098f), seed); break;
+                case Act.Kite: Kite(At(4, -0.14f, 0.100f), size); break;
+                case Act.Sled: Sled(mid - 0.12f, size); break;
+                case Act.Bench: Bench(On(5, 0.57f, 0.012f), size, seed); break;
+                case Act.Swing: swings = Math.Max(swings, size); break;
+            }
         }
-        Bench(On(5, 0.57f, 0.012f), part);
-        if (part == 0 && _day > 0.05f) Kite();
+        {
+            var (x, f, s) = On(5, -0.48f, 0.010f); var a = (0.03f + 0.42f * Math.Min(swings, 1)) * Sin(t * 1.6); var push = Smooth(-0.3f, -1, Sin(t * 1.6)); var u = s * swings;
+            Thing(Small.Swing, 5, x, f, s, 0, 1, new(a, 0, 0, 0), new(-2.6f, -0.5f, 2.2f, 4.8f), -0.001f);
+            if (swings > 0)
+            {
+                Someone(5, x + (0.72f + MathF.Sin(a) * 1.95f) * s, f - (2.42f - MathF.Cos(a) * 1.95f - 0.17f) * s, u * 0.78f, 101 + part, 1, 0, 0, 1.9f, 1.7f, sits: true, order: 0.1f);
+                Someone(5, x - 0.55f * s, f + 0.002f, u, 104 + part, 1, 0, 0, 1 + 0.6f * push, 1 + 0.6f * push, order: 0.1f);
+            }
+        }
     }
 
     private void Dog(int hill, float x, float foot, float size, float way, float step, float seed) =>
@@ -207,24 +239,23 @@ internal sealed class ValleyScene
     /// <summary>Works the ground: up slowly, down fast.</summary>
     private void Work((float X, float Foot, float Size) at, int hill, float seed, float way)
     {
-        if (_day < 0.4f) return;
         var u = Frac(_t * 0.42 + seed); var a = u < 0.6f ? Smooth(0, 0.6f, u) : 1 - Smooth(0.6f, 0.85f, u);
         Someone(hill, at.X, at.Foot, at.Size, 90 + seed * 7, way, 0.6f, 0.10f, 1.25f + 0.75f * a, 1 + 0.75f * a);
         Thing(Small.Hoe, hill, at.X, at.Foot, at.Size, 0, way, new(0.30f, 0.55f + 0.32f * a, 0.85f + 0.05f * a, 0.03f + 1.15f * a), new(-0.2f, -0.2f, 1.2f, 1.5f), 0.0001f);
     }
 
-    /// <summary>A blanket with a basket by day, a fire with friends around it by night.</summary>
-    private void Rest((float X, float Foot, float Size) at, int part)
+    /// <summary>A blanket with a basket, or a fire with friends around it.</summary>
+    private void Rest((float X, float Foot, float Size) at, int part, bool fire)
     {
-        var (x, f, s) = at; var t = _t; var dark = Smooth(0.35f, 0.65f, _light);
-        if (dark > 0)
+        var (x, f, s) = at; var t = _t;
+        if (fire)
         {
             var sing = 0.18f * Sin(t * 2.2);
-            Thing(Small.Fire, 4, x, f, s, 0, 1, new(dark, 0, 0, 0), new(-4.5f, -1.5f, 4.5f, 4.5f));
+            Thing(Small.Fire, 4, x, f, s, 0, 1, new(1, 0, 0, 0), new(-4.5f, -1.5f, 4.5f, 4.5f));
             Someone(4, x - 1.25f * s, f + 0.001f, s, 31 + part, 1, 0, 0, 1 + sing, 1.3f, true); Someone(4, x + 1.25f * s, f + 0.001f, s, 34 + part, -1, 0, 0, 1.6f + sing, 1.2f, true); Someone(4, x - 2.1f * s, f + 0.003f, s * 0.8f, 36 + part, 1, 0, 0, 1.5f - sing, 1, true);
             Thing(Small.Guitar, 4, x + 1.25f * s, f + 0.001f, s, 0, -1, new(Frac(t / 2.2), 0, 0, 0), new(-0.2f, 0.1f, 1.2f, 2.4f), 0.0001f);
         }
-        else if (_winter == 0)
+        else
         {
             var talk = 0.5f + 0.5f * Sin(t * 0.37);
             Thing(Small.Blanket, 4, x, f, s, 0, 1, default, new(-1.5f, -0.3f, 1.5f, 0.6f), -0.002f);
@@ -232,18 +263,17 @@ internal sealed class ValleyScene
         }
     }
 
-    /// <summary>What is played on the meadow. In winter they mostly build a snowman.</summary>
-    private void Play((float X, float Foot, float Size) at, int part)
+    /// <summary>What is played on the meadow, another thing each time. In winter it is often a snowman.</summary>
+    private void Play((float X, float Foot, float Size) at, float seed)
     {
-        var (x, f, s) = at; var t = _t; var (chance, size, seed) = Turn(3.1 + part * 7, 52);
-        if (_day < 0.25f) return;
-        s *= size;
-        if (_winter > 0 && chance < 0.6f)
+        var (x, f, s) = at; var t = _t;
+        var game = (int)seed % 3;
+        if (_winter > 0 && game == 2)
         {
             Thing(Small.Snowman, 4, x, f, s, 0, 1, default, new(-0.7f, -0.15f, 0.7f, 1.7f));
             Someone(4, x - 0.72f * s, f + 0.001f, s * 0.72f, seed, 1, 0, 0, 1.3f + 0.35f * Sin(t * 5), 1.6f); Someone(4, x + 0.8f * s, f + 0.001f, s * 0.78f, seed + 1, -1, 0, 0, 1.5f, 1.3f + 0.35f * Sin(t * 4));
         }
-        else if (chance < 0.40f)
+        else if (game == 0)
         {
             // They throw a ball to each other, higher and lower.
             var u = t / 1.5; var k = Math.Floor(u); var p = Frac(u); var right = k % 2 == 0; var b = right ? -1.45f + 2.9f * p : 1.45f - 2.9f * p;
@@ -251,7 +281,7 @@ internal sealed class ValleyScene
             Someone(4, x - 1.75f * s, f, s * 0.80f, seed, 1, (float)(t * 5 % Math.Tau), 0.05f, 1.4f + (left ? h : 0), 1.4f + (left ? h : 0)); Someone(4, x + 1.75f * s, f, s * 0.74f, seed + 1, -1, (float)(t * 5.3 % Math.Tau), 0.05f, 1.4f + (left ? 0 : h), 1.4f + (left ? 0 : h));
             Thing(Small.Ball, 4, x, f, s, 0, 1, new(b, high, 0, 0), new(-1.9f, -0.2f, 1.9f, 3.4f), 0.001f);
         }
-        else if (chance < 0.72f)
+        else if (game == 1)
             for (var k = 0; k < 5; k++) // They dance in a ring.
             {
                 var a = (float)(t * 0.75 % Math.Tau) + 0.5f * Sin(t * 0.3) + k * Tau / 5; var (y, o) = MathF.SinCos(a); var foot = f + y * 0.30f * s;
@@ -268,12 +298,11 @@ internal sealed class ValleyScene
     }
 
     /// <summary>Two on a bench, or somebody who plays while another one dances.</summary>
-    private void Bench((float X, float Foot, float Size) at, int part)
+    private void Bench((float X, float Foot, float Size) at, float size, float seed)
     {
-        var (x, f, s) = at; var t = _t; var (chance, size, seed) = Turn(11 + part * 7, 71);
-        Thing(Small.Bench, 5, x, f, s, 0, 1, default, new(-2, -0.4f, 2, 0.75f), -0.001f);
+        var (x, f, s) = at; var t = _t;
         var u = s * size; f += 0.001f;
-        if (chance < 0.55f)
+        if (seed % 2 == 0)
         {
             var first = Frac(t / 7) < 0.5f ? 1 : 0;
             Someone(5, x - 0.40f * s, f, u, seed, 1, 0, 0, 0.6f + first * (0.7f + 0.5f * Sin(t * 4)), 0.5f, true); Someone(5, x + 0.45f * s, f, u, seed + 1, -1, 0, 0, 0.6f + (1 - first) * (0.7f + 0.5f * Sin(t * 4)), 0.5f, true);
@@ -288,12 +317,12 @@ internal sealed class ValleyScene
     }
 
     /// <summary>Down the slope on a sled, and up again on foot.</summary>
-    private void Sled(float from)
+    private void Sled(float from, float size)
     {
         var u = Frac(_t / 21) * 21; var goes = u < 5.6f; var down = u < 5 ? MathF.Pow(u / 5, 1.6f) : u < 6.5f ? 1 : 1 - Smooth(6.5f, 19.5f, u);
-        var x = from + down * 0.20f; var f = Crest(x, 4) + 0.008f + 0.090f * down; var s = Tall(f);
+        var x = from + down * 0.20f; var f = Crest(x, 4) + 0.008f + 0.090f * down; var s = Tall(f) * size;
         if (goes) { Thing(Small.Sled, 4, x, f, s, 0, 1, new(0.25f, 0, 0, 0), new(-0.7f, -0.3f, 0.7f, 0.5f), -0.0001f); Someone(4, x - 0.05f * s, f - 0.16f * s, s * 0.85f, 121, 1, 0, 0, 2.4f + 0.2f * Sin(_t * 11), 2.2f + 0.2f * Sin(_t * 11), true); }
-        else { Thing(Small.Sled, 4, x + 0.95f * s, f, s, 0, 1, new(0, 1, 0, 0), new(-1.05f, -0.2f, 0.6f, 0.7f), -0.0001f); Someone(4, x, f, s * 0.85f, 121, -1, x / (s * 0.15f), u is > 6.5f and < 19 ? 0.17f : 0, 0.5f, -0.8f); }
+        else { Thing(Small.Sled, 4, x + 0.95f * s, f, s, 0, 1, new(0, 1, 0, 0), new(-1.05f, -0.2f, 0.6f, 0.7f), -0.0001f); Someone(4, x, f, s * 0.85f, 121, -1, x / (Tall(f) * 0.15f), u is > 6.5f and < 19 ? 0.17f : 0, 0.5f, -0.8f); }
     }
 
     private float Lifted(float x, float foot, int hill) => hill == 5 ? foot : foot - Tall(foot) * 0.42f * Smooth(0.045f, 0, MathF.Abs(x - Stream(Road(x, hill), hill))); // The bridge goes up and down.
@@ -306,7 +335,7 @@ internal sealed class ValleyScene
         for (var n = first; n <= first + (2 * _half + 0.6) / gap; n++)
         {
             var (r, r1, r2, r3) = (Hash(n, seed), Hash(n, seed + 0.2), Hash(n, seed + 0.4), Hash(n, seed + 0.6));
-            if (r > 0.26f + 0.46f * _day) continue;
+            if (r > (hill == 3 ? 0.17f : hill == 4 ? 0.13f : 0.05f)) continue; // Few, and hardly any right in front.
             // From standing still to twice as fast, without coming near the next one.
             var w = 0.16 + 0.10 * r1; var far = Math.Min(Math.Abs(speed) / w * 0.98, gap * 0.16); var u = w * _t + r2 * 40; var slow = 1 + (float)(far * w / Math.Abs(speed) * Math.Cos(u % Math.Tau));
             var x = (float)((n + 0.5 + (r2 - 0.5) * 0.3) * gap + speed * _t + way * far * Math.Sin(u % Math.Tau));
@@ -334,7 +363,7 @@ internal sealed class ValleyScene
         const float gap = 2.3f; double speed = hill == 3 ? 0.030 : -0.045; var way = speed > 0 ? 1 : -1; var first = Math.Floor((-_half - 0.2 - speed * _t) / gap);
         for (var n = first; n <= first + (2 * _half + 0.6) / gap + 1; n++)
         {
-            if (Hash(n, hill + 0.1) > 0.65f) continue;
+            if (Hash(n, hill + 0.1) > 0.20f) continue;
             var x = (float)((n + 0.2 + 0.6 * Hash(n, hill + 0.3)) * gap + speed * _t); var foot = Lifted(x, Crest(x, hill) + Road(x, hill) + 0.001f, hill); var s = Tall(foot); var spin = x * way / (s * 0.22f);
             Someone(hill, x - 0.10f * way * s, foot - 0.26f * s, s * 0.95f, (float)(n % 900) + hill, way, spin * 0.6f, 0.13f, 1.05f, 1, order: 0.003f);
             Thing(Small.Bicycle, hill, x, foot, s, Hash(n, hill + 0.7), way, new(spin % Tau, 0, 0, 0), new(-0.7f, -0.12f, 0.7f, 0.85f), 0.002f);
@@ -347,10 +376,17 @@ internal sealed class ValleyScene
     private void Railway()
     {
         Add(Paper.Arches, 2.5f, 0, Track, 1, 0, 1, 0, default, new(-_half - 0.07f, -0.13f, _half + 0.07f, 0.004f), -0.1f);
-        const float speed = 0.056f; var each = (2 * _half + 0.7) / speed + 24; var n = Math.Floor(_t / each); var u = (float)(_t - n * each) - 10 * Hash(n, 77); if (u < 0) return;
-        var way = Hash(n, 78) > 0.5f ? 1 : -1; var head = way * (speed * u - _half - 0.1f); var cars = 3 + (int)(Hash(n, 79) * 4);
-        var room = 0.041f + cars * 0.040f + 7 * speed;
-        Add(Paper.Train, 2.5f, head, Track - 0.002f, 1, Hash(n, 80), way, cars, new(head, speed, 0, 0), way > 0 ? new(-room, -0.002f, 0.04f, 0.085f) : new(-0.04f, -0.002f, room, 0.085f), 0.1f);
+        const float speed = 0.050f, size = 1.32f; var each = (2 * _half + 0.9) / speed + 50; var n = Math.Floor(_t / each); var u = (float)(_t - n * each) - 14 * Hash(n, 77); if (u < 0) return;
+        var way = Hash(n, 78) > 0.5f ? 1 : -1; var head = way * (speed * u - _half - 0.1f); var cars = 2 + (int)(Hash(n, 79) * 3);
+        var room = 0.042f + cars * 0.040f + 5 * speed / size;
+        Add(Paper.Train, 2.5f, head, Track - 0.002f, size, Hash(n, 80), way, cars, new(head / size, speed / size, 0, 0), way > 0 ? new(-room, -0.002f, 0.030f, 0.075f) : new(-0.030f, -0.002f, room, 0.075f), 0.1f);
+    }
+
+    /// <summary>A rod in the stream. Sometimes a fish bites.</summary>
+    private void Angler((float X, float Foot, float Size) at)
+    {
+        var u = Frac(_t / 23) * 23; var bite = Smooth(17, 17.5f, u) * Smooth(21.5f, 20.5f, u);
+        Someone(4, at.X, at.Foot, at.Size, 71, 1, 0, 0, 1.45f + 0.5f * bite, 1.25f + 0.5f * bite); Thing(Small.Rod, 4, at.X, at.Foot, at.Size, 0, 1, new(bite, 0, 0, 0), new(0.2f, -0.6f, 1.95f, 2), 0.0001f);
     }
 
     private void Water()
@@ -360,60 +396,54 @@ internal sealed class ValleyScene
             var x = Stream(Road(Stream(0.05f, hill), hill), hill); var foot = Crest(x, hill) + Road(x, hill) + 0.004f; var s = Tall(foot); var half = 0.045f / s; var room = new Vector4(-half, -0.7f, half, 0.9f);
             Add(Paper.Bridge, hill, x, foot, s, 0, 1, 0, new(half, 0, 0, 0), room, -0.012f); Add(Paper.Rail, hill, x, foot, s, 0, 1, 0, new(half, 0, 0, 0), room, 0.008f);
         }
-        // A rod in the stream. Sometimes a fish bites.
-        if (_day > 0.2f)
-        {
-            var foot = Crest(0.105f, 4) + 0.030f; var s = Tall(foot); var u = Frac(_t / 23) * 23; var bite = Smooth(17, 17.5f, u) * Smooth(21.5f, 20.5f, u);
-            Someone(4, 0.105f, foot, s, 71, 1, 0, 0, 1.45f + 0.5f * bite, 1.25f + 0.5f * bite); Thing(Small.Rod, 4, 0.105f, foot, s, 0, 1, new(bite, 0, 0, 0), new(0.2f, -0.6f, 1.95f, 2), 0.0001f);
-        }
         // Boats folded from paper go down it.
         for (var k = 0; k < 2; k++)
         {
-            var w = _t / 31 + k * 0.5; var n = Math.Floor(w); if (Hash(n, k + 90) > 0.75f) continue;
+            var w = _t / 31 + k * 0.5; var n = Math.Floor(w); if (Hash(n, k + 90) > 0.30f) continue;
             var down = 0.012f + Frac(w) * 0.15f; var x = Stream(down, 4) + 0.10f * Sin(_t * 0.9 + k) * down; var foot = Crest(x, 4) + down;
             Add(Paper.Boat, 4, x, foot, Tall(foot) * 0.62f * Smooth(0.012f, 0.022f, down), Hash(n, k + 91), 1, 0, new(0.10f * Sin(_t * 1.6 + k), 0, 0, 0), new(-1.1f, -0.4f, 1.1f, 1.2f), foot < 0.76f && down < 0.066f ? -0.02f : 0);
         }
     }
 
-    /// <summary>A kite over the meadow. It leans into the wind and draws a loop now and then.</summary>
-    private void Kite()
+    /// <summary>A kite over the meadow, not high, which leans into the wind.</summary>
+    private void Kite((float X, float Foot, float Size) at, float size)
     {
-        const float x = -0.10f; var t = _t; var foot = Crest(x, 5) + 0.013f; var up = Smooth(0.05f, 0.4f, _day); var s = Tall(foot) * 0.86f * up;
-        var loop = Smooth(0.93f, 1, Sin(t * 0.115)) * Tau; var swing = Sin(t * 0.83);
-        var hand = new Vector2(x - 0.26f * s, foot - 0.90f * s); var k = new Vector2(-0.40f + 0.07f * Sin(t * 0.29) + 0.035f * swing + 0.03f * MathF.Sin(loop), 0.200f + 0.045f * Sin(t * 0.37 + 1) + 0.02f * Sin(t * 1.1) + 0.03f * (1 - MathF.Cos(loop)));
-        Someone(5, x, foot, s, 150, -1, 0, 0, 2.35f + 0.12f * swing, 2.0f + 0.1f * Sin(t * 0.7));
+        var (x, foot, s) = at; s *= 0.86f; var t = _t; var swing = Sin(t * 0.6);
+        var hand = new Vector2(x - 0.26f * s, foot - 0.90f * s); var k = new Vector2(-0.17f + 0.02f * Sin(t * 0.21) + 0.012f * swing, 0.235f + 0.012f * Sin(t * 0.29 + 1)) * Math.Min(size, 1);
+        Someone(4, x, foot, s, 150, -1, 0, 0, 2.35f + 0.08f * swing, 2.0f + 0.08f * Sin(t * 0.7));
         // The hills go sideways a bit, and the hand with them.
-        Add(Paper.Kite, Air, hand.X - 0.072f * Sin(t * 0.045), hand.Y, 1, 0, 1, 0, new(k.X - hand.X, hand.Y - k.Y, 0.45f + 0.35f * Sin(t * 0.83 + 1) + loop, up), new(k.X - hand.X - 0.15f, -0.002f, 0.10f, hand.Y - k.Y + 0.15f), 0.5f);
+        Add(Paper.Kite, Air, hand.X - 0.060f * Sin(t * 0.045), hand.Y, 1, 0, 1, 0, new(k.X, Math.Max(k.Y, 0.001f), 0.40f + 0.18f * Sin(t * 0.6 + 1), Math.Min(size, 1)), new(k.X - 0.12f, -0.002f, 0.08f, k.Y + 0.05f), 0.5f);
     }
 
     private void Sky()
     {
         var t = _t;
-        // One balloon comes after the other, high over the valley and before the mountains, and a small one is far behind.
+        // One balloon comes after the other, high over the valley and before the mountains.
         void Balloon(double speed, float size, float high, float roam, double start, float order)
         {
             var all = 2 * _half + 6 * size + 0.05; var u = t * speed / all + start; var n = Math.Floor(u); var way = speed > 0 ? 1 : -1;
             Add(Paper.Balloon, Air, (float)((u - n - 0.5) * all), high + roam * Hash(n, order) + 0.018f * Sin(t * 0.093) + 0.006f * Sin(t * 0.41), size, (float)(n % 900) + order, way, 0, default, new(-1.9f, -2.8f, 1.9f, 1.8f), order);
         }
-        Balloon(0.0062, 0.021f, 0.100f, 0.05f, 0.30, 1); Balloon(-0.0105, 0.052f, 0.120f, 0.05f, 0.38, 3);
+        Balloon(-0.0105, 0.052f, 0.120f, 0.05f, 0.38, 3);
 
-        // Cranes folded from paper, in a line with one ahead. Each flight takes another way.
-        if (_day > 0.1f)
+        // Now and then three cranes folded from paper, far away. Each flight takes another way.
+        const double each = 43; var flight = Math.Floor(t / each);
+        if (_day > 0.1f && Hash(flight, 21) < 0.15f)
         {
-            const double each = 43; var n = Math.Floor(t / each); var u = (float)(t - n * each); var way = Hash(n, 19) > 0.5f ? 1 : -1;
-            var x = way * (-_half - 0.1f + u * (2 * _half + 0.7f) / (float)each); var y = 0.10f + 0.16f * Hash(n, 20) - 0.05f * MathF.Sin(u * 0.09f);
-            for (var j = 0; j < 5; j++)
+            var u = (float)(t - flight * each); var way = Hash(flight, 19) > 0.5f ? 1 : -1;
+            var x = way * (-_half - 0.1f + u * (2 * _half + 0.5f) / (float)each); var y = 0.16f + 0.14f * Hash(flight, 20) - 0.03f * MathF.Sin(u * 0.09f);
+            for (var j = 0; j < 3; j++)
             {
                 var (row, side) = ((j + 1) / 2, j % 2 == 1 ? 1 : -1);
-                Add(Paper.Crane, Air, x - way * 0.050f * row, y + side * 0.024f * row + 0.004f * Sin(t * 0.9 + j), 0.017f - 0.001f * j, 0, way, j, new(Sin(t * 4.2 - j * 0.8), 0, 0, 0), new(-1.5f, -1.2f, 1.5f, 1.2f), 2);
+                Add(Paper.Crane, Air, x - way * 0.040f * row, y + side * 0.018f * row + 0.004f * Sin(t * 0.9 + j), 0.013f, 0, way, j, new(Sin(t * 3.4 - j * 0.8), 0, 0, 0), new(-1.5f, -1.2f, 1.5f, 1.2f), 2);
             }
         }
         // By night lanterns of paper rise from the village.
         var night = Smooth(0.35f, 0.9f, _light) * (1 - _day);
         if (night > 0.02f)
-            for (var j = 0; j < 8; j++)
+            for (var j = 0; j < 3; j++)
             {
-                var w = t / 58 + j / 8.0; var n = Math.Floor(w); var u = Frac(w); var (r, q) = (Hash(n, j + 80), Hash(n, j + 80.5)); if (r > 0.75f) continue;
+                var w = t / 58 + j / 3.0; var n = Math.Floor(w); var u = Frac(w); var (r, q) = (Hash(n, j + 80), Hash(n, j + 80.5)); if (r > 0.75f) continue;
                 Add(Paper.Lantern, Air, -0.50f + (q - 0.5f) * 0.20f + u * (0.35f + 0.4f * r) + 0.012f * Sin(t * 0.5 + j * 2), 0.60f - 0.62f * u, 0.0145f - 0.006f * u, j, 1, Smooth(0, 0.05f, u) * Smooth(1, 0.86f, u) * night, default, new(-8, -8, 8, 8), 4);
             }
     }

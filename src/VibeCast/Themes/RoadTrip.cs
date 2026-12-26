@@ -22,7 +22,7 @@ internal static class RoadTrip
     /// <summary>One of the things there, as the graphics card gets it: three rows that say where each corner goes, then how much of it shows, how fast it turns, and its paint.</summary>
     internal struct Placed { public Vector4 X, Y, Z, More; }
 
-    private static readonly Vector3 Cool = new(0.62f, 0.86f, 1.0f), Rosy = new(1.0f, 0.72f, 0.66f);
+    private static readonly Vector3 Cool = new(0.12f, 0.72f, 1.0f), Rosy = new(1.0f, 0.16f, 0.52f);
     private static readonly (Thing[] Things, Shine[] Shines) Way = Build();
     public static IReadOnlyList<Thing> Things => Way.Things;
     public static IReadOnlyList<Shine> Shines => Way.Shines;
@@ -79,7 +79,7 @@ internal static class RoadTrip
         for (var at = 966f; at < GalleryFrom - 5; at += 12) Put("steelrail", 5.3f, at, 0, true);
 
         Put("cliff", 0, (GalleryFrom + GalleryTo) / 2);
-        for (var at = GalleryFrom + 5; at < GalleryTo; at += 10) { Put("gallery", 0, at); Light(-3.2f, 5.3f, at, 1, 0.66f, 0.40f, 7.5f); Light(3.2f, 5.3f, at, 1, 0.66f, 0.40f, 7.5f); }
+        for (var at = GalleryFrom + 5; at < GalleryTo; at += 10) { Put("gallery", 0, at); Light(-3.2f, 5.3f, at, 0.12f, 0.72f, 1, 7.5f); Light(3.2f, 5.3f, at, 1, 0.16f, 0.52f, 7.5f); }
 
         // The marina, and an avenue that leads back into the town.
         for (var at = 1470f; at < 1720; at += 17) Put("boat", Any(14.5f, 17), at, Any(-0.12f, 0.12f) + MathF.PI / 2, false, Any(0.8f, 1.15f), -1.2f);
@@ -98,8 +98,8 @@ internal static class RoadTrip
             var at = i * 32f + 8;
             if (at > GalleryFrom - 12 && at < GalleryTo + 8) continue;
             var bay = at > 945 && at < GalleryFrom;
-            if (!bay || i % 2 == 0) { Put("lampost", -5.15f, at); Light(-2.6f, 7.2f, at, Cool.X, Cool.Y, Cool.Z, 20); }
-            Put("lampost", 5.15f, at + 16, 0, true); Light(2.6f, 7.2f, at + 16, Rosy.X, Rosy.Y, Rosy.Z, 20);
+            if (!bay || i % 2 == 0) { Put("lampost", -5.15f, at, 0, false, 1, 0, 0x60D8FF); Light(-2.6f, 7.2f, at, Cool.X, Cool.Y, Cool.Z, 20); }
+            Put("lampost", 5.15f, at + 16, 0, true, 1, 0, 0xFF70B8); Light(2.6f, 7.2f, at + 16, Rosy.X, Rosy.Y, Rosy.Z, 20);
             if (!bay && (at < 392 || at > 1640)) Put($"palm{r.Next(3)}", -6.6f, at + 13 + Any(-2, 2), Any(0, 6.28f), r.Next(2) == 0, Any(0.85f, 1.1f));
             else if (!bay && at < 900 && i % 2 == 0) Put($"palm{r.Next(3)}", -5.9f, at + 13, Any(0, 6.28f), false, Any(0.8f, 0.95f));
             if (at < 1450 || at > 1700) { Put($"palm{r.Next(3)}", Any(8.6f, 10.5f), at + 2 + Any(-3, 3), Any(0, 6.28f), r.Next(2) == 0, Any(0.85f, 1.15f)); if (i % 3 != 0) Put($"palm{r.Next(3)}", Any(12, 19), at + 20 + Any(-5, 5), Any(0, 6.28f), r.Next(2) == 0, Any(0.75f, 1.1f)); }

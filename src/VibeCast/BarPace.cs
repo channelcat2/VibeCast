@@ -13,7 +13,8 @@ internal sealed class BarPace
     private readonly Gaps _page = new();
     private readonly double _spent = WayHome.Spent;
     private Task<string>? _screen;
-    private double _built, _first = -1;
+    private readonly TimeSpan _compiled = System.Runtime.JitInfo.GetCompilationTime(true);
+    private double _built, _compiling, _first = -1;
     private TimeSpan _last;
     private volatile bool _done;
 
@@ -26,7 +27,7 @@ internal sealed class BarPace
     /// <param name="glass">Its window is put together by Windows, and not copied for each picture.</param>
     public void Built(bool glass)
     {
-        _built = Now;
+        (_built, _compiling) = (Now, (System.Runtime.JitInfo.GetCompilationTime(true) - _compiled).TotalMilliseconds);
         CompositionTarget.Rendering += Drawn;
         _screen = Task.Factory.StartNew(Watch, TaskCreationOptions.LongRunning);
 
@@ -41,7 +42,7 @@ internal sealed class BarPace
             CompositionTarget.Rendering -= Drawn;
             var (pictures, spent) = (_page.ToString(), WayHome.Spent - _spent);
             _done = true;
-            InputLog.Note(FormattableString.Invariant($"Quick menu over {_over}: built in {_built:0} ms, first picture after {_first:0} ms, then in {LastsMs} ms {pictures}, Windows {await _screen!}. The page was busy for {spent:0} ms{(glass ? "" : ", in a window that is copied")}"));
+            InputLog.Note(FormattableString.Invariant($"Quick menu over {_over}: built in {_built:0} ms, {_compiling:0} of them compiling, first picture after {_first:0} ms, then in {LastsMs} ms {pictures}, Windows {await _screen!}. The page was busy for {spent:0} ms{(glass ? "" : ", in a window that is copied")}"));
         }
     }
 

@@ -71,6 +71,16 @@ def neon(f, pts, o, m, r=.022):
     return tube([(u, -o, v) for u, v in pts], r, m, at=f)
 
 
+def outline(W, D, H, colour, bright=5, r=.035, out=.06, floors=()):
+    """The edges of a house as tubes of light: its front, and the end that those see who come."""
+    g, a, b = G(colour, bright), -W / 2 - out, W / 2 + out
+    tube([(-D, a, H), (out, a, H), (out, b, H)], r, g)
+    for x, y in ((out, a), (out, b), (-D, a)):
+        tube([(x, y, 0), (x, y, H)], r, g)
+    for v in floors:
+        tube([(-D, a, v), (out, a, v), (out, b, v)], r * .55, g)
+
+
 def text(f, s, font, size, m, u, v, o, line=None, deep=0.0):
     w = words(s, font, size, m, f @ T((u, -o, v)) @ RX(math.pi / 2), deep=deep, line=line)
     w.data.resolution_u = 5
@@ -247,6 +257,7 @@ def motel():
     for u, v in ((-2.2, 1.0), (-2.2, 4.0), (-5.6, 4.0)):
         window(e, u, v, 1.4, 1.3, r)
     text(e, "WAVES", SCRIPT, 1.5, m_("mural", 0x2A6A98, .8), -4.9, 1.3, .01, deep=.004)
+    outline(27, 8, 5.9, VIOLET, 5)
     for u in (-9.5, 2.0, 9.0):
         clutter(FRONT @ T((0, -1.9, 0)), u, r)
 
@@ -280,6 +291,7 @@ def diner():
     text(FRONT, "DINER", IMPACT, 1.75, m_("dface", 0xE8D8E0, .5), 0, 4.62, -.09, deep=.02)
     text(FRONT, "DINER", IMPACT, 1.75, G(RED, 9), 0, 4.62, -.03, line=.022)
     neon(FRONT, [(-3.2, 4.5), (3.2, 4.5), (3.2, 6.0), (-3.2, 6.0), (-3.2, 4.5)], -.05, G(CYAN, 7))
+    outline(17, 6.5, 4.46, CYAN, 5, out=.48)
     # The same towards those who come: a sign on the roof across.
     f = T((-.6, -W / 2 + 1.0, 0))
     B(f, -3.4, .6, 4.4, 5.7, -.12, .12, m_("board", 0x1A1424, .5), bevel=.05)
@@ -335,6 +347,7 @@ def deco(seed, W, floors, colour, second, name, sign, line, slots=3):
         window(e, u, v, w, h, r)
     for k in range(floors):
         B(e, -3.1, 0, F0 + k * FH + 2.42, F0 + k * FH + 2.54, 0, .5, tr, bevel=.02)
+    outline(W, D, H + .37, sign, 6, out=.16)
     for u in (-W / 2 + 1.6, W / 2 - 1.6):
         clutter(FRONT @ T((0, -1.2, 0)), u, r)
 
@@ -375,6 +388,7 @@ def shops():
         B(f, .15, 1.55, 4.7, 5.7, -.10, .10, m_("board", 0x1A1424, .5), bevel=.05)
         text(f, ("LP", "PLAY", "VHS")[k], IMPACT, (.8, .58, .66)[k], G(c, 9), .85, 4.95, .13, line=.020)
         neon(f, [(.2, 4.75), (1.5, 4.75), (1.5, 5.65), (.2, 5.65), (.2, 4.75)], .13, G((CYAN, GOLD, PINK)[k], 6), .014)
+    outline(24, 9, H + .1, PINK, 5, out=.32)
     wall(END(-W / 2), -D, 0, 0, H, [(-3, 5.2, 1.3, 1.8), (-6.5, 5.2, 1.3, 1.8)], brick)
     for u in (-3, -6.5):
         window(END(-W / 2), u, 5.2, 1.3, 1.8, r)
@@ -435,6 +449,7 @@ def tower(seed, W, D, floors, colour):
         for j in range(1, floors):
             B(f, a, b, j * 3.3 + .28, j * 3.3 + .42, 0, .08, wl)
         B(f, a - .1, b + .1, H - .1, H + .7, -.2, .2, wl, bevel=.03)
+    outline(W, D, H + .72, (PINK, CYAN)[seed % 2], 6, .06, .24)
     if seed % 2:
         for i in range(6):
             tube([(-D / 2, -W / 4, H), (-D / 2, -W / 4, H + 7)], .06, m_("steel", 0x8A8A94, .3, .9))
@@ -460,13 +475,16 @@ def gallery():
     tile = m_("gtile", 0xB8B0B8, .35, coat=.4, wear=.25)
     box((-8.2, -5, 0), (-7.8, 5, 6.2), rock)
     box((-7.8, -5, .9), (-7.74, 5, 3.0), tile)
+    for x0, x1, c in ((-7.6, 0, CYAN), (0, 9.0, PINK)):    # An arch of light.
+        tube([(x0, 0, 5.5), (x1, 0, 5.5)], .035, G(c, 8))
+    tube([(-7.68, 0, .3), (-7.68, 0, 5.5)], .035, G(CYAN, 8)); tube([(8.06, -.60, .86), (8.06, -.60, 5.5)], .035, G(PINK, 8))
     box((-7.75, -5, 0), (-6.6, 5, .28), rock, bevel=.04)
     box((-8.2, -5, 6.0), (9.4, 5, 6.8), rock)
     for y in (-3.33, 0, 3.33):
         box((-7.8, y - .22, 5.55), (9.2, y + .22, 6.02), rock, bevel=.04)
     box((8.1, -.55, 0), (9.1, .55, 6.1), rock, bevel=.08)
     box((7.9, -5, 0), (9.3, 5, .85), rock, bevel=.06)
-    for x, c in ((-3.2, (1, .80, .56)), (3.2, (1, .80, .56))):
+    for x, c in ((-3.2, (.30, .84, 1)), (3.2, (1, .34, .68))):
         box((x - .14, -2.9, 5.42), (x + .14, 2.9, 5.52), G(c, 15))
     tube([(-7.70, -5, 3.12), (-7.70, 5, 3.12)], .025, G(CYAN, 7))
     lamp("still", "AREA", (30, 25, 6), (1.0, .42, .34), 9000, 14, to=(-6, 0, 2))
@@ -492,6 +510,11 @@ def cliff():
             V.append((x, y, z))
     n = len(X); F = [(j * n + i, j * n + i + 1, (j + 1) * n + i + 1, (j + 1) * n + i) for j in range(len(Y) - 1) for i in range(n - 1) if X[i + 1] < -8.5 or abs(Y[j]) < 90 and abs(Y[j + 1]) < 90]
     put(V, F, m_("cliff", 0x7A5A52, .95), smooth=False)
+    X2, Y2 = [-90, -70, -53, -40, -30.5, -23, -17.5, -13.2, -10.2, -8.6], [i for i in range(0, len(Y), 5)]    # Its net of light.
+    for a in Y2:
+        L = [Vector(V[a * n + X.index(x)]) + Vector((.05, 0, .10)) for x in X if x <= -8.6]; tube([tuple(p) for p in L], .035, G(VIOLET, 5))
+    for x in X2:
+        tube([tuple(Vector(V[j * n + X.index(x)]) + Vector((.05, 0, .10))) for j in range(0, len(Y), 5)], .035, G(PINK if x > -20 else VIOLET, 5))
     lamp("still", "AREA", (40, 60, 40), (1.0, .42, .34), 26000, 20, to=(-10, 0, 5)); lamp("still", "AREA", (10, -150, 50), (.80, .40, .60), 16000, 20, to=(-20, -60, 5))
 
 
@@ -516,6 +539,7 @@ def rail():
     """Twelve metres of a white balustrade."""
     st = m_("bal", 0xC8C0C4, .7, bump=.4, grain=20, wear=.3)
     box((-.16, -6, 0), (.16, 6, .16), st); box((-.18, -6, .88), (.18, 6, 1.04), st, bevel=.03)
+    tube([(-.19, -6, .96), (-.19, 6, .96)], .022, G(PINK, 5))
     for i in range(30):
         y = -5.8 + i * .4
         lathe([(.06, .16), (.09, .22), (.05, .32), (.10, .52), (.05, .74), (.09, .82), (.06, .88)], st, T((0, y, 0)), 12)
@@ -530,6 +554,7 @@ def steelrail():
     prof = [(.0, .45), (.055, .49), (.055, .54), (.0, .59), (.0, .63), (.055, .68), (.055, .73), (.0, .77)]
     V = [(-x, y, z) for y in (-6, 6) for x, z in prof]
     put(V, [(i, i + 1, i + 9, i + 8) for i in range(7)], m, smooth=False)
+    tube([(-.03, -6, .80), (-.03, 6, .80)], .020, G(PINK, 5))
     for y in range(-6, 6, 3):
         box((.02, y + 1.42, 0), (.14, y + 1.58, .72), m)
         box((-.075, y + 1.45, .58), (-.05, y + 1.55, .64), G((1, .5, .12), 2.2))
@@ -612,10 +637,11 @@ def boat():
 
 @model((512, 512), sees="across")
 def lampost():
+    head = G((1, .96, .92), 26); head["s"] = 2    # In the colour of its side of the road.
     m, base = m_("post", 0x5A5C68, .4, .6), m_("base", 0x4A4A52, .7)
     lathe([(.17, 0), (.17, .35), (.10, .45), (.075, .5), (.05, 6.6), (.045, 6.7)], m, None, 20); box((-.24, -.24, -.05), (.24, .24, .10), base, bevel=.02)
     tube([(0, 0, 6.4)] + [(1.5 - 1.5 * math.cos(a), 0, 6.6 + .95 * math.sin(a)) for a in np.linspace(0, 1.35, 16)] + [(2.35, 0, 7.60)], .040, m)
-    box((2.05, -.14, 7.545), (3.10, .14, 7.66), m, bevel=.03); box((2.10, -.10, 7.515), (3.05, .10, 7.548), G((1, .96, .92), 30))
+    box((2.05, -.14, 7.545), (3.10, .14, 7.66), m, bevel=.03); box((2.10, -.10, 7.515), (3.05, .10, 7.548), head)
     box((-.02, -.32, 4.3), (.02, .32, 5.9), m_("flag", 0xC83A6A, .8)); tube([(0, -.36, 5.92), (0, .36, 5.92)], .02, m)
 
 
@@ -816,7 +842,7 @@ def lip(o, y, r, deep, m, thick=.014):
 @model(None, "car", 200)
 def car():
     """The one we follow. y = 0 is between its axles, and it goes to +y."""
-    paint = P("paint", 0x3A0E4A, .22, .55, 1); dark = P("dark", 0x101014, .38); black = P("black", 0x050506, .6); chrome = P("chromeP", 0xC8C8D0, .12, 1.0); glass = P("glass", 0x050508, .05, 0, 2); liner = P("liner", 0x020203, .95)
+    paint = P("paint", 0x16081E, .22, .55, 1); dark = P("dark", 0x101014, .38); black = P("black", 0x050506, .6); chrome = P("chromeP", 0xC8C8D0, .12, 1.0); glass = P("glass", 0x050508, .05, 0, 2); liner = P("liner", 0x020203, .95)
     rings = [(-2.12, .885, .39, .60, .745, .78), (-2.06, .935, .36, .62, .775, .82), (-1.80, .980, .33, .64, .812, .85), (-1.36, .995, .22, .655, .835, .84), (-.90, .985, .20, .64, .832, .83), (-.40, .965, .19, .61, .815, .82), (.20, .950, .19, .585, .775, .82), (.80, .950, .19, .565, .725, .82), (1.38, .950, .20, .545, .660, .82), (1.80, .915, .22, .48, .575, .78), (2.15, .82, .27, .40, .470, .68)]
     shell = body(rings, paint, ((-1.36, .395, .46), (1.38, .375, .40)), liner)
     lip(shell, -1.36, .395, .46, paint); lip(shell, 1.38, .375, .40, paint)
@@ -850,7 +876,7 @@ def car():
     text(T((0, -2.191, 0)), "VIBE 85", BLACK, .072, P("ink", 0x1A2060, .5), 0, .536, .001, deep=.0005)
     box((-.93, -2.20, .362), (.93, -1.95, .440), paint, bevel=.028); box((-.60, -2.15, .215), (.60, -1.80, .350), black, bevel=.02)
     for x in np.linspace(-.36, .36, 5):
-        box((x - .008, -2.19, .185), (x + .008, -1.8, .325), dark)
+        box((x - .008, -2.17, .215), (x + .008, -1.8, .325), dark)
     for sx in (-1, 1):
         for x in (.46, .56):
             lathe([(.034, 0), (.036, .115), (.043, .120), (.043, .100), (.030, .09), (.028, .0)], chrome, T((sx * x, -2.10, .272)) @ RX(math.pi / 2), 24)
@@ -858,6 +884,10 @@ def car():
     slab(prof, -.90, .90, paint, at=T((0, -1.93, 1.015)) @ RX(-.10), bevel=.004, uv=False)
     for sx in (-1, 1):
         box((sx * .905 - .012, -2.09, .95), (sx * .905 + .012, -1.78, 1.075), paint, bevel=.008); slab([(-1.99, .765), (-1.80, .80), (-1.84, 1.03), (-2.0, 1.03)], sx * .58 - .017, sx * .58 + .017, dark, bevel=.004, uv=False)
+    for sx in (-1, 1):    # Strips of light: along the sills, the shoulders and around the tail.
+        tube([(sx * .985, -.86, .285), (sx * .965, .20, .283), (sx * .962, .90, .283)], .009, G(CYAN, 7))
+        tube([(sx * .862, -2.03, .800), (sx * .885, -1.80, .828), (sx * .888, -1.36, .846)], .006, G(PINK, 5))
+    tube([(-.93, -2.207, .402), (.93, -2.207, .402)], .008, G(PINK, 6)); tube([(-.89, -2.105, 1.025), (.89, -2.105, 1.025)], .006, G(CYAN, 5))
     box((-.28, -2.012, 1.044), (.28, -2.002, 1.056), red)
     tube([(.52, -.52, 1.10), (.56, -.78, 1.52)], .004, dark)                                      # An aerial.
     for sx in (-1, 1):

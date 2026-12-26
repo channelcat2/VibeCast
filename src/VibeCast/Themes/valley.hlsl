@@ -5,12 +5,10 @@ static float4 seasons; // How much of spring, summer, autumn and winter it is.
 
 float3 pick(uint a, uint b, uint c, uint d) { return rgb(a) * seasons.x + rgb(b) * seasons.y + rgb(c) * seasons.z + rgb(d) * seasons.w; }
 
-/// The upper edge of a layer, from the top of the picture. 0 is the farthest.
+/// The upper edge of a hill, from the top of the picture. 2 is the farthest. The mountains are behind those.
 float edge(float x, int k)
 {
     float s = k * 13.7 + 2;
-    if (k == 0) { float a = noise(float2(x * 2.6 + s, 1)), b = noise(float2(x * 7 + s, 2)); return 0.42 - 0.40 * pow(a, 1.7) - 0.050 * abs(b * 2 - 1); }
-    if (k == 1) { float a = noise(float2(x * 2.1 + s, 1)), b = noise(float2(x * 6 + s, 2)); return 0.50 - 0.30 * pow(a, 1.6) - 0.040 * abs(b * 2 - 1); }
     if (k == 2) return 0.555 - 0.13 * noise(float2(x * 1.7 + s, 1)) - 0.018 * noise(float2(x * 7 + s, 2));
     if (k == 3) return 0.665 - 0.13 * noise(float2(x * 1.25 + s, 1)) - 0.012 * noise(float2(x * 6 + s, 2));
     if (k == 4) return 0.785 - 0.11 * noise(float2(x * 1.15 + s, 1)) - 0.010 * noise(float2(x * 5 + s, 2));
@@ -49,7 +47,7 @@ void Now()
     seasons = saturate(1.15 - away * 1.15); seasons = pow(seasons, 3); seasons /= dot(seasons, 1);
     top = lerp(rgb(0x0B1230), pick(0x7CC4E8, 0x4FA9E2, 0x8FB9D6, 0xA9C4DC), day); low = lerp(rgb(0x3A4C8A), pick(0xFCE3E4, 0xE3F3F2, 0xFBE3C0, 0xEEF2F8), day);
     top = lerp(top, pick(0x6C5AA8, 0x5A55A8, 0x7A4A86, 0x5F6AAE), dusk * 0.8); low = lerp(low, pick(0xFFB59A, 0xFF9E62, 0xFF9350, 0xFFC2AC), dusk * 0.9);
-    sun = float2(Sun.x / Sun.z * 1.15, 0.40 - Sun.y / Sun.z * 0.78); moon = float2(Moon.x / Moon.z * 1.15, 0.36 - Moon.y / Moon.z * 0.70);
+    sun = float2(Sun.x / Sun.z * 1.15, 0.40 - Sun.y / Sun.z * 0.78); sun.y = smin(-sun.y, -0.125, 0.06) * -1; moon = float2(Moon.x / Moon.z * 1.15, 0.36 - Moon.y / Moon.z * 0.70);
     lamp = h > -4 ? sun : moon;
 }
 /// The light on hill g, and how much of the air is before it.
@@ -292,38 +290,53 @@ void arches(float2 b)
     put(lerp(rgb(0xA88468), rgb(0xF4F8FC), seasons.w * 0.8), abs(y) - 0.0022);
 }
 
+/// A wheel with spokes. roll: how far it has turned, clockwise when it goes to the right.
+void wheel(float2 q, float r, float roll)
+{
+    float l = length(q), spoke = abs(frac((atan2(q.y, q.x) + roll) / (2 * PI) * 5) - 0.5) / 5 * 2 * PI * l; // How far from the middle between two spokes, along the rim.
+    put(rgb(0x2A262C), l - r); put(rgb(0xF2DFB4), l - r * 0.82);
+    put(rgb(0x4A424C), max(l - r * 0.62, spoke - (0.1 * 2 * PI * l - r * 0.10))); put(rgb(0xF2DFB4), l - r * 0.22);
+}
+
 /// A train: b goes from its front to its back. own is how many cars, seed its colour. Smoke stays where it came out, and goes up. pose.x: where the front is.
 void train(float2 p)
 {
-    float b = -p.x * way, y = p.y; float3 paint = cloth(seed);
+    float b = -p.x * way, y = p.y, o = px / s; float3 paint = cloth(seed);
     if (y > 0.016 && b > 0)
     {
         const float gap = 0.021; float whole = pose.x + p.x, k0 = floor(whole / gap);
         [loop] for (int k = -1; k <= 1; k++)
         {
-            float x = (k0 + k + 0.5) * gap, age = ((pose.x - x) * way - 0.008) / pose.y; if (age < 0 || age > 7) continue;
-            float2 g = float2(whole - x - age * 0.0016, y - 0.026 - 0.0068 * age + 0.0003 * age * age); float size = (0.0045 + 0.0018 * age) * (1 - smoothstep(4.5, 7, age));
+            float x = (k0 + k + 0.5) * gap, age = ((pose.x - x) * way - 0.008) / pose.y; if (age < 0 || age > 5) continue;
+            float2 g = float2(whole - x - age * 0.0016, y - 0.028 - 0.0068 * age + 0.0003 * age * age); float size = (0.0036 + 0.0018 * age) * (1 - smoothstep(2.6, 5, age));
             put(lerp(2.0, 1, day) * (g.y > 0 ? 1.03 : 0.90), length(g) - size);
         }
     }
-    float len = 0.041 + own * 0.040;
-    float wx = (frac(b / 0.0104) - 0.5) * 0.0104; if (b > 0 && b < len) put(rgb(0x2A262C), length(float2(wx, y - 0.0032)) - 0.0033);
+    float len = 0.041 + own * 0.040, gone = pose.x * way; float2 e = float2(b, y);
     if (b < 0.041)
     {
-        float2 e = float2(b, y);
-        put(rgb(0x3A3640), box(e - float2(0.0085, 0.0225), float2(0.0024, 0.0055)));
-        put(paint * (y > 0.0125 ? 1 : 0.78), box(e - float2(0.0165, 0.0118), float2(0.0145, 0.0058))); put(rgb(0xF0C04A), max(abs(b - 0.015) - 0.0010, abs(y - 0.0118) - 0.0058));
-        put(paint, box(e - float2(0.0345, 0.0140), float2(0.0062, 0.0092))); put(rgb(0x2E2A34), box(e - float2(0.0345, 0.0242), float2(0.0078, 0.0013)));
-        lay(lerp(lit(rgb(0xBFE0EE)), rgb(0xFFC45C) * 1.7, light), inside(box(e - float2(0.0345, 0.0175), float2(0.0030, 0.0030)), px));
-        glow += rgb(0xFFE0A0) * light * exp(-length(e - float2(0.001, 0.012)) * 160) * 0.9;
+        put(rgb(0x3A3640), min(corner(e, float2(-0.0012, 0.0012), float2(0.0040, 0.0012), float2(0.0040, 0.0068)), box(e - float2(0.0205, 0.0062), float2(0.0190, 0.0010)))); // What clears the track, and the frame.
+        put(rgb(0x3A3640), min(box(e - float2(0.0085, 0.0225), float2(0.0018, 0.0055)), box(e - float2(0.0085, 0.0276), float2(0.0030, 0.0010))));
+        put(rgb(0xF0C04A), max(length(e - float2(0.0185, 0.0178)) - 0.0030, 0.0150 - y));
+        put(paint * (1.08 - 0.30 * smoothstep(0.0165, 0.0085, y)), box(e - float2(0.0165, 0.0126), float2(0.0125, 0.0032)) - 0.0020);
+        put(rgb(0xF0C04A), max(abs(abs(b - 0.0170) - 0.0050) - 0.0006, abs(y - 0.0126) - 0.0052)); put(rgb(0x3A3640), box(e - float2(0.0030, 0.0126), float2(0.0010, 0.0050)));
+        put(paint, box(e - float2(0.0345, 0.0148), float2(0.0062, 0.0090))); put(paint * 0.62, box(e - float2(0.0345, 0.0098), float2(0.0050, 0.0022))); put(rgb(0x2E2A34), box(e - float2(0.0345, 0.0245), float2(0.0080, 0.0008)) - 0.0004);
+        lay(lerp(lit(rgb(0xBFE0EE)), rgb(0xFFC45C) * 1.7, light), inside(box(e - float2(0.0345, 0.0182), float2(0.0032, 0.0028)), o));
+        glow += rgb(0xFFE0A0) * light * exp(-length(e - float2(0.001, 0.014)) * 160) * 0.9;
+        // Two large wheels go together by a rod, small ones carry its front and the cab.
+        bool large = b > 0.0098 && b < 0.0302; float at = large ? (b < 0.0200 ? 0.0149 : 0.0251) : b < 0.02 ? 0.0066 : 0.0352, r = large ? 0.0048 : 0.0029;
+        wheel(float2(at - b, y - r), r, gone / r);
+        float a = -gone / 0.0048; float2 pin = float2(-cos(a), sin(a)) * 0.0026 + float2(0, 0.0048);
+        put(rgb(0xD5DAE2), seg(e, float2(0.0149, 0) + pin, float2(0.0251, 0) + pin) - 0.0007);
     }
     else if (b < len)
     {
         float k = floor((b - 0.041) / 0.040), x = b - 0.041 - k * 0.040 - 0.020;
-        put(rgb(0x2E2A34), box(float2(x, y - 0.0065), float2(0.020, 0.0010)));
-        put(lerp(paint, rgb(0xFFF1D8), step(0.0125, y) * step(y, 0.0190)) * (0.93 + 0.07 * hash1(k)), box(float2(x, y - 0.0140), float2(0.0180, 0.0078))); put(paint * 0.55, box(float2(x, y - 0.0225), float2(0.0188, 0.0014)));
-        float w = max(box(float2((frac(x / 0.0072) - 0.5) * 0.0072, y - 0.0158), float2(0.0022, 0.0026)), abs(x) - 0.0150);
-        lay(lerp(lit(rgb(0x5C7C94)), rgb(0xFFC45C) * 1.7, light), inside(w, px));
+        put(rgb(0x2E2A34), min(box(float2(x, y - 0.0066), float2(0.0180, 0.0010)), box(float2(x, y - 0.0066), float2(0.0205, 0.0005))));
+        put(lerp(paint, rgb(0xFFF1D8), step(0.0132, y) * step(y, 0.0196)) * (0.93 + 0.07 * hash1(k)), box(float2(x, y - 0.0148), float2(0.0174, 0.0070)) - 0.0006); put(paint * 0.55, box(float2(x, y - 0.0230), float2(0.0180, 0.0008)) - 0.0006);
+        float w = max(box(float2((frac(x / 0.0072) - 0.5) * 0.0072, y - 0.0164), float2(0.0020, 0.0022)) - 0.0003, abs(x) - 0.0150);
+        lay(lerp(lit(rgb(0x5C7C94)), rgb(0xFFC45C) * 1.7, light), inside(w, o));
+        const float r = 0.0038; float at = x < 0 ? -0.0115 : 0.0115; wheel(float2(at - x, y - r), r, gone / r);
     }
 }
 
@@ -379,8 +392,8 @@ void balloon(float2 b)
 void kite(float2 p)
 {
     float2 k = pose.xy; float v = saturate(p.y / k.y);
-    float x = lerp(0, k.x, v) - 0.045 * sin(PI * v); if (p.y > 0 && p.y < k.y) lay(lit(rgb(0xFFFDF4)), inside(abs(p.x - x) * 0.80 - px * 0.6, px) * 0.75 * pose.w); // The string hangs through a bit.
-    float2 b = mul(turn(pose.z), p - k) / 0.030; float f = 0.030; float a = pose.w;
+    float x = lerp(0, k.x, v) - 0.025 * sin(PI * v); if (p.y > 0 && p.y < k.y) lay(lit(rgb(0xFFFDF4)), inside(abs(p.x - x) * 0.80 - px * 0.4, px) * 0.55 * pose.w); // The string hangs through a bit.
+    float2 b = mul(turn(pose.z), p - k) / 0.020; float f = 0.020; float a = pose.w;
     shade(1 - 0.22 * a * smoothstep(0.35, -0.1, abs(b.x + 0.2 * side) * 1.35 + abs(b.y + 0.2) * 0.8 - 1));
     float2 z = float2(b.x - 0.22 * sin(b.y * 2.4 + t * 4.5) * saturate(-b.y - 1.2), (frac(b.y * 1.1) - 0.5) / 1.1);
     if (b.y < -1.2 && b.y > -4.6) { lay(lit(rgb(0xFFF6E0)), inside((abs(z.x) - 0.030) * f, px) * a); lay(lit(cloth(floor(b.y * 1.1) * 0.29 + 0.1)), inside(max(abs(z.y) - abs(z.x) * 0.8, abs(z.x) - 0.26) * f, px) * a); }
@@ -545,67 +558,112 @@ float4 Thing(Cut v) : SV_Target
     return done(dark, v.at.xy) * seen;
 }
 
+/// One range of mountains, folded from paper: how high its edge is, and of the mountain that is there its middle, its summit and chance.
+float4 range(float x, int i)
+{
+    float wide = i ? 0.46 : 0.40, n0 = floor(x / wide); float4 best = float4(9, 0, 0, 0);
+    [unroll] for (int k = -2; k <= 2; k++)
+    {
+        float n = n0 + k; float2 h = hash2(float2(n + 40, i * 7 + 5)); float mid = (n + 0.5 + (h.x - 0.5) * 0.55) * wide, u = x - mid, far = abs(u);
+        float up = (i ? 0.335 : 0.225) - (i ? 0.145 : 0.150) * h.y, e = up + far * (i ? 0.95 : 1.10) / (1 + 1.6 * far);
+        e += (noise(float2(x * 26 + i * 9, n)) - 0.5) * 0.020 * smoothstep(0, 0.05, far) + abs(frac(x * 17 + h.x * 5) - 0.5) * 0.012 * smoothstep(0.01, 0.06, far);
+        if (e < best.x) best = float4(e, mid, up, h.x + n * 3);
+    }
+    return best;
+}
+
+/// A sheet of a cloud: circles of paper on a straight edge.
+float puffs(float2 g, float seed, float wide, float high)
+{
+    float d = seg(g, float2(-wide, 0), float2(wide, 0)) - 0.014;
+    [unroll] for (int j = 0; j < 4; j++)
+    {
+        float h = hash1(seed + j * 3.7), x = (j - 1.5) / 2 * wide * 1.15 + (h - 0.5) * 0.02, r = high * (1 - 0.55 * pow(abs(x) / wide, 1.6)) * (0.80 + 0.35 * h);
+        d = min(d, length(g - float2(x, 0.014 - r)) - r);
+    }
+    return d;
+}
+
 float4 Show(Point v) : SV_Target
 {
     Now(); float2 p = place(v.uv);
-    // ---- Sky, in rings of paper around the sun ----
-    float r = length(p - lamp);
-    float wave = r + 0.010 * sin(atan2(p.y - lamp.y, p.x - lamp.x) * 7 + 1);
-    float ring_ = floor(wave * 8.5), in_ = frac(wave * 8.5);
-    c = lerp(low, top, saturate(ring_ / 8.5 * 1.25));
-    c *= 1 - 0.26 * exp(-in_ * 6.5) * (ring_ > 0 ? 1 : 0) * (0.55 + 0.45 * day);
-    c *= 1 + 0.10 * smoothstep(0.965, 1.0, in_); // The cut edge of each ring catches the light.
-    c *= lerp(1, paperlike(p, ring_), 0.55);
-    if (night > 0.01)
+    c = 0;
+    [branch] if (p.y < edge(p.x + 0.036 * sin(t * 0.045), 2) + 3 * px) // The hills hide the rest of it.
     {
-        c += (stars(p * 38, 0.35, t) * 0.8 + stars(p * 16 + 3, 0.14, t) * 1.2 + falling(p, t, px)) * night;
-        float2 m = moonface((p - moon) / 0.052, Moon.w, px / 0.052);
-        c = lerp(c, rgb(0xFFF3D2) * max(m.x, 0.06) * 1.25, m.y * night);
-        c += rgb(0x9AB2FF) * (exp(-length(p - moon) * 9) * 0.16 + exp(-length(p - moon) * 3.2) * 0.05) * night;
-    }
-    float disk = length(p - sun);
-    c *= 1 - 0.25 * smoothstep(0.075, 0.052, length(p - sun - float2(0.004, 0.008))) * smoothstep(-8, -2, Sun.w);
-    c = lerp(c, lerp(rgb(0xFF7A3C), rgb(0xFFF0B8), saturate(Sun.w / 22)) * 1.35, inside(disk - 0.055, px) * smoothstep(-9, -4, Sun.w));
+        // ---- Sky, in rings of paper around the sun ----
+        float r = length(p - lamp);
+        float wave = r + 0.008 * sin(atan2(p.y - lamp.y, p.x - lamp.x) * 5 + 1) * smoothstep(0.25, 0.8, r);
+        float ring_ = floor(wave * 8.5), in_ = frac(wave * 8.5);
+        c = lerp(low, top, saturate(ring_ / 8.5 * 1.25));
+        c *= 1 - 0.15 * exp(-in_ * 6.5) * (ring_ > 0 ? 1 : 0) * (0.55 + 0.45 * day);
+        c *= 1 + 0.06 * smoothstep(0.965, 1.0, in_); // The cut edge of each ring catches the light.
+        c *= lerp(1, paperlike(p, ring_), 0.55);
+        if (night > 0.01)
+        {
+            c += (stars(p * 38, 0.35, t) * 0.8 + stars(p * 16 + 3, 0.14, t) * 1.2 + falling(p, t, px)) * night;
+            float2 m = moonface((p - moon) / 0.052, Moon.w, px / 0.052);
+            c = lerp(c, rgb(0xFFF3D2) * max(m.x, 0.06) * 1.25, m.y * night);
+            c += rgb(0x9AB2FF) * (exp(-length(p - moon) * 9) * 0.16 + exp(-length(p - moon) * 3.2) * 0.05) * night;
+        }
+        // The sun: a round sheet on two stars with many rays, which turn slowly, one against the other.
+        float up_ = smoothstep(-9, -4, Sun.w);
+        if (up_ > 0)
+        {
+            float2 q = p - sun; float disk = length(q), a = atan2(q.y, q.x) / (2 * PI);
+            float3 warm = lerp(rgb(0xFF6A3A), rgb(0xFFC94A), saturate(Sun.w / 22)), bright = lerp(rgb(0xFF9A4C), rgb(0xFFF0A8), saturate(Sun.w / 22));
+            c = lerp(c, lerp(warm, 1, 0.45) * 1.10, exp(-max(disk - 0.05, 0) * 9) * 0.55 * up_);
+            [unroll] for (int k = 0; k < 2; k++)
+            {
+                float ray = abs(frac(a * 16 + (k ? 0.5 : 0) + t * (k ? -0.010 : 0.008)) * 2 - 1), d = (disk - lerp(k ? 0.066 : 0.074, k ? 0.080 : 0.100, ray)) * 0.62;
+                c *= 1 - 0.13 * smoothstep(0.012, 0, d) * up_;
+                c = lerp(c, lerp(bright, warm, k ? 0.35 : 0.10) * (k ? 1.04 : 1.10) * (1 + 0.10 * smoothstep(-0.0024, -0.0006, d)) * paperlike(q, k + 2), inside(d, px) * (k ? 0.95 : 0.70) * up_);
+            }
+            c *= 1 - 0.20 * smoothstep(0.066, 0.050, length(q - float2(0.002, 0.005))) * up_;
+            c = lerp(c, lerp(bright, warm, smoothstep(-0.05, 0.06, q.y) * 0.45) * 1.32 * paperlike(q, 5) * (1 + 0.10 * smoothstep(-0.0024, -0.0006, disk - 0.056)), inside(disk - 0.056, px) * up_);
+        }
 
-    // Clouds on their strings of wind.
-    [unroll] for (int k = 0; k < 2; k++)
-    {
-        float2 q = p * float2(1, 1) + float2(t * (0.0045 + 0.003 * k) * (0.6 + abs(Wind.x)) + k * 0.7, 0);
-        float each = 0.95, n = floor(q.x / each);
-        float2 rr = hash2(float2(n, k + 3.0));
-        float2 g = float2((frac(q.x / each) - 0.5) * each - (rr.x - 0.5) * 0.3, p.y - 0.075 - 0.13 * rr.y - 0.03 * k);
-        float big = 0.7 + 0.5 * rr.x;
-        g /= big;
-        float d = 1e3;
-        [unroll] for (int j = 0; j < 5; j++) d = min(d, length((g - float2((j - 2) * 0.046, -0.010 - 0.022 * (j == 2) - 0.012 * (j == 1)))) - 0.032 - 0.014 * (j == 2) - 0.007 * (j == 1));
-        d = max(d, g.y - 0.012);
-        float show = rr.y < 0.35 + Weather.x ? 1 : 0;
-        float3 paper = lerp(rgb(0x3A4A7A), rgb(0xFFFFFF), day); paper = lerp(paper, rgb(0xFFD0B8), dusk * 0.7);
-        c *= 1 - 0.20 * smoothstep(0.022, -0.004, d - 0.002 + 0) * show * smoothstep(0.0, 0.01, d) ;
-        float d2 = 1e3; [unroll] for (int m2 = 0; m2 < 4; m2++) d2 = min(d2, length(g - float2((m2 - 1.5) * 0.040 + 0.008, 0.002 - 0.012 * (m2 == 1))) - 0.022 - 0.008 * (m2 == 1)); d2 = max(d2, g.y - 0.012);
-        float3 sheet = paper * paperlike(g, k + 3.0) * (0.86 + 0.05 * smoothstep(0.02, -0.07, g.y)) * (1 + 0.16 * smoothstep(-0.0022, -0.0004, d));
-        sheet *= 1 - 0.22 * smoothstep(0.012, 0.0, d2 - 0.0005);
-        sheet = lerp(sheet, paper * 1.04 * (1 + 0.10 * smoothstep(-0.0022, -0.0004, d2)), inside(d2, px / big));
-        c = lerp(c, sheet, inside(d, px / big) * show);
-        float cord = abs(g.x + (rr.x - 0.5) * 0.02) - px * 0.35 / big; c = lerp(c, paper * 0.72, inside(cord, px / big) * step(g.y, -0.05) * show * 0.30); // They hang on threads.
-    }
+        // Clouds, each of three sheets, the front one the smallest and brightest.
+        float3 white = lerp(rgb(0x46568C), rgb(0xFFFFFF), day), grey_ = lerp(rgb(0x2C3A6C), lerp(top, 1, 0.55), day); white = lerp(white, rgb(0xFFDCC4), dusk * 0.75); grey_ = lerp(grey_, rgb(0xE79AA0), dusk * 0.6);
+        [unroll] for (int k = 0; k < 2; k++)
+        {
+            float each = 1.15, x = p.x + t * (0.0030 + 0.0022 * k) * (0.6 + abs(Wind.x)) + k * 0.62, n = floor(x / each); float2 rr = hash2(float2(n + 9, k + 3.0));
+            float big = 0.75 + 0.55 * rr.x; float2 g = float2((frac(x / each) - 0.5) * each - (rr.x - 0.5) * 0.45, p.y - 0.105 - 0.085 * rr.y - 0.045 * k) / big;
+            if (rr.y > 0.55 + Weather.x || abs(g.x) > 0.22 || abs(g.y) > 0.16) continue;
+            [unroll] for (int m = 0; m < 3; m++)
+            {
+                float2 h = g - float2((m - 1) * (rr.x > 0.5 ? 0.024 : -0.024), 0.006 * m); float wide = 0.105 - 0.022 * m, d = puffs(h, n * 5 + k * 17 + m * 11, wide, 0.050 - 0.011 * m);
+                c *= 1 - (m ? 0.12 : 0.16) * smoothstep(0.016, 0, puffs(h - float2(-0.003 * side, 0.005), n * 5 + k * 17 + m * 11, wide, 0.050 - 0.011 * m)) * (0.5 + 0.5 * day);
+                float3 sheet = lerp(grey_, white, 0.45 + 0.275 * m) * (1.02 - 0.10 * smoothstep(-0.05, 0.02, h.y)) * paperlike(g, k + m + 3.0) * (1 + 0.08 * smoothstep(-0.0022, -0.0005, d));
+                c = lerp(c, sheet * 1.06, inside(d, px / big));
+            }
+        }
 
-    float3 haze0 = lerp(low, top, 0.35);
-    // ---- The mountains ----
-    [unroll] for (int i = 0; i < 2; i++)
-    {
-        float2 q = p + float2(0.012 * sin(t * 0.045) * (i + 1), 0);
-        float e = edge(q.x, i), up = e - q.y; // More than 0 is over the edge.
-        c *= 1 - smoothstep(0.030 + 0.006 * i, 0, edge(q.x - 0.006, i) - q.y - 0.004) * 0.69 * (0.52 + 0.20 * day) * step(-up, 0);
-        float3 k = lerp(pick(0x9DB9C9, 0x7FA6B8, 0xA98F8C, 0xB9CBDC), pick(0x7FA79A, 0x5E9A86, 0xB3785A, 0x9DB4CA), i);
-        // Snow on the peaks, and in winter on everything.
-        float line_ = lerp(0.035, 0.30, seasons.w) * lerp(1, 0.55, seasons.y);
-        float cut = line_ + 0.020 * (abs(frac(q.x * 26) * 2 - 1) - 0.5) + 0.02 * noise(float2(q.x * 30, i)) - (e - (i ? 0.33 : 0.24)) * 1.1;
-        k = lerp(k, rgb(0xF4F8FC), inside(-up - cut, px * 2));
-        k *= (1 + 0.24 * smoothstep(0.0042, 0.0010, -up) + 0.06 * smoothstep(0.020, 0, -up)) * paperlike(q, i * 1.3) * lerp(1, 0.70, smoothstep(0, 0.22, -up));
-        float3 l = lerp(lerp(rgb(0x90A6E4), rgb(0x6C86D2), i * 0.2) * lerp(0.80, 0.52, i * 0.2), 1, day);
-        k = lerp(k * lerp(l, rgb(0xFFB088) * 0.95, dusk * 0.55), haze0, (1 - i * 0.2) * 0.42 * (1 - night * 0.35));
-        c = lerp(c, k, inside(up, px));
+        float3 haze0 = lerp(low, top, 0.35);
+        // ---- The mountains ----
+        // Two ranges folded from paper, each side of a mountain with its own light, and snow cut out with scissors on top.
+        float from = lamp.x > p.x ? 1 : -1;
+        [unroll] for (int i = 0; i < 2; i++)
+        {
+            float x = p.x + 0.012 * sin(t * 0.045) * (i + 1); float4 m = range(x, i); float d = m.x - p.y, down = p.y - m.z, u = x - m.y;
+            c *= 1 - smoothstep(0.022 + 0.006 * i, 0, range(x - 0.006 * from, i).x - p.y - 0.004) * 0.30 * (0.52 + 0.20 * day) * step(0, d);
+            if (d > px) continue;
+            // Its folds run down from the summit, bending this way and that.
+            float bend = (noise(float2(down * 17, m.w)) - 0.5) * 0.10 * saturate(down * 9) + (noise(float2(down * 60, m.w + 5)) - 0.5) * 0.014, w = px * 1.5;
+            float fold = u - bend, left = fold + down * 0.42 + bend * 0.7, right = fold - down * 0.46 + bend * 0.5, toward = m.y < lamp.x ? 1 : -1;
+            float tone = lerp(lerp(0.99, 1.10, smoothstep(-w, w, left)), lerp(0.80, 0.90, smoothstep(-w, w, right)), smoothstep(-w, w, fold));
+            if (toward > 0) tone = lerp(lerp(0.90, 0.80, smoothstep(-w, w, left)), lerp(1.10, 0.99, smoothstep(-w, w, right)), smoothstep(-w, w, fold));
+            tone = lerp(tone, 0.93, 0.85 * smoothstep(0.05, 0.20, down));
+            float3 k = lerp(pick(0x9FB6DC, 0x86AEDA, 0xAFA3C8, 0xA9BEE0), pick(0x7093C2, 0x5588B8, 0x8C7AA6, 0x86A4D0), i) * tone;
+            // The higher, the more snow. It goes by the edge alone, so that it goes on from one mountain to the next.
+            float thick = ((i ? 0.325 : 0.215) - m.x) * 0.62 + 0.13 * seasons.w - 0.020 * seasons.y + 0.022 * (abs(frac(x * 21) * 2 - 1) - 0.5) + 0.018 * (noise(float2(x * 55, i)) - 0.5);
+            float snow = min(-d - thick, down - 0.040 + 0.014 * seasons.y - abs(u) * 0.25 - 0.018 * (abs(frac(u * 36 + 0.5) * 2 - 1) - 0.5)); // And each summit has some.
+            k *= 1 - 0.22 * smoothstep(0.007, 0, snow) * step(0, snow);
+            k = lerp(k, lerp(rgb(0xDCE6F8), rgb(0xFFFFFF), saturate(tone * 3.3 - 2.6)) * lerp(0.86, 1.02, saturate(tone * 3.3 - 2.6)) * (1 + 0.05 * smoothstep(-0.0035, -0.001, snow)), inside(snow, px * 1.5));
+            k *= (1 + 0.12 * smoothstep(0.0036, 0.0008, -d)) * lerp(1, paperlike(float2(x, p.y), i * 1.3), 0.8);
+            float3 l = lerp(lerp(rgb(0x90A6E4), rgb(0x6C86D2), i * 0.2) * lerp(0.80, 0.52, i * 0.2), 1, day);
+            k = lerp(k * lerp(l, rgb(0xFFB088) * 0.95, dusk * 0.55), haze0, (i ? 0.10 : 0.24) + (i ? 0.45 : 0.55) * smoothstep(0.24, 0.46, p.y) * (1 - night * 0.35)); // Mist lies at their feet.
+            c = lerp(c, k, inside(d, px));
+        }
     }
 
     // ---- The hills ----
@@ -665,7 +723,7 @@ float4 Air(Point v) : SV_Target
         float2 n = floor(q), f = frac(q) - 0.5, cell = f, rr = hash2(n + j * 31);
         f -= (rr - 0.5) * 0.6;
         float unit = px * 5.2 / z * 1.6;
-        if (rr.x < 0.30 * seasons.w)
+        if (rr.x < 0.22 * seasons.w)
         {
             // Flakes with six arms, cut out with scissors, which turn as they come down.
             float a = t * (0.25 + 0.5 * rr.y) * (rr.y > 0.5 ? 1 : -1) + rr.y * 40, size = 0.050 + 0.066 * rr.y;
@@ -680,7 +738,7 @@ float4 Air(Point v) : SV_Target
             shade(1 - 0.10 * ds * (1 - k));
             lay(lerp(rgb(0xC9D6F6), 1.12, day), k * 0.94);
         }
-        else if (rr.y < 0.42 * (seasons.x + seasons.z))
+        else if (rr.y < 0.22 * (seasons.x + seasons.z))
         {
             float a = t * (0.7 + rr.x) + rr.y * 30;
             f = mul(turn(a), f); f.y /= 0.30 + 0.70 * abs(cos(a * 0.8 + 1));
