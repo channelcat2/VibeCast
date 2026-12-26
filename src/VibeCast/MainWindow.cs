@@ -676,6 +676,7 @@ public sealed partial class MainWindow : Window, IShell
             _keyboard.Close();
             Keyboard.Focus(this);
             _webPaused = null;
+            _webWatched = null;
             LookUnder();
             OpenBar(() => { if (!Typing) _web.FocusPage(); }, () => _web.App is { } a ? WebSection(a) : null, section);
             return;
@@ -697,6 +698,7 @@ public sealed partial class MainWindow : Window, IShell
     internal async void LookUnder()
     {
         if (_playback.Active || _web.App is not { } app) return;
+        _ = LookFilter();
         bool? paused = await _web.FilmHere() is { Ended: false } film ? film.Player.Paused : null;
         if (paused == _webPaused || _web.App != app || !_escape.Quick) return;
         _webPaused = paused;
@@ -726,13 +728,7 @@ public sealed partial class MainWindow : Window, IShell
     {
         foreach (var item in WebSettings(app)) yield return item;
         if (WebHost.CanFilter(app) && Plugins.Filters is { Count: > 0 } filters)
-            yield return new("Filter", () => { })
-            {
-                Icon = FilterMenu.Icon, Value = () => Settings.WebFilter.Filter is null ? "Off" : WebFilterProblem is { } why ? why : FilterMenu.Describe(filters, Settings.WebFilter),
-                Help = "Adds a visual effect to videos in YouTube, Twitch and Instagram. HDR videos play in SDR while a filter is on. When off, the picture is unchanged.",
-                Sub = () => FilterMenu.Build(filters, () => Settings.WebFilter, SetWebFilter)
-                    .Prepend(new("Live preview", () => TryWebFilters(app)) { Icon = MenuIcons.Play, Help = "Try filters during playback. Up and Down change the filter, Left and Right the preset." }),
-            };
+            yield return FilterItem(filters, "Adds a visual effect to videos in YouTube, Twitch and Instagram. HDR videos play in SDR while a filter is on. When off, the picture is unchanged.");
         if (Settings.HdrToRestore is not null || Displays.GetHdr(Display.Device) is { Supported: true, On: false })
             yield return new("HDR", SwitchHdr, Then.Stay)
             {
@@ -871,12 +867,7 @@ public sealed partial class MainWindow : Window, IShell
             if (!_playback.OnAir) yield return new("Start over", _playback.StartAgain) { Icon = MenuIcons.Restart };
         }
         if (Plugins.Filters is { Count: > 0 } filters)
-            yield return new("Filter", () => { })
-            {
-                Icon = FilterMenu.Icon, Value = () => Settings.FilmFilter.Filter is { } chosen && chosen == _filterFailed ? "Not supported on this PC" : FilterMenu.Describe(filters, Settings.FilmFilter), Help = "Adds a visual effect, such as a picture tube or film grain. When off, the picture and HDR are unchanged.",
-                Sub = () => FilterMenu.Build(filters, () => Settings.FilmFilter, SetFilter)
-                    .Prepend(new("Live preview", TryFilters) { Icon = MenuIcons.Play, Help = "Try filters during playback. Up and Down change the filter, Left and Right the preset." }),
-            };
+            yield return FilterItem(filters, "Adds a visual effect, such as a picture tube or film grain. When off, the picture and HDR are unchanged.");
         if (_playback.IsEpisode && !_playback.OnAir)
         {
             yield return new("Next episode", () => _playback.Jump(1)) { Icon = MenuIcons.Next };
@@ -901,16 +892,77 @@ public sealed partial class MainWindow : Window, IShell
     }
     internal const string DolbyHelp = "When on, this PC decodes Dolby and DTS so sound modes can be applied, and Atmos is lost. When off, they are sent unchanged and sound modes don't apply.";
 
-    private void SetFilter(FilterChoice c)
+    // ---- Filters. What is chosen is for the video that is being watched, unless it is set for its series or the app. ----
+
+    /// <summary>What the page of an app plays, asked when the menu opens and as long as it is there. Null until it has said that.</summary>
+    private Watched? _webWatched;
+    private Watched? FilterFor => _playback.Active ? _playback.Watched : _webWatched is { } w && w.App == _web.App?.Id ? w : null;
+    private FilterChoice FilterChosen => FilterFor is { } w ? Settings.VideoFilters.Find(w).Choice : new();
+
+    internal async Task LookFilter()
     {
-        Settings.FilmFilter = c;
+        if (_playback.Active || _web.App is not { } app || !WebHost.CanFilter(app) || Plugins.Filters.Count == 0) return;
+        if (await _web.WatchedNow() is not { } now || now == _webWatched || _web.App != app) return;
+        _webWatched = now;
+        if (_escape.IsOpen) _escape.Refresh();
+    }
+
+    internal string FilterNow() => FilterFor is { } w && Settings.VideoFilters.Find(w) is var (reach, choice) ? $"{reach} {FilterMenu.Describe(Plugins.Filters, choice)} {w}" : "unknown";
+
+    private MenuItem FilterItem(IReadOnlyList<VideoFilter> filters, string help) => new("Filter", () => { })
+    {
+        Icon = FilterMenu.Icon, Value = () => FilterChosen.Filter is null ? "Off" : FilterProblem ?? FilterMenu.Describe(filters, FilterChosen), Help = help,
+        Sub = () => FilterMenu.Build(filters, () => FilterChosen, SetFilter)
+            .Prepend(new("Live preview", TryFilters) { Icon = MenuIcons.Play, Help = "Try filters during playback. Up and Down change the filter, Left and Right the preset." })
+            .Concat(ReachItems(filters)),
+    };
+
+    private IEnumerable<MenuItem> ReachItems(IReadOnlyList<VideoFilter> filters)
+    {
+        FilterReach Now() => FilterFor is { } w ? Settings.VideoFilters.Find(w).Reach : FilterReach.None;
+        yield return new("Applies to", () => { }, Then.Stay)
+        {
+            Icon = MenuIcons.Film, Value = () => Now() is > FilterReach.None and var r ? ReachName(r) : "–",
+            Help = "A new filter applies only to the video you're watching. OK shows how to use it for more.",
+            Sub = () => Now() == FilterReach.None ? [MenuItem.Heading("Select a filter first")] : new[] { FilterReach.Video, FilterReach.Series, FilterReach.App }
+                .Where(r => r == FilterReach.App || (r == FilterReach.Video ? FilterFor?.Video : FilterFor?.Series) is not null)
+                .Select(r => new MenuItem(ReachName(r), () => ReachFilter(r), Then.Stay, r == Now())
+                {
+                    Radio = true,
+                    Help = r == FilterReach.App ? "Used for every video without a filter of its own." : r == Now() ? "" : r < Now() ? "Used for each of its videos without a filter of its own." : "Only this. The others stop using it.",
+                }),
+        };
+        yield return new("Reset filter", ResetFilter, Then.Stay)
+        {
+            Icon = MenuIcons.Restart, Help = "Removes this choice. The filter set for the series, channel or app is used instead, if there is one.",
+            Value = () => Now() == FilterReach.None || FilterFor is not { } w ? "–" : Settings.VideoFilters.Wider(w) is var (reach, choice) && choice.Filter is null ? "To Off" : $"To {FilterMenu.Describe(filters, choice)}",
+        };
+    }
+
+    private string ReachName(FilterReach r) => r switch
+    {
+        FilterReach.Video => _playback.Active ? _playback.IsEpisode ? "This episode" : "This video" : "This video",
+        FilterReach.Series => _playback.Active ? "This series" : "This channel",
+        _ => $"All {(_playback.Active ? "Plex" : _web.App?.Name)} videos",
+    };
+
+    internal void SetFilter(FilterChoice c) { if (FilterFor is { } w) ChangeFilters(f => f.Choose(w, c)); }
+    internal void ReachFilter(FilterReach r) { if (FilterFor is { } w) ChangeFilters(f => f.Reach(w, r)); }
+    internal void ResetFilter() { if (FilterFor is { } w) ChangeFilters(f => f.Reset(w)); }
+    /// <summary>For checks: the filter of all videos in the apps that can have one.</summary>
+    internal void SetWebFilters(FilterChoice c) => ChangeFilters(f => { foreach (var app in VideoFilters.Online) f.Choose(new(app, null, null), c); });
+
+    private void ChangeFilters(Action<VideoFilters> change)
+    {
+        change(Settings.VideoFilters);
         _filterFailed = null;
         _playback.UseFilter();
+        UseWebFilter();
         SaveSoon();
     }
 
     /// <summary>Why the video in front has no filter although one is chosen, or null.</summary>
-    private string? WebFilterProblem => Settings.WebFilter.Filter is { } chosen && chosen == _filterFailed ? "Not supported on this PC" : _web.FilterProblem switch
+    private string? FilterProblem => FilterChosen.Filter is { } chosen && chosen == _filterFailed ? "Not supported on this PC" : _playback.Active ? null : _web.FilterProblem switch
     {
         null => null,
         "protected" => "Not available for this video",
@@ -918,36 +970,34 @@ public sealed partial class MainWindow : Window, IShell
         _ => "Not supported on this PC",
     };
 
-    internal void SetWebFilter(FilterChoice c)
-    {
-        Settings.WebFilter = c;
-        _filterFailed = null;
-        UseWebFilter();
-        SaveSoon();
-    }
-
-    /// <summary>Puts the chosen filter on the videos of apps, or takes it off.</summary>
+    /// <summary>The pages of apps ask again which filter their video has.</summary>
     private void UseWebFilter()
     {
-        var filter = Plugins.Filters.FirstOrDefault(f => f.Id == Settings.WebFilter.Filter);
-        _web.UseFilter(filter, filter?.Values(Settings.WebFilter));
+        _web.HasFilters ??= app => WebHost.CanFilter(app) && Plugins.Filters.Count > 0 && Settings.VideoFilters.Any(app.Id);
+        _web.FilterOf ??= w => Settings.VideoFilters.Find(w).Choice is { Filter: { } id } c && id != _filterFailed && Plugins.Filters.FirstOrDefault(f => f.Id == id) is { } filter ? (filter, filter.Values(c)) : null;
+        _web.UseFilters();
     }
 
-    /// <summary>Goes through the filters while the video plays.</summary>
-    private void TryWebFilters(WebApp app)
-    {
-        if (_web.App != app) return;
-        Keyboard.Focus(this);
-        Trying.Open(new(Plugins.Filters, () => Settings.WebFilter, SetWebFilter), () => _web.App == app && !_home.Covering, () => { if (_web.MayFocus()) _web.FocusPage(); }, f => f is null ? null : WebFilterProblem is { } why ? why + "." : null);
-    }
-
-    /// <summary>Goes through the filters while the film plays.</summary>
+    /// <summary>Goes through the filters while the film or video plays. It ends with the video, as what is chosen is only for that one.</summary>
     private void TryFilters()
     {
-        if (!_playback.Active) return;
-        _playback.Resume();
-        _playback.Bare = true;
-        Trying.Open(new(Plugins.Filters, () => Settings.FilmFilter, SetFilter), () => _playback.Active, () => _playback.Bare = false, f => f is not null && f.Id == _filterFailed ? "This filter isn't supported on this PC." : null);
+        if (FilterFor is not { } w) return;
+        var film = _playback.Active;
+        if (film)
+        {
+            _playback.Resume();
+            _playback.Bare = true;
+        }
+        else Keyboard.Focus(this);
+        Trying.Open(new(Plugins.Filters, () => Settings.VideoFilters.Find(w).Choice, c => ChangeFilters(f => f.Choose(w, c))), Still,
+            () => { if (film) _playback.Bare = false; else if (_web.MayFocus()) _web.FocusPage(); }, f => f is not null && FilterProblem is { } why ? why + "." : null);
+
+        bool Still()
+        {
+            if (film) return _playback.Active && _playback.Watched == w;
+            _ = LookFilter();
+            return FilterFor == w && !_home.Covering;
+        }
     }
 
     /// <summary>The same for the page in front, such as a game.</summary>

@@ -43,8 +43,9 @@
   const most = 16384;
   let on = true, film = null, canvas = null, gl = null, parallel = null, programs = new Map(), vertex = null;
   let plan = null, coming = null, source = null, black = null, asked = '', number = 0, turn = 0, looking = 0, frame = 0, wrong = null, lost = 0;
+  const which = window.__vibecastWhich ?? (() => null);
   let clock = null, asking = null, took = [], between = [], told = 0, before = -1, slow = 0, cost = 0;
-  let hdr = '', ordinary = null, checked = 0, due = false, large = null, scale = 1;
+  let hdr = '', ordinary = null, checked = 0, due = false, large = null, scale = 1, of = null;
 
   /** The video that fills the page. Small ones, such as previews in a list, stay as they are. */
   function find() {
@@ -101,8 +102,17 @@
     const m = measure(), key = JSON.stringify(m);
     if (!again && key === asked) return;
     asked = key;
-    say({ ...m, turn: ++turn, slow });
+    say({ ...m, of, turn: ++turn, slow });
   }
+  /** Each video has a filter of its own. The one of the video before must not stay on this one. */
+  function known() {
+    const now = which(), same = now?.video === of?.video;
+    if (same && now?.series === of?.series) return;
+    of = now;
+    if (!same) { rest(); slow = 0; }
+    asked = '';
+  }
+  function rest() { drop(plan); drop(coming); plan = coming = null; hide(); }
 
   // ---- WebGL ----
 
@@ -170,7 +180,7 @@
   }
   /** The steps that were asked for. */
   function use(p) {
-    if (!on || !gl || p.turn !== turn) return; // Something newer was asked for meanwhile.
+    if (!on || p.turn !== turn || !canvas && !start() || !gl) return; // Or something newer was asked for meanwhile.
     for (const steps of p.turns) for (const s of steps) s.program = program(p.shaders[s.shader]);
     if (coming !== plan) drop(coming);
     coming = p;
@@ -345,7 +355,7 @@
       [before, told] = [m.mediaTime, m.presentedFrames];
       draw(); });
   }
-  const gone = e => { if (e.target === film) { hide(); wrong = null; checked = 0; if (slow) { slow = 0; asked = ''; } } }; // Another video in the same player. Its first picture brings the canvas back.
+  const gone = e => { if (e.target === film) { hide(); wrong = null; checked = 0; look.last = -1e9; if (slow) { slow = 0; asked = ''; } } }; // Another video in the same player. Its first picture brings the canvas back.
   function take(v) {
     if (film) { film.cancelVideoFrameCallback(frame); film.removeEventListener('emptied', gone); }
     hide();
@@ -367,10 +377,10 @@
         look.last = performance.now();
         const v = find();
         if (v !== film) take(v);
+        if (v) known();
       }
       if (!film || wrong) return;
       if (film.mediaKeys) { fail('protected'); return; }
-      if (!canvas && !start()) return;
       follow();
       ask();
       prepare();
@@ -384,7 +394,7 @@
     /** Another filter, preset or setting. */
     again() { wrong = null; slow = 0; ask(true); },
     /** This filter has nothing for a website, so the video is seen as it is. */
-    rest() { drop(plan); drop(coming); plan = coming = null; hide(); },
+    rest,
     off() {
       on = false;
       cancelAnimationFrame(looking);
@@ -393,6 +403,6 @@
       canvas = gl = null;
       delete window.__vibecastFilter;
     },
-    state: () => ({ film: !!film, seen, wrong, hdr, number, slow, cost, size: canvas && [canvas.width, canvas.height], steps: plan?.turns[0].map(s => s.shader), context: gl }),
+    state: () => ({ film: !!film, seen, wrong, hdr, number, slow, cost, of, size: canvas && [canvas.width, canvas.height], steps: plan?.turns[0].map(s => s.shader), context: gl }),
   };
 })();

@@ -12,6 +12,9 @@ The app shows this list when a new version is ready, after an update, and under 
 - Play for it: OK held a little too long on a ticket no longer starts a game by itself
 - On-screen keyboard: the selection goes straight to the next key, and up and down keep their place, also with a stick held
 - Netflix and Crunchyroll: your watch history is read once, in about half an hour, and then remembered. Discover shows how far it is
+- Video filters: a filter now applies only to the video you're watching, and is remembered for it
+- Video filters: Applies to, in the filter menu, uses it for the whole series, the channel or the app. Off works for one episode too
+- Video filters: the filter you had for all videos is now set for the app, and Reset filter removes it
 
 ## 0.1.264
 - Play for it: videos and games you win always open, also with a large library of retro games
