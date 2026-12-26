@@ -14,6 +14,7 @@ Add **Video filters** under **Settings > Plugins**. During a film, open the [qui
 | Ultra detail | Fine detail and texture without halos. Smooths away noise and blocky compression |
 | Cinema colour | The colours of a modern film: golden hour, blockbuster, moonlight, silver or neon |
 | Cinema lens | Light that blooms, blue streaks from lamps, and darker corners, as from a film camera |
+| Anime | Redraws low-resolution anime with sharp, clean lines and less compression noise. Only for films and online videos |
 | Smooth pixels | Smooths game pixels into clean shapes |
 | Sharp pixels | Every pixel of a game as an even square with clean edges |
 | Handheld screen | The small screen of a handheld, with three colours in every pixel |
@@ -29,6 +30,17 @@ Their videos can have a filter too. While one plays, open the quick menu, go to 
 
 - HDR videos play in SDR while a filter is on, as the browser has no HDR for changed pictures.
 - Netflix, Crunchyroll, Disney+, Hulu, HBO Max, Prime Video and Apple TV have no filters. Their videos are copy-protected, and VibeCast leaves that alone.
+
+## Anime
+
+Old series are often made for small screens, and look soft and blocky on a large one. **Anime** redraws them in up to four times the resolution, with neural networks trained on drawings. It works for Plex and for YouTube, Twitch and Instagram, but not for games.
+
+- **Restore** is for old, blurry or heavily compressed anime. It also redraws the lines.
+- **Sharp** is for anime in good quality. It stays closest to the original.
+- **Soft** is for noisy anime, without added sharpness.
+- Subtitles in Plex stay as they are.
+- If your graphics card is too slow for a video, the filter does less by itself, so that the video stays smooth.
+- Videos in more than 1200 lines, such as 4K, aren't changed. Live-action films look painted, so use **Ultra detail** for those.
 
 ## Presets of your own
 

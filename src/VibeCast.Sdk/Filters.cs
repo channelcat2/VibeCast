@@ -26,6 +26,9 @@ public abstract class VideoFilter
     /// <summary>Whether it changes with time, so that a paused picture goes on being drawn.</summary>
     public virtual bool Moves => false;
 
+    /// <summary>Only for films and online videos. Plugins with games never see it in <see cref="IPluginHost.Filters"/>. Since version 39.</summary>
+    public virtual bool VideosOnly => false;
+
     /// <param name="device">An ID3D11Device of feature level 11.0 or higher. The filter adds its own reference if it keeps it.</param>
     public abstract IFilterPass Create(nint device);
 
@@ -67,7 +70,11 @@ public interface IFilterPass : IDisposable
 /// <param name="NumberAt">Where it writes the number of the picture, an unsigned integer.</param>
 public sealed record WebFilter(IReadOnlyDictionary<string, string> Shaders, IReadOnlyList<WebLayer> Layers, IReadOnlyList<IReadOnlyList<WebStep>> Turns, int TimeAt, int NumberAt);
 /// <summary>A texture between two steps, of half floats or full ones. Since version 38.</summary>
-public sealed record WebLayer(int Width, int Height, bool Full);
+public sealed record WebLayer(int Width, int Height, bool Full)
+{
+    /// <summary>Up to four textures that a step writes at once. A shader reads the others as A1, A2, A3 and B1, B2, B3. Since version 39.</summary>
+    public int Sheets { get; init; } = 1;
+}
 /// <summary>One shader over the whole of a layer, or over a part of the screen (x, y, width, height), with black around it. Layers go by their place in the list. Since version 38.</summary>
 public sealed record WebStep(string Shader, int To, int Source, int A, int B, float[]? Part, byte[] Constants)
 {
@@ -109,6 +116,13 @@ public struct FilterFrame
     /// <summary>Seconds since the start, for what moves, and how many pictures came before.</summary>
     public double Time;
     public long Number;
+    /// <summary>
+    /// The size a film was made in, as far as it is shown, when the source has it enlarged or shrunk for the screen already. Without subtitles, which come in the size
+    /// of the source. 0 when the source is as it was made. Since version 39.
+    /// </summary>
+    public int MadeWidth, MadeHeight;
+    /// <summary>For a website: how often the filter was too slow for this video. One that can take less time then should, a little more each time. Since version 39.</summary>
+    public int TooSlow;
 }
 
 /// <summary>What a person chose: a filter, one of its presets, and what they changed about that. Saved as it is.</summary>

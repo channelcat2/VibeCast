@@ -518,6 +518,7 @@ public sealed class Playback
         var (top, bottom) = ((int)Math.Round(_rows * _bars.Top * share) & ~1, (int)Math.Round(_rows * _bars.Bottom * share) & ~1);
         p.CropGeometry = _cropped ? $"0+{top}+0+{bottom}" : null; // What to leave out at the left, top, right and bottom. VLC 3 miscalculates the other way of saying it, with a size and a place.
         if (_cropped || _filter is not null) (_filter ??= new(_host.Handle, _window.FilterFailed)).Watch(_cropped ? () => On(ShowWhole) : null);
+        TellSize();
     }
 
     /// <summary>Something of the picture is in the bars after all, such as a scene for IMAX. From now on this film is shown whole, so that its size changes once at most.</summary>
@@ -601,10 +602,19 @@ public sealed class Playback
     /// <summary>For checks.</summary>
     internal string? Filtered => _filter?.Describe();
 
+    /// <summary>Some filters work on the film's own pixels, and not on those of the screen.</summary>
+    private void TellSize()
+    {
+        if (_filter is null || Player is not { } p) return;
+        uint w = 0, h = 0;
+        _filter.Made = p.Size(0, ref w, ref h) && w > 0 && h > 0 ? ((int)w, (int)Math.Round(h * (_cropped ? _bars.Height : 1))) : default;
+    }
+
     /// <summary>Puts the chosen filter on the film, or takes it off. Shows at once, also while the film is paused.</summary>
     public void UseFilter()
     {
         if (_filter is null) return;
+        TellSize();
         var filter = _window.Plugins.Filters.FirstOrDefault(f => f.Id == _settings.FilmFilter.Filter);
         _filter.HdrFilm = _choice?.Hdr is HdrKind.Hdr10 or HdrKind.Hlg or HdrKind.DolbyVision;
         try { _filter.Use(filter, filter?.Values(_settings.FilmFilter)); }
@@ -790,6 +800,7 @@ public sealed class Playback
     {
         if (_pictured || !_started) return;
         _pictured = true;
+        TellSize();
 #if DEBUG
         Dev.Mark("pictured");
         Dev.Note("pictured");
