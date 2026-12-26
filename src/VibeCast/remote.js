@@ -523,10 +523,19 @@
     const about = `${e.name} ${e.id} ${e.autocomplete}`;
     return e.type === 'password' ? 'password' : /one-time|otp|code|pin\b/i.test(about) || e.inputMode === 'numeric' ? 'code' : e.type === 'email' || /mail|user|login|identifier/i.test(about) ? 'email' : '';
   }
+  /** The same for fields of every page, by what they say about themselves. "mail" is an address that is not for signing in. */
+  function keysOf(e) {
+    const kind = kindOf(e);
+    if (kind || !/^(INPUT|TEXTAREA)$/.test(e?.tagName)) return kind;
+    const type = e.type, mode = e.inputMode, fill = e.autocomplete || '';
+    return type === 'password' ? 'password' : /one-time-code/.test(fill) ? 'code' : type === 'email' || mode === 'email' || /\bemail\b/.test(fill) ? 'mail' : type === 'url' || mode === 'url' ? 'url'
+      : /^(tel|number)$/.test(type) || /^(tel|numeric|decimal)$/.test(mode) ? 'number'
+      : type === 'search' || mode === 'search' || e.enterKeyHint === 'search' || e.getAttribute('role') === 'searchbox' || /^(q|query|search|search_query)$/i.test(e.name || '') || e.closest('[role=search]') ? 'search' : '';
+  }
   let asking = null; // The field the keyboard was opened for, until a key or a click reaches the page again.
   function askKeyboard(e) {
-    const kind = kindOf(e);
-    asking = kind ? e : null;
+    const kind = keysOf(e);
+    asking = kindOf(e) ? e : null;
     send('keyboard', { kind, label: kind === 'email' && location.hostname === 'sso.crunchyroll.com' ? 'Your email. Crunchyroll sends a code to it.' : e.getAttribute('aria-label') || e.labels?.[0]?.textContent?.trim() || e.placeholder || '' });
   }
   for (const what of ['keydown', 'pointerdown']) addEventListener(what, () => { asking = null; }, true);
@@ -640,6 +649,13 @@
     },
     /** Makes the next text take the place of what is in the field. */
     replace() { deepActive()?.select?.(); },
+    /** The whole address with this ending, which then takes the place of what is there. Null when it only has to be added. */
+    ending(end) {
+      const e = deepActive(), at = typeof e?.value === 'string' ? e.value.indexOf('@') : -1;
+      if (at < 0) return null;
+      e.select?.();
+      return e.value.slice(0, at) + end;
+    },
     /** Esc. What was typed in a field stays, and only the field is left. */
     escape() {
       const e = deepActive();

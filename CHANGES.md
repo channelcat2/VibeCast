@@ -15,6 +15,9 @@ The app shows this list when a new version is ready, after an update, and under 
 - Video filters: a filter now applies only to the video you're watching, and is remembered for it
 - Video filters: Applies to, in the filter menu, uses it for the whole series, the channel or the app. Off works for one episode too
 - Video filters: the filter you had for all videos is now set for the app, and Reset filter removes it
+- On-screen keyboard: its keys fit the box, such as @gmail.com and .com for an email, and digits for a code or phone number
+- On websites, the on-screen keyboard also has the keys for an email, web address, number or search
+- Search: titles that fit what you typed so far are beside the keys, one press away
 
 ## 0.1.264
 - Play for it: videos and games you win always open, also with a large library of retro games

@@ -274,9 +274,9 @@ public sealed class ServerScreen : Screen
                 if (!status.IsVisible) return; // Somebody went on already.
                 _shell.CloseScreen();
                 _shell.CloseScreen();
-            });
+            }) { Keys = KeyField.Token };
             _shell.Open(new WriteScreen("DuckDNS token", status, token));
-        });
+        }) { Keys = KeyField.Host, Quick = [".duckdns.org"] };
         if (now is not null) pad.Set(now);
         _shell.Open(new WriteScreen("DuckDNS name", Ui.Label("Sign in at duckdns.org on any device, type a name of your choice there and choose \"add domain\". Then enter the same name here.", 24, Ui.Dim, maxWidth: 1100), pad));
     }
