@@ -1760,6 +1760,15 @@ public sealed class WebHost : Grid
         Submit();
     }
 
+    /// <summary>Ends the email address in the field with this, such as @gmail.com. What is there after an @ already makes way for it.</summary>
+    public async void Complete(string ending)
+    {
+        var all = ending;
+        try { if (Core is { } c && JsonSerializer.Deserialize<string?>(await c.ExecuteScriptAsync($"window.__vibecast?.ending({JsonSerializer.Serialize(ending)}) ?? null")) is { } made) all = made; }
+        catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException or JsonException) { }
+        Type(all);
+    }
+
     public void Type(string text) => _ = Call("Input.insertText", new { text });
     /// <summary>Enter, after typing on the on-screen keyboard.</summary>
     public async void Submit()

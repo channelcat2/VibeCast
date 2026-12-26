@@ -81,7 +81,9 @@ To come home from anywhere, choose **Home** in the quick menu, press Home on a C
 
 ## Search
 
-**Search**, at the top of the home page, finds films, series and YouTube videos at once. Type with the arrows and OK, or on a keyboard.
+**Search**, at the top of the home page, finds films, series and YouTube videos at once. Type with the arrows and OK, or on a keyboard. Titles that fit what you typed so far are beside the keys.
+
+The keys fit what a box is for. For an email address there are **@** and whole endings such as **@gmail.com**, which complete what you typed. Codes and phone numbers have digits, and web addresses have **https://** and **.com**. With a controller, X or □ deletes, and Start is Enter. Y or △ writes a space, or an @ in an email address.
 
 A film or series opens a page with its scores, reviews, cast, trailer and every service that has it: your own Plex first, then subscriptions, then stores with their prices. The prices come from [JustWatch](https://www.justwatch.com), for the country Windows is set to. VibeCast can't see what you already bought in a store.
 

@@ -385,7 +385,7 @@ public sealed class PlexManageScreen : Screen
             if (_sent.Any(s => Is(s.To) || Is(s.Email))) { status.Text = $"{to} is already invited."; return; }
             _window.CloseScreen();
             Choose(to);
-        }) { Field = SpokenField.Address }));
+        }) { Keys = KeyField.Email }));
     }
 
     private async void Choose(string to)

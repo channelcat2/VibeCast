@@ -4,6 +4,9 @@ The app shows this list when a new version is ready, after an update, and under 
 
 ## Next
 - On-screen keyboard: the selection goes straight to the next key, and up and down keep their place, also with a stick held
+- On-screen keyboard: its keys fit the box, such as @gmail.com and .com for an email, and digits for a code or phone number
+- On websites, the on-screen keyboard also has the keys for an email, web address, number or search
+- Search: titles that fit what you typed so far are beside the keys, one press away
 
 ## 0.1.264
 - Play for it: videos and games you win always open, also with a large library of retro games

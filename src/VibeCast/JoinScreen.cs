@@ -60,7 +60,7 @@ public sealed class JoinScreen : StepsScreen
             _found.Add(t.Client);
             Choose(t.Client, t.Hello);
         }
-        Show(new WriteScreen("Server address", status, new WordPad("Address", "Connect", 100, false, Try) { Field = SpokenField.Address }), Look);
+        Show(new WriteScreen("Server address", status, new WordPad("Address", "Connect", 100, false, Try) { Keys = KeyField.Host }), Look);
     }
 
     /// <summary>An invitation says by itself where the server is, unless one was chosen already.</summary>
@@ -87,7 +87,7 @@ public sealed class JoinScreen : StepsScreen
             busy = false;
             if (wrong is not null) status.Text = wrong;
         }
-        Show(new WriteScreen(setup ? $"Setup code for {chosen!.Value.Hello.Title}" : "Enter invitation code", status, new WordPad("XXXXX-XXXXX-XXXXX", "Connect", 24, false, Try) { Field = SpokenField.Code }), Look);
+        Show(new WriteScreen(setup ? $"Setup code for {chosen!.Value.Hello.Title}" : "Enter invitation code", status, new WordPad("XXXXX-XXXXX-XXXXX", "Connect", 24, false, Try) { Keys = KeyField.Code }), Look);
     }
 
     private void Choose(ServerClient client, ServerHello hello)
@@ -271,7 +271,9 @@ internal sealed class WriteScreen : Screen, ITakesSpeech
     public WriteScreen(string title, TextBlock status, WordPad pad)
     {
         _pad = pad;
-        var s = Ui.Stack(Ui.Label(title, 46, bold: true).Margin(0, 0, 0, 26), pad, status.Margin(4, 16, 0, 0));
+        var hint = new Border { Margin = new Thickness(0, 18, 0, 0), Height = 40, HorizontalAlignment = HorizontalAlignment.Left };
+        InHand.While(this, () => hint.Child = PadInHand.Style is { } style ? PadHints.Typing(style, true, pad.North) : null);
+        var s = Ui.Stack(Ui.Label(title, 46, bold: true).Margin(0, 0, 0, 26), pad, status.Margin(4, 16, 0, 0), hint);
         (s.VerticalAlignment, s.HorizontalAlignment) = (VerticalAlignment.Center, HorizontalAlignment.Center);
         s.Width = 1100; // The keys stay where they are, however long the text gets.
         Children.Add(s);
