@@ -2227,8 +2227,10 @@ public class CrunchyrollScreenTests(HeadlessEdge edge) : CrunchyrollScreenTestsS
         await page.Wait("document.elementFromPoint(innerWidth - 100, innerHeight - 90)?.localName === 'vibecast-watch'");
         await page.Press("ArrowDown", 40);
         await page.Wait("told().mode === 'bar' && told().offer === 'Skip intro'");
+        // The page hears of the pause a moment after the film is paused, looks once more after 150 ms, and would show the timeline if the bar were gone by then.
+        await page.Evaluate("film().addEventListener('pause', () => setTimeout(() => window.rested = true, 200), { once: true }), 0");
         await page.Press("Enter", 13);
-        await page.Wait("film().paused");
+        await page.Wait("film().paused && window.rested");
         await page.Press("ArrowDown", 40);
         await page.Wait("told().mode === '' && told().offer === 'Skip intro'");
         await page.Press("Enter", 13);
