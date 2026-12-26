@@ -1,7 +1,7 @@
 namespace VibeCast.Core;
 
 /// <summary>The crane machines there are. The first three are claw machines as they stand everywhere, the others are those of Japanese arcades, where one pushes, hooks and tips.</summary>
-public enum CraneKind { Classic, Capsules, Jumbo, Bridge, Rings, Ledge, Takoyaki, Sweets }
+public enum CraneKind { Classic, Capsules, Jumbo, Bridge, Rings, Tower, Takoyaki, Sweets }
 
 /// <summary>How special a prize is. It decides the light around it, and how hard it is to get where a machine can make a difference.</summary>
 public enum CraneRarity { Common, Uncommon, Rare, Epic, Legendary }
