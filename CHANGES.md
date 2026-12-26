@@ -6,6 +6,8 @@ The app shows this list when a new version is ready, after an update, and under 
 - Cable TV: choose a TV provider, each with its own channels: networks of the 90s, satellite of the 2000s, an antenna of the 70s and 80s, every series whole and in order, only films, or a bit of everything
 - Cable TV: channels have a rhythm like real TV, with kids in the morning and films in the evening, and no longer begin everything at the same moments
 - Cable TV: commercials, when you want them. They come from YouTube and fit the channel, its viewers and its time, so Nickelodeon of the 90s has commercials of the 90s. In a party everybody sees the same ones
+- Northern lights: the mountains look real now, with ridges, rock and snow that take the colors of the lights
+- Northern lights: a true night sky with the Big Dipper, fewer stars, each as bright as it really is, and a soft Milky Way
 
 ## 0.1.264
 - Play for it: videos and games you win always open, also with a large library of retro games
