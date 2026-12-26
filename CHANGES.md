@@ -4,6 +4,11 @@ The app shows this list when a new version is ready, after an update, and under 
 
 ## Next
 
+## 0.1.253
+- YouTube, Twitch and Instagram: videos can have a filter now, such as a picture tube. Press Menu during one and choose Filter
+- This needs version 1.3 of the Video filters plugin. HDR videos play in SDR while a filter is on
+- Online videos remember their own filter, apart from films and games. Without one, the picture is as before
+
 ## 0.1.252
 - Arcade: in Takoyaki Drop the ball always falls out below the bucket. Before, it often ended up on top and flew off to the side
 

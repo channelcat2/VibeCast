@@ -1,6 +1,6 @@
 ---
 title: Video filters
-description: Watch a film as on an old television, or play a game the way it was meant to look.
+description: Watch a film or a YouTube video as on an old television, or play a game the way it was meant to look.
 ---
 
 ![One film with five filters](pictures/filters.webp)
@@ -23,9 +23,16 @@ Add **Video filters** under **Settings > Plugins**. During a film, open the [qui
 
 ![The picture tube close up](pictures/tube.webp)
 
+## YouTube, Twitch and Instagram
+
+Their videos can have a filter too. While one plays, open the quick menu, go to the app's card and choose **Filter**. It is a choice of its own for all three apps, apart from the one for films and those for games, and VibeCast remembers it.
+
+- HDR videos play in SDR while a filter is on, as the browser has no HDR for changed pictures.
+- Netflix, Crunchyroll, Disney+, Hulu, HBO Max, Prime Video and Apple TV have no filters. Their videos are copy-protected, and VibeCast leaves that alone.
+
 ## Presets of your own
 
-Choose a preset, change what you like under **Customize**, then choose **Save as new preset**. A name is there already, so OK is enough, or write one with the remote, a controller or a keyboard. Yours are in the list after those that come with the filter, in films and in games.
+Choose a preset, change what you like under **Customize**, then choose **Save as new preset**. A name is there already, so OK is enough, or write one with the remote, a controller or a keyboard. Yours are in the list after those that come with the filter, in films, online videos and games.
 
 - **Manage custom presets** has all of them, to use, rename or delete.
 - When you adjust one of yours, **Save changes to** updates it. Every film and game that uses it follows.
@@ -39,7 +46,6 @@ Choose a preset, change what you like under **Customize**, then choose **Save as
 - The preset **Megatron monitor** is made for bright HDR screens. Its phosphors shine at full strength, with nothing lit between them. Without HDR it is darker, so that white does not fill the gaps.
 - LG's OLED televisions have the colours in each pixel in another order than most screens. If yours is one, choose **Red, white, blue, green** in **Settings > Plugins > Video filters > Subpixel layout**.
 - On curved glass the phosphors stay straight, so that bright scenes show no curved lines. **Curve the mask** curves them too, as on a real tube.
-- Filters work on Plex films and games. The streaming services draw their own picture, so they can't be filtered.
 - Without a filter, nothing touches the picture.
 
 The source is in [VibeCast-plugin-filters](https://github.com/channelcat2/VibeCast-plugin-filters).

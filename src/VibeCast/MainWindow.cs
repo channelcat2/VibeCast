@@ -262,7 +262,7 @@ public sealed partial class MainWindow : Window, IShell
         _playback.Stays = Together.Keeps;
         _web.Stays += () => Together.Keeps();
         _playback.Follows = () => Together.HasNext;
-        _web.MayFocus = () => _web.Active && !_home.Covering && !_escape.IsOpen && !Typing && !Together.Quick.IsOpen && !Together.Aim.IsOn && Over is not { IsOpen: true } && Saver is not { On: true };
+        _web.MayFocus = () => _web.Active && !_home.Covering && !_escape.IsOpen && !Typing && !Together.Quick.IsOpen && !Together.Aim.IsOn && Over is not { IsOpen: true } && Trying is not { IsOpen: true } && Saver is not { On: true };
         Speech = new Speech(_http);
         Receivers = new Receivers(Settings) { Resting = () => Aside || Saver!.On };
         Receivers.Changed += () => { HoldVolumeKeys(); _escape.Refresh(); };
@@ -332,7 +332,8 @@ public sealed partial class MainWindow : Window, IShell
 
         Plugins.Added += () => { _home.PluginsChanged(Plugins.Apps); _escape.Refresh(); };
         Plugins.Changed += () => { if (PluginsToTell is not null) _noticeTimer.Start(); };
-        Plugins.FiltersChanged += () => _playback?.UseFilter();
+        Plugins.FiltersChanged += () => { _playback?.UseFilter(); UseWebFilter(); };
+        _web.FilterFailed += FilterFailed;
         // Not when only the settings could not be read, for then this is nobody new.
         if (!Settings.Existed && !Settings.AnyFile && Plugins.Installed.Count == 0) Settings.WelcomeDue = true;
         _home.Doors = DoorApps;
@@ -682,6 +683,14 @@ public sealed partial class MainWindow : Window, IShell
     private IEnumerable<MenuItem> WebItems(WebApp app)
     {
         foreach (var item in WebSettings(app)) yield return item;
+        if (WebHost.CanFilter(app) && Plugins.Filters is { Count: > 0 } filters)
+            yield return new("Filter", () => { })
+            {
+                Icon = FilterMenu.Icon, Value = () => Settings.WebFilter.Filter is null ? "Off" : WebFilterProblem is { } why ? why : FilterMenu.Describe(filters, Settings.WebFilter),
+                Help = "Adds a visual effect to videos in YouTube, Twitch and Instagram. HDR videos play in SDR while a filter is on. When off, the picture is unchanged.",
+                Sub = () => FilterMenu.Build(filters, () => Settings.WebFilter, SetWebFilter)
+                    .Prepend(new("Live preview", () => TryWebFilters(app)) { Icon = MenuIcons.Play, Help = "Try filters during playback. Up and Down change the filter, Left and Right the preset." }),
+            };
         if (Settings.HdrToRestore is not null || Displays.GetHdr(Display.Device) is { Supported: true, On: false })
             yield return new("HDR", SwitchHdr, Then.Stay)
             {
@@ -837,6 +846,38 @@ public sealed partial class MainWindow : Window, IShell
         _filterFailed = null;
         _playback.UseFilter();
         SaveSoon();
+    }
+
+    /// <summary>Why the video in front has no filter although one is chosen, or null.</summary>
+    private string? WebFilterProblem => Settings.WebFilter.Filter is { } chosen && chosen == _filterFailed ? "Not supported on this PC" : _web.FilterProblem switch
+    {
+        null => null,
+        "protected" => "Not available for this video",
+        "films only" => "Only for films and games",
+        _ => "Not supported on this PC",
+    };
+
+    internal void SetWebFilter(FilterChoice c)
+    {
+        Settings.WebFilter = c;
+        _filterFailed = null;
+        UseWebFilter();
+        SaveSoon();
+    }
+
+    /// <summary>Puts the chosen filter on the videos of apps, or takes it off.</summary>
+    private void UseWebFilter()
+    {
+        var filter = Plugins.Filters.FirstOrDefault(f => f.Id == Settings.WebFilter.Filter);
+        _web.UseFilter(filter, filter?.Values(Settings.WebFilter));
+    }
+
+    /// <summary>Goes through the filters while the video plays.</summary>
+    private void TryWebFilters(WebApp app)
+    {
+        if (_web.App != app) return;
+        Keyboard.Focus(this);
+        Trying.Open(new(Plugins.Filters, () => Settings.WebFilter, SetWebFilter), () => _web.App == app && !_home.Covering, () => { if (_web.MayFocus()) _web.FocusPage(); }, f => f is null ? null : WebFilterProblem is { } why ? why + "." : null);
     }
 
     /// <summary>Goes through the filters while the film plays.</summary>
@@ -3091,6 +3132,8 @@ public sealed partial class MainWindow : Window, IShell
 
     /// <summary>A film or a game is what lies under the menu.</summary>
     internal bool PictureUnder => _playback.Active || InGame;
+    /// <summary>The same for the video of an app that can have a filter.</summary>
+    internal bool VideoUnder => PictureUnder || _web.App is { } app && WebHost.CanFilter(app);
     /// <summary>A game is played, and nothing but a page or menu of its own lies over it.</summary>
     internal bool InGame => !_atHome && !_playback.Active && !_web.Active && _stack.Any(p => p.Busy);
 
