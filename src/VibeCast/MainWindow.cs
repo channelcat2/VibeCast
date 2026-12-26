@@ -174,7 +174,7 @@ public sealed partial class MainWindow : Window, IShell
         if (Environment.GetEnvironmentVariable("VIBECAST_SERVER") is { } dev) _account = new PlexAccount(_http, Settings.ClientId, dev);
 #endif
         TitleRatings = new TitleRatings(Online, System.IO.Path.Combine(Settings.Folder, "ratings.json"));
-        _web = new WebHost(_shelf) { Speakers = WebSurround, Listens = () => _ = LookForSurround(), Output = SurroundOutput.Tell, History = _history, Viewer = () => Settings.Now, Subtitles = Settings.Subtitles, TitleTheme = Settings.TitleTheme, Ratings = RatingsOn, RatingsOf = (t, ct) => TitleRatings.OfAsync(t, ct) };
+        _web = new WebHost(_shelf) { PageScale = _scale, Watched = () => WindowState != WindowState.Minimized && !_closing && Saver is not { On: true }, Speakers = WebSurround, Listens = () => _ = LookForSurround(), Output = SurroundOutput.Tell, History = _history, Viewer = () => Settings.Now, Subtitles = Settings.Subtitles, TitleTheme = Settings.TitleTheme, Ratings = RatingsOn, RatingsOf = (t, ct) => TitleRatings.OfAsync(t, ct) };
         TellRatings();
         Pointer.Watch();
         Hdr = new HdrSwitch(Displays.GetHdr, Displays.SetHdr, () => Settings.HdrToRestore, d => { Settings.HdrToRestore = d; Settings.Save(); }) { Changed = (on, ms) => InputLog.Note($"The screen went {(on ? "into" : "out of")} HDR in {ms} ms") };
@@ -271,7 +271,7 @@ public sealed partial class MainWindow : Window, IShell
         _playback.Stays = Together.Keeps;
         _web.Stays += () => Together.Keeps();
         _playback.Follows = () => Together.HasNext;
-        _web.MayFocus = () => _web.Active && !_home.Covering && !_escape.IsOpen && !Typing && !Together.Quick.IsOpen && !Together.Aim.IsOn && Over is not { IsOpen: true } && Trying is not { IsOpen: true } && Saver is not { On: true };
+        _web.MayFocus = () => _web.Active && !_web.InTrouble && !_home.Covering && !_escape.IsOpen && !Typing && !Together.Quick.IsOpen && !Together.Aim.IsOn && Over is not { IsOpen: true } && Trying is not { IsOpen: true } && Saver is not { On: true };
         Speech = new Speech(_http);
         Receivers = new Receivers(Settings) { Resting = () => Aside || Saver!.On };
         Receivers.Changed += () => { HoldVolumeKeys(); _escape.Refresh(); };
@@ -319,6 +319,7 @@ public sealed partial class MainWindow : Window, IShell
         {
             if (_backToPage) BackToPage(); else GoHome();
         };
+        _web.HomeWanted += GoHome;
         _web.SubtitleSizeWanted += size => SetSubtitles(Settings.Subtitles with { Size = size });
         _web.TitleMenuWanted += OfferTitle;
         _web.Asked += AskAbout;
@@ -1468,6 +1469,8 @@ public sealed partial class MainWindow : Window, IShell
             await Task.Delay(50); // It is in front now. What is behind it can go.
             if (_closing || turn != _turn) return;
         }
+        await _web.Entering; // The screen that says why it didn't load fades in over the card.
+        if (_closing || turn != _turn) return;
         _home.Hide();
         if (!_escape.IsOpen) _web.FocusPage();
     }
@@ -3868,7 +3871,7 @@ public sealed partial class MainWindow : Window, IShell
             return;
         }
         if (KeyPage?.OnKey(e.Key == Key.System ? e.SystemKey : e.Key, true, e.IsRepeat) == true) { e.Handled = true; return; }
-        if (OtherRemotes.OnKey(e, Typing || Writing || _escape.Asks || Together.Quick.IsOpen || _web.Active, (_playback.Active || _web.Active) && !Typing)) { e.Handled = true; return; }
+        if (OtherRemotes.OnKey(e, Typing || Writing || _escape.Asks || Together.Quick.IsOpen || _web is { Active: true, InTrouble: false }, (_playback.Active || _web.Active) && !Typing)) { e.Handled = true; return; }
         if (_escape.Asks || Together.Talk.IsOpen && !_escape.IsOpen)
         {
             if (e.Key == Key.V && Keyboard.Modifiers == ModifierKeys.Control) { e.Handled = true; if (_escape.Asks) _escape.Paste(); else Together.Talk.Paste(); return; }
@@ -3905,7 +3908,7 @@ public sealed partial class MainWindow : Window, IShell
             return;
         }
         // The page handles its other keys. Its script turns arrows, OK and Back into moves.
-        if (_web.Active && !_home.Covering && !_escape.IsOpen && !Typing && e.Key is not (Key.Apps or Key.F1 or Key.F11)
+        if (_web is { Active: true, InTrouble: false } && !_home.Covering && !_escape.IsOpen && !Typing && e.Key is not (Key.Apps or Key.F1 or Key.F11)
             && !(e.Key == Key.System && e.SystemKey == Key.Enter)) return;
         Nav? nav = e.Key switch
         {

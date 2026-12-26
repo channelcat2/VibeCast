@@ -11,6 +11,10 @@ The app shows this list when a new version is ready, after an update, and under 
 - YouTube: 5.1 also plays when the TV or receiver is switched on after VibeCast
 - YouTube: the player shows 5.1 surround beside the channel, and Details says why a video plays in stereo
 - Fireside: the cat now sleeps curled up with its nose under its tail. It breathes, and once in a while an ear or the tip of its tail moves
+- Streaming apps: when a page doesn't load, a screen says what is wrong and has Try again, Home and Details
+- Streaming apps: that screen tells whether your internet is down or only the service isn't responding
+- Streaming apps: the page is tried again by itself, with growing pauses, and fades in once it loads
+- Streaming apps: a page that crashes or stops responding can be opened again from the same screen
 
 ## 0.1.264
 - Play for it: videos and games you win always open, also with a large library of retro games
