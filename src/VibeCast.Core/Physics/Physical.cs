@@ -95,8 +95,8 @@ public sealed class Physical
             if (l.Loose) continue;
             l.Rests = l.Calm && l.Both is { A.Asleep: true, B.Asleep: true };
             if (l.Rests) continue;
-            l.Both.A.Wake();
-            l.Both.B?.Wake();
+            if (l.Both.A.Asleep) l.Both.A.Wake();
+            if (l.Both.B is { Asleep: true } b) b.Wake();
             l.Begin(H);
         }
         Prepare();

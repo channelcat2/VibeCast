@@ -167,7 +167,7 @@ public sealed class Seam(Solid a, Solid b, Vector3 at, float hertz, float calm =
 {
     private readonly Vector3 _pa = Vector3.Transform(at - a.At, Quaternion.Conjugate(a.Turn)), _pb = Vector3.Transform(at - b.At, Quaternion.Conjugate(b.Turn));
     private readonly Quaternion _between = Quaternion.Conjugate(a.Turn) * b.Turn;
-    private Vector3 _ra, _rb, _off, _j, _t, _tilt, _m0, _m1, _m2, _k;
+    private Vector3 _ra, _rb, _off, _j, _t, _tilt, _m0, _m1, _m2, _k0, _k1, _k2;
     private float _firm;
     internal override bool Calm => true;
     internal override (Solid A, Solid? B) Both => (a, b);
@@ -188,7 +188,11 @@ public sealed class Seam(Solid a, Solid b, Vector3 at, float hertz, float calm =
         var (c0, c1, c2) = (Vector3.Cross(k[1], k[2]), Vector3.Cross(k[2], k[0]), Vector3.Cross(k[0], k[1]));
         var det = 1 / Vector3.Dot(k[0], c0);
         (_m0, _m1, _m2) = (c0 * det, c1 * det, c2 * det);
-        _k = new(1 / (a.W0.X + b.W0.X), 1 / (a.W1.Y + b.W1.Y), 1 / (a.W2.Z + b.W2.Z));
+        // A thin ear turns far more easily around its length than across it, so this has to be the whole matrix.
+        var (w0, w1, w2) = (a.W0 + b.W0, a.W1 + b.W1, a.W2 + b.W2);
+        (_k0, _k1, _k2) = (Vector3.Cross(w1, w2), Vector3.Cross(w2, w0), Vector3.Cross(w0, w1));
+        var by = 1 / Vector3.Dot(w0, _k0);
+        (_k0, _k1, _k2) = (_k0 * by, _k1 * by, _k2 * by);
     }
 
     internal override void Warm()
@@ -204,7 +208,8 @@ public sealed class Seam(Solid a, Solid b, Vector3 at, float hertz, float calm =
         {
             // The spring, the same both times.
             var s = new Hold(_firm, calm, h);
-            var d = -s.Much * _k * (b.Spin - a.Spin + s.Rate * (_tilt + b.Turned - a.Turned)) - s.Less * _t;
+            var v = b.Spin - a.Spin + s.Rate * (_tilt + b.Turned - a.Turned);
+            var d = -s.Much * (_k0 * v.X + _k1 * v.Y + _k2 * v.Z) - s.Less * _t;
             _t += d;
             a.Spin -= a.Turned0(d);
             b.Spin += b.Turned0(d);

@@ -125,7 +125,7 @@ public abstract class CraneGame
 
     protected CraneGame(IReadOnlyList<CranePrize> prizes, bool pictured, int seed)
     {
-        Prizes = prizes.Count > 0 ? prizes : [.. ToyModel.All.Select(t => new CranePrize(t.Id, t.Name) { Rarity = t.Rarity, Form = CraneForm.Plush })];
+        Prizes = prizes.Count > 0 ? prizes : [.. ToyModel.All.Select(t => new CranePrize(t.Id, t.Name) { Rarity = t.Rarity })];
         (Pictured, Chance) = (pictured, new Random(seed));
         // In no order, so that a heap looks different each time.
         _bag = [.. Prizes.OrderBy(_ => Chance.Next())];
