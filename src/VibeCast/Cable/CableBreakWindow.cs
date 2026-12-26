@@ -124,7 +124,9 @@ internal sealed class CableBreakWindow(MainWindow main, Func<Window> under)
             (options.ProfileName, options.IsInPrivateModeEnabled) = ("cable", true); // Nobody is signed in here, and nothing is kept.
             await view.EnsureCoreWebView2Async(all, options);
             var core = view.CoreWebView2;
+#if DEBUG
             core.IsMuted = Dev.Size is not null && !OwnVolume.WithWeb; // Scripted checks stay silent.
+#endif
             (core.Settings.AreDefaultContextMenusEnabled, core.Settings.AreDevToolsEnabled, core.Settings.IsStatusBarEnabled, core.Settings.IsZoomControlEnabled) = (false, false, false, false);
             core.NewWindowRequested += (_, e) => e.Handled = true;
             core.NavigationStarting += (_, e) => e.Cancel = !e.Uri.StartsWith(Site, StringComparison.Ordinal);
