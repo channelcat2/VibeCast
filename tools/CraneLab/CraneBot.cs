@@ -66,7 +66,7 @@ internal static class CraneBot
         _ => g.Things.FirstOrDefault(t => t.Prize is not null && !t.Won),
     };
 
-    static Vector2 Aim(CraneGame g, int i, Random chance, bool middle)
+    internal static Vector2 Aim(CraneGame g, int i, Random chance, bool middle = false)
     {
         var t = Target(g, i);
         if (g is TakoyakiGame k) { var c = TakoyakiGame.At(Array.IndexOf(k.Hollows, 2)); return new(c.X, c.Z); }

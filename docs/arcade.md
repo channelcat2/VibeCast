@@ -24,6 +24,8 @@ While the **Arcade** [theme](getting-started.html#the-home-page) is on, a button
 
 Bridge Walk, Ring Pull, Tumble Tower and Takoyaki Drop are like the skill machines in Japanese arcades. There it often takes several tries to move a prize to where it falls, and it stays where you left it.
 
+In Bridge Walk the claw is too weak to carry the box: take it in the middle and it slips out. Lift it near one end, then near the other. Each good try moves it a little, until one end drops between the bars and the next lift sends it through. Expect about five or six tries.
+
 The toys are soft: they squash, bend and flop, and each one moves on its own weight. The claw can slip, hook an ear or knock over its neighbour. A machine stays as you left it while you play, and is filled up again when you leave the arcade or nothing in it can be reached any more.
 
 ![A claw machine](pictures/arcade-claw.webp)
@@ -47,9 +49,13 @@ The three claw machines grip as real ones do. The claw always closes firmly, but
 | Drop | OK | A | Enter or Space | Click |
 | Side view | Play/Pause | X | V | Scroll |
 
-The side view shows how far back the claw is. In Bridge Walk, Ring Pull and Tumble Tower, a second press stops the arm on its way down.
+The side view shows how far back the claw is, and so does its soft shadow, roughly. In Bridge Walk, Ring Pull and Tumble Tower, a second press stops the arm on its way down.
 
 **Ask staff for help** in the menu puts the prizes back into place and makes the machine a little easier. The menu also turns the music and the sounds of the arcade off.
+
+## Sound
+
+Each machine has its own tune, jingles and motor sounds. What you hear comes from where it happens: the claw from inside the glass, a prize from the chute below, the other machines and players from around the room. On headphones or stereo speakers you hear left and right, and with 5.1 or 7.1 set in Windows the room is all around you.
 
 ## Your toys
 

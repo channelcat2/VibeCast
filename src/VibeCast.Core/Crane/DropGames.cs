@@ -135,7 +135,7 @@ public sealed class TakoyakiGame : DropGame
     {
         Array.Clear(Hollows);
         void Mark(int what) { for (var tries = 0; tries < 200; tries++) { var i = Chance.Next(1, Wide - 1) + Wide * Chance.Next(1, Deep - 1); if (Hollows[i] == 0) { Hollows[i] = what; return; } } }
-        for (var i = 0; i < (Easy ? 9 : Luck > 0.75f ? 3 : Luck > 0.3f ? 2 : 1); i++) Mark(2);
+        for (var i = 0; i < (Easy ? 10 : Luck > 0.75f ? 3 : Luck > 0.3f ? 2 : 1); i++) Mark(2);
         for (var i = 0; i < 4; i++) Mark(1);
     }
 

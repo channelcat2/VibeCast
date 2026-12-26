@@ -49,7 +49,7 @@ public sealed class ClawArm : CraneArm
             _prongs[i] = world.Add(new Hinge(_hub, prong, _hub.Origin + p0, Vector3.Cross(e, Vector3.UnitY)) { Least = _shut, Most = Opens });
         }
         _cord = world.Add(new Cord(_hub, Vector3.Zero) { From = carriage, Long = least });
-        _guide = world.Add(new Guide(_hub, Vector3.Zero) { Side = (0.9f / MathF.Sqrt(k), 1.3f, 9 * k * k * k), Rise = (1, 1, 0), Lean = (2.2f, 0.9f, 0.8f * k * k * k * k) });
+        _guide = world.Add(new Guide(_hub, Vector3.Zero) { Side = (0.9f / MathF.Sqrt(k), 8f, 12 * k * k * k), Rise = (1, 1, 0), Lean = (6f / MathF.Sqrt(k), 7f, 1.6f * k * k * k * k) });
         _long = least;
     }
 

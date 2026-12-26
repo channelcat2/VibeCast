@@ -36,6 +36,7 @@ internal abstract class CranePage : Screen
     private readonly Grid _wide = new() { Background = Brushes.Black };
     private readonly TextBlock _note = Ui.Label("Switching on the machines…", 30, Ui.Dim);
     private readonly StoreLegs _legs;
+    private readonly ArcadeSound _sound = new();
     private StoreView? _view;
     private bool _over, _opened;
     private double _scale;
@@ -152,7 +153,7 @@ internal abstract class CranePage : Screen
         if (Scene is not null || Closed || _opened) return;
         _opened = true;
         CranePainter.Kept = Folder;
-        Toys.ReadyForArcade();
+        _sound.Start();
         _view = new StoreView();
         _view.Moved += (x, y) => { if (Scene is null || _over) return; _view.Hand = !Plays && Scene.Hit(x) >= 0; if (Plays) { Scene.Point(x, y); Window.Used(); } };
         _view.Clicked += OnClick;
@@ -167,7 +168,7 @@ internal abstract class CranePage : Screen
         }
         _wide.Children.Add(_view);
         _wide.UpdateLayout();
-        var scene = Scene = new CraneScene(_view.Handle, Kinds, _prizes, _pictured, _help, At, Plays, _legs, line => PluginManager.Log("arcade", line)) { Tries = Tries, Rules = Rules, Ring = Window.Settings.CraneRing, FromHome = Out is not null };
+        var scene = Scene = new CraneScene(_view.Handle, Kinds, _prizes, _pictured, _help, At, Plays, _legs, line => PluginManager.Log("arcade", line)) { Tries = Tries, Sound = _sound, Rules = Rules, Ring = Window.Settings.CraneRing, FromHome = Out is not null };
         // On this thread, and only while the page is there.
         void On(Action a) => Dispatcher.BeginInvoke(() => { if (!Closed) a(); });
         scene.Opened += () => On(() => { _note.Text = ""; if (Out is not null) _ = Enter(); });
@@ -246,12 +247,13 @@ internal abstract class CranePage : Screen
         }
         var seen = IsVisible && !Closed && Window.PagesVisible && Window.Page == this;
         Scene.Visible = seen;
-        Toys.Hum("loop-music", seen && Window.Settings.CraneMusic ? 0.09f : 0);
+        Hears();
         var scale = _view.ActualHeight * Window.UiScale * VisualTreeHelper.GetDpi(this).DpiScaleX / 1080;
         if (Math.Abs(scale - _scale) < 0.002 || scale < 0.05) return;
         _scale = scale;
         All();
     }
+    private void Hears() => _sound.Hears(Window.Settings.CraneSounds, Window.Settings.CraneMusic);
     private void Sticks() => Window.Pads.StickFree = Plays && !_over && !Closed && IsVisible;
     private void Away(object? sender, EventArgs e) => _legs.Rest();
 
@@ -266,7 +268,7 @@ internal abstract class CranePage : Screen
         _end.Cancel();
         Window.Deactivated -= Away;
         Window.Pads.StickFree = false;
-        Toys.Hum("loop-music", 0);
+        _sound.Leave();
         // The one who draws has to be done before its window goes.
         var (scene, view) = (Scene, _view);
         var ended = scene?.End(120) ?? true;
@@ -311,7 +313,6 @@ internal abstract class CranePage : Screen
     protected void Go(int to)
     {
         At = to;
-        Toys.Crane("press", 0.5, 0.3f);
         Scene?.Go(to);
         All();
     }
@@ -322,7 +323,6 @@ internal abstract class CranePage : Screen
         Plays = on;
         _legs.Rest();
         Sticks();
-        Toys.Crane(on ? "start" : "home", 0.5, 0.35f);
         Scene.Play(on);
         Note(null);
         All();
@@ -396,8 +396,8 @@ internal abstract class CranePage : Screen
             yield return new("Ask staff for help", () => { scene.Tidy(); Note("The prizes were moved to a better place", 2600); }) { Icon = MenuIcons.Person, Help = "Puts the prizes back and makes the machine a little easier." };
         }
         yield return new("Landing marker", () => { Window.Settings.CraneRing = !Window.Settings.CraneRing; Changed(); }, Then.Stay) { Icon = MenuIcons.Full, On = () => Window.Settings.CraneRing, Help = "Shows a circle where the claw comes down. Real machines have none." };
-        yield return new("Arcade music", () => { Window.Settings.CraneMusic = !Window.Settings.CraneMusic; Window.Settings.Save(); Watch(); }, Then.Stay) { Icon = MenuIcons.Sound, On = () => Window.Settings.CraneMusic };
-        yield return new("Arcade sounds", () => { Window.Settings.CraneSounds = !Window.Settings.CraneSounds; Window.Settings.Save(); }, Then.Stay) { Icon = MenuIcons.Sound, On = () => Window.Settings.CraneSounds };
+        yield return new("Arcade music", () => { Window.Settings.CraneMusic = !Window.Settings.CraneMusic; Window.Settings.Save(); Hears(); }, Then.Stay) { Icon = MenuIcons.Sound, On = () => Window.Settings.CraneMusic };
+        yield return new("Arcade sounds", () => { Window.Settings.CraneSounds = !Window.Settings.CraneSounds; Window.Settings.Save(); Hears(); }, Then.Stay) { Icon = MenuIcons.Sound, On = () => Window.Settings.CraneSounds };
     }
 
     // ---- Words ----
@@ -505,7 +505,7 @@ internal abstract class CranePage : Screen
     }
 
 #if DEBUG
-    internal string Describe() => $"{Scene?.Describe() ?? "cranes: not open, " + _note.Text}, over {_over}, shown {_shown?.Title ?? "nothing"}, {Standing}";
+    internal string Describe() => $"{_sound.Describe()} {Scene?.Describe() ?? "cranes: not open, " + _note.Text}, over {_over}, shown {_shown?.Title ?? "nothing"}, {Standing}";
     internal Task<StorePainting>? Photo() => Scene?.Photo();
     internal void Give() => Scene?.Give();
     internal void Hold(string way, bool down) => OnHeld(Enum.Parse<Nav>(way, true), down);

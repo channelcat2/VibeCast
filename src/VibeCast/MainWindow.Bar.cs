@@ -25,8 +25,14 @@ public sealed partial class MainWindow
     /// <summary>The first quick menu took much longer than all others, so it is made once before anybody asks for it, while the home page rests.</summary>
     private async void WarmBar()
     {
-        do await Task.Delay(3000);
-        while (!_closing && (_opening.Arriving || _playback.Active || _web.Active || InGame || _home.Covering || _home.Moving || _escape.IsOpen || Carded || Environment.TickCount64 - _lastInput < 1500));
+        Compiled.Ahead([typeof(QuickBar), typeof(BarMoves), typeof(Plate), typeof(Gleam), typeof(SliderLine), typeof(NowHero), typeof(BarCard), typeof(BarSpot), typeof(BarSection), typeof(BarPace),
+            typeof(PopupMenu), typeof(Outside), typeof(MenuList), typeof(MenuItem), typeof(MenuIcons), typeof(OverlayWindow), typeof(Together)],
+            (typeof(MainWindow), [nameof(OpenEscape), nameof(OpenBar), nameof(Sections), nameof(Begin), nameof(Find), nameof(SearchCard), nameof(AppsCard), nameof(Logo), nameof(MenuApps), nameof(SettingsItems), nameof(UpdateItems),
+                nameof(ViewerItems), nameof(EndItems), nameof(Now), nameof(FilmSection), nameof(FilmItems), nameof(FilmCard), nameof(WebSection), nameof(WebItems), nameof(PageSection), nameof(PageItems), nameof(Going), nameof(PlayItem),
+                nameof(LookUnder), nameof(PlayPause), nameof(Under), nameof(Sample)]));
+        await Task.Delay(1200);
+        do await Task.Delay(300);
+        while (!_closing && (_opening.Arriving || _playback.Active || _web.Active || InGame || _home.Covering || _home.Moving || _escape.IsOpen || Carded || Environment.TickCount64 - _lastInput < 700));
         if (!_closing) await Dispatcher.BeginInvoke(() => _escape.Warm(() => Sections(PageSection()), Sample), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
     }
 
