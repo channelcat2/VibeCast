@@ -10,6 +10,13 @@ The app shows this list when a new version is ready, after an update, and under 
 - Play for it: icons show your tries before and during each game, and you choose any of the eight crane machines
 - Play for it: with friends, everyone puts a pack on the table, and a light picks who takes the shot
 - Play for it: asking for videos finds what you asked for, and the Assistant checks that it fits
+- Paper valley: houses and trees stand properly on the hills, and balloons fly high in front of the mountains
+- Paper valley is full of little paper people who walk dogs, fish, picnic and fly kites, and a train crosses the valley
+- Holiday town is alive: people walk about, stand at the stalls and skate on the pond, children play and dogs come along
+- Holiday town: windows go on and off with people behind the curtains, garlands swing, and a cable car goes up the mountain
+- Neon drive looks real now: motels, shops, a pier, a tunnel by the sea, palms and other cars pass by as you drive
+- Neon drive: the car steers, leans and brakes in curves, and its wheels have tires, spokes that blur and brakes
+- Fireside: the cat looks like a real one now, with soft fur. It breathes, twitches an ear and turns its head
 
 ## 0.1.259
 - Quick menu: a new look, with more color and movement, the picture of what is on and how far it is, and centered icons

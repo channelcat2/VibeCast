@@ -322,7 +322,7 @@ internal sealed class ThemeView : FrameworkElement
         var (h, w) = ((int)Math.Ceiling(high / 8) * 8, (int)Math.Ceiling(high * ActualWidth / ActualHeight / 8) * 8);
         var moment = Moment(gone * _speed, free);
         moment.Holiday.Z = _pace.Low ? 1 : 0;
-        var count = _theme.Things ? _outside.Fill(_things, _seconds, free) : 0;
+        var count = !_theme.Things ? 0 : _theme.Outside ? _outside.Fill(_things, _seconds, free) : TownLife.Fill(_things, _seconds, (int)(moment.Holiday.X + 0.5f), moment.Time.Z, moment.Time.Y, _pace.Low);
         if (_theme.Outside && _outside.Focus is { } with) (worker.Number, worker.Dials) = (with.Plane.Registration, new((float)with.Plane.Knots, (float)with.Plane.Feet, (float)with.Plane.Climb, (float)DateTime.UtcNow.TimeOfDay.TotalSeconds));
         worker.Below = _theme.Outside ? _outside.Below : default;
         worker.Ask(_theme, _turn, moment, w, h, _things.AsSpan(0, count * ThemePainter.Each), count);
@@ -363,10 +363,17 @@ internal sealed class ThemeView : FrameworkElement
     }
     private int _ahead;
 
+    /// <summary>Where themes begin in which things happen, in seconds. Checks with a pretended time always see the same.</summary>
+    private static readonly double Begins =
+#if DEBUG
+        Environment.GetEnvironmentVariable("VIBECAST_NOW") is not null ? 0 :
+#endif
+        Random.Shared.NextDouble() * 30000;
+
     private ThemeMoment Moment(double gone, double free)
     {
         var m = ThemeSky.At(Now, _outside.Place, South);
-        m.Time.X = (float)_seconds;
+        m.Time.X = (float)((_seconds + (_theme.Varies ? Begins : 0)) % 36000);
         m.Time.W = (float)free;
         (m.Bright, m.Second, m.Deep) = (_bright, _second, _deep);
         m.Holiday = new((float)Almanac.Celebrated(Now.LocalDateTime, RegionInfo.CurrentRegion.TwoLetterISORegionName == "US"), 0, 0, 0);
