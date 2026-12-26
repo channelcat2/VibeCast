@@ -2455,20 +2455,20 @@
       "id": "assistant",
       "versions": [
         {
-          "version": "0.8.1",
-          "api": 35,
-          "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.8.1/assistant-0.8.1.zip",
-          "sha256": "823303eb40346f8ef70db305f61aa72e6249703f3aa183d4e4f00c5d50a88c4a",
-          "size": 21700162,
+          "version": "0.9.0",
+          "api": 36,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.9.0/assistant-0.9.0.zip",
+          "sha256": "2fc41be060dd2cf683fc4b69e4695a55ee09ed1f2f1f7b4dca9c4de8f1e0d9af",
+          "size": 21701575,
           "requires": {},
           "changes": [
-            "When you ask for a part of a film that has no subtitles to search, it goes to its best guess and says so",
-            "It asks for all suggestions at once, which can save you a wait"
+            "Ask for the newest, longest, most watched or live videos on YouTube, or for some in 4K",
+            "It compares who made a video, its age and its description before it picks one"
           ],
           "small": {
-            "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.8.1/assistant-0.8.1-update.zip",
-            "sha256": "00bb7ca19ef075920f9c7c3134a8aa873aefb12640e30e12fbc11324e1a479d3",
-            "size": 1240448,
+            "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.9.0/assistant-0.9.0-update.zip",
+            "sha256": "140332c90b4639abe2650dba17dbb45775e8216e912b404f8ad594234ef2daa0",
+            "size": 1241861,
             "parts": [
               {
                 "path": "Anthropic.dll",
@@ -2507,6 +2507,18 @@
               }
             ]
           }
+        },
+        {
+          "version": "0.8.1",
+          "api": 35,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.8.1/assistant-0.8.1.zip",
+          "sha256": "823303eb40346f8ef70db305f61aa72e6249703f3aa183d4e4f00c5d50a88c4a",
+          "size": 21700162,
+          "requires": {},
+          "changes": [
+            "When you ask for a part of a film that has no subtitles to search, it goes to its best guess and says so",
+            "It asks for all suggestions at once, which can save you a wait"
+          ]
         },
         {
           "version": "0.8.0",
