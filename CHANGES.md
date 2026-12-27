@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.286
 - Downloads and quality: the page says how good your copies in Plex are, for a series season by season
 - Downloads and quality: it also says when a title isn't offered in 4K, or when no better copy was found yet
 - Airplanes: King Airs, the PC-12, TBM, Caravan, Cirrus, Baron, Bonanzas and Malibu each have their own shape and windows
