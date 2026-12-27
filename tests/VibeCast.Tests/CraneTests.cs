@@ -18,13 +18,16 @@ public class CraneTests
         Assert.Equal((0, 0), (r.Stuck, r.Escaped));
         Assert.All(r.Got, id => Assert.Contains(ToyModel.All, t => t.Id == id));
     }
+}
 
-    [Theory, MemberData(nameof(Kinds))]
+public class CraneSameTests
+{
+    [Theory, MemberData(nameof(CraneTests.Kinds), MemberType = typeof(CraneTests))]
     public void The_same_presses_give_the_same_game(CraneKind kind)
     {
         Vector3[] Run()
         {
-            var g = CraneGame.Of(kind, Films(12), true, 7);
+            var g = CraneGame.Of(kind, CraneTests.Films(12), true, 7);
             for (var i = 0; i < 700; i++) g.Step(new(i < 90 ? new(1, 0.4f) : default, i is 150 or 260));
             return [g.Carriage, .. g.Things.Select(t => t.Body.At)];
         }
@@ -140,10 +143,13 @@ public abstract class CraneEasyGripTests(CraneKind kind)
     [Fact]
     public void The_easy_grip_wins_nearly_always_and_often_several()
     {
-        var r = CraneBot.Play(kind, 8, 0.2f, kind == CraneKind.Takoyaki ? 0.008f : 0.03f, 1, false, CraneTests.Films(24), new(CraneGrip.Easy));
-        Assert.True(r.Wins >= 5, $"{r.Wins} of 8");
-        Assert.True(r.Prizes > r.Wins, $"{r.Prizes} prizes");
-        Assert.Equal((0, 0), (r.Escaped, r.Stuck));
+        // Sweets has the most to compute by far, so its eight tries are in four machines beside each other.
+        var machines = kind == CraneKind.Sweets ? 4 : 1;
+        var all = Enumerable.Range(1, machines).AsParallel().Select(seed => CraneBot.Play(kind, 8 / machines, 0.2f, kind == CraneKind.Takoyaki ? 0.008f : 0.03f, seed, false, CraneTests.Films(24), new(CraneGrip.Easy))).ToList();
+        var (wins, prizes) = (all.Sum(r => r.Wins), all.Sum(r => r.Prizes));
+        Assert.True(wins >= 5, $"{wins} of 8");
+        Assert.True(prizes > wins, $"{prizes} prizes");
+        Assert.All(all, r => Assert.Equal((0, 0), (r.Escaped, r.Stuck)));
     }
 }
 public class CraneEasyClassicTests() : CraneEasyGripTests(CraneKind.Classic);
@@ -222,7 +228,7 @@ public class CraneRulesTests
     [Fact]
     public void A_strong_claw_wins_more_than_a_real_one()
     {
-        int With(CraneGrip grip) => new[] { 1, 2, 3 }.Sum(seed => CraneBot.Play(CraneKind.Classic, 6, 0.35f, 0.004f, seed, false, null, new(grip, 18)).Wins);
+        int With(CraneGrip grip) => new[] { 1, 2, 3 }.AsParallel().Sum(seed => CraneBot.Play(CraneKind.Classic, 6, 0.35f, 0.004f, seed, false, null, new(grip, 18)).Wins);
         var (strong, real) = (With(CraneGrip.Strong), With(CraneGrip.Real));
         Assert.True(strong > real, $"{strong} with a strong claw, {real} with a real one");
     }

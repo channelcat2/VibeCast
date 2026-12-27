@@ -679,7 +679,7 @@ internal static class Dev
                 await Task.Delay(150);
                 break;
             case "winpad": // winpad:12,60 is a button, by SDL's numbers, of which only Windows knows, as when SDL hears nothing.
-                await Task.Run(async () => { WindowsPads.Pretend = 1u << int.Parse(arg.Split(',')[0]); await Task.Delay(int.Parse(arg.Split(',')[1])); WindowsPads.Pretend = 0; });
+                await Task.Run(async () => { WindowsPads.Pretend = 1u << int.Parse(arg.Split(',')[0]); var asked = WindowsPads.Asked; await Task.Delay(int.Parse(arg.Split(',')[1])); for (var i = 0; i < 500 && WindowsPads.Asked - asked < 2; i++) await Task.Delay(10); WindowsPads.Pretend = 0; });
                 await Task.Delay(250);
                 break;
             case "padhold": Controllers.Hold(int.Parse(arg), true); await Task.Delay(150); break; // Until "padlet:0".

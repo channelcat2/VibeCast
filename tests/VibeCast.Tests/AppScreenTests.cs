@@ -30,6 +30,9 @@ public class AppScreenTests(HeadlessEdge edge) : IClassFixture<HeadlessEdge>
         }
     }
 
+    internal static bool Chosen(JsonElement d) => d.TryGetProperty("title", out var t) && !string.IsNullOrEmpty(t.GetString());
+    internal static int Filled(JsonElement d) => d.GetProperty("rows").EnumerateArray().Count(r => !r.GetString()!.EndsWith(":0", StringComparison.Ordinal));
+
     [Fact]
     public void TheListOfAppsIsFound() => Assert.True(Apps.Count >= 9, $"Only {Apps.Count} apps were found in WebApps.cs.");
 
@@ -83,7 +86,11 @@ public class AppScreenTests(HeadlessEdge edge) : IClassFixture<HeadlessEdge>
         await page.Until(d => d.GetProperty("title").GetString() == "Sample Two", "the second title after the wheel was tilted");
         Assert.Empty(page.Errors);
     }
+}
 
+/// <summary>The same rows, looked at more closely. In classes of their own, so that they run beside the others.</summary>
+public class AppPreviewTests(HeadlessEdge edge) : IClassFixture<HeadlessEdge>
+{
     /// <summary>The preview covers the card, but not how long the film is and how much of it was watched.</summary>
     [Theory, InlineData("crunchyroll", "https://www.crunchyroll.com/", "23 min"), InlineData("youtube", "https://www.youtube.com/", "12:34")]
     public async Task ThePreviewKeepsLengthAndProgress(string id, string home, string length)
@@ -91,9 +98,9 @@ public class AppScreenTests(HeadlessEdge edge) : IClassFixture<HeadlessEdge>
         using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         await using var page = await edge.Open(id, end.Token);
         await page.AddScript("localStorage['vibecast-places'] ??= JSON.stringify({ sample00001: [300, 754, Date.now()] });");
-        await page.AddScript(AppScripts.Of(id, Read));
+        await page.AddScript(AppScripts.Of(id, AppScreenTests.Read));
         await page.Go(home);
-        await page.Until(d => d.GetProperty("open").GetBoolean() && Filled(d) >= 2, "the screen with its rows");
+        await page.Until(d => d.GetProperty("open").GetBoolean() && AppScreenTests.Filled(d) >= 2, "the screen with its rows");
         await page.Evaluate("window.inside = s => [...document.querySelectorAll('*')].find(e => e.shadowRoot?.querySelector('.stage')).shadowRoot.querySelector(s)");
         if (id == "youtube")
         {
@@ -131,9 +138,9 @@ public class AppScreenTests(HeadlessEdge edge) : IClassFixture<HeadlessEdge>
             const real = HTMLImageElement.prototype.decode, slow = new Promise(r => window.arrive = r);
             HTMLImageElement.prototype.decode = function () { window.asked = true; return slow.then(() => real.call(this)); };
             """);
-        await page.AddScript(AppScripts.Of("crunchyroll", Read));
+        await page.AddScript(AppScripts.Of("crunchyroll", AppScreenTests.Read));
         await page.Go("https://www.crunchyroll.com/");
-        await page.Until(d => d.GetProperty("open").GetBoolean() && Filled(d) >= 2, "the screen with its rows");
+        await page.Until(d => d.GetProperty("open").GetBoolean() && AppScreenTests.Filled(d) >= 2, "the screen with its rows");
         await page.Evaluate("window.inside = s => [...document.querySelectorAll('*')].find(e => e.shadowRoot?.querySelector('.stage')).shadowRoot.querySelector(s)");
         await page.Wait("window.asked");
         await Task.Delay(300, end.Token);
@@ -142,7 +149,10 @@ public class AppScreenTests(HeadlessEdge edge) : IClassFixture<HeadlessEdge>
         await page.Wait("inside('.stage.on.drift') && inside('.stage img').complete && inside('.stage img').naturalWidth > 0");
         Assert.Empty(page.Errors);
     }
+}
 
+public class AppAskedTests(HeadlessEdge edge) : IClassFixture<HeadlessEdge>
+{
     /// <summary>In a party a chosen title waits until it is clear whether it plays now, and it stays that one while the pointer goes elsewhere.</summary>
     [Theory, InlineData("crunchyroll", "https://www.crunchyroll.com/"), InlineData("youtube", "https://www.youtube.com/"), InlineData("twitch", "https://www.twitch.tv/"), InlineData("netflix", "https://www.netflix.com/browse")]
     public async Task APartyIsAskedBeforeATitlePlays(string id, string url)
@@ -150,9 +160,9 @@ public class AppScreenTests(HeadlessEdge edge) : IClassFixture<HeadlessEdge>
         using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         await using var page = await edge.Open(id, end.Token);
         await page.AddScript("window.told = []; (window.chrome ??= {}).webview = { postMessage: m => told.push(m), addEventListener() {} }; window.__vibecastInParty = true;");
-        await page.AddScript(AppScripts.Of(id, Read));
+        await page.AddScript(AppScripts.Of(id, AppScreenTests.Read));
         await page.Go(url);
-        await page.Until(d => d.GetProperty("open").GetBoolean() && Chosen(d), "the screen with a title chosen");
+        await page.Until(d => d.GetProperty("open").GetBoolean() && AppScreenTests.Chosen(d), "the screen with a title chosen");
         const string asked = "told.filter(m => m.vibecast === 'ask')", chosen = "told.filter(m => m.vibecast === 'chosen')";
         var title = await page.Evaluate("__vibecastTv.chosen().title");
         await page.Press("Enter", 13);
@@ -180,9 +190,9 @@ public class AppScreenTests(HeadlessEdge edge) : IClassFixture<HeadlessEdge>
         using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         await using var page = await edge.Open(id, end.Token);
         await page.AddScript("window.told = []; (window.chrome ??= {}).webview = { postMessage: m => told.push(m), addEventListener() {} }; window.__vibecastInParty = true;");
-        await page.AddScript(AppScripts.Of(id, Read));
+        await page.AddScript(AppScripts.Of(id, AppScreenTests.Read));
         await page.Go(url);
-        await page.Until(d => d.GetProperty("open").GetBoolean() && Chosen(d), "the screen with a title chosen");
+        await page.Until(d => d.GetProperty("open").GetBoolean() && AppScreenTests.Chosen(d), "the screen with a title chosen");
         const string asked = "told.filter(m => m.vibecast === 'ask')", chosen = "told.filter(m => m.vibecast === 'chosen')";
         await page.Press("Enter", 13);
         await page.Wait($"{asked}.length > 0");
@@ -200,16 +210,16 @@ public class AppScreenTests(HeadlessEdge edge) : IClassFixture<HeadlessEdge>
         using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         await using var page = await edge.Open(id, end.Token);
         await page.AddScript("window.told = []; (window.chrome ??= {}).webview = { postMessage: m => told.push(m), addEventListener() {} }; window.__vibecastInParty = true;");
-        await page.AddScript(AppScripts.Of(id, Read));
+        await page.AddScript(AppScripts.Of(id, AppScreenTests.Read));
         await page.Go(url);
-        await page.Until(d => d.GetProperty("open").GetBoolean() && Chosen(d), "the screen with a title chosen");
+        await page.Until(d => d.GetProperty("open").GetBoolean() && AppScreenTests.Chosen(d), "the screen with a title chosen");
         const string asked = "told.filter(m => m.vibecast === 'ask')", chosen = "told.filter(m => m.vibecast === 'chosen')";
         await page.Press("Enter", 13);
         await page.Wait($"{asked}.length > 0");
         var film = await page.Evaluate($"[{asked}.at(-1).title, {asked}.at(-1).url]");
         await page.Press("ArrowLeft", 37); // Home in the side menu loads its rows anew.
         await page.Press("Enter", 13);
-        await page.Until(d => d.GetProperty("zone").GetString() == "rows" && Chosen(d), "the new rows");
+        await page.Until(d => d.GetProperty("zone").GetString() == "rows" && AppScreenTests.Chosen(d), "the new rows");
         await page.Press("ArrowRight", 39);
         Assert.Equal(film, await page.Evaluate($"__vibecastAnswer({asked}.at(-1).turn, true); [JSON.parse(__vibecastTv.describe()).title, {chosen}.at(-1)?.url]")); // Its card is the chosen one again.
         Assert.Empty(page.Errors);
@@ -222,7 +232,7 @@ public class AppScreenTests(HeadlessEdge edge) : IClassFixture<HeadlessEdge>
         using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         await using var page = await edge.Open("twitch", end.Token);
         await page.AddScript("window.told = []; (window.chrome ??= {}).webview = { postMessage: m => told.push(m), addEventListener() {} }; window.fetch = () => Promise.reject(new Error('No answer from https://gql.twitch.tv/secret?a=b today'));");
-        await page.AddScript(AppScripts.Of("twitch", Read));
+        await page.AddScript(AppScripts.Of("twitch", AppScreenTests.Read));
         await page.Go("https://www.twitch.tv/");
         await page.Until(d => d.GetProperty("open").GetBoolean() && d.GetProperty("rows").GetArrayLength() == 1, "the screen without titles");
         var told = await page.Evaluate("told.filter(m => m.vibecast === 'trouble').map(m => m.what)");
@@ -233,9 +243,7 @@ public class AppScreenTests(HeadlessEdge edge) : IClassFixture<HeadlessEdge>
     }
 
     /// <summary>The chosen card holds a title. The rows load side by side, so another one can be there before it, and until then OK has nothing to play.</summary>
-    private static bool Chosen(JsonElement d) => d.TryGetProperty("title", out var t) && !string.IsNullOrEmpty(t.GetString());
     /// <summary>How many rows hold something. They are told as "Name:4".</summary>
-    internal static int Filled(JsonElement d) => d.GetProperty("rows").EnumerateArray().Count(r => !r.GetString()!.EndsWith(":0", StringComparison.Ordinal));
 }
 
 /// <summary>When the website itself has to be in sight, without anybody choosing it, and how VibeCast's screen comes back.</summary>
@@ -249,7 +257,7 @@ public class AppWebsiteTests(HeadlessEdge edge) : IClassFixture<HeadlessEdge>
     {
         var page = await edge.Open(id, end);
         await page.AddScript(first);
-        await page.AddScript(AppScripts.Of(id, Read));
+        await page.AddScript(AppScripts.Of(id, AppScreenTests.Read));
         await page.AddScript(Read("remote.js"));
         await page.Go(url);
         return page;
@@ -1906,9 +1914,7 @@ public class CrunchyrollLineTests(HeadlessEdge edge) : CrunchyrollScreenTestsSha
 {
     /// <summary>With a part of Crunchyroll's own before the episode, the files, the places and the length still go by the episode.</summary>
     [Fact]
-    public Task TheLinesKeepToTheEpisodeAfterAnIntroOfCrunchyroll() => Look(17);
-    [Fact]
-    public Task TheLinesKeepToTheFilmAfterItResumesAndJumps() => Look(0);
+    public Task TheLinesKeepToTheEpisodeAfterAnIntroOfCrunchyroll() => Look(edge, 17);
 
     /// <summary>A jump that no event has told of yet: the lines follow by themselves, and it is not taken for lines that came late.</summary>
     [Fact]
@@ -1948,7 +1954,7 @@ public class CrunchyrollLineTests(HeadlessEdge edge) : CrunchyrollScreenTestsSha
         Assert.True(told[5] < 0.5, $"Told twice: {string.Join(", ", told)}");
     }
 
-    private async Task Look(int intro)
+    internal static async Task Look(HeadlessEdge edge, int intro)
     {
         using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         await using var page = await edge.Open("crunchyroll-film", end.Token);
@@ -1997,6 +2003,12 @@ public class CrunchyrollLineTests(HeadlessEdge edge) : CrunchyrollScreenTestsSha
         await page.Wait("/subtitles: words, heard ja-JP, 1400 lines 0-1400; film \\d+.*episode 9/.test(localStorage.told)");
         Assert.Empty(page.Errors);
     }
+}
+
+public class CrunchyrollFilmLineTests(HeadlessEdge edge) : IClassFixture<HeadlessEdge>
+{
+    [Fact]
+    public Task TheLinesKeepToTheFilmAfterItResumesAndJumps() => CrunchyrollLineTests.Look(edge, 0);
 }
 
 /// <summary>The same for Crunchyroll, where every film has a page of its own.</summary>
@@ -2234,7 +2246,10 @@ public class CrunchyrollScreenTests(HeadlessEdge edge) : CrunchyrollScreenTestsS
         await page.Until(d => NetflixScreenTestsShared.IsOpen(d, "series"), "the series");
         Assert.Empty(page.Errors);
     }
+}
 
+public class CrunchyrollSkipTests(HeadlessEdge edge) : CrunchyrollScreenTestsShared(edge), IClassFixture<HeadlessEdge>
+{
     /// <summary>On to the next episode, also into the next season.</summary>
     [Theory, InlineData("E22", "E23"), InlineData("E11", "E21")]
     public async Task TheNextEpisodeIsOnePressAway(string from, string to)
@@ -2329,7 +2344,10 @@ public class CrunchyrollScreenTests(HeadlessEdge edge) : CrunchyrollScreenTestsS
         }
         Assert.Empty(page.Errors);
     }
+}
 
+public class CrunchyrollRefusalTests(HeadlessEdge edge) : CrunchyrollScreenTestsShared(edge), IClassFixture<HeadlessEdge>
+{
     /// <summary>In a party only the host goes on. The page that comes next knows it too, and it ends with the party.</summary>
     [Fact]
     public async Task AGuestStaysAtTheEpisodeOfTheParty()

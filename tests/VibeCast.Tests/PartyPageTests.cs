@@ -36,7 +36,7 @@ public sealed class PartyPageTests(HeadlessEdge edge) : IClassFixture<HeadlessEd
         { "netflix", "https://www.netflix.com/watch/81000001", "<div class=watch-video><video></video></div>", "<div advert data-uia=ads-info-container>Ad 0:30</div>" },
     };
 
-    private async Task<SamplePage> Open(string id, string url, string box, string sign, CancellationToken end)
+    internal static async Task<SamplePage> Open(HeadlessEdge edge, string id, string url, string box, string sign, CancellationToken end)
     {
         var page = await AppWebsiteTests.Open(edge, id, url, Film, end);
         await page.Wait("document.readyState === 'complete' && window.__vibecastTv");
@@ -54,13 +54,13 @@ public sealed class PartyPageTests(HeadlessEdge edge) : IClassFixture<HeadlessEd
         return page;
     }
 
-    private static async Task<double> At(SamplePage page) => JsonSerializer.Deserialize<double>(await page.Evaluate("look().at / 1000"));
+    internal static async Task<double> At(SamplePage page) => JsonSerializer.Deserialize<double>(await page.Evaluate("look().at / 1000"));
 
     [Theory, MemberData(nameof(All))]
     public async Task APartyCanMoveItAndRunItFaster(string id, string url, string box, string sign)
     {
         using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
-        await using var page = await Open(id, url, box, sign, end.Token);
+        await using var page = await Open(edge, id, url, box, sign, end.Token);
         Assert.Equal("[false,false,true]", await page.Evaluate("[look().paused, look().ad, look().paces]"));
         Assert.InRange(await At(page), id == "disney" ? 599 : 99, id == "disney" ? 630 : 130);
         Assert.Equal(id == "disney" ? "7200000" : "3600000", await page.Evaluate("look().length"));
@@ -83,14 +83,17 @@ public sealed class PartyPageTests(HeadlessEdge edge) : IClassFixture<HeadlessEd
         Assert.Equal("[1.5,false]", await page.Evaluate("[clock.rate, look().paces]"));
         Assert.Empty(page.Errors);
     }
+}
 
+public sealed class PartyAdvertTests(HeadlessEdge edge) : IClassFixture<HeadlessEdge>
+{
     /// <summary>The clock of the player runs on through an advertisement of one service, and stands still in another. The place in the film is the same.</summary>
     [Theory, InlineData("hulu", false), InlineData("hulu", true), InlineData("netflix", false), InlineData("netflix", true)]
     public async Task AdvertisementsDoNotCount(string id, bool own)
     {
         using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
-        var at = All.First(d => (string)d[0] == id).Cast<string>().ToArray();
-        await using var page = await Open(id, at[1], at[2], at[3], end.Token);
+        var at = PartyPageTests.All.First(d => (string)d[0] == id).Cast<string>().ToArray();
+        await using var page = await PartyPageTests.Open(edge, id, at[1], at[2], at[3], end.Token);
         await page.Evaluate("window.begun = performance.now(), window.from = look().at, look(), 0");
         await Task.Delay(400, end.Token);
         await page.Evaluate($"window.film1 = performance.now() - begun, advert(true, {(own ? "true" : "false")}), 0");
@@ -103,9 +106,9 @@ public sealed class PartyPageTests(HeadlessEdge edge) : IClassFixture<HeadlessEd
         var off = JsonSerializer.Deserialize<double>(await page.Evaluate("look().at - (from + film1 + performance.now() - after)"));
         Assert.InRange(off, -400, 400);
         await page.Evaluate("__vibecastTv.put(false, 900000), 0");
-        Assert.InRange(await At(page), 899.5, 902);
+        Assert.InRange(await PartyPageTests.At(page), 899.5, 902);
         await page.Evaluate("__vibecastTv.put(false, 50000), 0");
-        Assert.InRange(await At(page), 49.5, 52);
+        Assert.InRange(await PartyPageTests.At(page), 49.5, 52);
         Assert.Empty(page.Errors);
     }
 }

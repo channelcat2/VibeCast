@@ -9,6 +9,8 @@ internal sealed class WindowsPads
 #if DEBUG
     /// <summary>For checks: these are held, as far as Windows says.</summary>
     internal static volatile uint Pretend;
+    /// <summary>How often it was asked. A press that ends before anybody has looked, as on a busy PC, is none.</summary>
+    internal static volatile int Asked;
 #endif
     private const int Slots = 4, LookMs = 3000; // Asking about a place where nothing is connected makes Windows search.
     private readonly bool[] _there = new bool[Slots];
@@ -26,7 +28,7 @@ internal sealed class WindowsPads
     public uint Held()
     {
 #if DEBUG
-        if (Dev.Size is not null) { _there[0] = Pretend != 0; return Pretend; } // A check hears nothing of the controller of whoever uses the PC.
+        if (Dev.Size is not null) { var now = Pretend; _there[0] = now != 0; Asked++; return now; } // A check hears nothing of the controller of whoever uses the PC.
 #endif
         if (_none) return 0;
         var held = 0u;
