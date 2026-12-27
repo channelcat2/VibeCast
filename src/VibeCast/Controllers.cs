@@ -113,24 +113,45 @@ public sealed unsafe class Controllers : IDisposable
         _press(pad, PadButton.Guide);
     }
 
+    /// <summary>Asks for the logo button beside the reading of the controllers, and writes down when Windows takes long or refuses.</summary>
+    private static void Tell(LogoButton logo)
+    {
+        var asked = Environment.TickCount64;
+        var start = logo.Start();
+        _ = start.ContinueWith(t => InputLog.Note(t.IsFaulted ? $"Controllers: logo button failed, {t.Exception.GetBaseException().GetType().Name}" : $"Controllers: logo button {logo.Status}, after {Environment.TickCount64 - asked} ms"), TaskScheduler.Default);
+        _ = Task.Delay(5000).ContinueWith(_ => { if (!start.IsCompleted) InputLog.Note("Controllers: Windows doesn't answer about the logo button"); }, TaskScheduler.Default);
+    }
+
+    private const int LongMs = 1000;
+    /// <summary>Writes down when SDL or Windows held up the reading of the controllers.</summary>
+    private static void Took(string what, long since)
+    {
+        if (Environment.TickCount64 - since is var ms && ms > LongMs) InputLog.Note($"Controllers: {what} took {ms} ms");
+    }
+
+    private readonly HashSet<uint> _refused = [];
+
     private void Watch()
     {
         try
         {
             SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1"); // There is no window of SDL's own to be in front.
             SDL_SetHint("SDL_JOYSTICK_THREAD"u8, "1"u8);
-            _logo.Start();
-            if (!SDL_InitSubSystem(SDL_InitFlags.SDL_INIT_GAMEPAD)) { PluginManager.Log("controllers", $"can't be read: {SDL_GetError()}"); return; }
+            Tell(_logo);
+            if (!SDL_InitSubSystem(SDL_InitFlags.SDL_INIT_GAMEPAD)) { PluginManager.Log("controllers", $"can't be read: {SDL_GetError()}"); InputLog.Note("Controllers: can't be read"); return; }
+            InputLog.Note("Controllers: read from now on");
             var looked = 0L;
             var wasFree = false;
             while (!_stop.IsSet)
             {
                 var front = _front();
                 var listens = !front && Listens();
-                if (Environment.TickCount64 - looked > 400 || !front && !listens && _open.Count > 0) { looked = Environment.TickCount64; Look(front || listens, listens); }
+                if (Environment.TickCount64 - looked > 400 || !front && !listens && _open.Count > 0) { looked = Environment.TickCount64; Look(front || listens, listens); Took("looking for them", looked); }
                 if (_open.Count > 0)
                 {
+                    var began = Environment.TickCount64;
                     SDL_UpdateGamepads();
+                    Took("reading them", began);
                     var (holding, logoHeld, fires) = (false, false, false);
                     var free = StickFree;
                     (float Much, int Ms)? shake;
@@ -184,7 +205,7 @@ public sealed unsafe class Controllers : IDisposable
                 _stop.Wait(_open.Count == 0 ? 250 : 12); // A tap on the button is short, also while a game is on.
             }
         }
-        catch (Exception e) when (e is DllNotFoundException or SEHException or EntryPointNotFoundException) { PluginManager.Log("controllers", $"stopped: {e}"); return; }
+        catch (Exception e) when (e is DllNotFoundException or SEHException or EntryPointNotFoundException) { PluginManager.Log("controllers", $"stopped: {e}"); InputLog.Note("Controllers: stopped with an error"); return; }
         Look(false);
         SDL_QuitSubSystem(SDL_InitFlags.SDL_INIT_GAMEPAD);
     }
@@ -224,7 +245,7 @@ public sealed unsafe class Controllers : IDisposable
         {
             if (logo && StyleOf(SDL_GetGamepadTypeForID((SDL_JoystickID)id)) == PadStyle.Switch) continue;
             var pad = SDL_OpenGamepad((SDL_JoystickID)id);
-            if (pad is null) continue;
+            if (pad is null) { if (_refused.Add(id)) InputLog.Note($"Controllers: one can't be opened, {SDL_GetError()}"); continue; }
             var guid = SDL_GetJoystickGUID(SDL_GetGamepadJoystick(pad));
             var o = new Open((nint)pad, new(id, SDL_GetGamepadName(pad) ?? "Controller", Convert.ToHexString(new ReadOnlySpan<byte>(&guid, 16)), StyleOf(SDL_GetGamepadType(pad))));
             o.Presses.Next(Read(pad), Environment.TickCount64, false); // What is held while VibeCast comes to the front was meant for something else.
@@ -233,6 +254,7 @@ public sealed unsafe class Controllers : IDisposable
         }
         if (!changed) return;
         All = [.. _open.Values.Select(o => o.Info)];
+        if (front) InputLog.Note($"Controllers: {(All.Count == 0 ? "none" : string.Join(", ", All.Select(p => $"{p.Name} ({p.Own})")))}"); // Not each time another window comes to the front.
         _ui.BeginInvoke(() => Changed?.Invoke());
     }
 

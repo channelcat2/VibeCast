@@ -3,6 +3,7 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Controllers: a slow answer from Windows about the Xbox button no longer holds them up
 
 ## 0.1.277
 - Cable TV: commercials load ahead of time. You go straight from the program into them and back, and never see YouTube load

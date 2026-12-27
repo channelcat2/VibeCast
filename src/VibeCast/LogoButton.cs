@@ -25,12 +25,20 @@ internal sealed unsafe class LogoButton : IDisposable
 
     /// <summary>What came of it, for the report.</summary>
     public string Status { get; private set; } = "not asked";
+    private Task? _start;
 
     /// <param name="pressed">Comes from a thread of Windows.</param>
     public LogoButton(Action pressed) => _pressed = pressed;
 
-    public void Start()
+    /// <summary>Asks Windows on a thread of its own: when its service does not answer, the controllers have to work all the same.</summary>
+    public Task Start() => _start = Task.Factory.StartNew(Ask, TaskCreationOptions.LongRunning);
+
+    private void Ask()
     {
+        Status = "Windows has not answered";
+#if DEBUG
+        if (Environment.GetEnvironmentVariable("VIBECAST_LOGO") == "stuck") Thread.Sleep(Timeout.Infinite); // For checks: as when its service hangs.
+#endif
         // A part of Windows, that older ones don't have. Only from the system folder.
         if (!NativeLibrary.TryLoad("GameInput.dll", typeof(LogoButton).Assembly, DllImportSearchPath.System32, out var library)
             || !NativeLibrary.TryGetExport(library, "GameInputCreate", out var create)) { Status = "this Windows has no GameInput"; return; }
@@ -61,6 +69,7 @@ internal sealed unsafe class LogoButton : IDisposable
 
     public void Dispose()
     {
+        if (_start is { } s) try { if (!s.Wait(500)) return; } catch (AggregateException) { } // It may still be asking, and VibeCast ends anyway.
         if (_input == 0) return;
         var ended = _token == 0 || ((delegate* unmanaged[Stdcall]<nint, ulong, ulong, byte>)Function(UnregisterCallback))(_input, _token, Wait) != 0;
         ((delegate* unmanaged[Stdcall]<nint, int, void>)Function(SetFocusPolicy))(_input, 0);
