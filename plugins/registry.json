@@ -185,21 +185,22 @@
       "id": "retro",
       "versions": [
         {
-          "version": "1.96.6",
+          "version": "1.97.0",
           "api": 42,
-          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.96.6/retro-1.96.6.zip",
-          "sha256": "593147a4ad1ff3a902eadbedbbbeb76ace1e138a8a428685e810cad61037f930",
-          "size": 164245105,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.97.0/retro-1.97.0.zip",
+          "sha256": "3cb2583de44aebe2db217a8a5c7e7317e788ebd2a9d3438aff9de52e22d4b140",
+          "size": 164258642,
           "requires": {
             "filters": "1.2.2"
           },
           "changes": [
-            "Triggers: how far you press them now counts on GameCube, Dreamcast, Xbox and some Wii games. In Super Mario Sunshine, a light press on R sprays while you walk"
+            "Surround sound that games have themselves: 5.1 from the Xbox, Xbox 360, PlayStation 3 and Wii U, and Dolby Surround or Pro Logic II from other consoles",
+            "Game surround, under Filters in the menu of a game, is on Automatic. Some games also need Surround in their own sound options, such as Super Mario Sunshine"
           ],
           "small": {
-            "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.96.6/retro-1.96.6-update.zip",
-            "sha256": "52d6a9c523653c22e4077ccd4175231925d81223bd8365093d12f76e886c43fa",
-            "size": 20066347,
+            "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.97.0/retro-1.97.0-update.zip",
+            "sha256": "f0f9b1cf97bb4383942b75b0642a8662f7357b0af5819be222216008ae325114",
+            "size": 20079629,
             "parts": [
               {
                 "path": "blastem_libretro.dll",
@@ -265,13 +266,6 @@
                 "packed": 1094615
               },
               {
-                "path": "xemu_libretro.dll",
-                "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.63.0/xemu_libretro.dll.77b3a10ab166.gz",
-                "sha256": "77b3a10ab1661ca288071edbea913c5f71b816fcb08a4a18293b08b09b101fe6",
-                "size": 38518890,
-                "packed": 14207438
-              },
-              {
                 "path": "pcsx2_libretro.dll",
                 "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.65.0/pcsx2_libretro.dll.fe9b453ad8aa.gz",
                 "sha256": "fe9b453ad8aa6f733d831e3ca5979b4bf0aaa8c911237f40523ecae3721a2eb4",
@@ -333,9 +327,29 @@
                 "sha256": "44903b477b0853ff18822c9733cdff3fa3ba120ea12357f3560a257f62661612",
                 "size": 4885504,
                 "packed": 1813425
+              },
+              {
+                "path": "xemu_libretro.dll",
+                "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.97.0/xemu_libretro.dll.5aa3df9c3a3f.gz",
+                "sha256": "5aa3df9c3a3f148e90f6168005688511c9c2daf7f652f9f15e69b4e243a0fb84",
+                "size": 38521450,
+                "packed": 14207693
               }
             ]
           }
+        },
+        {
+          "version": "1.96.6",
+          "api": 42,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.96.6/retro-1.96.6.zip",
+          "sha256": "593147a4ad1ff3a902eadbedbbbeb76ace1e138a8a428685e810cad61037f930",
+          "size": 164245105,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "Triggers: how far you press them now counts on GameCube, Dreamcast, Xbox and some Wii games. In Super Mario Sunshine, a light press on R sprays while you walk"
+          ]
         },
         {
           "version": "1.96.5",
