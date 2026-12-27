@@ -74,7 +74,7 @@ public class AirframeTests
         Assert.True(all.Select(a => (a.Length, a.Wide, a.Own!.Flats, a.Own.Rotor)).Distinct().Count() >= all.Count - 5);
     }
 
-    /// <summary>Counted on photos: how many windows the cabin of each business jet has on its left and on its right side.</summary>
+    /// <summary>Counted on photos, for some on one side only: how many windows the cabin of each business jet has on its left and on its right side.</summary>
     [Theory]
     [InlineData("C510", 3, 3)]
     [InlineData("C525", 4, 4)]
@@ -91,6 +91,34 @@ public class AirframeTests
     [InlineData("C750", 6, 7)]
     [InlineData("C650", 5, 6)]
     [InlineData("HDJT", 3, 3)]
+    [InlineData("LJ45", 8, 8)]
+    [InlineData("LJ60", 5, 6)]
+    [InlineData("LJ31", 5, 6)]
+    [InlineData("LJ35", 5, 6)]
+    [InlineData("E55P", 5, 6)]
+    [InlineData("E50P", 4, 4)]
+    [InlineData("CL30", 6, 6)]
+    [InlineData("CL60", 7, 8)]
+    [InlineData("G280", 9, 10)]
+    [InlineData("GALX", 7, 7)]
+    [InlineData("G150", 5, 5)]
+    [InlineData("E550", 7, 7)]
+    [InlineData("GLF6", 8, 8)]
+    [InlineData("GLF5", 7, 7)]
+    [InlineData("GLF4", 6, 6)]
+    [InlineData("GA6C", 7, 7)]
+    [InlineData("GLEX", 13, 13)]
+    [InlineData("GL5T", 11, 11)]
+    [InlineData("F2TH", 9, 9)]
+    [InlineData("F900", 12, 12)]
+    [InlineData("FA7X", 14, 14)]
+    [InlineData("FA50", 7, 7)]
+    [InlineData("H25B", 6, 6)]
+    [InlineData("BE40", 6, 5)]
+    [InlineData("PC24", 6, 6)]
+    [InlineData("E545", 5, 5)]
+    [InlineData("EA50", 2, 3)]
+    [InlineData("SF50", 3, 3)]
     public void Business_jets_have_as_many_windows_as_the_real_ones(string type, int left, int right)
     {
         var (a, known) = Airframe.Of(type, PlaneForm.Business);

@@ -993,9 +993,10 @@ Paint1 hullpaint(Bit b, Livery y, float px)
         float on = step(F[2].x, s) * step(s, F[2].y);
         if (F[2].z > 0 && p.y > F[1].w + 1.2) { g.y = p.y - F[3].x; on = step(F[2].z, s) * step(s, F[2].w - 1.5); row = 1; }
         // Business jets have other windows on each side, so they say which.
-        if (listed) on *= ((uint)(p.z < 0 ? F[2].w : F[3].x) >> (uint)clamp(i, 0, 23)) & 1;
+        if (listed) on *= ((uint)(p.z < 0 ? F[2].w : F[3].x) >> (uint)clamp(i, 0, 19)) & 1;
         else [unroll] for (int j = 0; j < 6; j++) { float at2 = doors[j]; if (at2 > 0) on *= step(fat > 2.5 ? 0.85 : 0.72, abs(s - at2)); }
-        float d = length(max(abs(g) - hw + r, 0)) - r, blur = saturate(px / (hw.x * 1.1) - 0.8);
+        float d = length(max(abs(g) - hw + r, 0)) - r; if (listed && F[2].w >= 1048576) d = (length(g / hw) - 1) * min(hw.x, hw.y);
+        float blur = saturate(px / (hw.x * 1.1) - 0.8);
         float glass = lerp(inside(d, px * 1.2), 4 * hw.x * hw.y / F[1].x / (hw.y * 2 + px * 0.5) * inside(abs(g.y) - hw.y, px * 1.3), blur) * on * 1, frame = inside(d - 0.030, px * 1.2) * on * (1 - blur);
         float n1 = hash(float2(i, row * 31 + (p.z > 0 ? 7 : 3)) + AZ.w * 19.7);
         lay(k, lerp(k.c, 0.42, 0.55), 0.35, frame * 0.8);
