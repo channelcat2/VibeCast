@@ -34,6 +34,8 @@ public sealed class PlaneMesh
         /// <summary>The back corner of the right wing, where some have their white lamp.</summary>
         private Vector3 _tipBack;
         private double _finFrom, _finY;
+        /// <summary>How high the middle of the engine is that goes through the fin.</summary>
+        private double TailEngine => _hull.Top(a.Length * 0.5) + a.EngineWide * 0.59;
         private Vector3 _tail;
 
         private int Many(int n, int least = 3) => Math.Max(least, (int)Math.Round(n * fine));
@@ -459,11 +461,10 @@ public sealed class PlaneMesh
                     }, (i, j) => (new(i / (float)(rows - 1), j / (float)around), 0), Stuff.Plain, (_, _, p) => new(0, p.Y - (float)y, p.Z), true);
                     Turned(V(from, y, 0), -Vector3.UnitX, [(0, r * 0.90), (-0.02 * r, r * 0.87), (0.02 * r, r * 0.82), (0.5, r * 0.74), (0.9, 0)], Stuff.Inlet, 40, 0, null, true);
                 }
-                else if (a.Form == PlaneForm.Wide)
+                else if (a.FinEngine)
                 {
                     // The one that goes through the fin.
-                    var r = a.EngineWide / 2; var from = _finFrom - a.EngineLong * 0.10; var y = _finY + r * 1.0;
-                    Engine(V(from, y, 0), a.EngineWide * 0.98, a.FinRoot * 1.28, 1, false, default, 0);
+                    Engine(V(_finFrom - 0.4, TailEngine, 0), a.EngineWide, a.FinRoot * 1.75, 1, false, default, 0);
                 }
                 else
                 {
@@ -709,6 +710,7 @@ public sealed class PlaneMesh
                 var p = panes[i]; var k = p.Around ? Math.PI / 180 : 1;
                 n[16 + i * 2] = F(p.A0 * k, p.Y0, p.A1 * k, p.Y1); n[17 + i * 2] = F(p.A2 * k, p.Y2, p.A3 * k, p.Y3); n[28 + i] = F(p.Around ? 1 : 0, 0, p.Step, p.More);
             }
+            n[29].Y = a.FinEngine ? (float)TailEngine : 0;
             // The longest a name may be: up to the propellers, when those are beside the windows.
             n[28].Y = (float)(a.Nacelle == "" ? a.Length * 0.47 : Math.Max(2.4, a.WingAt + double.Parse(a.Nacelle.Split(' ')[0], System.Globalization.CultureInfo.InvariantCulture) - Math.Abs(a.Doors.FirstOrDefault()) - 1.6));
             return n;

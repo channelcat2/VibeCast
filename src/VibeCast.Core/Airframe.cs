@@ -171,6 +171,9 @@ public sealed record Airframe
     /// <summary>A long round body stands where the tailplane and the fin meet.</summary>
     public bool Bullet => Raised && StabUp > 0.9 && Power == Power.Props;
 
+    /// <summary>Its third engine goes through the fin, and ends behind the hull.</summary>
+    public bool FinEngine => Engines == 3 && Form == PlaneForm.Wide && Duct.Length == 0;
+
     /// <summary>How far the tail reaches beyond the hull, as <see cref="PlaneMesh"/> builds it.</summary>
     private double Beyond
     {
@@ -182,7 +185,8 @@ public sealed record Airframe
             var spinner = Engines == 1 && Nose == NoseShape.King ? 0.37 : 0; // It is before the hull.
             if (Raised) return spinner + Math.Max(0, Math.Max(fin + FinTip * 0.99, Math.Max(-StabAt + Tan(StabSweep) * StabSpan / 2 + StabTip * 0.92, Bullet ? -StabAt + StabRoot * 1.47 : 0)));
             var stab = StabUp > 0.05 ? -FinBack - FinRoot + Tan(FinSweep) * FinHigh * StabUp + (FinRoot + (FinTip - FinRoot) * StabUp) * (StabUp > 0.8 ? 0.12 : 0.30) : Upper > 0 && StabAt > 0 ? -StabAt : -FinBack - StabRoot * 0.86;
-            return spinner + Math.Max(0, Math.Max(fin + FinTip * 0.99, Math.Max(stab + Tan(StabSweep) * StabSpan / 2 + StabTip * 0.92, StabUp > 0.8 ? stab + StabRoot * 1.2 : 0)));
+            var tail = FinEngine ? -FinBack - FinRoot - 0.4 + FinRoot * 1.75 + EngineWide * 0.28 : 0;
+            return spinner + Math.Max(tail, Math.Max(fin + FinTip * 0.99, Math.Max(stab + Tan(StabSweep) * StabSpan / 2 + StabTip * 0.92, StabUp > 0.8 ? stab + StabRoot * 1.2 : 0)));
         }
     }
 
@@ -294,11 +298,14 @@ public sealed record Airframe
         Add("DC93", dc9 with { Length = 36.4 }); Add("DC91,DC92", dc9 with { Length = 31.8, WingAt = 12, EngineAhead = 20.6, PaneTo = 23.6 }); Add("DC95", dc9 with { Length = 40.7, WingAt = 16.2, EngineAhead = 28.8, PaneTo = 31.6 });
         var trijet = new Airframe
         {
-            Id = "", Form = PlaneForm.Wide, Nose = NoseShape.Wide, Deck = Deck.Classic, Length = 58.6, Wide = 6.02, High = 6.02, NoseLong = 9, TailLong = 18, TailTip = 0.40, Span = 51.7, WingAt = 21.4, Root = 11.6, Mid = 7.2, Tip = 2.7, Bend = 0.34, Sweep = 38, Rise = 6.5,
-            End = WingEnd.Canted, EndHigh = 2.1, FinHigh = 9.2, FinRoot = 7.4, FinTip = 3.4, FinSweep = 41, FinBack = 2.6, StabSpan = 18.0, StabRoot = 6.4, StabTip = 2.2, StabSweep = 38, Engines = 3, EngineAt = 8.6, EngineWide = 2.75, EngineLong = 5.9, EngineAhead = 0.92,
+            Id = "", Form = PlaneForm.Wide, Nose = NoseShape.Wide, Deck = Deck.Classic, Length = 61.2, Wide = 6.02, High = 6.02, NoseLong = 9, TailLong = 18, TailTip = 0.40, Span = 51.7, WingAt = 21.4, Root = 11.6, Mid = 7.2, Tip = 2.7, Bend = 0.34, Sweep = 38, Rise = 6.5,
+            End = WingEnd.Canted, EndHigh = 2.1,
+            Lines = new("0 -.56,.64 .3,1.4 .94,3.07 1.69,4.4 2.36,5.9 2.81,7.75 2.99,9 3.01", "0 -.56,.45 -.94,1.76 -1.69,3.26 -2.25,5.5 -2.73,8.5 -2.96,10 -3.01", "0 0,.15 .4,.6 1,1.5 1.62,3 2.3,5 2.8,7 2.98,8.5 3.01",
+                "0 1.85,7 2.25,12.7 2.65,18 3.01", "0 .3,3.4 -.75,7.1 -1.5,10.9 -2.25,15 -2.88,18 -3.01", "0 .08,1.5 .5,4 1.2,8 2.1,12 2.7,17 3.01", 3, "2 .95 35 .75 33 1.35 2 1.55,39 .72 62 .6 58 1.22 36 1.32,66 .58 92 .56 88 1.15 63 1.2"),
+            FinHigh = 9.5, FinRoot = 7.7, FinTip = 2.7, FinSweep = 43, FinBack = 3, StabSpan = 18.0, StabRoot = 6.4, StabTip = 2.2, StabSweep = 38, Engines = 3, EngineAt = 8.6, EngineWide = 2.75, EngineLong = 5.9, EngineAhead = 0.92,
             PaneFrom = 8.4, PaneTo = 45, Doors = [6.6, 15.6, 32.6, 46.6], PaneY = 0.7,
         };
-        Add("MD11", trijet); Add("DC10", trijet with { Length = 52, Span = 50.4, WingAt = 18.6, End = WingEnd.Plain, PaneTo = 39, Doors = [6.6, 14.6, 28.6, 41], StabSpan = 21.7 });
+        Add("MD11", trijet); Add("DC10", trijet with { Length = 55.35, Span = 50.4, WingAt = 18.6, End = WingEnd.Plain, PaneTo = 39, Doors = [6.6, 14.6, 28.6, 41], StabSpan = 21.7 });
         var quad = new Airframe
         {
             Id = "", Form = PlaneForm.FourEngines, Nose = NoseShape.Boeing, Deck = Deck.Classic, Length = 41.5, Wide = 3.66, High = 4.2, NoseLong = 6, TailLong = 13.5, TailTip = 0.3, Span = 39.9, WingAt = 12.4, Root = 9.4, Mid = 6.1, Tip = 2.7, Bend = 0.35, Sweep = 38, Rise = 7, End = WingEnd.Plain,
