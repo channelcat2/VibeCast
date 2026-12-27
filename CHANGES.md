@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.289
 - Netflix: the controller and the remote also bring up buttons over a film when VibeCast can't control Netflix's player
 - Airplanes: the Beech 1900, Saab 340 and 2000, Brasilia, Metro, Dash 8, Dornier 328, BAe 146 and Fokker 100 have their real shape
 - Airplanes: the MD-11 and DC-10 have their engine in the fin at its real place, and FedEx has its name on that engine
