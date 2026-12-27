@@ -2605,21 +2605,20 @@
       "id": "assistant",
       "versions": [
         {
-          "version": "0.18.1",
-          "api": 46,
-          "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.18.1/assistant-0.18.1.zip",
-          "sha256": "ab382fcb12518144a88a8d49e2db025b397f6c98e5c21fab76442f00ca1bf6b8",
-          "size": 21793203,
+          "version": "0.19.0",
+          "api": 47,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.19.0/assistant-0.19.0.zip",
+          "sha256": "d7e25024aeba0f12f9c10d9ba55ab3e9601337abb54855f7e0974571e7be9e4d",
+          "size": 21793686,
           "requires": {},
           "changes": [
-            "The rules of a game are always shown, also when you skip or open a menu just as they come up",
-            "When a game cannot be made, it says why instead of standing at 0",
-            "Rules whose words are never said are left out"
+            "Popups have their own part of the quick menu, with a timeline, the rules, the counts and changes",
+            "The menu says what the assistant is doing while it makes a game"
           ],
           "small": {
-            "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.18.1/assistant-0.18.1-update.zip",
-            "sha256": "5a8d665a7262565694f5d40107f11a9525a1f1c342e9aaa7e310a11796306cf6",
-            "size": 1333489,
+            "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.19.0/assistant-0.19.0-update.zip",
+            "sha256": "f925e65d31188c8ba1614958147b43e09432678183d9ad44071847a056e699a6",
+            "size": 1333972,
             "parts": [
               {
                 "path": "Anthropic.dll",
@@ -2658,6 +2657,19 @@
               }
             ]
           }
+        },
+        {
+          "version": "0.18.1",
+          "api": 46,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.18.1/assistant-0.18.1.zip",
+          "sha256": "ab382fcb12518144a88a8d49e2db025b397f6c98e5c21fab76442f00ca1bf6b8",
+          "size": 21793203,
+          "requires": {},
+          "changes": [
+            "The rules of a game are always shown, also when you skip or open a menu just as they come up",
+            "When a game cannot be made, it says why instead of standing at 0",
+            "Rules whose words are never said are left out"
+          ]
         },
         {
           "version": "0.18.0",
