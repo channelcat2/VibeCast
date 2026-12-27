@@ -1017,7 +1017,7 @@ internal static class Dev
                 for (var i = 0; i < (int.TryParse(arg, out var times) ? times : 1); i++) PostMessageW(target, 0x104, 0x73, 0x203E0001);
                 return false;
             case "altf4in": Out("altf4in"); _ = Task.Delay(int.Parse(arg)).ContinueWith(_ => { Gone(); PostMessageW(_main, 0x104, 0x73, 0x203E0001); }); break; // altf4in:300 presses it later, while the next steps go on.
-            case "quit": _other?.Close(); w.Close(); return false;
+            case "quit": _ends = true; _other?.Close(); w.Close(); return false;
             default: w.Dispatch(Enum.Parse<Nav>(name)); await Task.Delay(60); break;
         }
         return true;
@@ -1155,9 +1155,10 @@ internal static class Dev
     }
 
     /// <summary>With the clock of the PC, so that the lines of two copies can be laid beside each other.</summary>
+    private static bool _ends; // The player is closed with the window, and must not be asked any more.
     private static async Task Trace(MainWindow w, int ms)
     {
-        for (var began = Stopwatch.StartNew(); began.ElapsedMilliseconds < ms; await Task.Delay(250))
+        for (var began = Stopwatch.StartNew(); !_ends && began.ElapsedMilliseconds < ms; await Task.Delay(250))
             Out($"trace {DateTime.Now:HH:mm:ss.fff} {w.Playback.Trace()} {w.Together.Trace()}");
     }
 
