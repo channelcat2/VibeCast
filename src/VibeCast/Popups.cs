@@ -31,8 +31,9 @@ internal sealed class Popups(MainWindow window)
         public void Add(IEnumerable<Popup> popups) => Items.Add(popups);
         public void Show(Popup popup)
         {
-            if (!Open || Paused || popup.Fitting() is not { } p || !all.Free(true)) return;
-            if (p.Tally.Length > 0) Items.MoveOn(p.Tally, p.By);
+            if (!Open || Paused || popup.Fitting() is not { } p) return;
+            if (p.Tally.Length > 0) Items.Showed(p); // It counts also while something lies over the film.
+            if (!all.Free(true)) return;
             if (!p.Silent) Last = p;
             all.Put(this, p);
         }

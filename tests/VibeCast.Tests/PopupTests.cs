@@ -81,6 +81,42 @@ public class PopupTests
         Assert.Equal(0, t.Left);
     }
 
+    [Fact]
+    public void A_count_is_right_wherever_somebody_goes()
+    {
+        var t = new PopupTrack();
+        Assert.Equal(0, t.Total("Sips"));
+        t.Add([.. Enumerable.Range(1, 9).Select(i => P(i * 100, $"n{i}", PopupKind.Game) with { Tally = "Sips" }), new(S(450), PopupKind.Count, "", "") { Tally = "Sips", By = 5 }]);
+        // Straight into the middle, on, far ahead, back, and to the beginning.
+        foreach (var (at, sips) in new[] { (350, 3), (351, 3), (850, 13), (420, 4), (451, 9), (5, 0) }) { t.Due(S(at), true); Assert.Equal(sips, t.Total("Sips")); }
+        // One by hand belongs to its place too, and the number on a card is the one it has in the film.
+        t.Due(S(299), true);
+        t.MoveOn("Sips", 1);
+        t.MoveOn("Sips", 1);
+        Assert.Equal(4, t.Total("Sips"));
+        Assert.Equal(3, t.Due(S(300), true)!.Number);
+        t.Due(S(200), true);
+        Assert.Equal(2, t.Total("Sips"));
+        t.Due(S(999), true);
+        Assert.Equal(16, t.Total("Sips"));
+        Assert.Equal(9, t.Games);
+    }
+
+    [Fact]
+    public void One_that_was_shown_for_a_line_counts_once()
+    {
+        var t = new PopupTrack();
+        t.Due(S(60), true);
+        for (var i = 0; i < 2; i++) t.Showed(P(59.5, "Owl", PopupKind.Game) with { Tally = "Sips" });
+        Assert.Null(t.Due(S(60.2), true));
+        Assert.Equal(1, t.Total("Sips"));
+        t.Due(S(30), true);
+        Assert.Equal(0, t.Total("Sips"));
+        for (var at = 30.0; at < 59.5; at += 0.5) Assert.Null(t.Due(S(at), true));
+        Assert.Equal("Owl", t.Due(S(59.6), true)!.Text);
+        Assert.Equal(1, t.Total("Sips"));
+    }
+
     [Theory]
     [InlineData(9, 10, true)]
     [InlineData(8, 12, true)]

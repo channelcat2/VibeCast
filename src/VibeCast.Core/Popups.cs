@@ -129,7 +129,6 @@ public sealed class PopupTrack
     public static readonly TimeSpan Late = TimeSpan.FromSeconds(12);
     private static readonly TimeSpan Leap = TimeSpan.FromSeconds(6), Back = TimeSpan.FromSeconds(2);
     private readonly List<(Popup Popup, bool Shown, bool Passed)> _all = [];
-    private readonly Dictionary<string, int> _more = new(StringComparer.OrdinalIgnoreCase);
     private TimeSpan? _at;
     private TimeSpan _from;
 
@@ -140,23 +139,31 @@ public sealed class PopupTrack
     public int Remove(Func<Popup, bool> which) => _all.RemoveAll(a => which(a.Popup));
     /// <summary>So many are still to come.</summary>
     public int Left => _all.Count(a => !a.Shown && a.Popup.At >= (_at ?? TimeSpan.Zero) - Late);
-    /// <summary>What a tally has come to where the film is: all that they came by. What was leapt over isn't in it, and after a leap back it is counted anew.</summary>
-    public int Total(string tally) => _all.Where(a => a.Passed && string.Equals(a.Popup.Tally, tally, StringComparison.OrdinalIgnoreCase)).Sum(a => a.Popup.By) + _more.GetValueOrDefault(tally);
-    /// <summary>Moves a tally on beside the popups, such as when somebody says so.</summary>
-    public void MoveOn(string tally, int by) => _more[tally] = _more.GetValueOrDefault(tally) + by;
+    /// <summary>What a tally has come to where the film is: all until there, also what was leapt over. So it is the same however somebody got there.</summary>
+    public int Total(string tally) => _at is { } at ? _all.Where(a => a.Popup.At <= at && string.Equals(a.Popup.Tally, tally, StringComparison.OrdinalIgnoreCase)).Sum(a => a.Popup.By) : 0;
+    /// <summary>Moves a tally on where the film is, beside the popups, such as when somebody says so. Each time counts.</summary>
+    public void MoveOn(string tally, int by) => Put(new(_at ?? TimeSpan.Zero, PopupKind.Count, "", "") { Tally = tally, By = by });
+    /// <summary>One that is shown right now, such as for a line that has just been said. After a leap back it comes again at its time.</summary>
+    public void Showed(Popup popup) { if (!_all.Any(a => Same(a.Popup, popup))) Put(popup); }
+    private void Put(Popup popup)
+    {
+        _all.Add((popup, true, true));
+        _all.Sort((a, b) => a.Popup.At.CompareTo(b.Popup.At));
+    }
     /// <summary>Those without a card that the film has just come by, for whoever asked <see cref="Due"/>.</summary>
     public IReadOnlyList<Popup> Passing { get; private set; } = [];
 
-    /// <summary>So many of a game were shown.</summary>
-    public int Games { get; private set; }
+    /// <summary>So many of a game there were until here.</summary>
+    public int Games => _at is { } at ? _all.Count(a => a.Popup.Kind == PopupKind.Game && a.Popup.At <= at) : 0;
 
     /// <summary>What says the same at the same time is there once.</summary>
     public void Add(IEnumerable<Popup> popups)
     {
         foreach (var p in popups)
-            if (p.Fitting() is { } fits && !_all.Any(a => a.Popup.Kind == fits.Kind && a.Popup.Text == fits.Text && a.Popup.Emoji == fits.Emoji && a.Popup.Tally == fits.Tally && a.Popup.Effect == fits.Effect && (a.Popup.At - fits.At).Duration() < TimeSpan.FromSeconds(fits.Silent ? 0.3 : 5))) _all.Add((fits, false, false));
+            if (p.Fitting() is { } fits && !_all.Any(a => Same(a.Popup, fits))) _all.Add((fits, false, false));
         _all.Sort((a, b) => a.Popup.At.CompareTo(b.Popup.At));
     }
+    private static bool Same(Popup a, Popup b) => a.Kind == b.Kind && a.Text == b.Text && a.Emoji == b.Emoji && a.Tally == b.Tally && a.Effect == b.Effect && (a.At - b.At).Duration() < TimeSpan.FromSeconds(b.Silent ? 0.3 : 5);
 
     /// <summary>It was not where one goes on from the last time.</summary>
     public bool Leaps(TimeSpan at) => _at is { } last && (at < last - Back || at > last + Leap);
@@ -180,6 +187,6 @@ public sealed class PopupTrack
         if (next < 0) return null;
         var due = _all[next].Popup;
         _all[next] = (due, true, true);
-        return due.Kind == PopupKind.Game ? due with { Number = ++Games } : due;
+        return due.Kind == PopupKind.Game ? due with { Number = _all.Take(next + 1).Count(a => a.Popup.Kind == PopupKind.Game) } : due;
     }
 }
