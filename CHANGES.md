@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.291
 - Mouse wheel: one notch is one row in Plex, search, Discover, Cable TV and the streaming apps, wherever on the page the pointer is
 - Mouse wheel: long menus scroll smoothly, and the highlight no longer jumps back or changes a slider on the way
 - Touchpad: scrolling with two fingers goes at a normal speed everywhere instead of racing through the rows
