@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.306
 - Parties: in streaming apps too, a press on pause counts while the film stands still for a moment to stay with the others
 
 ## 0.1.305
