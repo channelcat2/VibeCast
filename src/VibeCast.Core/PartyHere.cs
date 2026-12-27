@@ -51,8 +51,10 @@ public static class PartyIs
         /// <summary>The host is about to put something else on.</summary>
         Opening = "opening",
         Loading = "loading",
-        /// <summary>It was on already, and loads again or shows an advertisement.</summary>
+        /// <summary>It was on already, and loads again.</summary>
         Buffering = "buffering",
+        /// <summary>The service shows an advertisement there. A server or VibeCast from before that takes it for something it doesn't know.</summary>
+        Ad = "ad",
         Sync = "sync",
         /// <summary>Behind the others or ahead of them.</summary>
         Off = "off",
@@ -79,7 +81,7 @@ public static class PartyIs
     /// <summary>In words that fit under a face.</summary>
     public static string Say(string how, PartyHere? here, PartyPlay? now) => how switch
     {
-        Opening => "Changing title", Loading => "Loading", Buffering => "Buffering", Small => "Picture-in-picture", Away => "Browsing", Failed => "Can't open it", Offline => "Offline",
+        Opening => "Changing title", Loading => "Loading", Buffering => "Buffering", Ad => "Watching an ad", Small => "Picture-in-picture", Away => "Browsing", Failed => "Can't open it", Offline => "Offline",
         Sync => now?.Item.App == PartyItem.Game ? "Playing" : now?.Paused == true ? "Ready" : "In sync",
         Off => $"{Seconds(here!.Off)} {(here.Off > 0 ? "behind" : "ahead")}",
         _ => "",
@@ -87,7 +89,7 @@ public static class PartyIs
     private static string Seconds(long ms) => Math.Abs(ms) / 1000 is var s && s < 60 ? $"{Math.Max(1, s)} s" : $"{s / 60} min";
 
     /// <summary>They have it on and it runs, or waits, where the others are.</summary>
-    public static bool Settled(string how) => how is not (Loading or Buffering or Opening);
+    public static bool Settled(string how) => how is not (Loading or Buffering or Ad or Opening);
 }
 
 /// <summary>Finds out how the party's film goes here, for the others to see. It says something else only once that has lasted, so that nobody's state flickers.</summary>
@@ -110,8 +112,8 @@ public sealed class PartyMirror
         if (party.Now is not { } now) { (_is, _item) = ("", ""); return new(me, PartyIs.Nothing); }
         if (now.Item.Id != _item) (_is, _next, _item, _was) = (PartyIs.Loading, "", now.Item.Id, false);
         var off = now.Where(clock) - here.Player.At;
-        var how = watch.With ? !here.Is(now.Item) ? PartyIs.Loading : !here.Player.Ready ? here.Player.Busy && PartyHold.For(now.Item) ? PartyIs.Loading : PartyIs.Sync // Something live has no place to be at, and a film without a picture is not there yet.
-                : here.Player.Busy ? _was ? PartyIs.Buffering : PartyIs.Loading
+        var how = watch.With ? !here.Is(now.Item) ? PartyIs.Loading : watch.Ad ? PartyIs.Ad : !here.Player.Ready ? here.Player.Busy && PartyHold.For(now.Item) && now.Item.App != "youtube" ? PartyIs.Loading : PartyIs.Sync // Something live has no place to be at, and a film without a picture is not there yet.
+                : here.Player.Busy || watch.Stuck ? _was ? PartyIs.Buffering : PartyIs.Loading
                 : Math.Abs(off) > (_is == PartyIs.Off ? Near : Slack) ? PartyIs.Off : PartyIs.Sync
             : watch.Aside ? failed is not null ? PartyIs.Failed : small ? PartyIs.Small : PartyIs.Away : PartyIs.Loading;
         // One that has only just begun is moved to its place, which is still loading for whoever looks on.
@@ -132,7 +134,7 @@ public sealed class PartyMirror
         return Keep(how, now.Item.Id, how == PartyIs.Off ? off / 1000 * 1000 : 0) with
         {
             Note = how == PartyIs.Failed ? failed : null,
-            Behind = watch.With && here.Is(now.Item) && here.Player is { Ready: true, Busy: false } ? Math.Abs(off) <= PartyHold.Slack ? 0 : off / 100 * 100 : null,
+            Behind = watch.With && here.Is(now.Item) && here.Player is { Ready: true, Busy: false } && !watch.Ad && !watch.Stuck ? Math.Abs(off) <= PartyHold.Slack ? 0 : off / 100 * 100 : null,
         };
 
         PartyHere Keep(string what, string? item, long by)

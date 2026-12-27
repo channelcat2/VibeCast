@@ -55,7 +55,7 @@ internal static class PartyLook
     public static (Brush Tone, string? Sign) Sign(string how) => how switch
     {
         PartyIs.Sync => (Green, MenuIcons.Check),
-        PartyIs.Opening or PartyIs.Loading or PartyIs.Buffering => (Ui.Accent, MenuIcons.Clock),
+        PartyIs.Opening or PartyIs.Loading or PartyIs.Buffering or PartyIs.Ad => (Ui.Accent, MenuIcons.Clock),
         PartyIs.Off or PartyIs.Failed => (Ui.Danger, Wrong),
         PartyIs.Small => (Blue, MenuIcons.Screen),
         PartyIs.Away or PartyIs.Offline => (Ui.Dim, MenuIcons.Minus),
@@ -90,7 +90,7 @@ internal static class PartyLook
     /// <summary>What somebody's character does while it goes for them like this.</summary>
     public static AvatarAct Act(string how, bool game = false) => how switch
     {
-        PartyIs.Opening or PartyIs.Loading or PartyIs.Buffering => AvatarAct.Wait,
+        PartyIs.Opening or PartyIs.Loading or PartyIs.Buffering or PartyIs.Ad => AvatarAct.Wait,
         PartyIs.Sync or PartyIs.Off or PartyIs.Small => game ? AvatarAct.Play : AvatarAct.Watch,
         PartyIs.Offline => AvatarAct.Away,
         _ => AvatarAct.Idle,

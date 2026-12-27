@@ -1454,6 +1454,7 @@
   // ---- Start ----
 
   const spoken = 'vibecast-search';
+  const inStep = vibecastInStep({ film: () => document.querySelector('#movie_player video'), at: () => 0, key: () => location.search });
   Object.defineProperty(window, '__vibecastTv', { value: Object.freeze({
     get open() { return open; },
     get covering() { return covering; },
@@ -1488,14 +1489,16 @@
       if (!v || (open && !tiny) || location.pathname !== '/watch' || !about?.video_id) return null;
       const state = p.getPlayerState(), live = !!about.isLive;
       return { url: new URL(watchUrl(about.video_id), location.href).href, title: about.title || '', by: about.author || '', image: `https://i.ytimg.com/vi/${about.video_id}/hq720.jpg`, at: Math.round(p.getCurrentTime() * 1000), length: live ? 0 : Math.round(p.getDuration() * 1000),
-        paused: v.paused, busy: p.classList.contains('ad-showing') || v.seeking || state === 3 || state === -1, goes: v.seeking && !p.classList.contains('ad-showing'), ended: state === 0, seek: !live };
+        paused: v.paused, ad: p.classList.contains('ad-showing'), paces: !p.classList.contains('ad-showing') && inStep.paces(), busy: p.classList.contains('ad-showing') || v.seeking || state === 3 || state === -1, goes: v.seeking && !p.classList.contains('ad-showing'), ended: state === 0, seek: !live };
     },
     put(paused, ms) {
       const p = document.querySelector('#movie_player');
       if (!p?.seekTo || p.classList.contains('ad-showing')) return;
-      if (Math.abs(p.getCurrentTime() * 1000 - ms) > 250) p.seekTo(ms / 1000, true);
+      inStep.pace(0);
+      if (ms != null && Math.abs(p.getCurrentTime() * 1000 - ms) > 250) p.seekTo(ms / 1000, true);
       if (paused) p.pauseVideo(); else p.playVideo();
     },
+    pace: by => { if (!document.querySelector('#movie_player')?.classList.contains('ad-showing')) inStep.pace(by); },
     controls: () => window.__vibecastWatch?.controls() ?? null,
     choose: (name, option) => window.__vibecastWatch?.choose(name, option) ?? false,
     script: () => window.__vibecastWatch?.script() ?? null,

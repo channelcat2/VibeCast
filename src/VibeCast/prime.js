@@ -5,6 +5,7 @@ if (window === window.top && location.hostname === 'www.primevideo.com' && !wind
   const player = () => document.querySelector('#dv-web-player');
   const playing = () => { const p = player(); return !!p && p.getBoundingClientRect().width > innerWidth * 0.5 && !!p.querySelector('video'); };
   vibecastShelfScreen({
+    advert: () => [...document.querySelectorAll('#dv-web-player :is(.atvwebplayersdk-ad-timer, .atvwebplayersdk-ad-timer-remaining-time, .atvwebplayersdk-adtimeindicator-text)')].some(e => e.checkVisibility({ opacityProperty: true })),
     name: 'Prime Video', accent: '#1A98FF',
     home: path => /^\/((region\/\w+|-\/\w+)\/)?(storefront(\/home)?)?\/?$/i.test(path),
     titles: /\/detail\/\w+/i,

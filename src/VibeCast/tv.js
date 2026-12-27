@@ -24,6 +24,9 @@ function vibecastScreen(service) {
     to: s => { const l = ahead(); if (l) { l.at = s; l.moved = true; } else player.to(s); },
   };
   const canSeek = () => !!seeker && seeker.length() > 0;
+  // A party also moves in films where the service's own keys do that otherwise. Without a seeker of its own, a service may say how: { at(), length(), to(s) }.
+  const reach = service.reach || seeker, inStep = vibecastInStep({ film: () => service.film?.(), at: () => reach?.at() || 0, advert: service.advert, key: () => service.filmUrl?.() || location.pathname });
+  const mayReach = () => !!reach && reach.length() > 0;
 
   // Sizes in page pixels. The app scales every page to 900 high.
   const big = 560, small = 352, gap = 22, peek = 128, left = 132, head = 50, side = 580, gold = '#E5A00D';
@@ -1818,7 +1821,7 @@ function vibecastScreen(service) {
   // '' is only the film. "line" shows the bar while Left and Right move through the film, "bar" moves among its buttons, "panel" is beside the film.
   let mode = '', pick = 0, until = 0, ticker = 0, buttons = [], entries = [], chosen = 0, scroll = 0, leavePanel, toastTimer, lowering, shift = [0, 0], lineFrom = -1;
   // Where the film is, also for services whose players are not moved from here: the line then only shows the place.
-  const timeline = seeker || (service.film && {
+  const timeline = reach || (service.film && {
     at: () => service.film()?.currentTime,
     length: () => { const v = service.film(); return v && !service.live?.() && Number.isFinite(v.duration) ? v.duration : NaN; },
   });
@@ -2331,15 +2334,19 @@ function vibecastScreen(service) {
       const v = service.film();
       if (inCorner && v && v !== tiny.v) { tiny.v.removeAttribute('vibecast-small'); (tiny.v = v).setAttribute('vibecast-small', ''); } // The next film can come with a player of its own.
       if (!v || open || service.isHome(location.pathname) || service.refused?.() || service.apart?.()) return null;
-      const length = timeline?.length();
+      const ad = !starting() && inStep.advert(), length = (timeline?.length() || 0) - inStep.adverts();
       const about = service.about?.();
-      return { url: lingers() ? former.url : service.filmUrl?.() || location.href, title: about?.title || '', by: about?.by || '', image: about?.image, at: Math.round((timeline?.at() || 0) * 1000), length: length > 0 ? Math.round(length * 1000) : 0,
-        paused: !!isPaused(), busy: starting() || v.readyState < 3 || v.seeking || !!service.holding?.(), goes: v.seeking && !service.holding?.(), ended: service.over ? service.over(v) : v.ended, seek: canSeek() };
+      return { url: lingers() ? former.url : service.filmUrl?.() || location.href, title: about?.title || '', by: about?.by || '', image: about?.image, at: Math.round(inStep.inFilm(timeline?.at() || 0) * 1000), length: length > 0 ? Math.round(length * 1000) : 0,
+        paused: !!isPaused(), ad, paces: !starting() && inStep.paces(), busy: starting() || ad || v.readyState < 3 || v.seeking || !!service.holding?.(), goes: v.seeking && !service.holding?.(), ended: service.over ? service.over(v) : v.ended, seek: mayReach() };
     },
+    /** @param ms Nothing when it stays where it is. */
     put(paused, ms) {
-      if (canSeek() && Math.abs(seeker.at() * 1000 - ms) > 250) seeker.to(ms / 1000);
+      if (!starting() && inStep.advert()) return;
+      inStep.pace(0);
+      if (ms != null && mayReach() && Math.abs(inStep.inFilm(reach.at()) * 1000 - ms) > 250) reach.to(inStep.inStream(ms / 1000));
       if (!!isPaused() !== paused) togglePlay(true);
     },
+    pace: by => { if (!starting()) inStep.pace(by); },
     controls,
     choose: chooseOption,
     goOn,

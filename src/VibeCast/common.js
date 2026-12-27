@@ -69,6 +69,55 @@ const vibecastWideLooks = `
   }`;
 
 /**
+ * What a party needs of a player besides its place: whether it shows an advertisement, and to run a little faster or slower.
+ * { film(), at(): in seconds, advert(): whether one is on, key(): which film it is }
+ *
+ * Some services put their advertisements into the stream of the film, so that the clock of the player runs on through them. They are not the same for
+ * everybody, so what was seen of them is taken out of every place again. Those that have a clock of their own need nothing of that.
+ */
+function vibecastInStep({ film, at, advert = () => false, key = () => location.pathname }) {
+  let put = [], on = null, last, of = '', timer = 0, heard = -1e9, paced = null, rate = 1, refused = false, over = 0;
+  const anew = () => { if (of !== key()) [put, on, last, of, refused] = [[], null, undefined, key(), false]; };
+  function look() {
+    anew();
+    const now = at(), is = !!advert();
+    if (is && !on) { on = { from: last ?? now, since: performance.now() }; pace(0); }
+    else if (!is && on) {
+      const long = now - on.from, took = (performance.now() - on.since) / 1000;
+      // Its clock ran on by about as long as that took, and not to somewhere else.
+      if (long > 1 && long < took + 3 && !put.some(p => on.from < p.until && now > p.from)) { put.push({ from: on.from, until: now }); put.sort((a, b) => a.from - b.from); }
+      on = null;
+    }
+    if (!is) last = now;
+    if (performance.now() - heard > 5000) { clearInterval(timer); timer = 0; }
+    return is;
+  }
+  /** Runs faster by so many thousandths. It is said again and again while that is wanted. */
+  function pace(by) {
+    clearTimeout(over);
+    const v = film();
+    if (paced && paced.playbackRate === rate) paced.playbackRate = 1;
+    paced = null;
+    if (!v || !by || on || refused || v.playbackRate !== 1) return;
+    [paced, rate] = [v, 1 + by / 1000];
+    v.playbackRate = rate;
+    rate = v.playbackRate;
+    over = setTimeout(pace, 2500, 0);
+  }
+  return {
+    pace,
+    /** To be asked with every look of the party. */
+    advert() { heard = performance.now(); timer ||= setInterval(look, 100); return look(); },
+    /** The player took the speed back, or somebody has chosen one of their own. */
+    paces() { anew(); const v = film(); if (paced && paced === v && v.playbackRate !== rate) { refused = true; paced = null; } return !!v && !on && !refused && (v.playbackRate === 1 || paced === v); },
+    /** The place in the film for one of the player, and the other way round. */
+    inFilm: t => put.reduce((s, p) => t > p.from ? s - (Math.min(t, p.until) - p.from) : s, on ? on.from : t),
+    inStream: t => put.reduce((s, p) => s >= p.from ? s + p.until - p.from : s, t),
+    adverts: () => put.reduce((s, p) => s + p.until - p.from, 0),
+  };
+}
+
+/**
  * In a party, VibeCast asks whether something plays now or goes into the queue, before the page does anything.
  * @returns ask(film, at, go): false when there is nobody to ask, and otherwise go runs once it shall play. At is the place of the small menu, in page pixels.
  */

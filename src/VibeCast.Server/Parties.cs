@@ -381,7 +381,7 @@ internal sealed partial class Parties
     private static bool Weigh(Room room)
     {
         var late = room.Hold.Late.Count;
-        var next = room.Hold.Weigh(room.Now, room.Members.Where(m => !room.Gone.ContainsKey(m)), room.Apart, Clock);
+        var next = room.Hold.Weigh(room.Now, room.Members.Where(m => !room.Gone.ContainsKey(m)), room.Apart, Clock, room.Host);
         if (next is not null) room.Now = next;
         return next is not null || late != room.Hold.Late.Count;
     }

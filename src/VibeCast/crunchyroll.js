@@ -1029,6 +1029,8 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
       length: () => { const v = film(); return held ? held.length : v && Number.isFinite(v.duration) ? lengthOf(v) : NaN; },
       to: s => { if (held) held.at = s; else { const v = film(); if (v) go(v, s); } },
     },
+    // Its logo is a part of the stream too, and is over in a moment.
+    advert: () => { const v = !held && film(); return !!v && partsNow().some(p => !p.track && p.end - p.start > 12 && v.currentTime >= p.start && v.currentTime < p.end); },
     begins, gaveUp, offer, offersKnown: () => !!marks?.known && marks.id === watched(),
     /** Its player gives up a long pause, and its page then leaves for the one of the series. It does the latter after a last episode too. */
     rests: true, toPage,

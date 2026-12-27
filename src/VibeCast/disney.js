@@ -1,6 +1,16 @@
 // What the living-room screen shows for Disney+: the rows of its own home page for this profile. Each title opens on Disney+'s own page of it.
 if (window === window.top && location.hostname === 'www.disneyplus.com' && !window.__vibecastTv) {
+  // The clock of its video begins anew with every jump. That of the film is with the player, which says it a few times a second.
+  const own = () => document.querySelector('disney-web-player')?.mediaPlayer, info = () => own()?.timeline?.info;
+  let said, heard = 0;
+  const at = () => {
+    const ms = info()?.playheadPositionMs, v = [...document.querySelectorAll('disney-web-player video')].find(v => v.getBoundingClientRect().width > 0);
+    if (!Number.isFinite(ms)) return undefined;
+    if (ms !== said) [said, heard] = [ms, performance.now()];
+    return (ms + (v && !v.paused && !v.seeking && v.readyState > 2 ? Math.min(300, performance.now() - heard) : 0)) / 1000;
+  };
   vibecastShelfScreen({
+    reach: { at, length: () => { const i = info(); return i?.hasEnd && i.programDurationMs > 0 ? i.programDurationMs / 1000 : NaN; }, to: s => own()?.seek?.(Math.round(s * 1000)) },
     name: 'Disney+', accent: '#1A73E8',
     home: path => /^\/([a-z]{2}(-[a-z]{2})?\/)?home\/?$/i.test(path),
     titles: /\/(browse\/entity-[\w-]+|(movies|series)\/[^/]+\/[\w-]+|video\/[\w-]+|play\/[\w-]+)\/?$/i,

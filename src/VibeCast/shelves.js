@@ -166,7 +166,8 @@ function vibecastShelves({ titles, skip, clean = s => s, picture, titleOf, asks 
  * of buttons as the other services. "s" says where things are on that site:
  * { name, accent, home: path test, titles: path test of a title's page, film: path test of a playing film, signInUrl, search(words),
  *   logo(), account: [[id, name, icon, address]], who(), picture(url), clean(title), titleOf(card, link),
- *   closePlayer(), video(): the playing film, where the page hides it }
+ *   closePlayer(), video(): the playing film, where the page hides it,
+ *   reach: { at(), length(), to(s) }, where the clock of its video is not the film's, advert(): whether one is on }
  */
 function vibecastShelfScreen(s) {
   const asks = () => !!document.querySelector('input[type=password], input[type=email], input[autocomplete=username]');
@@ -231,6 +232,13 @@ function vibecastShelfScreen(s) {
     },
     film,
     seek: false, // Not tried yet with setting the film's time directly, so their players keep their own Left and Right.
+    // A party moves the video itself, as others who watch together with these services do.
+    reach: s.reach || {
+      at: () => film()?.currentTime,
+      length: () => { const v = film(); return v && Number.isFinite(v.duration) ? v.duration : NaN; },
+      to: t => { const v = film(); if (v) v.currentTime = t; },
+    },
+    advert: s.advert,
     isFilm,
     /** The title's own page, or a question of the site such as a sign-in, rather than a film. */
     blocked: () => !isFilm(location.pathname) || asks(),

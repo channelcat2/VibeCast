@@ -241,10 +241,13 @@ public sealed class PartyCorner
         return new(f.App, f.Key, f.Player with { Ready = !f.Fixed }, f.Length, f.Ended);
     }
 
+    /// <summary>A page runs a little faster or slower for a moment, by so many thousandths.</summary>
+    internal void Pace(int rate) { if (_lent && _player is null) _window.Web.PaceSmall(rate); _web?.Pace(rate); }
+
     internal void Put(bool paused, long at, bool stay = false)
     {
-        if (_lent && _player is null) _window.Web.PutSmall(paused, at);
-        _web?.Put(paused, at);
+        if (_lent && _player is null) _window.Web.PutSmall(paused, stay ? null : at);
+        _web?.Put(paused, stay ? null : at);
         if (_player is not { } p || !_started) return;
         if (!stay && Math.Abs(p.Time - at) > 300) p.Time = at;
         if (paused != (p.State == VLCState.Paused)) p.SetPause(paused);

@@ -1,6 +1,8 @@
 // What the living-room screen shows for Hulu: the rows of its own home page for this profile. Each title opens on Hulu's own page of it.
 if (window === window.top && location.hostname === 'www.hulu.com' && !window.__vibecastTv) {
   vibecastShelfScreen({
+    // They are a part of the film's own stream.
+    advert: () => [...document.querySelectorAll('.AdUnitView__adBar, .AdUnitView__adBarContainer, .Timeline__playhead--ad')].some(e => e.checkVisibility({ opacityProperty: true })),
     name: 'Hulu', accent: '#1CE783',
     home: path => /^\/(hub\/home)?\/?$/.test(path),
     titles: /^\/(series|movie|watch)\/[\w-]+\/?$/i,

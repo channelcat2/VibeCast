@@ -568,6 +568,7 @@ if (window === window.top && location.hostname === 'www.netflix.com' && !window.
     ownBar: '.watch-video--back-container, .watch-video--flag-container, .watch-video--bottom-controls-container, [data-uia="controls-standard"], .watch-video--seamless-back, .watch-video--evidence-overlay-container, [data-uia^="watch-video-notification-"]',
     able: () => { const p = player(); return !!(p?.isPaused && p.play && p.pause && p.seek); },
     offers: () => !!document.querySelector('.SeamlessControls--container'), // The next episode, where this bar would lie over its button.
+    advert: () => [...document.querySelectorAll('[data-uia="ads-info-container"], [data-uia="ads-info-time"], [data-uia="ads-info-text"]')].some(e => e.checkVisibility({ opacityProperty: true })),
     // Netflix's own player moves the film. Setting the time of its video directly stops it with an error.
     seek: { at: () => player()?.getCurrentTime?.() / 1000, length: () => player()?.getDuration?.() / 1000, to: s => player()?.seek?.(Math.round(s * 1000)), picture },
     about() {

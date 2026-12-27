@@ -317,7 +317,7 @@ public sealed partial class Together
         string? These(string say, params string[] hows) => party.Members.Where(m => hows.Contains(StateOf(m))).Select(Name).ToList() is { Count: > 0 } who ? $"{say}: {string.Join(", ", who)}" : null;
         var all = new[]
         {
-            These("Can't open it", PartyIs.Failed), These("Out of sync", PartyIs.Off), These("Loading", PartyIs.Loading, PartyIs.Buffering), These("Not watching", PartyIs.Away), These("Offline", PartyIs.Offline),
+            These("Can't open it", PartyIs.Failed), These("Out of sync", PartyIs.Off), These("Loading", PartyIs.Loading, PartyIs.Buffering), These("Watching an ad", PartyIs.Ad), These("Not watching", PartyIs.Away), These("Offline", PartyIs.Offline),
         }.OfType<string>().ToList();
         if (all.Count > 0) return string.Join("  ·  ", all);
         if (party.Now is not { } now || party.Members.Any(m => StateOf(m) == PartyIs.Nothing)) return "";
@@ -759,7 +759,8 @@ public sealed partial class Together
                         _toldHost = Environment.TickCount64;
                         Refused(); // Its page let it through all the same.
                     }
-                    if (now.Item.App == PartyPlaces.Plex) _window.PartyLog($"{(step.Do == PartyMove.Pause ? "stands still" : "runs")} {(step.Stay ? "from where it is" : $"from {Ui.Time(step.At)}")}, which was {(now.Where(clock) - here.Player.At) / 1000.0:0.0} s behind{(now.For is null ? "" : ", while the party waits")}");
+                    _rate = 0;
+                    _window.PartyLog($"{(step.Do == PartyMove.Pause ? "stands still" : "runs")} {(step.Stay ? "from where it is" : $"from {Ui.Time(step.At)}")}, which was {(now.Where(clock) - here.Player.At) / 1000.0:0.0} s behind{(now.For is null ? "" : ", while the party waits")}");
                     if (Host && step.Do == PartyMove.Play && _window.Playback is { Active: true, Air: not null, Paused: true } && _window.Tv.Resting)
                     {
                         // The commercials of a channel began just as the party had waited for somebody. The program goes on after them, for everybody.
@@ -768,6 +769,11 @@ public sealed partial class Together
                         break;
                     }
                     Put(step.Do == PartyMove.Pause, step.At, step.Stay, !now.Paused || now.For is not null);
+                    break;
+                case PartyMove.Pace:
+                    if (step.Rate != _rate) _window.PartyLog(step.Rate == 0 ? "in step again, as fast as ever" : $"runs {Math.Abs(step.Rate) / 10.0:0.0} % {(step.Rate > 0 ? "faster" : "slower")}, which is {(now.Where(clock) - here.Player.At) / 1000.0:0.0} s behind");
+                    _rate = step.Rate;
+                    _window.Web.Pace(step.Rate);
                     break;
                 case PartyMove.Tell: _told = true; await Try(new(PartyDo.Sync, now.Item.Id, At: step.At, On: step.Paused)); break;
                 case PartyMove.Next: await Next(now); break;
@@ -792,8 +798,10 @@ public sealed partial class Together
         if (time - _waitsSince < SayWaitsMs || time - _newAt < 8000 || _waitsSaid == _waitsSince) return; // The card says it at the beginning.
         _waitsSaid = _waitsSince;
         var all = who.Split(' ').Where(p => Party?.Members.Contains(p) == true).ToList();
-        if (all.Count > 0) Tell(all[0], all is [var one] && one == Me ? "The party is waiting for you" : $"Waiting for {string.Join(", ", all.Where(p => p != Me).Select(Name))}", "It continues when the video has loaded.");
+        if (all.Count > 0) Tell(all[0], all is [var one] && one == Me ? "The party is waiting for you" : $"Waiting for {string.Join(", ", all.Where(p => p != Me).Select(Name))}", all.Exists(p => StateOf(p) == PartyIs.Ad) ? "It continues after the ad." : "It continues when the video has loaded.");
     }
+    /// <summary>By how much the film here runs faster, in thousandths, to be with the others again.</summary>
+    private int _rate;
     private const int SayWaitsMs = 1800;
     private long _waitsSince, _waitsSaid;
 
@@ -920,7 +928,8 @@ public sealed partial class Together
         }
         _length = seen.Length;
         var step = _small.Step(party with { Host = "", Open = false }, Me, seen, clock, true);
-        if (step.Do is PartyMove.Pause or PartyMove.Play) Corner.Put(step.Do == PartyMove.Pause, step.At, step.Stay);
+        if (step.Do == PartyMove.Pace) Corner.Pace(step.Rate);
+        else if (step.Do is PartyMove.Pause or PartyMove.Play) Corner.Put(step.Do == PartyMove.Pause, step.At, step.Stay);
         else if (step.Do == PartyMove.Next && !_window.Tv.GoesOnBeside) await Next(now);
         else if (step.Do == PartyMove.Reopen)
         {
@@ -1054,7 +1063,7 @@ public sealed partial class Together
     {
         _stood = paused;
         if (_window.Playback.Active) _window.Playback.Put(paused, stay ? null : at, quietly);
-        else _window.Web.Put(paused, at);
+        else _window.Web.Put(paused, stay ? null : at);
     }
 
     /// <summary>Whether the party made the player here stand still. When it does something else, that was the person.</summary>

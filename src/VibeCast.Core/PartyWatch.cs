@@ -17,6 +17,8 @@ public enum PartyMove
     /// <summary>It was opened, and the app still plays the one before. It needs a page of its own.</summary>
     Reopen,
     Pause, Play,
+    /// <summary>The player should run a little faster or slower for a moment.</summary>
+    Pace,
     /// <summary>The party should follow what was done here.</summary>
     Tell,
     /// <summary>The film is over.</summary>
@@ -26,7 +28,7 @@ public enum PartyMove
 }
 
 /// <param name="Stay">The player is at the right place already.</param>
-public readonly record struct PartyStep(PartyMove Do, long At = 0, bool Paused = false, bool Stay = false);
+public readonly record struct PartyStep(PartyMove Do, long At = 0, bool Paused = false, bool Stay = false, int Rate = 0);
 
 /// <summary>Follows what a party has on: opens it here, keeps it in step, and notices when somebody goes their own way or the film is over.</summary>
 public sealed class PartyWatch
@@ -63,6 +65,13 @@ public sealed class PartyWatch
     /// <summary>The party's film is on here.</summary>
     public bool With => _came && !Aside;
 
+    /// <summary>What is on here is an advertisement, or a film that says it runs and doesn't get anywhere, as during the logo of a service.</summary>
+    public bool Ad { get; private set; }
+    public bool Stuck { get; private set; }
+    private long _still, _stillSince;
+    /// <summary>A film that runs moves on within this time.</summary>
+    private const long Moves = 900;
+
     /// <summary>The host here has opened something else, which becomes the party's in a moment.</summary>
     public bool Coming { get; private set; }
 
@@ -85,7 +94,7 @@ public sealed class PartyWatch
     public PartyStep Step(Party? party, string me, Seen here, long clock, bool small = false)
     {
         var what = here is { App: { } app, Key: { } key } ? $"{app} {key}" : null;
-        Coming = false;
+        Coming = Ad = Stuck = false;
         _apart = party?.Apart == true;
         if (_chosen is { } c && clock - c.When > Comes) _chosen = null;
         if (party?.Now is not { } now)
@@ -103,7 +112,7 @@ public sealed class PartyWatch
         {
             // Somebody who went their own way is asked, not pulled along.
             if (_item is not null) _back = false; // They were here when this one began.
-            (_item, _came, _missing, _length, _at) = (item.Id, false, 0, 0, 0);
+            (_item, _came, _missing, _length, _at, _still, _stillSince) = (item.Id, false, 0, 0, 0, -1, 0);
             _sync.Reset();
             (_last, _name, _again, _opens) = (_name, $"{item.App} {item.Key}", false, clock);
             (_fresh, _leads) = (!same, same && host); // They put on what they see, and may have moved on in it since.
@@ -141,23 +150,30 @@ public sealed class PartyWatch
         var busy = here.Player.Busy;
         // Another length is another film: an advertisement began or ended.
         if (Math.Abs(here.Length - _length) > 1000) (_length, busy) = (here.Length, true);
-        if (here.Length is > 0 and < Short && now.Where(clock) > here.Length + 5000) busy = true;
+        if (here.Length is > 0 and < Short && now.Where(clock) > here.Length + 5000) busy = Ad = true;
+        var web = PartyHold.Web(item);
+        Ad |= here.Player.Ad;
+        if (here.Player.At != _still || here.Player.Paused || here.Ended) (_still, _stillSince) = (here.Player.At, clock);
+        else if (web && !busy && clock - _stillSince > Moves) busy = Stuck = true;
         if (!busy)
         {
             _at = here.Player.At;
             if (here.Ended && clock - _here > 5000) return Over(PartyMove.Next);
             var behind = now.Where(clock) - here.Player.At;
-            var tell = now.For is not null ? _leads && Math.Abs(behind) > PartyHold.Near : _leads ? Math.Abs(behind) > 700 || here.Player.Paused != now.Paused : _fresh && !_back && host && !now.Paused && behind is > 1000 and < Loading;
+            var tell = now.For is not null ? _leads && Math.Abs(behind) > PartyHold.Near : _leads ? Math.Abs(behind) > 700 || here.Player.Paused != now.Paused : _fresh && !_back && host && !now.Paused && (behind is > 1000 and < Loading || web && behind < -1000 && now.Where(clock) < Loading);
+            // Opened by the host it goes on where their account has it, and the others go there.
+            tell |= web && _fresh && !_back && host && now.For is not null && behind < -PartyHold.Near && now.Where(clock) < Loading;
             _fresh = _leads = false;
             if (tell) { _sync.Tell(now, here.Player, clock); return new(PartyMove.Tell, here.Player.At, here.Player.Paused); }
         }
-        var step = _sync.Step(now, here.Player with { Busy = busy }, clock, host || party.Open,
-            new(party.Holds && PartyHold.For(item) && !party.Apart, party.Late?.Contains(me) == true, small, now.For == me));
+        var step = _sync.Step(now, here.Player with { Busy = busy, Ad = Ad }, clock, host || party.Open,
+            new(party.Holds && PartyHold.For(item) && !party.Apart, party.Late?.Contains(me) == true, small, now.For == me, web, host && !_back));
         return step.Do switch
         {
             SyncDo.Pause => new(PartyMove.Pause, step.At, true, step.Stay),
             SyncDo.Play => new(PartyMove.Play, step.At, Stay: step.Stay),
             SyncDo.Tell => new(PartyMove.Tell, step.At, step.Paused),
+            SyncDo.Pace => new(PartyMove.Pace, Rate: step.Rate),
             _ => default,
         };
     }

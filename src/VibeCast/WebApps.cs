@@ -586,7 +586,10 @@ public sealed partial class WebHost : Grid
         if (_small is { } s) Cut(s.View, at);
     }
     internal void SilenceSmall(bool on) { if (_small is { } s) Mute(s.View, on); }
-    internal void PutSmall(bool paused, long at) { if (Small is { } v) On(v, FormattableString.Invariant($"window.__vibecastTv?.put?.({(paused ? "true" : "false")}, {at})")); }
+    internal void PutSmall(bool paused, long? at) { if (Small is { } v) On(v, PutScript(paused, at)); }
+    internal void PaceSmall(int rate) { if (Small is { } v) On(v, PaceScript(rate)); }
+    private static string PutScript(bool paused, long? at) => $"window.__vibecastTv?.put?.({(paused ? "true" : "false")}, {at?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "null"})";
+    private static string PaceScript(int rate) => $"window.__vibecastTv?.pace?.({rate.ToString(System.Globalization.CultureInfo.InvariantCulture)})";
     internal async Task<Film?> SmallNow(bool guest, bool more) => Small is { } v && SmallApp is { } app ? await Ask(v, app, $"now?.(true, undefined, {(guest ? "true" : "false")}, {(more ? "true" : "false")})") : null;
     /// <summary>Goes on to another film in the corner. False when the page can't.</summary>
     internal async Task<bool> SmallGoOn(string url)
@@ -1749,7 +1752,7 @@ public sealed partial class WebHost : Grid
     private static Film Read(string app, JsonElement o)
     {
         return new(app, PartyPlaces.Key(app, Text("url")), Text("title") is { Length: > 0 } t ? t[..Math.Min(t.Length, 200)] : WebApp.All.First(a => a.Id == app).Name, Text("image") is { } i && i.StartsWith("https://", StringComparison.Ordinal) ? i : null,
-            new(true, Flag("paused"), Number("at"), Flag("busy"), Flag("goes")), Number("length"), Flag("ended"), !Flag("seek")) { Detail = Text("by") is { } by ? by[..Math.Min(by.Length, 200)] : "" };
+            new(true, Flag("paused"), Number("at"), Flag("busy"), Flag("goes"), Flag("ad"), Flag("paces")), Number("length"), Flag("ended"), !Flag("seek")) { Detail = Text("by") is { } by ? by[..Math.Min(by.Length, 200)] : "" };
 
         string? Text(string name) => o.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
         bool Flag(string name) => o.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.True;
@@ -1810,7 +1813,10 @@ public sealed partial class WebHost : Grid
     }
 
     /// <summary>Brings the film to this place, running or paused.</summary>
-    internal void Put(bool paused, long at) => Run(FormattableString.Invariant($"window.__vibecastTv?.put?.({(paused ? "true" : "false")}, {at})"));
+    /// <param name="at">Null when it stays where it is.</param>
+    internal void Put(bool paused, long? at) => Run(PutScript(paused, at));
+    /// <summary>The film runs a little faster or slower, by so many thousandths. The page goes back by itself when nobody says so any more.</summary>
+    internal void Pace(int rate) => Run(PaceScript(rate));
 
     /// <summary>Esc: out of the field somebody types in, or else back.</summary>
     public void OnEscape() { if (InTrouble) BackFromTrouble(); else Run("window.__vibecast ? window.__vibecast.escape() : history.back()"); }
