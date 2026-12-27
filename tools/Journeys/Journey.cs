@@ -22,6 +22,36 @@ internal sealed record Journey(string Name, params string[] Steps)
         "Escape", "expect:where~menu=True", "Escape", "expect:where~menu=False", $"expect:where~app={id}", "home", Home,
     ];
 
+    private static readonly string Installed = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"VibeCast\plugins");
+
+    /// <summary>
+    /// The plugins as people have them now, in the app as it will be: the app must not leave them behind. Copied from the installed VibeCast of this PC, only the
+    /// version in use of each. Whoever has none goes without this journey.
+    /// </summary>
+    private static IEnumerable<Journey> Plugins()
+    {
+        var list = Path.Combine(Installed, "plugins.json");
+        if (!File.Exists(list)) return [];
+        var all = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(list))!["plugins"]!.AsObject().Where(p => (bool)p.Value!["enabled"]!)
+            .Select(p => (Id: p.Key, Version: (string)p.Value!["version"]!)).Where(p => Directory.Exists(Path.Combine(Installed, p.Id, p.Version))).ToList();
+        string[] open = all.Any(p => p.Id == "retro") ? ["plugin:open,retro", "expect:where~page=(?!none|HomeScreen)", "wait:3000", "Right", "Left", "Escape", "wait:500", "home", Home] : [];
+        return all.Count == 0 ? [] : [new("plugins", [Begin, .. all.Select(p => $"expect:plugins~{p.Id} {p.Version.Replace(".", "\\.")} runs"), .. open, "quit"])
+        {
+            Prepare = data =>
+            {
+                foreach (var p in all)
+                    foreach (var f in Directory.EnumerateFiles(Path.Combine(Installed, p.Id, p.Version), "*", SearchOption.AllDirectories))
+                    {
+                        var to = Path.Combine(data, "plugins", Path.GetRelativePath(Installed, f));
+                        Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+                        File.Copy(f, to);
+                    }
+                Directory.CreateDirectory(Path.Combine(data, "plugins"));
+                File.WriteAllText(Path.Combine(data, @"plugins\plugins.json"), System.Text.Json.JsonSerializer.Serialize(new { plugins = all.ToDictionary(p => p.Id, p => new { version = p.Version, enabled = true, dependency = false }), coming = new { } }));
+            },
+        }];
+    }
+
     public static readonly Journey[] All =
     [
         new("films", Begin, "Down", "expect:where~area=Rows", "Select", "playing", "expect:where~playing=True paused=False", "expect:state~state=Playing", "wait:700",
@@ -32,6 +62,7 @@ internal sealed record Journey(string Name, params string[] Steps)
             .. new[] { "Playback", "Sound", "Picture", "Subtitles", "Remotes", "Controllers", "Plugins", "VibeCast" }.SelectMany(s => new[] { $"settings:{s}", "expect:where~sheet=Settings|page=Settings", "Down", "Down", "wait:200" }),
             "home", Home, "changes", "wait:400", "Back", Home, "quit"]),
         new("own pages", [Begin, .. new[] { "planes", "cable", "discover" }.SelectMany(p => new[] { $"plugin:open,{p}", "expect:where~sheet=(?!none)|page=(?!none)", "wait:1500", "Right", "Down", "Escape", "expect:where~menu=True", "Escape", "expect:where~menu=False", "home", Home }), "quit"]) { Settings = { ["Place"] = new { Name = "Harbour City", Latitude = 45, Longitude = -120 } } },
+        .. Plugins(),
         new("arcade", Begin, "arcade:open", "expect:where~page=ArcadeScreen", "wait:2000", "Left", "Back", Home, "quit"),
         .. Sites.All.Select(s => s.App).Chunk(3).Select((some, i) => new Journey($"apps {string.Join(' ', some)}", ["plug:045E,0B12", Begin, .. some.SelectMany(App), "quit"]) { Allowed = ["Disconnection error", "Netflix answered 404"] }),
         new("controller", "plug:045E,0B12", Begin, "expect:where~area=Apps", "button:12,60", "expect:where~area=Rows", "button:11,60", "expect:where~area=Apps", "button:0,60", "expect:where~page=HomeScreen", "button:1,60", Home,

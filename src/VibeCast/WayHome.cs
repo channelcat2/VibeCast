@@ -112,7 +112,7 @@ internal sealed class WayHome
         {
             var name = typeof(DispatcherOperation).GetProperty("Name", Hidden)?.GetValue(o) as string ?? "unknown";
             // Every timer goes through the same method of WPF, so what matters is whose timer it is.
-            if ((typeof(DispatcherOperation).GetField("_method", Hidden)?.GetValue(o) as Delegate)?.Target is DispatcherTimer timer
+            if (typeof(DispatcherOperation).GetField("_args", Hidden)?.GetValue(o) is DispatcherTimer timer
                 && typeof(DispatcherTimer).GetField("Tick", Hidden)?.GetValue(timer) is Delegate tick) return $"timer of {tick.Method.DeclaringType?.FullName}.{tick.Method.Name} ({o.Priority})";
             for (var part = typeof(DispatcherOperation).GetField("_args", Hidden)?.GetValue(o); part is Delegate d; part = d.Target)
             {
