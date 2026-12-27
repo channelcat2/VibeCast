@@ -377,6 +377,7 @@ internal sealed partial class FairScreen : Screen, ITakesSpeech
                 static PadButton[] Of(Nav k) => k switch { Nav.Select => [PadButton.South], Nav.Back => [PadButton.East], Nav.Down => [PadButton.Down], Nav.Up => [PadButton.Up], _ => [PadButton.Left, PadButton.Right] };
                 _hints.Child = PadGlyph.Row(InHand.Pad, 28, [.. all.Select(h => (Of(h.Key), h.Does))]);
             }
+            else if (InHand.With == Hand.Remote) _hints.Child = RemoteGlyph.Row(28, all.Select(h => (h.Key is Nav.Left or Nav.Right ? new[] { Nav.Left, Nav.Right } : [h.Key], h.Does)));
             else
             {
                 var line = new TextBlock { FontFamily = Ui.Font, FontSize = 20 };

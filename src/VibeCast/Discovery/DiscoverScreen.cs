@@ -407,7 +407,13 @@ internal sealed class DiscoverScreen : Screen, ITakesSpeech
             _hints.Child = PadGlyph.Row(InHand.Pad, 28, [.. _way.Hints.Select(h => (Buttons(h.Keys), h.Does))]);
             return;
         }
-        string Key(string k) => k switch { "OK" => InHand.Name(Nav.Select) ?? "OK", "Back" => InHand.Name(Nav.Back) ?? "Back", "Play" => InHand.With == Hand.Keyboard ? "P" : "Play/Pause", _ => k };
+        if (InHand.With == Hand.Remote)
+        {
+            Nav[] Keys(string k) => k switch { "OK" => [Nav.Select], "Back" => [Nav.Back], "Play" => [Nav.PlayPause], "←  →" => [Nav.Left, Nav.Right], "→" => [Nav.Right], "↑" => [Nav.Up], _ => [Nav.Down] };
+            _hints.Child = RemoteGlyph.Row(28, _way.Hints.Select(h => (Keys(h.Keys), h.Does)));
+            return;
+        }
+        string Key(string k) => k switch { "OK" => InHand.Name(Nav.Select) ?? "OK", "Back" => InHand.Name(Nav.Back) ?? "Back", "Play" => "P", _ => k };
         var line = new TextBlock { FontFamily = Ui.Font, FontSize = 20 };
         foreach (var (k, does) in _way.Hints)
         {
@@ -482,6 +488,7 @@ internal sealed class DiscoverScreen : Screen, ITakesSpeech
         if (_way is null) return false;
         if (_inside)
         {
+            if (key == Nav.Menu && RemoteGlyph.HoldsForPlay && _way.Hints.Any(h => h.Keys == "Play")) key = Nav.PlayPause;
             if (_way.OnNav(key)) return true;
             if (key != Nav.Back) return false;
             Out();

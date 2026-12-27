@@ -354,7 +354,7 @@ internal abstract class CranePage : Screen
     {
         if (Scene is null) return false;
         if (Plays)
-            switch (key)
+            switch (_shown is not null && key == Nav.Menu && RemoteGlyph.HoldsForPlay ? Nav.Select : RemoteGlyph.Meant(key))
             {
                 case Nav.Up or Nav.Down or Nav.Left or Nav.Right: _legs.Push(Way(key)!.Value, Environment.TickCount64); return true;
                 case Nav.Select: Scene.Press(); return true;
@@ -476,13 +476,24 @@ internal abstract class CranePage : Screen
             row = _shown is not null ? PadGlyph.Row(InHand.Pad, 30, ([PadButton.South], "Continue"))
                 : Plays ? PadGlyph.Row(InHand.Pad, 30, ([PadButton.LeftStick], "Move"), ([PadButton.South], act), ([PadButton.West], "Side view"), ([PadButton.North], "Menu"), ([PadButton.East], "Back"))
                 : PadGlyph.Row(InHand.Pad, 30, [([PadButton.Left, PadButton.Right], "Choose"), ([PadButton.South], "Play"), .. Above is { } a ? new[] { (new[] { PadButton.Up }, a.Name) } : [], ([PadButton.North], "Menu")]);
+        else if (InHand.With == Hand.Remote)
+        {
+            // Google's has Input for the menu, unless it was set to something else. Where OK held is free, that opens it too.
+            var opens = !InHand.Holds || Window.Settings.InputButton == ButtonAction.Apps;
+            List<(Nav[], string)> all = _shown is not null ? [([Nav.Select], "Continue")]
+                : Plays ? [([Nav.Left, Nav.Right, Nav.Up, Nav.Down], "Move"), ([Nav.Select], act), ([Nav.PlayPause], "Side view")]
+                : [([Nav.Left, Nav.Right], "Choose"), ([Nav.Select], "Play"), .. Above is { } a ? new[] { (new[] { Nav.Up }, a.Name) } : []];
+            if (_shown is null && (opens || !Plays)) all.Add(([opens ? Nav.Escape : Nav.Menu], "Menu"));
+            if (_shown is null && Plays) all.Add(([Nav.Back], "Back"));
+            row = RemoteGlyph.Row(34, all);
+        }
         else
         {
             var (ok, menu) = (InHand.Name(Nav.Select) ?? "OK", InHand.Name(Nav.Menu));
             var more = menu is null ? "" : $"{menu}  Menu";
             string[] words = _shown is not null ? [InHand.With == Hand.Mouse ? "Click  Continue" : $"{ok}  Continue"]
                 : InHand.With == Hand.Mouse ? Plays ? ["Point  Move", $"Click  {act}", "Scroll  Side view", "Right-click  Menu"] : ["Click a machine to play", "Scroll  Choose", "Right-click  Menu"]
-                : Plays ? ["←  →  ↑  ↓  Move", $"{ok}  {act}", InHand.With == Hand.Keyboard ? "V  Side view" : "Play/Pause  Side view", more]
+                : Plays ? ["←  →  ↑  ↓  Move", $"{ok}  {act}", "V  Side view", more]
                 : ["←  →  Choose", $"{ok}  Play", Above is { } a ? $"↑  {a.Name}" : "", more];
             var t = Ui.Label(string.Join("        ", words.Where(w => w.Length > 0)), 21, CraneWords.B(CraneWords.Rgb(0xE4DFEA)));
             t.TextWrapping = TextWrapping.NoWrap;

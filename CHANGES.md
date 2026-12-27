@@ -3,6 +3,9 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Claw machines: hold OK for the side view on the Chromecast remote, which has no Play/Pause button
+- Claw machines, Play for it, Discover and Airplanes: the hints show the buttons of the remote you hold
+- Discover and Airplanes: hold OK on the Chromecast remote for what Play/Pause does on others, such as more like a title or a tour
 
 ## 0.1.284
 - Airplanes: American Airlines planes match photos more closely: the name, the eagle, the tail colors and the number

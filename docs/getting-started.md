@@ -58,7 +58,7 @@ While the **Airplanes** theme is on, a button with an airplane is at the top of 
 | See more about the flight | OK | A | |
 | Look around | | Right stick | Drag |
 | Zoom | + and - | LT and RT | Wheel |
-| Start a tour that goes from flight to flight | Play/Pause or T | X | |
+| Start a tour that goes from flight to flight | Play/Pause or T. Hold OK on a remote without Play/Pause | X | |
 
 Back returns to the home page, and the camera stays with the same flight. **All flights**, the first in the row, shows them all again. After a while without a button the controls fade away. Without a location, Airplanes shows invented flights and offers to set one.
 
