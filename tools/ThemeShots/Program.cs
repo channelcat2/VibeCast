@@ -163,7 +163,7 @@ void Planes(List<Vector4> all, PlaneCamera cam, string? near, float turn, int co
         if (form is PlaneForm.Narrow or PlaneForm.Jumbo or PlaneForm.Wide or PlaneForm.Regional) Add(new(p - way * size * 0.9f, 0.014f), new(p - way * 3.5f, 0), new(0.9f, 0.95f, 1, 0.5f), new(0, 1, 0, 1));
         Add(new(p, size), new(h, 0, 0, a.Number), new(i * 3 % Liveries.All.Length, 0, 0, 0), new(0, 1, i * 0.13f, 0));
     }
-    if (near is not null) Add(new(inside ? new(0, 5, 0) : cam.Eye + cam.Ahead * far, inside ? 0.05f : 0.42f), new(turn, climb, bank, Airframe.Known(near)!.Number), new(code, 1, inside ? 1 : 0, 0), new(0, 1, 0.3f, 0));
+    if (near is not null) Add(new(inside ? new(0, 5, 0) : cam.Eye + cam.Ahead * far, inside ? 0.05f : 0.42f), new(turn, climb, bank, Airframe.Known(near)!.Number), new(code, 1, inside ? 1 : 0, inside ? 1 : 0), new(0, 1, 0.3f, 0));
 }
 
 // The programs of Airplanes, Holiday town and Paper valley, which come with VibeCast. Those that are still right stay.

@@ -33,7 +33,7 @@ internal sealed unsafe partial class ThemePainter
     private readonly Dictionary<(int, bool), Model> _models = [];
     private readonly ConcurrentDictionary<(int, bool), PlaneMesh?> _meshes = [];
     private nint _cabin, _cut, _body, _shade, _skylight, _paint, _lampAt, _lampLook, _gather, _card, _craft, _free, _depthOn, _depthLook;
-    private Layer? _shadow, _sky, _many, _manyDepth;
+    private Layer? _shadow, _shadowIn, _sky, _many, _manyDepth;
     private int _samples;
     private long _drawn;
     /// <summary>Models are made at once, and not beside the drawing. For single pictures.</summary>
@@ -61,6 +61,7 @@ internal sealed unsafe partial class ThemePainter
         if (_craft == 0) _craft = Buffer(sizeof(Craft));
         _tails ??= Pictures(PlaneSkins.Small, PlaneSkins.SmallWidth, PlaneSkins.SmallHeight, 91, 4);
         _shadow ??= Depth(ShadowSize, ShadowSize, 1);
+        _shadowIn ??= Depth(ShadowSize, ShadowSize, 1);
         _sky ??= Depth(SkySize, SkySize, 1);
         nint p;
         if (_free == 0)
@@ -148,10 +149,26 @@ internal sealed unsafe partial class ThemePainter
             _meshes.TryRemove(key, out _);
             if (_models.Where(x => x.Value.Inside && x.Value != m).ToList() is { Count: > 1 } many) { var old = many.MinBy(x => x.Value.Used); old.Value.Free(); _models.Remove(old.Key); }
         }
-        if (_cabin == 0) _cabin = Program("Cabin", "ps_5_0");
         m.Used = ++_drawn;
         return m;
     }
+
+    private Task<nint>? _cabinComes;
+    /// <summary>
+    /// The program that draws cockpits. The card's driver takes up to two seconds to get it ready the first time, and the picture stood still meanwhile. So it is made
+    /// beside the drawing, as soon as an aircraft is in focus.
+    /// </summary>
+    private bool CabinReady()
+    {
+        if (_cabin != 0) return true;
+        if (Patient) { _cabin = Program("Cabin", "ps_5_0"); return true; }
+        _cabinComes ??= Task.Run(() => Program("Cabin", "ps_5_0"));
+        if (!_cabinComes.IsCompleted) return false;
+        (_cabin, _cabinComes) = (_cabinComes.GetAwaiter().GetResult(), null);
+        return true;
+    }
+
+    private Model? _warm; // This cockpit is ready.
 
     private Model Load(PlaneMesh made, Airframe a)
     {
@@ -344,6 +361,7 @@ internal sealed unsafe partial class ThemePainter
         var all = new List<(Craft Craft, Model Model, float Far)>();
         var lines = new List<int>();
         (Craft Craft, Model Model)? cabin = null;
+        var warms = false;
         Model? shaded = null;
         for (var i = 0; i < things.Length / Each; i++)
         {
@@ -356,21 +374,28 @@ internal sealed unsafe partial class ThemePainter
             if (Take((int)(way.W + 0.5f), focus || big > 0.16f) is not { } m) continue;
             var (x, y, z) = Axes(way.X, way.Y, way.Z);
             var worn = focus && Wear((int)(look.X + 0.5f));
-            // In its cockpit both the room and what is to be seen of the wings from there are drawn from the seat.
+            // Close to its cockpit, and in it, both the room and what is to be seen of the aircraft from there are drawn from the seat. Look.Z is how clear its windows are.
+            // The room is made as soon as somebody flies along with it, so that it is there when they get in.
             Vector4 seat = default;
-            if (look.Z > 0.5f && TakeCabin((int)(way.W + 0.5f)) is { } room)
+            var open = look.Z > 0 ? Math.Max(look.Z, 0.001f) : 0;
+            if ((focus && !Patient && now.Time.W > 0.5f || open > 0) && CabinReady() && TakeCabin((int)(way.W + 0.5f)) is { } room)
             {
-                var a = Airframe.Every[(int)(way.W + 0.5f)]; var scale = size / ((float)a.Length / 2); var o = CabinMesh.Seat(a);
-                var from = new Vector3(Vector3.Dot(-v, x), Vector3.Dot(-v, y), Vector3.Dot(-v, z)) / scale;
-                // Places in the world are not exact enough for a room.
-                if (Vector3.Distance(from, o) < 0.02f) from = o;
-                seat = new(from, 1);
-                cabin = (new() { At = new(Three(where), scale), X = new(x, more.Y), Y = new(y, look.X), Z = new(z, more.Z), Key = new(Vector3.Dot(key, x), Vector3.Dot(key, y), Vector3.Dot(key, z), 0), How = new(0, 1, room.Around, 0), Seat = seat, Dials = new(way.Y, way.Z, way.X, Dials.X), Dials1 = new(Dials.Y, Dials.Z, Dials.W, 0) }, room);
+                if (open > 0)
+                {
+                    var a = Airframe.Every[(int)(way.W + 0.5f)]; var scale = size / ((float)a.Length / 2); var o = CabinMesh.Seat(a);
+                    var from = new Vector3(Vector3.Dot(-v, x), Vector3.Dot(-v, y), Vector3.Dot(-v, z)) / scale;
+                    // Places in the world are not exact enough for a room, so in the seat it is that of the seat.
+                    from = Vector3.Lerp(o, from, Math.Clamp((Vector3.Distance(from, o) - 0.002f) / 0.03f, 0, 1));
+                    seat = new(from, 1);
+                    // The numbers on its screens run up while these wake.
+                    var up = Math.Clamp(look.W * 1.15f, 0, 1); up = 1 - (1 - up) * (1 - up) * (1 - up);
+                    cabin = (new() { At = new(Three(where), scale), X = new(x, more.Y), Y = new(y, look.X), Z = new(z, more.Z), Key = new(Vector3.Dot(key, x), Vector3.Dot(key, y), Vector3.Dot(key, z), 0), How = new(0, 1, room.Around, 0), Seat = seat, Dials = new(way.Y, way.Z, way.X, Dials.X * up), Dials1 = new(Dials.Y * up, Dials.Z, Dials.W, look.W) }, room);
+                }
+                else if (_warm != room) { if (room.Known < Directions) Learn(room, 2); else { _warm = room; warms = true; } }
             }
-            else if (look.Z > 0.5f) continue;
             all.Add((new()
             {
-                Seat = seat,
+                Seat = seat, Dials1 = new(0, 0, 0, seat.W > 0 ? open : 0),
                 At = new(Three(where), size / ((float)Airframe.Every[Math.Clamp((int)(way.W + 0.5f), 0, Airframe.Every.Count - 1)].Length / 2)), X = new(x, more.Y), Y = new(y, look.X), Z = new(z, more.Z),
                 Key = new(Vector3.Dot(key, x), Vector3.Dot(key, y), Vector3.Dot(key, z), 0), How = new(worn ? 1 : 0, 0, m.Around, worn && _worn!.Tail is not null ? 1 : 0),
             }, m, far));
@@ -383,9 +408,9 @@ internal sealed unsafe partial class ThemePainter
         ((delegate* unmanaged<nint, uint, uint, nint*, void>)At(c, 16))(c, 4, 1, &craft);
         ((delegate* unmanaged<nint, nint, void>)At(c, 43))(c, _free);
         foreach (var (_, m, _) in all) if (m.Known < Directions) { Learn(m, Patient ? Directions : 4); if (!Patient) break; }
-        if (cabin is { } r) { if (r.Model.Known < Directions) Learn(r.Model, Patient ? Directions : 8); Shadow(r.Model, _shadow!, Three(r.Craft.Key)); shaded = r.Model; }
+        if (cabin is { } r) { if (r.Model.Known < Directions) Learn(r.Model, Patient ? Directions : 8); Shadow(r.Model, _shadowIn!, Three(r.Craft.Key)); }
         // The nearest one casts shadows on itself, when it is large enough to see that.
-        if (cabin is null && all.Count > 0 && all[0] is var first && first.Craft.At.W * first.Model.Around * now.Eye.W / first.Far > 0.05f)
+        if (all.Count > 0 && all[0] is var first && first.Craft.At.W * first.Model.Around * now.Eye.W / first.Far > 0.05f)
         {
             Shadow(first.Model, _shadow!, Three(first.Craft.Key));
             var one = first.Craft; one.How.Y = 1; all[0] = (one, first.Model, first.Far);
@@ -407,15 +432,34 @@ internal sealed unsafe partial class ThemePainter
         ((delegate* unmanaged<nint, nint, uint, void>)At(c, 36))(c, _depthOn, 0);
         ((delegate* unmanaged<nint, nint, nint, uint, void>)At(c, 11))(c, _body, 0, 0);
         ((delegate* unmanaged<nint, nint, nint, uint, void>)At(c, 9))(c, _paint, 0, 0);
+        if (warms)
+        {
+            // Once ahead of time, for what the driver only does when something is really drawn. Nothing of it stays.
+            Room(new() { At = new(eye + ahead, 0.01f), X = new(1, 0, 0, 1), Y = new(0, 1, 0, 0), Z = new(0, 0, 1, 0), Key = new(0, 1, 0, 0), How = new(0, 1, 3, 0), Seat = new(-3, 0, 0, 1) }, _warm!);
+            ((delegate* unmanaged<nint, nint, float*, void>)At(c, 50))(c, target, (float*)&clear);
+            ((delegate* unmanaged<nint, nint, uint, float, byte, void>)At(c, 53))(c, _manyDepth!.Target, 1, 0, 0);
+            ((delegate* unmanaged<nint, nint, nint, uint, void>)At(c, 9))(c, _paint, 0, 0);
+        }
         // What the clouds hide in part lets through what is behind it.
-        foreach (var (one, m, _) in all) { Say(one); Use(m); Triangles(0, m.Solid); }
+        foreach (var (one, m, _) in all) if (one.Seat.W == 0) { Say(one); Use(m); Triangles(0, m.Solid); }
         if (cabin is { } inside)
+        {
+            Room(inside.Craft, inside.Model);
+            // The aircraft around it goes over that, as its windows are clear.
+            ((delegate* unmanaged<nint, nint, nint, uint, void>)At(c, 9))(c, _paint, 0, 0);
+            ((delegate* unmanaged<nint, nint, float*, uint, void>)At(c, 35))(c, _blend, null, uint.MaxValue);
+            foreach (var (one, m, _) in all) if (one.Seat.W > 0) { Say(one); Use(m); Triangles(0, m.Solid); }
+        }
+        void Room(in Craft craft, Model m)
         {
             _glyphs ??= Pictures([PlaneSkins.Glyphs], PlaneSkins.GlyphsWidth, PlaneSkins.GlyphsHeight, 61, 1);
             nint glyphs = _glyphs.View;
             ((delegate* unmanaged<nint, uint, uint, nint*, void>)At(c, 8))(c, 17, 1, &glyphs);
+            nint dim = _shadowIn!.View, back = shaded is null ? 0 : _shadow!.View;
+            ((delegate* unmanaged<nint, uint, uint, nint*, void>)At(c, 8))(c, 12, 1, &dim);
             ((delegate* unmanaged<nint, nint, nint, uint, void>)At(c, 9))(c, _cabin, 0, 0);
-            Say(inside.Craft); Use(inside.Model); Triangles(0, inside.Model.Solid);
+            Say(craft); Use(m); Triangles(0, m.Solid);
+            ((delegate* unmanaged<nint, uint, uint, nint*, void>)At(c, 8))(c, 12, 1, &back);
         }
         // Then what is not solid.
         ((delegate* unmanaged<nint, nint, uint, void>)At(c, 36))(c, _depthLook, 0);
@@ -538,10 +582,11 @@ internal sealed unsafe partial class ThemePainter
 
     private void FreePlanes()
     {
+        if (_cabinComes is { } comes) { try { _cabin = comes.GetAwaiter().GetResult(); } catch (COMException) { } _cabinComes = null; } // It needs the device until it is done.
         foreach (var m in _models.Values) m.Free();
-        _models.Clear();
-        foreach (var l in new[] { _shadow, _sky, _many, _manyDepth, _cardNames, _tails, _tail, _words, _glyphs }) l?.Free();
-        _shadow = _sky = _many = _manyDepth = _cardNames = _tails = _tail = _words = _glyphs = null;
+        _models.Clear(); _warm = null;
+        foreach (var l in new[] { _shadow, _shadowIn, _sky, _many, _manyDepth, _cardNames, _tails, _tail, _words, _glyphs }) l?.Free();
+        _shadow = _shadowIn = _sky = _many = _manyDepth = _cardNames = _tails = _tail = _words = _glyphs = null;
         (_worn, _coming) = (null, null);
         foreach (var p in new[] { _cabin, _cut, _body, _shade, _skylight, _paint, _lampAt, _lampLook, _gather, _card, _craft, _free, _depthOn, _depthLook, _cardPaints }) if (p != 0) Marshal.Release(p);
         _cabin = _cut = _body = _shade = _skylight = _paint = _lampAt = _lampLook = _gather = _card = _craft = _free = _depthOn = _depthLook = _cardPaints = 0;

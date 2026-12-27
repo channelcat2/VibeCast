@@ -758,7 +758,7 @@ cbuffer Craft : register(b4)
     float4 Key;         // Where the light comes from, in its directions. 1 is a model in a studio.
     float4 How;         // 1 when it has a skin of its own, 1 when Shadow is of it, and half of what Shadow shows.
     float4 Seat;        // Where in it the camera is, when the last one is 1.
-    float4 Dials, Dials1; // Up, to the right, where it flies to, how fast. Then how high, how it climbs, and the time in seconds.
+    float4 Dials, Dials1; // Up, to the right, where it flies to, how fast. Then how high, how it climbs, the time in seconds, and how awake the screens are. For what is around the cockpit that last one is how clear its windows are.
 };
 cbuffer Frame : register(b5) { float4 F[48]; }; // See Say() in PlaneMesh.cs, and for the last three CabinMesh.cs.
 struct Corner1 { float3 p, n; float2 t; float stuff, more; };
@@ -1329,12 +1329,15 @@ float4 Paint(Bit b, uint samples : SV_Coverage) : SV_Target
         }
         c = lerp(c, cabin + around(m, 0.02, below * 1.6, studio) * f * 0.85, Glassy);
     }
+    // Close by one looks right through the windows of the cockpit, and only what they mirror stays. Behind it there is no room to look into.
+    float clear1 = 0;
+    if (Seat.w > 0.5 && b.stuff < 1.5) { clear1 = Glassy * Dials1.w * smoothstep(0, -0.15, F[0].x * 0.5 - b.p.x - F[3].z - (F[5].z > 0.5 ? min(1.3, F[0].x * 0.23) : 1.4)); c = lerp(c, around(m, 0.02, below * 1.6, studio) * f * 0.8, clear1); }
     // The sun itself in it.
     float3 hv = normalize(key - d); float nh = saturate(dot(n, hv)), a2 = max(rough * rough, 0.0035); a2 *= a2; float den = nh * nh * (a2 - 1) + 1;
     c += sun * bright * min(a2 / (PI * den * den), 40) * (f0 + (1 - f0) * pow(1 - saturate(dot(key, hv)), 5)) * tint * 0.9;
     if (!studio)
     {
-        c += float3(1.0, 0.74, 0.40) * k.lit * (0.55 * l.night + 0.20 * smoothstep(8, -2, Sun.w));
+        c += float3(1.0, 0.74, 0.40) * k.lit * (0.55 * l.night + 0.20 * smoothstep(8, -2, Sun.w)) * (1 - clear1 * 0.985);
         // At night the lamps on the tailplane shine on the sign of the airline, and the camera has a soft light of its own for one close by.
         // It is not much more than what the hull gets, reaches down onto the end of it, and small ones have none.
         bool fin1 = abs(b.stuff - 3) < 0.5;
@@ -1348,13 +1351,14 @@ float4 Paint(Bit b, uint samples : SV_Coverage) : SV_Target
         c = lerp(c, level, fading(far * 0.9) * 0.9);
     }
     else c = c / (1 + c * 0.18);
+    c *= 1 - clear1 * 0.25;
     float shown1 = AX.w;
     if (!studio)
     {
         float2 page = b.at.xy * Size.zw; float k0 = CloudAt.SampleLevel(Clamp, page, 0).a, kf = CloudFar.SampleLevel(Clamp, page, 0);
         shown1 *= 1 - (1 - k0) * smoothstep(kf - 0.6, kf + 0.6, far) * 0.92;
     }
-    return float4(min(max(c, 0), 9) * shown1, shown1);
+    return float4(min(max(c, 0), 9) * shown1, shown1 * (1 - clear1 * 0.96));
 }
 
 // ---- Its lamps: green at the right, red at the left, white to the back, and white and red ones that flash ----
@@ -1724,7 +1728,12 @@ float4 Cabin(Bit b) : SV_Target
                 float b1 = round2(float2(abs(f.x), f.y), float2(0.40, 0.22), float2(0.10, 0.10), 0.02); w = lerp(w, 0.012, inside(b1, px2)); float g1 = inside(box(float2(abs(f.x), f.y), float2(0.40, 0.17), float2(0.06, 0.014)), px2); w = lerp(w, Green, g1);
                 k.c = w; own = w; glow = max(t, g1); screen = 0; k.rough = 0.4;
             }
-            if (screen > 0) { own = c; k.c = 0.006; k.rough = 0.10; }
+            if (screen > 0)
+            {
+                // One after the other they light up when somebody gets in: first grey, and then with what they show.
+                float on = saturate(Dials1.w * 2.6 - frac(sin(what * 12.9 + (b.p.z > 0.2 ? 4.1 : b.p.z < -0.2 ? 1.7 : 8.3)) * 43.7) * 1.4);
+                own = c * smoothstep(0.35, 1, on) + float3(0.045, 0.055, 0.070) * smoothstep(0, 0.2, on) * smoothstep(1, 0.4, on); k.c = 0.006; k.rough = 0.10;
+            }
         }
     }
     if (a < 0.004) discard;

@@ -6,6 +6,12 @@ The app shows this list when a new version is ready, after an update, and under 
 - Parties: a skip counts while the film is held for a moment, instead of going back to where the party was
 - Assistant: it finds the subtitles of a film at Prime Video and others when a trailer came first
 
+## 0.1.313
+- Airplanes: going into the cockpit is one flowing move, along the plane, in past the window and into the seat, and back out too
+- Airplanes: the screens in the cockpit light up one after another as you sit down
+- Airplanes: the picture no longer freezes the first time you go into a cockpit
+- Airplanes: on the way from flight to flight, the camera curves around planes instead of flying through them
+
 ## 0.1.312
 - Upgrades: when a film has no 4K copy, VibeCast asks if 1080p will do instead. Needs the next version of Reelhound
 
