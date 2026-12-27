@@ -22,6 +22,8 @@ public sealed class PartyHold
     /// host's film stands still, so do the others.
     /// </summary>
     private const long Patience = 4000, HostPatience = 700;
+    /// <summary>So early in a film the others wait at once, because the logo of the service is longer for some, and nobody should miss the beginning.</summary>
+    private const long Early = 30_000;
     /// <summary>Whoever is behind by more than this has to go there. For less, the others wait, which costs far less than to load a place.</summary>
     public const long Near = 5000;
     /// <summary>So close together nobody notices.</summary>
@@ -76,7 +78,7 @@ public sealed class PartyHold
                 var ad = known && h.Here.Is == PartyIs.Ad;
                 if (!_busy.TryGetValue(who, out var b) || b.Ad != ad) _busy[who] = b = (ad, clock);
                 if (_late.Contains(who)) continue;
-                if (web && now.For is null && !ad && _there.Contains(who) && clock - b.Since < (who == host ? HostPatience : Patience)) continue;
+                if (web && now.For is null && !ad && _there.Contains(who) && clock - b.Since < (who == host || clock - _began < Early ? HostPatience : Patience)) continue;
                 loads.Add(who);
                 continue;
             }

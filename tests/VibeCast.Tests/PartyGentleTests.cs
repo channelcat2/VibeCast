@@ -122,7 +122,7 @@ public sealed class PartyGentleTests
         (host.Counts, guest.Counts) = (counts, counts);
         e.Run(20_000);
         Assert.Equal(0, host.Seeks);
-        Assert.InRange(guest.Seeks, 0, 1);
+        Assert.InRange(guest.Seeks, 0, holds && !counts ? 0 : 1); // Nobody misses the beginning.
         e.Run(60_000);
         Assert.InRange(e.Apart, 0, 700);
         var (told, moves, pauses) = (e.Told.Count, guest.Seeks, host.Pauses);
