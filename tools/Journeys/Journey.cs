@@ -138,7 +138,7 @@ internal sealed record Journey(string Name, params string[] Steps)
             .SelectMany(a => new[] { $"choose:{a.Item1}", $"expect:where~app={a.Item1}", "expect:js:document.readyState === 'complete' && !!window.__vibecastTv~js true", $"js:location.href = '{a.Item2}'", $"expect:script~whole=True 36 lines, 2s “Line 2” to 3502s “Line 3502”, until now 1 whole", "script",
                 $"expect:js:performance.getEntriesByType('resource').filter(e => /subs/.test(e.name)).length~js {(a.Item1 is "max" or "disney" ? 2 : 1)}\\b", "js:window.chosen?.join()", "home", Home }), "quit"])
         {
-            Check = t => { if (!t.Said.Contains("off,en,off")) throw new InvalidOperationException("Netflix's subtitles were not chosen for a moment and put back."); }, Allowed = ["Netflix answered 404"],
+            Check = t => { if (!t.Said.Contains("off,en,off")) throw new InvalidOperationException("Netflix's subtitles were not chosen for a moment and put back."); }, Allowed = ["Netflix answered 404", "Failed to fetch"], // Its home page is left while it still loads.
         },
         // Tallies, places and effects of popups. Those of others in a party come the same way.
         new("fanfare", Begin, "Down", "expect:where~area=Rows", "Select", "playing", "expect:state~state=Playing", "tally:Sips,🍺,3", "tally:Spells,🪄,12", "expect:popups~counts=Sips=3, Spells=12", "wait:600", "tally:Sips,🍺,4", "wait:150", "shot:tally.png",

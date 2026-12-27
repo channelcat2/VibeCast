@@ -37,13 +37,13 @@ Ask while something plays: "who is that?", "what did they just say?", "what happ
 
 - It needs **What's on the screen**. If that is off, the first question offers to turn it on.
 - It gets words. For what plays from your own Plex you can also allow **Pictures of my Plex films**, and then it can look at the picture you see. Streaming services protect theirs, so there "who is that?" is worked out from who speaks and who plays in it.
-- What was said comes from the subtitles. In Plex it can read text subtitles of the film even while they are off, but not subtitles that are pictures, as on many discs. On YouTube it can read the subtitles of the video. In Crunchyroll it is all there while subtitles are on. In Netflix, Disney+, Hulu, HBO Max, Prime Video and Apple TV it knows the lines that were on the screen while subtitles were on, so turn them on first. Often it can also read those that come next, because their players load them ahead. Twitch and Instagram have none that it can read.
+- What was said comes from the subtitles, and they don't have to be on. In Plex it reads the text subtitles of the film, but not subtitles that are pictures, as on many discs. On YouTube, Crunchyroll, Netflix, Disney+, Hulu, HBO Max, Prime Video and Apple TV it reads the subtitles that the service has for the video, without showing them, and your own choice stays as it was. If a service doesn't give them out, it knows the lines that are on the screen while subtitles are on. Twitch and Instagram have none that it can read.
 
 ### Popups while you watch
 
 Ask for something to go along with a film, an episode or a video, and small popups appear at the right moment: "make this a drinking game", "show me facts about how this was made", "point out what's different from the book", "keep a tally of the explosions".
 
-- **Games** show their rules first. When a rule is about words that are said, none of them is missed.
+- **Games** begin once the assistant has read all of the subtitles, which can take a minute. It then chooses rules that fit what is really said, and shows them. Rules you name yourself stay as they are. When a rule is about words that are said, none of them is missed.
 - **Differences** compare what you watch with another version, side by side. With **Search the internet** on, it looks them up first.
 - **Tallies** count something at the top right the whole time. With a goal, there is confetti and a fanfare each time it is reached.
 - **Effects and sounds** are there for the great moments: fireworks, balloons, hearts, falling roses, a drum roll, an air horn and many more. Ask for one right now with "fireworks!". The sounds can be turned off in the menu. While your receiver gets the film's Dolby or DTS sound untouched, there are none.
@@ -52,7 +52,7 @@ Ask for something to go along with a film, an episode or a video, and small popu
 - Without a film on, they begin with the next one. For a series they go on with each next episode. "Stop the popups" ends them, and so does the menu.
 - In a party, everybody sees them at the same moment, also those who don't have the assistant.
 
-They need subtitles that can be read, see above. Without them, facts come at about the right time. They are written a part at a time while you watch, which takes more of your plan or credit than a question does. They come from an AI and can be wrong. If your game is about drinks, go easy.
+They need subtitles that can be read, see above. Without them, facts come at about the right time. It reads all of them once at the beginning, and then writes the popups a part at a time while you watch. That way you can change them, and what you don't watch costs nothing. It takes more of your plan or credit than a question does. They come from an AI and can be wrong. If your game is about drinks, go easy.
 
 ### Scenes and quality
 
@@ -86,7 +86,7 @@ If it answers too often, set **When it answers** to **Wishes and questions**, wh
 Your words as text, the time, the name of the app that is open, and the titles that VibeCast finds for them, with their descriptions and whether they are in your library. They go only to the service you chose. The rest is up to you, for each profile:
 
 - **What I watched and played** is off. When it is on, titles from your history go along when a question needs them: what you watched in Plex, Netflix, Crunchyroll and other apps, and the games you played, with when that was. Netflix and Crunchyroll tell VibeCast their history when you open them, and it is kept on your PC
-- **What's on the screen** is off. When it is on and you ask about what is on, its title goes along, with its description, cast and what was said so far. After that, the title and how far you are go along with your next questions. When you ask for a scene or the quality, all of the subtitles, the chapters or the details of the player go along too. Its sound never does.
+- **What's on the screen** is off. When it is on and you ask about what is on, its title goes along, with its description, cast and what was said so far. After that, the title and how far you are go along with your next questions. When you ask for popups, a scene or the quality, all of the subtitles, the chapters or the details of the player go along too. Its sound never does.
 - **Pictures of my Plex films** is off. When it is on, single small pictures of the film, series or video from your Plex that is on go along: when you ask about something to be seen, and for popups, some for each part that is written. Never your screen, or anything from a streaming service.
 - **Send my voice as a recording** is off. When it is on, the service hears what you said to the assistant instead of reading it, which helps with names and accents. Commands stay on your PC. Gemini takes recordings, and so does ChatGPT with a key and the model GPT-6.3 Astra. ChatGPT with your plan, Claude and Grok don't. With a free Gemini key, Google may use the recording to improve its products.
 - **Search the internet** is on. The service then looks up what is new.
