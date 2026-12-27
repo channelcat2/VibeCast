@@ -2592,21 +2592,20 @@
       "id": "assistant",
       "versions": [
         {
-          "version": "0.15.2",
+          "version": "0.15.3",
           "api": 45,
-          "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.15.2/assistant-0.15.2.zip",
-          "sha256": "f36ccc574dcda18a3e9d25f97cc524f054671e574c4523843ec7aa6c7f2c3aeb",
-          "size": 21736007,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.15.3/assistant-0.15.3.zip",
+          "sha256": "bb0576ecd3e2656730a50dbff933f14f1708e53dac93b022638a38b2a15f0a98",
+          "size": 21739419,
           "requires": {},
           "changes": [
-            "Scenes with little talking are found better, by the sounds that subtitles describe and by where nobody speaks",
-            "Says when it is not sure that it found the right scene",
-            "Say wrong scene, and it goes to the next place it could be"
+            "Asking for a scene never ends at the page of the film: it plays, or the assistant says why it cannot",
+            "A film in your library whose file has a wrong year is found, together with VibeCast 0.1.295"
           ],
           "small": {
-            "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.15.2/assistant-0.15.2-update.zip",
-            "sha256": "48b7c15306d8dc5ec7a634b54d0f917cdd744d42235b1589efd2ed4444530d6c",
-            "size": 1276293,
+            "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.15.3/assistant-0.15.3-update.zip",
+            "sha256": "1f6b75edacc950c9ca3e4f2125b004d0fe2ba705dbcdbe40685fc35bf7679bdc",
+            "size": 1279705,
             "parts": [
               {
                 "path": "Anthropic.dll",
@@ -2645,6 +2644,19 @@
               }
             ]
           }
+        },
+        {
+          "version": "0.15.2",
+          "api": 45,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.15.2/assistant-0.15.2.zip",
+          "sha256": "f36ccc574dcda18a3e9d25f97cc524f054671e574c4523843ec7aa6c7f2c3aeb",
+          "size": 21736007,
+          "requires": {},
+          "changes": [
+            "Scenes with little talking are found better, by the sounds that subtitles describe and by where nobody speaks",
+            "Says when it is not sure that it found the right scene",
+            "Say wrong scene, and it goes to the next place it could be"
+          ]
         },
         {
           "version": "0.15.1",
