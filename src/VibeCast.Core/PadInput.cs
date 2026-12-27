@@ -55,7 +55,8 @@ public sealed class PadPresses
     private uint _stick;
 
     /// <param name="wanted">Without it nothing is pressed, and what is held now only counts once it was let go.</param>
-    public List<PadButton> Next(PadState pad, long now, bool wanted = true)
+    /// <param name="behind">Whoever gets the presses has not come to the last ones yet. Nothing repeats until then, or it would all happen at once and go too far.</param>
+    public List<PadButton> Next(PadState pad, long now, bool wanted = true, bool behind = false)
     {
         _stick = Stick(pad.X, pad.Y, _stick);
         var held = pad.Buttons | _stick;
@@ -64,12 +65,15 @@ public sealed class PadPresses
         {
             if ((held & 1u << i) == 0) { _next[i] = 0; continue; }
             if (!wanted) { _next[i] = long.MaxValue; continue; }
-            if (_next[i] != 0 && now < _next[i]) continue;
+            if (_next[i] != 0 && (now < _next[i] || behind)) continue;
             pressed.Add((PadButton)i);
             _next[i] = (Repeating & 1u << i) == 0 ? long.MaxValue : now + (_next[i] == 0 ? RepeatAfterMs : RepeatMs);
         }
         return pressed;
     }
+
+    /// <summary>The direction a stick that was at rest leans to, as the bit of a button.</summary>
+    public static uint Tilt(float x, float y) => Stick(x, y, 0);
 
     /// <summary>The direction it leans to. It has to come back further than it had to go, or a trembling hand would press twice.</summary>
     private static uint Stick(float x, float y, uint was)

@@ -99,4 +99,44 @@ public class PadInputTests
         foreach (var b in (PadButton[])[PadButton.South, PadButton.East, PadButton.North, PadButton.Menu]) Assert.Contains(ButtonNames.Of(Hand.Keyboard, PadStyle.Other, false, b)!, (string[])["Enter", "Esc", "Hold Enter", "Hold Esc"]);
         Assert.Null(ButtonNames.Of(Hand.Keyboard, PadStyle.Other, false, PadButton.West));
     }
+
+    [Fact]
+    public void Nothing_repeats_while_the_page_has_not_come_to_the_last_press()
+    {
+        var p = new PadPresses();
+        Assert.Single(p.Next(new(Bit(PadButton.Down)), 1000, behind: true)); // The press itself is never lost.
+        Assert.Empty(p.Next(new(Bit(PadButton.Down)), 1700, behind: true));
+        Assert.Single(p.Next(new(Bit(PadButton.Down)), 1710)); // One, not all that the page missed.
+        Assert.Empty(p.Next(new(Bit(PadButton.Down)), 1720));
+    }
+
+    [Fact]
+    public void What_only_Windows_hears_counts_instead()
+    {
+        var (ear, a) = (new SecondEar(), Bit(PadButton.South));
+        Assert.Equal(0u, ear.Next(0, 0, 1000));
+        Assert.Equal(0u, ear.Next(0, a, 1010)); // SDL gets a moment.
+        Assert.Equal(0u, ear.Next(0, 0, 1070)); // A tap, let go of already.
+        Assert.Equal(a, ear.Next(0, 0, 1160)); // It is made up for once.
+        Assert.True(ear.Deaf);
+        Assert.Equal(0u, ear.Next(0, 0, 1172));
+        Assert.Equal(a, ear.Next(0, a, 2000)); // From then on at once.
+        Assert.Equal(0u, ear.Next(a, a, 2010)); // SDL is back, so nothing comes twice.
+        Assert.False(ear.Deaf);
+    }
+
+    [Fact]
+    public void As_long_as_SDL_hears_anything_Windows_is_not_asked()
+    {
+        var (ear, a, b) = (new SecondEar(), Bit(PadButton.South), Bit(PadButton.East));
+        ear.Next(0, 0, 1000);
+        Assert.Equal(0u, ear.Next(0, a, 1010));
+        Assert.Equal(0u, ear.Next(b, a, 1020)); // By another name, as on a Switch controller.
+        Assert.Equal(0u, ear.Next(b, a, 9000));
+        Assert.Equal(0u, ear.Next(0, 0, 9010));
+        ear.Skip(a); // Held from a game that was in front.
+        Assert.Equal(0u, ear.Next(0, a, 9020));
+        Assert.Equal(0u, ear.Next(0, a, 9900));
+        Assert.False(ear.Deaf);
+    }
 }

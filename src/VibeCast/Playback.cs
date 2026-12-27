@@ -50,7 +50,7 @@ public sealed class Playback
     private readonly PlayerButtons _buttons = new() { Margin = new Thickness(0, 6, 0, 0) };
     private readonly ScrollViewer _aboutText = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, Focusable = false };
     private readonly Chip _skipChip;
-    private const double BarHeight = 360;
+    private const double BarHeight = 360, MostBar = BarHeight + 70;
     private readonly TextBlock _title = Ui.Label("", 34, bold: true), _sub = Ui.Label("", 21, Ui.Dim), _state = Ui.Label("", 24, Ui.Accent, true);
     private readonly TextBlock _now = Ui.Label("0:00", 25, bold: true), _left = Ui.Label("", 22, Showcase.Soft), _ends = Ui.Label("", 22, Showcase.Soft);
     private readonly Whole _times;
@@ -94,6 +94,7 @@ public sealed class Playback
         }
     }
     private readonly StackPanel _controls;
+    private readonly Border _shade;
     /// <summary>A right-click on the controls. Carries the place, in units of the main window.</summary>
     public event Action<Point>? RightClicked;
 
@@ -133,7 +134,7 @@ public sealed class Playback
         DockPanel.SetDock(_buttons, Dock.Left);
         DockPanel.SetDock(_state, Dock.Right);
         _state.Margin = new Thickness(24, 0, 0, 0);
-        _bar = new OverlayWindow(window, new Border
+        _bar = new OverlayWindow(window, _shade = new Border
         {
             Background = MakeShade(),
             Padding = new Thickness(70, 70, 70, 26),
@@ -1683,14 +1684,15 @@ public sealed class Playback
     }
 
     /// <summary>With room for the pictures over the timeline, when there are any.</summary>
-    private double FullBar => _choice?.Part.HasPictures == true ? BarHeight + 70 : BarHeight;
+    private double FullBar => _choice?.Part.HasPictures == true ? MostBar : BarHeight;
 
     private void PlaceBar()
     {
         var (s, view) = (_window.UiScale, _window.ViewSize);
         _controls.MaxWidth = _window.Frame.Width < view.Width ? Middle.Width - 140 : double.PositiveInfinity; // The shade behind them goes on to the sides.
-        var height = FullBar;
-        _bar.ShowAt(_window.PointAt(0, view.Height - height * s), view.Width, height * s, s);
+        // The window always has the size of the tallest. Another size has WPF draw all of it at once while everything else waits, in the middle of a film's start.
+        (_shade.VerticalAlignment, _shade.Height) = (VerticalAlignment.Bottom, FullBar);
+        _bar.ShowAt(_window.PointAt(0, view.Height - MostBar * s), view.Width, MostBar * s, s);
         _window.Together.Faces.Fronts();
         _window.Escape.Raise();
     }

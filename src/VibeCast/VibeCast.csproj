@@ -16,6 +16,8 @@
     <!-- VLC brings its files for other processors along, 91 MB that nobody can use. -->
     <VlcWindowsArm64Enabled>false</VlcWindowsArm64Enabled>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <!-- What is released brings its code translated for the processor. Otherwise the page's thread translates some 6,700 methods while the app starts. -->
+    <PublishReadyToRun Condition="'$(Configuration)' == 'Release'">true</PublishReadyToRun>
   </PropertyGroup>
   <ItemGroup>
     <!-- Over remote desktop WPF otherwise draws with the processor, which takes a whole core and halves the frame rate. -->

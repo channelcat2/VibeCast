@@ -130,6 +130,38 @@ public sealed unsafe class Controllers : IDisposable
     }
 
     private readonly HashSet<uint> _refused = [];
+    private readonly SecondEar _ear = new();
+    private readonly WindowsPads _windows = new();
+    private readonly PadPresses _unheard = new();
+    private bool _earAway = true;
+    private int _queued;
+    private static readonly PadInfo Unknown = new(0, "Controller", "windows", PadStyle.Xbox);
+
+    /// <summary>A press goes to the interface.</summary>
+    private void Send(PadInfo pad, PadButton b)
+    {
+        var logo = b == PadButton.Guide && _front();
+        if (logo) LogoDown?.Invoke();
+        Interlocked.Increment(ref _queued);
+        _ui.BeginInvoke(() =>
+        {
+            Interlocked.Decrement(ref _queued);
+            if (_stop.IsSet || !logo && !_front()) return;
+            if (b == PadButton.Guide) Logo(pad); else _press(pad, b);
+        });
+    }
+
+    /// <summary>What Windows says is held, when SDL does not hear it.</summary>
+    /// <param name="own">What SDL says.</param>
+    private void Compare(uint own)
+    {
+        var windows = _windows.Held();
+        if (_earAway) { (_earAway, _) = (false, _unheard.Next(default, 0)); _ear.Skip(windows); return; }
+        var was = _ear.Deaf;
+        var missing = _ear.Next(own, windows, Environment.TickCount64);
+        if (_ear.Deaf != was) InputLog.Note(was ? "Controllers: SDL hears them again" : $"Controllers: A PRESS WAS HEARD ONLY BY WINDOWS, which counts from now on. SDL has {(_open.Count == 0 ? "none" : string.Join(", ", _open.Values.Select(o => o.Info.Name)))}, logo button {_logo.Status}");
+        foreach (var b in _unheard.Next(new(missing), Environment.TickCount64, behind: Volatile.Read(ref _queued) > 0)) Send(_open.Values.FirstOrDefault()?.Info ?? Unknown, b);
+    }
 
     private void Watch()
     {
@@ -152,7 +184,7 @@ public sealed unsafe class Controllers : IDisposable
                     var began = Environment.TickCount64;
                     SDL_UpdateGamepads();
                     Took("reading them", began);
-                    var (holding, logoHeld, fires) = (false, false, false);
+                    var (holding, logoHeld, fires, all) = (false, false, false, 0u);
                     var free = StickFree;
                     (float Much, int Ms)? shake;
                     lock (RightLock) (shake, _shake) = (_shake, null);
@@ -164,6 +196,7 @@ public sealed unsafe class Controllers : IDisposable
                         var state = Read(o.Pad);
                         if (front && !Trying && Aside(o.Pad) is var aside && aside != default) right = aside;
                         holding |= state.Buttons != 0;
+                        all |= state.Buttons | PadPresses.Tilt(state.X, state.Y);
                         fires |= !listens && (state.Buttons & FireButtons) != 0;
                         logoHeld |= (state.Buttons & 1u << (int)PadButton.Guide) != 0;
                         if (new Vector2(state.X, state.Y) is var tilt && tilt.LengthSquared() > stick.LengthSquared()) stick = tilt;
@@ -188,21 +221,22 @@ public sealed unsafe class Controllers : IDisposable
                         }
                         // A stick that is still held from walking means nothing in the menu that has come up.
                         if (wasFree && !free && Math.Max(Math.Abs(state.X), Math.Abs(state.Y)) > 0.3f) o.Presses.Next(state, Environment.TickCount64, false);
-                        foreach (var b in o.Presses.Next(free ? state with { X = 0, Y = 0 } : state, Environment.TickCount64))
-                        {
-                            var logo = b == PadButton.Guide && _front();
-                            if (logo) LogoDown?.Invoke();
-                            _ui.BeginInvoke(() => { if (_stop.IsSet || !logo && !_front()) return; if (b == PadButton.Guide) Logo(o.Info); else _press(o.Info, b); });
-                        }
+                        foreach (var b in o.Presses.Next(free ? state with { X = 0, Y = 0 } : state, Environment.TickCount64, behind: Volatile.Read(ref _queued) > 0)) Send(o.Info, b);
                     }
                     wasFree = free;
                     (_holding, _logoHeld, _fires) = (holding, logoHeld, fires);
                     Right = right;
                     if (listens) (stick, cross) = (default, default); // Those are the game's.
                     (_stickX, _stickY, _crossX, _crossY) = (stick.X, stick.Y, cross.X, cross.Y);
+                    if (front) Compare(all);
                 }
-                else (Right, _logoHeld, _fires) = (default, false, false);
-                _stop.Wait(_open.Count == 0 ? 250 : 12); // A tap on the button is short, also while a game is on.
+                else
+                {
+                    (Right, _logoHeld, _fires) = (default, false, false);
+                    if (front) Compare(0);
+                }
+                if (!front) _earAway = true;
+                _stop.Wait(_open.Count == 0 && !(front && _windows.Any) ? 250 : 12); // A tap on the button is short, also while a game is on.
             }
         }
         catch (Exception e) when (e is DllNotFoundException or SEHException or EntryPointNotFoundException) { PluginManager.Log("controllers", $"stopped: {e}"); InputLog.Note("Controllers: stopped with an error"); return; }

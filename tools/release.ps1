@@ -124,6 +124,9 @@ Confirm-Tests $code "$out\tests\first.trx" "$out\tests\second.trx" {
     dotnet test tests/VibeCast.Tests -c Release --nologo --no-build --filter $Filter --logger "trx;LogFileName=$(Split-Path $File -Leaf)" --results-directory (Split-Path $File) | Out-Host
     $LASTEXITCODE
 }
+# The tests look at parts. This starts the app itself, on a desktop that nobody sees, and goes through it. Alone, as it is about what a person would notice.
+Invoke-Step 'Build the app for the journeys' { dotnet build src/VibeCast -c Debug --nologo -v q; if ($LASTEXITCODE -eq 0) { dotnet build tools/Journeys -c Release --nologo -v q } }
+Invoke-Step 'Go through the app' { & .\tools\Journeys\bin\Release\net10.0\Journeys.exe again }
 Exit-Turn 'Tests'
 
 if ($DryRun) { Write-Host "Dry run: VibeCast $Version is in $out\packages. Nothing was published." -ForegroundColor Green; return }

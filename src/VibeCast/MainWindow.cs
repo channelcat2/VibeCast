@@ -3408,7 +3408,8 @@ public sealed partial class MainWindow : Window, IShell
             if (RemoteActions.Wake()) return;
             if (pad.Unsure && PadPlace == PadHints.Place.Page) { AskPad(pad, true); return; }
             Do(b);
-            _padHints.Look();
+            // The first time it makes a window, which held up the very movement that was asked for. So it waits until that is through.
+            Dispatcher.BeginInvoke(_padHints.Look, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
         });
     }
 
