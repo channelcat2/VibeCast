@@ -206,11 +206,11 @@ On headphones, each sound comes from in front of you, follows what makes it, and
 | L, R | Shoulders | Q, W |
 | Start, Select | Start, Back | Enter, Space |
 | Nintendo 64 | Left stick is the stick, right stick the four C buttons. A is the lower button, B the left one, left trigger is Z, right shoulder and right trigger are both R | Arrows are the stick |
-| Dreamcast | Each button in its place, L and R are the triggers | |
+| Dreamcast | Each button in its place, L and R are the triggers, and how far you press them counts | |
 | Arcade | Select is a coin. See [Arcade games](#arcade-games) | |
-| GameCube | A is the lower button, B the left one, X the right one, Y the upper one. Right shoulder is Z, right stick the C stick | |
+| GameCube | A is the lower button, B the left one, X the right one, Y the upper one. Right shoulder is Z, right stick the C stick. L and R are the triggers, and how far you press them counts: in Super Mario Sunshine, a light press on R sprays while you walk, and pressing it all the way makes Mario stand still and aim | |
 | Wii | With a Nunchuk: A is the lower button, B the right trigger, Z and C the left trigger and the left shoulder, 2 the right button, 1 the left stick pressed in, Home the right stick pressed in, + and − are Start and Back. The left button shakes the Wii Remote, the upper one the Nunchuk. Held sideways: 2 is the lower button, 1 the left one, A the right one, B the upper one, and a shoulder or trigger shakes it | The mouse is the pointer |
-| Xbox | Each button in its place. White is the left shoulder, Black the right one | |
+| Xbox | Each button in its place, and how far you press the triggers counts. White is the left shoulder, Black the right one | |
 | Xbox 360, PlayStation 3 | Each button in its place | |
 | Wii U | Each button in its place. The first controller is the GamePad, the others are Pro Controllers | |
 | [Quick menu](getting-started.md#the-quick-menu) | The logo button (Xbox, PS or Home), hold Back, or Start and Select together | Esc |

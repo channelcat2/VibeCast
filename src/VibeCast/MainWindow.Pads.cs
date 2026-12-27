@@ -215,21 +215,17 @@ public sealed partial class MainWindow
         return true;
     }
 
-    private long _stickAt;
-    private PadButton _stick;
     /// <summary>
-    /// A stick that is pressed in brings up the emojis, and in a game, which may use each of them, both together. From then on the buttons choose one,
-    /// also over a game, which leaves them alone until that is over.
+    /// The left stick pressed in brings up the emojis, but never in a game: games use both sticks, also pressed together. There they are in the quick menu.
+    /// From then on the buttons choose one, also over a game, which leaves them alone until that is over, and the same stick closes them.
     /// </summary>
     private bool Reacts(PadButton b)
     {
         if (Together.Aim.IsOn) { _lastInput = Environment.TickCount64; Together.Aim.OnPad(b); return true; }
-        if (b is (PadButton.LeftStick or PadButton.RightStick) && (Together.Quick.IsOpen || MayReact || MayGather || Together.Party is not null && Free && !Typing))
+        if (b == PadButton.LeftStick && (Together.Quick.IsOpen || !InGame && (MayReact || Together.Party is not null && Free && !Typing)))
         {
-            var (now, both) = (Environment.TickCount64, _stick != b && Environment.TickCount64 - _stickAt < 250);
-            (_stick, _stickAt) = (b, both ? 0 : now);
-            if (!InGame && b == PadButton.LeftStick || InGame && both || Together.Quick.IsOpen && !both) React(); // Both at once are one press, not one to open it and one to close it.
-            return !InGame && b == PadButton.LeftStick;
+            React();
+            return true;
         }
         if (Together.Quick.IsOpen && b == PadButton.View) { Together.OpenPanel(); return true; }
         // The plugin that reads controllers leaves them alone while the messages lie over its game, so they are taken here, also for a menu over them.
