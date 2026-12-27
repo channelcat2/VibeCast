@@ -192,7 +192,7 @@ internal sealed class Airspace
     /// <summary>It isn't there yet, and until then there is only haze: a made-up coast would look like a wrong place.</summary>
     public bool LandComes => Searching || Place is { } at && _land is null && TrueLand.Can(at)
 #if DEBUG
-        && (Pretended is null || TrueLand.Has(Path.Combine(Settings.Folder, "land"), at, Ranges[_range]))
+        && (Pretended is null || Directory.Exists(Path.Combine(Settings.Folder, "land"))) // In a check, a file put into that folder is the land that comes.
 #endif
         ;
     public bool LandFailed => _landFailed > 0;
