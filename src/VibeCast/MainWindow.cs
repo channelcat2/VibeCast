@@ -432,61 +432,8 @@ public sealed partial class MainWindow : Window, IShell
             if (_welcome is not null) _welcome.ShowsLogo = true;
         };
         ContentRendered += (_, _) => Dispatcher.BeginInvoke(Curtain.Leave, System.Windows.Threading.DispatcherPriority.Background);
-        Closing += async (_, e) =>
-        {
-            if (_closing) return;
-            RememberWindow();
-            Settings.Save();
-            e.Cancel = true;
-            _closing = true;
-            _steam.Stop();
-            Saver.Leave();
-            Saver.Close();
-            Voice.Cancel();
-            HoldVolumeKeys(false);
-            _volume.Close();
-            Receivers.Stop();
-            Link.Stop();
-            Together.Close();
-            _remotes.Shutdown();
-            _pads.Dispose();
-            _keyboard.Close();
-            foreach (var page in _stack) page.OnLeaving();
-            string[]? updated = null;
-            if (_restart && Updates.ReadyVersion is { } version)
-            {
-                GetWindowRect(Handle, out var r);
-                updated = await Curtain.Show(new Rect(r.L, r.T, r.R - r.L, r.B - r.T), Fullscreen && _devSize is null, version);
-            }
-            if (!_restart && WindowState != WindowState.Minimized) await FadeOut();
-            foreach (var page in _stack) page.Close(); // A game saves where it is.
-            Plugins.Stop();
-            if (!_restart || updated is not null) Hide(); // Without the update screen, this one stays up for as long as it can.
-            await Together.Corner.Shutdown();
-            _web.SilenceAll();
-            await OwnVolume.Stop();
-            await _web.Shutdown();
-            KeptProfiles.ReleaseAll();
-            await Task.WhenAll(_playback.Shutdown(), _cec.Shutdown());
-            await Task.WhenAll(Hdr.Off(), Atmos.Off(), SurroundOut.End()); // Last, so nothing is still drawing in HDR.
-            Updates.ApplyAfterExit(_restart, updated);
-            Close();
-        };
-    }
-
-    /// <summary>The closing animation. Websites, films and menus are windows of their own, which would lie over it.</summary>
-    private async Task FadeOut()
-    {
-        var covered = _web.Active || _playback.Active;
-        Trying.Close();
-        Over.Close();
-        _escape.Vanish();
-        Preview.Stop();
-        Uncover();
-        _web.Leave();
-        _playback.Leave();
-        _video.Visibility = Visibility.Hidden;
-        await _opening.Leave(covered);
+        Closing += OnClosing;
+        ComponentDispatcher.ThreadFilterMessage += OnMessage;
     }
 
     // ---- Full screen and window ----
@@ -3923,6 +3870,7 @@ public sealed partial class MainWindow : Window, IShell
 
     private void TakeKey(KeyEventArgs e)
     {
+        if (IsAltF4(e)) { e.Handled = true; Vanish("Alt+F4 in a page"); return; }
         if (Saver.Wake() || OtherRemotes.Learn(e)) { e.Handled = true; return; }
         if (!Everywhere(e.Key == Key.System ? e.SystemKey : e.Key)) InHand.Take(Hand.Keyboard);
         Uncard();
@@ -4068,6 +4016,7 @@ public sealed partial class MainWindow : Window, IShell
 #if DEBUG
         if (msg == 0x24 && FirstDesktop.Unseen) { Marshal.WriteInt32(l, 32, 8000); Marshal.WriteInt32(l, 36, 8000); handled = true; return 0; } // A check may use a larger window than this screen, such as 3840x2160.
 #endif
+        if (msg == 0x112 && ((int)w & 0xFFF0) == 0xF060) { handled = true; Vanish("Close of the window"); return 0; } // Its cross, the taskbar, or Alt+F4 that a page had no use for.
         if (msg == 0x20E && HomeInFront) { Pointer.Show(); _home.Wheel((short)(w >> 16), true); handled = true; return 0; } // A wheel that is tilted, which WPF doesn't tell.
         if (msg == 0x7E) Dispatcher.BeginInvoke(() => { if (Fullscreen) ApplyMode(true); }); // The display changed size, for example after a refresh rate switch.
         // A device came or went, or the PC woke up: the CEC adapter may have too.

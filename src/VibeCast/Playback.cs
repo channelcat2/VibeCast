@@ -1140,7 +1140,9 @@ public sealed class Playback
 
     public async Task Shutdown()
     {
-        await Stop();
+        var ends = Stop();
+        var told = _told;
+        await ends;
         RateBack();
         EndSmall();
         await _ending;
@@ -1150,6 +1152,7 @@ public sealed class Playback
             try { var e = await _engine; await Task.Run(e.Dispose); }
             catch (VLCException) { }
         }
+        await Task.WhenAny(Task.WhenAll(told, _rate), Task.Delay(3000)); // Plex has to know the place, and the screen has its own refresh rate back.
     }
 
     // ---- Progress ----
@@ -1168,13 +1171,15 @@ public sealed class Playback
         if (p.Time >= at || now > _heldUntil) _held = null;
     }
 
+    private Task _told = Task.CompletedTask;
+
     private async void Report(string state, long? at = null)
     {
         if (_item is not { } item || !_started || IsClip || OnAir) return;
         // Whether the host has it from a channel comes a moment after the film itself.
         if (_window.Together is { With: true, IsHost: false } && Environment.TickCount64 - _began < KnownMs) { _lastReport = Environment.TickCount64 - ReportEveryMs + KnownMs; return; }
         _lastReport = Environment.TickCount64;
-        try { await _server.ReportTimelineAsync(item, state, at ?? Position, Length); }
+        try { await (_told = _server.ReportTimelineAsync(item, state, at ?? Position, Length)); }
         catch (Exception e) when (Errors.IsNetwork(e)) { /* progress is retried by the next report */ }
     }
 

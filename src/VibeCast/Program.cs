@@ -35,7 +35,7 @@ public static class Program
 #endif
         var single = new Mutex(true, "VibeCast.SingleInstance", out var first);
         if (FromRemote) LightScreen();
-        if (!first) { ShowOther(); return; }
+        if (!first && !GoodBye.WaitFor(single, 40_000)) { ShowOther(); return; }
         var settings = Settings.Load();
         GameBar.Keep(settings, false); // It is still kept away if VibeCast was cut off the last time.
         if (Updates.ApplyAtStart(() => MainWindow.StartArea(settings, null), settings.Fullscreen)) return;

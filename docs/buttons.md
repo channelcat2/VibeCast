@@ -25,6 +25,7 @@ VibeCast names the buttons of what you used last. Pick up a controller and the h
 | Ctrl+F | Search | |
 | F5 | Reloads the page of a streaming app | |
 | F11, Alt+Enter | Full screen or a window | The same |
+| Alt+F4 | Closes VibeCast at once. Your place and your game are saved | The same |
 | Ctrl+0, Alt+Home | Home page | The same |
 | Ctrl+0 or Alt+Home, held, or once more on the home page | In a party, back to what it watches or plays | The same |
 | Ctrl+1 to Ctrl+9 | Plex and the other apps | The same |

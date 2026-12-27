@@ -87,6 +87,7 @@ internal static class Dev
         // A run on somebody's own library never moves their places or watched marks. VIBECAST_WRITE=1 lets it.
         VibeCast.Core.PlexServer.ReadOnly = Environment.GetEnvironmentVariable("VIBECAST_SERVER") is null && Environment.GetEnvironmentVariable("VIBECAST_WRITE") != "1";
         Out(desktop);
+        _main = new WindowInteropHelper(w).Handle;
         var started = Process.GetCurrentProcess().StartTime;
         Out($"window shown after {(DateTime.Now - started).TotalMilliseconds:0} ms");
         try
@@ -911,6 +912,30 @@ internal static class Dev
                     case "trying": if (arg == "filters") { w.TryFilters(); await Task.Delay(200); } Out(w.Trying.Describe()); break; // trying:filters opens the live preview of them.
                     case "connect": if (w.Plugins.Downloads is { } source) w.Open(source.Connect()); await Task.Delay(300); break;
                     case "digits": foreach (var c in arg.Replace("+", "")) { if (!w.Tv.OnText(c.ToString())) w.Page?.OnText(c.ToString()); await Task.Delay(40); } break;
+                    case "altf4": // Gives Alt+F4 to whatever has the keyboard, and tells which windows are still there after that. altf4:2 presses it twice. The last step.
+                        var target = GetFocus() is var hears && hears != 0 ? hears : new WindowInteropHelper(w).Handle;
+                        Out("altf4 into " + Hears(w));
+                        if (arg == "page") // The one inside the website, which is in the browser's process.
+                        {
+                            w.Web.View?.Focus();
+                            await Task.Delay(300);
+                            EnumChildWindows(_main, (h, _) =>
+                            {
+                                var kind = new System.Text.StringBuilder(80);
+                                GetClassNameW(h, kind, 80);
+                                if (kind.ToString() == "Chrome_WidgetWin_1" && IsWindowVisible(h)) target = h;
+                                return true;
+                            }, 0);
+                            Out($"altf4 into the page {target:X}, " + Hears(w));
+                        }
+                        var state = new byte[256];
+                        GetKeyboardState(state);
+                        state[0x12] = state[0xA4] = 0x80;
+                        SetKeyboardState(state);
+                        Gone();
+                        for (var i = 0; i < (int.TryParse(arg, out var times) ? times : 1); i++) PostMessageW(target, 0x104, 0x73, 0x203E0001);
+                        return;
+                    case "altf4in": Out("altf4in"); _ = Task.Delay(int.Parse(arg)).ContinueWith(_ => { Gone(); PostMessageW(_main, 0x104, 0x73, 0x203E0001); }); break; // altf4in:300 presses it later, while the next steps go on.
                     case "quit": _other?.Close(); w.Close(); return;
                     default: w.Dispatch(Enum.Parse<Nav>(name)); await Task.Delay(60); break;
                 }
@@ -1224,6 +1249,33 @@ internal static class Dev
         public override bool OnNav(Nav key) { Heard += $" {key}"; return key != Nav.Back; }
     }
 
+    private static nint _main;
+    /// <summary>Notes from now on, on a thread of its own, whenever other windows of VibeCast can be seen, until it ends.</summary>
+    private static void Gone()
+    {
+        var desktop = GetThreadDesktop(GetCurrentThreadId());
+        var clock = Stopwatch.StartNew();
+        new Thread(() =>
+        {
+            SetThreadDesktop(desktop);
+            for (var last = "?"; ; Thread.Sleep(1))
+            {
+                List<string> seen = [];
+                EnumWindows((h, _) =>
+                {
+                    GetWindowThreadProcessId(h, out var of);
+                    if (of != Environment.ProcessId || !IsWindowVisible(h)) return true;
+                    var name = new System.Text.StringBuilder(80);
+                    InternalGetWindowText(h, name, 80);
+                    GetWindowRect(h, out var r);
+                    seen.Add($"{name} {r.R - r.L}x{r.B - r.T}");
+                    return true;
+                }, 0);
+                if (string.Join(", ", seen) is var now && now != last) lock (Noting) Out($"{clock.ElapsedMilliseconds} ms after Alt+F4: {((last = now) == "" ? "nothing to be seen" : now)}");
+            }
+        }) { IsBackground = true }.Start();
+    }
+
     private static string Hears(MainWindow w)
     {
         var (window, name) = (GetFocus(), new System.Text.StringBuilder(80));
@@ -1231,6 +1283,13 @@ internal static class Dev
         return $"focus {(window == new WindowInteropHelper(w).Handle ? "VibeCast" : $"{name} {(IsWindowVisible(window) ? "shown" : "HIDDEN")}")}, wpf {System.Windows.Input.Keyboard.FocusedElement?.GetType().Name ?? "none"}, web {w.Web.App?.Id ?? "none"}";
     }
     [DllImport("user32")] private static extern nint SetActiveWindow(nint h);
+    [DllImport("user32")] private static extern bool EnumWindows(EachWindow each, nint with);
+    [DllImport("user32", CharSet = CharSet.Unicode)] private static extern int InternalGetWindowText(nint h, System.Text.StringBuilder s, int max); // Does not wait for the window.
+    [DllImport("user32")] private static extern bool GetKeyboardState(byte[] keys);
+    [DllImport("user32")] private static extern bool SetKeyboardState(byte[] keys);
+    [DllImport("user32")] private static extern nint GetThreadDesktop(uint thread);
+    [DllImport("user32")] private static extern bool SetThreadDesktop(nint desktop);
+    [DllImport("kernel32")] private static extern uint GetCurrentThreadId();
     [DllImport("user32")] private static extern void keybd_event(byte vk, byte scan, uint flags, nint extra);
     [DllImport("user32")] private static extern nint SendMessageW(nint h, uint msg, nint w, nint l);
     [DllImport("user32")] private static extern nint GetDC(nint h);

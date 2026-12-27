@@ -3,6 +3,9 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Alt+F4 closes VibeCast at once from anywhere: films, streaming apps, games, menus and parties
+- What has to be saved, such as your place or your game, is saved after VibeCast is off the screen
+- Opening VibeCast again right after closing it always works
 
 ## 0.1.287
 - Plex: the page of a series shows the quality of the season you picked, such as 4K, Dolby Vision and Dolby Atmos
