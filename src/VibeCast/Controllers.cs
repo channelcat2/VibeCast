@@ -87,7 +87,8 @@ public sealed unsafe class Controllers : IDisposable
 
     public void Start()
     {
-        _thread = new Thread(Watch) { IsBackground = true, Name = "Controllers of VibeCast" };
+        // It only looks at what is held at that moment, so a short tap is lost when a busy PC lets it wait: on 2026-12-27 it came up to 125 ms late. It sleeps nearly all the time.
+        _thread = new Thread(Watch) { IsBackground = true, Name = "Controllers of VibeCast", Priority = ThreadPriority.Highest };
         _thread.Start();
     }
 
@@ -122,7 +123,7 @@ public sealed unsafe class Controllers : IDisposable
         _ = Task.Delay(5000).ContinueWith(_ => { if (!start.IsCompleted) InputLog.Note("Controllers: Windows doesn't answer about the logo button"); }, TaskScheduler.Default);
     }
 
-    private const int LongMs = 1000;
+    private const int LongMs = 1000, LateMs = 80;
     /// <summary>Writes down when SDL or Windows held up the reading of the controllers.</summary>
     private static void Took(string what, long since)
     {
@@ -174,8 +175,10 @@ public sealed unsafe class Controllers : IDisposable
             InputLog.Note("Controllers: read from now on");
             var looked = 0L;
             var wasFree = false;
+            var (turn, told) = (0L, 0L); // Since the last look at them.
             while (!_stop.IsSet)
             {
+                if (turn != 0 && Environment.TickCount64 is var now && now - turn > LateMs && now - told > 60_000) { told = now; InputLog.Note($"Controllers: looked at them {now - turn} ms after the last time, so a short tap may be lost"); }
                 var front = _front();
                 var listens = !front && Listens();
                 if (Environment.TickCount64 - looked > 400 || !front && !listens && _open.Count > 0) { looked = Environment.TickCount64; Look(front || listens, listens); Took("looking for them", looked); }
@@ -236,6 +239,7 @@ public sealed unsafe class Controllers : IDisposable
                     if (front) Compare(0);
                 }
                 if (!front) _earAway = true;
+                turn = _open.Count > 0 ? Environment.TickCount64 : 0;
                 _stop.Wait(_open.Count == 0 && !(front && _windows.Any) ? 250 : 12); // A tap on the button is short, also while a game is on.
             }
         }

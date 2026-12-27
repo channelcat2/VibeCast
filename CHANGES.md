@@ -3,6 +3,7 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Controllers: short presses are no longer lost while the PC is very busy
 
 ## 0.1.309
 - Popups: they have their own part of the quick menu, with a timeline of when things happen. Go to a moment, or remove it
