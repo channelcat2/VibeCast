@@ -19,8 +19,7 @@ internal sealed class ChangesPage : Grid
 
     /// <summary>What the page is open for.</summary>
     public enum Kind { /// <summary>Every version there ever was.</summary>
-        History, /// <summary>Only what an update brings, while it arrives.</summary>
-        Arriving, /// <summary>Only what it was opened with.</summary>
+        History, /// <summary>Only what it was opened with.</summary>
         Given }
 
     private readonly NewsView _view = new(24, false) { Margin = new Thickness(70, 0, 70, 0), Width = 1214, HorizontalAlignment = HorizontalAlignment.Left };
@@ -33,8 +32,6 @@ internal sealed class ChangesPage : Grid
     private IReadOnlyList<News> _all = [];
     private string? _at, _wanted;
     private string _shown = "";
-    private Action? _restart;
-    private long _since;
 
     public bool IsOpen { get; private set; }
     public Kind For { get; private set; }
@@ -51,7 +48,6 @@ internal sealed class ChangesPage : Grid
         _bar = new Grid { Width = BarWidth, HorizontalAlignment = HorizontalAlignment.Left, Children = { new Rectangle { Height = 6, RadiusX = 3, RadiusY = 3, Fill = Theming.Dim, Opacity = 0.3 }, _share } };
         page.Children.Add(Ui.Stack(_title, _news.Margin(0, 8, 0, 0), _bar.Margin(0, 14, 0, 0)).Margin(70, 54, 70, 18));
         _view.RenderTransform = _rise;
-        InHand.While(this, () => { if (_restart is not null) Say(_said, _share.Width / BarWidth, _restart); });
         PreviewMouseWheel += (_, e) => { e.Handled = true; _view.ScrollBy(-e.Delta); };
         SetRow(_tabs, 1);
         SetRow(_view, 2);
@@ -65,9 +61,9 @@ internal sealed class ChangesPage : Grid
     public void Open(IReadOnlyList<News> all, Kind kind, string? at = null)
     {
         For = kind;
-        _title.Text = kind switch { Kind.Arriving => "What's new in this update", Kind.Given => all.Count == 1 ? "What's new in this update" : "What's new in these updates", _ => "What's new" };
+        _title.Text = kind switch { Kind.Given => all.Count == 1 ? "What's new in this update" : "What's new in these updates", _ => "What's new" };
         (_shown, _at, _wanted) = ("-", null, at);
-        Say("", null, null);
+        Say("", null);
         Fill(all);
         IsOpen = true;
         Visibility = Visibility.Visible;
@@ -75,16 +71,12 @@ internal sealed class ChangesPage : Grid
         Ui.Animate(_rise, TranslateTransform.YProperty, 0, 340, 70);
     }
 
-    private string _said = "";
     /// <summary>The line above the list, with the bar while something is fetched.</summary>
-    /// <param name="restart">Set once the update is ready: OK then restarts into it.</param>
-    public void Say(string news, double? share, Action? restart)
+    public void Say(string news, double? share)
     {
-        if (restart is not null && _restart is null) _since = Environment.TickCount64;
-        (_restart, _said) = (restart, news);
-        _news.Text = restart is null ? news : news + " " + InHand.Say("Press OK to restart now, or Back to continue.", clicks: false);
+        _news.Text = news;
         _news.Visibility = news == "" ? Visibility.Collapsed : Visibility.Visible;
-        _bar.Visibility = share is not null ? Visibility.Visible : For == Kind.Arriving ? Visibility.Hidden : Visibility.Collapsed; // The list must not jump when the update is there.
+        _bar.Visibility = share is not null ? Visibility.Visible : Visibility.Collapsed;
         _share.Width = BarWidth * Math.Clamp(share ?? 0, 0, 1);
     }
 
@@ -137,10 +129,6 @@ internal sealed class ChangesPage : Grid
                 Sounds.Play(Cue.Move);
                 _wanted = null;
                 Show(_all[to].Name);
-                break;
-            case Nav.Select when _restart is { } restart:
-                // A press that was meant to close the list, just as the update became ready, must not restart.
-                if (Environment.TickCount64 - _since >= 800) restart();
                 break;
             case Nav.Select or Nav.Back or Nav.Escape or Nav.Menu: Close(); break;
         }

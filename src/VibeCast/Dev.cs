@@ -404,7 +404,7 @@ internal static class Dev
             }
             case "pressed": Out(NativePage.Heard); break; // The keys that page has got.
             case "tell": w.Upkeep.PretendUpdated(); break; // The card about what an update brought waits for its moment.
-            case "notice": w.Upkeep.Card.Offer(arg, [new(News.Own, MenuIcons.Logo, Updates.Version, arg, ChangesPage.Own)]); break;
+            case "notice": w.Upkeep.Card.Offer([new(News.Own, MenuIcons.Logo, Updates.Version, arg, ChangesPage.Own)]); break;
             case "changes": w.ShowChanges(arg == "" ? null : arg); break; // changes:Retro games begins with that plugin.
             case "changed": Out($"changes open {w.Upkeep.List.IsOpen}, {w.Upkeep.List.Said}"); break;
             case "noticed": Out($"notice open {w.Upkeep.Card.IsOpen}, restarted for {Restarted ?? "nothing"}, {w.Upkeep.Card.Said}"); break;
@@ -418,6 +418,8 @@ internal static class Dev
                 break;
             case "welcome": Out(w.Welcome); break; // Only with VIBECAST_WELCOME=1, and when it is due.
             case "lookup": w.LookForUpdate(); break;
+            case "updating": Out($"updating {(w.Over.Page as UpdateScreen)?.Said ?? "closed"}, restarted for {Restarted ?? "nothing"}"); break; // The page with all updates.
+            case "curtain": Out($"update screen {await Curtain.Show(new Rect(0, 0, 1280, 720), false, "", arg) is not null}"); break; // For plugins, by the words for them.
             case "restart": w.RestartToUpdate(); if (w.Upkeep.InsteadOfRestart is null) return false; break;
             case "mem": Out($"render tier {RenderCapability.Tier >> 16}, remote session {SystemParameters.IsRemoteSession}, memory {Process.GetCurrentProcess().WorkingSet64 >> 20} MB, on the graphics card {CardMemory.Read()?[0]} MB, all programs {CardMemory.Read()?[2]} MB"); break;
             case "atmos":

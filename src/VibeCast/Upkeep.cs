@@ -17,7 +17,7 @@ internal sealed class Upkeep
     public Upkeep(MainWindow window, Transform scale)
     {
         _window = window;
-        Card = new UpdateNotice(RestartNow, ShowNews) { LayoutTransform = scale };
+        Card = new UpdateNotice(() => Open(true), ShowNews) { LayoutTransform = scale };
         List = new ChangesPage { LayoutTransform = scale };
     }
 
@@ -29,6 +29,10 @@ internal sealed class Upkeep
     public bool IsOpen => Card.IsOpen || List.IsOpen;
     /// <summary>It closes to start again as the new version.</summary>
     public bool Restarting { get; private set; }
+    /// <summary>It closes to start again with new versions of plugins only.</summary>
+    public bool Renewing { get; private set; }
+    /// <summary>The plugins that go in with this restart, for the update screen.</summary>
+    public string Along { get; private set; } = "";
 
     /// <summary>Once the window knows what is new.</summary>
     public void Begin()
@@ -36,7 +40,6 @@ internal sealed class Upkeep
         _brought = Brought();
         _window.Updates.Changed += () => { if (_window.Updates.Ready) _noticeTimer.Start(); };
         _window.Updates.Changed += TellChanges;
-        _window.Updates.Started += ShowArriving;
         _noticeTimer.IsEnabled = _window.Updates.Ready || _brought.Count > 0;
         _noticeTimer.Tick += (_, _) => OfferUpdate();
         _window.Plugins.Changed += () => { if (PluginsToTell is not null) _noticeTimer.Start(); };
@@ -48,11 +51,6 @@ internal sealed class Upkeep
         List.Close();
     }
 
-    /// <summary>The menu opens, and nothing in it was pressed yet.</summary>
-    public void MenuOpens() => (_updating, _updateAsked) = (false, false);
-    /// <summary>What was asked for goes on arriving, and the card offers it.</summary>
-    public void MenuGone() => _updating = false;
-
     private List<News> _brought = []; // What the update that was just put in brought, until it has been shown.
     private readonly System.Windows.Threading.DispatcherTimer _noticeTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     private string? _noticed;
@@ -63,12 +61,18 @@ internal sealed class Upkeep
         var version = _window.Updates.ReadyVersion == _noticed ? null : _window.Updates.ReadyVersion;
         var plugins = _window.Updates.Ready ? null : PluginsToTell; // An update of VibeCast brings them in as well.
         if (version is null && _brought.Count == 0 && _updated.Count == 0 && plugins is null) { _noticeTimer.Stop(); return; }
-        if (version is not null && _listedFor != version) { _listedFor = version; _listing = _window.Plugins.Refresh(); } // So that the card can say whether the plugins have an update too.
+        // Everything is offered at once. So whatever is ready first waits until it is known what else there is, and that is here too.
+        if ((version ?? plugins) is { } found && _listedFor != found)
+        {
+            if (_window.Undisturbed) return;
+            _listedFor = found;
+            _listing = BringRest(version is null);
+        }
         if (!_listing.IsCompleted) return;
         if (_updated.Count > 0) BringPlugins();
         if (version is null && _brought.Count == 0 && plugins is null) return;
         if (_window.DrawsItself(false)) return; // Neither over a game room, nor while it is still being built.
-        if (_window.Saver.On || _window.Carded || _window.Ends || _window.Opening.Arriving || _window.Playback.Active || _window.Playback.Ending || _window.Web.Active || _window.Home.Covering || _window.Escape.IsOpen || _window.Typing || _window.Page is { Busy: true }
+        if (_window.Saver.On || _window.Carded || _window.Ends || _window.Opening.Arriving || _window.Playback.Active || _window.Playback.Ending || _window.Web.Active || _window.Home.Covering || _window.Escape.IsOpen || _window.Over.IsOpen || _window.Typing || _window.Page is { Busy: true }
             || _window.WindowState == WindowState.Minimized || Environment.TickCount64 - _window.LastInput < 3000) return;
         _window.Preview.Stop(); // A video window would lie over the card.
         Sounds.Play(Cue.Home);
@@ -84,15 +88,13 @@ internal sealed class Upkeep
         if (version is null)
         {
             _noticedPlugins = plugins;
-            Card.OfferPlugins(_window.Plugins.Waiting.Select(m => _window.Plugins.NewsOf(m, m.Version)).ToList(), Restart);
+            Card.OfferPlugins(_window.Plugins.NewsOfAll(false));
+            _window.Home.OfferUpdate(RestartToUpdate);
             return;
         }
         _noticed = version;
         _window.Home.OfferUpdate(RestartToUpdate);
-        var more = NewPlugins;
-        var along = _window.Plugins.Waiting.Select(m => $"{m.Name} {m.Version}").ToList();
-        Card.Offer(version!, [OwnNews(_window.Updates.ReadyChanges, version), .. _window.Plugins.NewsOfAll(true)], more.Count > 0 ? more.Count == 1 ? "A plugin has an update too." : $"{more.Count} plugins have updates too." : along.Count > 0 ? $"{Listed(along)} will also be installed." : "",
-            more.Count > 0 ? () => FetchPlugins(() => { }) : null);
+        Card.Offer([OwnNews(_window.Updates.ReadyChanges, version), .. _window.Plugins.NewsOfAll(true)]);
     }
 
     private (string? Version, string? Plugins, List<News> Brought) _untold; // As it was before the card that is open now.
@@ -196,165 +198,76 @@ internal sealed class Upkeep
         List.Open(news, ChangesPage.Kind.Given);
     }
 
-    /// <summary>What the update brings that was just asked for, while it arrives. Not over a film, or anything else opened since.</summary>
-    private void ShowArriving()
-    {
-        if (_window.Ends || _window.Playback.Active || _window.Playback.Ending || _window.Web.Active || _window.Escape.IsOpen || _window.Typing || Card.IsOpen || _window.Welcoming || _window.Page is { Busy: true } || _window.DrawsItself(false)) return;
-        _window.Preview.Stop();
-        List.Open(ArrivingNews, ChangesPage.Kind.Arriving);
-        TellChanges();
-    }
-    private List<News> ArrivingNews => [OwnNews(_window.Updates.NewerChanges, _window.Updates.Newest?.ToString()), .. _window.Plugins.NewsOfAll(true)];
-
     private void TellChanges()
     {
         if (!List.IsOpen || List.For == ChangesPage.Kind.Given) return;
-        var arriving = List.For == ChangesPage.Kind.Arriving;
-        List.Fill(arriving ? ArrivingNews : History);
-        var ready = arriving && _window.Updates.Ready && !_window.Updates.Busy;
-        List.Say(_window.Updates.News, _window.Updates.Share, ready ? RestartToUpdate : null);
-        if (!ready || _noticed == _window.Updates.ReadyVersion) return;
-        _noticed = _window.Updates.ReadyVersion; // This page has said it, so the card need not.
-        _window.Home.OfferUpdate(RestartToUpdate);
+        List.Fill(History);
+        List.Say(_window.Updates.News, _window.Updates.Share);
     }
 
-    // ---- Plugins that are updated along with VibeCast ----
+    // ---- Everything in one go ----
 
     private string? _listedFor;
     private Task _listing = Task.CompletedTask;
 
-    private IReadOnlyList<(PluginManifest Plugin, PluginRelease Release)> NewPlugins => _window.Plugins.Updatable(_window.Updates.Ready);
-    private static string PluginNames(IEnumerable<(PluginManifest Plugin, PluginRelease Release)> of) => Listed(of.Select(u => $"{u.Plugin.Name} {u.Release.Version}").ToList());
-    private static string Listed(IReadOnlyList<string> of) => of.Count < 2 ? string.Concat(of) : $"{string.Join(", ", of.SkipLast(1))} and {of[^1]}";
-
-    /// <summary>Whether the plugins are to be updated too, with what is new in them.</summary>
-    private IEnumerable<MenuItem> PluginQuestion()
+    /// <summary>Looks for the updates that could go in with the one that is ready, and fetches them, unless updates are only fetched when asked for.</summary>
+    /// <param name="app">Only plugins are ready, so VibeCast itself is looked for too.</param>
+    private async Task BringRest(bool app)
     {
-        var more = NewPlugins;
-        if (_window.Updates.Ready)
-        {
-            if (more.Count > 0) yield return new("Update all", () => FetchPlugins(_window.Escape.Closed), Then.Open) { Icon = MenuIcons.Update, Help = $"Downloads {PluginNames(more)}, then restarts once to install everything." };
-            yield return new("Update VibeCast only", RestartNow, Then.Leave) { Icon = MenuIcons.Logo, About = News.Own, Value = () => _window.Updates.ReadyVersion ?? "", Help = "Restarts now. You can update the plugins later." };
-        }
-        else if (more.Count > 0) yield return new(more.Count == 1 ? "Update" : "Update all", () => FetchPlugins(_window.Escape.Closed), Then.Open) { Icon = MenuIcons.Update, Help = "Downloads the updates, then restarts VibeCast. It reopens automatically." };
-        else yield return new("Restart now", Restart, Then.Leave) { Icon = MenuIcons.Reload, Help = "The updates are downloaded and will be installed. VibeCast reopens automatically." };
-        yield return new("Not now", () => { }) { Icon = MenuIcons.Check, Help = "You can update later." };
-        yield return MenuItem.Heading("What's new in your plugins");
-        foreach (var n in _window.Plugins.NewsOfAll(_window.Updates.Ready))
-            yield return new(n.Name, () => { }, Then.Stay) { Icon = n.Icon, About = n.Name, Value = () => n.Range, Help = $"{n.Count} since your version." };
+        var looks = _window.Settings.AutoUpdate;
+        await Task.WhenAll(_window.Plugins.Refresh(), app && looks ? _window.Updates.Check() : Task.CompletedTask);
+        if (looks && !_window.Undisturbed) await _window.Plugins.UpdateAll(_window.Updates.Ready);
     }
 
-    /// <summary>The release notes beside the question: the plugins, and VibeCast when it is updated too.</summary>
-    private List<News> QuestionNews => [.. _window.Plugins.NewsOfAll(_window.Updates.Ready), .. _window.Updates.Ready ? new[] { OwnNews(_window.Updates.ReadyChanges, _window.Updates.ReadyVersion) } : []];
-
-    /// <summary>Fetches what is new in the plugins, in sight, and restarts. Closing the list before that calls the restart off.</summary>
-    /// <param name="closed">What to do then, such as playing on.</param>
-    private async void FetchPlugins(Action closed)
+    public const string UpdateHelp = "Updates VibeCast and your plugins in one go, then restarts once.";
+    /// <summary>What is known to be new, for the line in the menu.</summary>
+    public string Brief
     {
-        var all = NewPlugins;
-        var (off, open, done) = (false, true, new HashSet<string>());
-        var app = _window.Updates.Ready;
-        var news = QuestionNews; // Something to read meanwhile.
-        _window.Escape.Open(null, () => { open = false; if (!off) closed(); }, () => all.Select(u => new MenuItem(u.Plugin.Name, () => { }, Then.Stay)
+        get
         {
-            Icon = u.Plugin.Icon ?? MenuIcons.Plugin, About = u.Plugin.Name, Progress = () => _window.Plugins.Fetching is { } f && f.Id == u.Plugin.Id ? f.Share : null, Help = "VibeCast restarts automatically when the downloads finish. Press Back to cancel.",
-            Value = () => _window.Plugins.Fetching is { } f && f.Id == u.Plugin.Id ? $"{f.Share:0%}" : done.Contains(u.Plugin.Id) ? "Ready" : u.Release.Version,
-        }), "Updating plugins", news: news);
-        _window.Plugins.Changed += Paint;
-        Dictionary<string, string> problems;
-        try { problems = await _window.Plugins.UpdateAll(app); }
-        finally { _window.Plugins.Changed -= Paint; }
-        if (!open || _window.Ends) return;
-        off = true;
-        if (problems.Count == 0)
-        {
-            _window.Escape.Close();
-            if (app) RestartNow(); else Restart();
-            return;
-        }
-        _window.Escape.Open(null, closed, () =>
-        [
-            new("Try again", () => FetchPlugins(closed), Then.Open) { Icon = MenuIcons.Reload, Help = string.Join(" ", problems.Select(p => $"{_window.Plugins.NameOf(p.Key)}: {p.Value}")) },
-            .. app ? new MenuItem[] { new("Update VibeCast only", RestartNow, Then.Leave) { Icon = MenuIcons.Logo, Help = "You can update the plugins later." } } : [],
-            new("Not now", () => { }) { Icon = MenuIcons.Check, Help = "You can update later." },
-        ], "Some plugins couldn't be updated");
-
-        void Paint()
-        {
-            var left = _window.Plugins.Updatable(app);
-            foreach (var u in all) if (left.All(l => l.Plugin.Id != u.Plugin.Id)) done.Add(u.Plugin.Id);
-            if (open) _window.Escape.Refresh();
+            var own = _window.Updates.Possible ? _window.Updates.Newest : null;
+            var n = _window.Plugins.NewsOfAll(own is not null).Count;
+            var plugins = n == 0 ? null : n == 1 ? "1 plugin" : $"{n} plugins";
+            return own is null ? plugins ?? "" : plugins is null ? $"Version {own}" : $"{own} and {plugins}";
         }
     }
+    /// <summary>There is something to update, or VibeCast can look for it.</summary>
+    public bool Possible => _window.Updates.Possible || _window.Plugins.Installed.Count > 0;
 
-    public async void LookForUpdate()
+    /// <summary>Opens the page with every update there is.</summary>
+    /// <param name="go">Also fetches and installs all of it, without another press.</param>
+    private void Open(bool go)
     {
-        if (_window.Updates.Ready) { RestartToUpdate(); return; }
-        if (_window.Updates.Busy) { _ = _window.Updates.Check(true); return; } // Shows how far it is.
-        await Task.WhenAll(_window.Updates.Check(true), _window.Plugins.Refresh());
-        // An update of VibeCast shows itself, and asks about the plugins when it goes in.
-        if (_window.Updates.Ready || _window.Updates.Busy || NewPlugins.Count + _window.Plugins.Waiting.Count == 0) return;
-        if (_window.Ends || _window.Undisturbed || _window.Escape.IsOpen || _window.Typing || _window.Carded) return;
-        _noticedPlugins = PluginsToTell ?? _noticedPlugins; // The card need not say it again.
-        _window.Escape.Open(null, () => { }, PluginQuestion, "Update your plugins?", news: QuestionNews);
+        if (_window.Ends || _window.Over.Page is UpdateScreen) return;
+        var after = _window.Escape.IsOpen ? _window.Escape.Closed : () => { }; // What the menu came up over goes on only once this page is gone.
+        var on = _window.Together.Party is null ? _window.HoldAll() : null; // Whoever watches in a party doesn't stop it for the others.
+        _window.Escape.Drop();
+        List.Close();
+        Card.Close();
+        _window.Preview.Stop(); // A video window would lie over it.
+        _noticed = _window.Updates.ReadyVersion ?? _noticed; // The card need not say it again.
+        _noticedPlugins = PluginsToTell ?? _noticedPlugins;
+        _window.Over.Open(new UpdateScreen(_window, go, _ => Install()), () => { if (Restarting || Renewing) return; after(); on?.Invoke(); });
     }
 
-    // ---- The line of the home page's menu ----
-
-    public const string UpdateHelp = "Downloads the newest version, then restarts VibeCast automatically.";
-    /// <summary>It was pressed, and VibeCast restarts as soon as the update is here. Closing the menu before that calls the restart off.</summary>
-    private bool _updating;
-    /// <summary>It was pressed since the menu came up.</summary>
-    private bool _updateAsked;
-    public bool Asked => _updateAsked;
-    private int _updateTurn;
-
-    public async void UpdateFromMenu()
-    {
-        if (_updating || _asking) return;
-        _updating = _updateAsked = true;
-        var turn = ++_updateTurn;
-        var plugins = _window.Plugins.Refresh();
-        var looked = _window.Updates.CheckToEnd();
-        // One that waits already may no longer be the newest. When GitHub doesn't answer, it goes in as it is.
-        if (_window.Updates.Ready) await Task.WhenAny(looked, Task.Delay(5000));
-        if (!_window.Updates.Ready || _window.Updates.Share is not null) await looked;
-        await Task.WhenAny(plugins, Task.Delay(3000));
-        if (turn != _updateTurn || !_updating || _window.Ends || !_window.Escape.IsOpen) return;
-        _updating = false;
-        if (_window.Updates.Ready) RestartToUpdate();
-        else if (NewPlugins.Count + _window.Plugins.Waiting.Count > 0) // As in the settings.
-        {
-            _noticedPlugins = PluginsToTell ?? _noticedPlugins;
-            _window.Escape.Open(null, () => { }, PluginQuestion, "Update your plugins?", news: QuestionNews);
-        }
-    }
+    /// <summary>Shows what there is to update.</summary>
+    public void LookForUpdate() => Open(false);
+    /// <summary>One press for everything: looks, downloads and restarts.</summary>
+    public void UpdateFromMenu() => Open(true);
+    public void RestartToUpdate() => Open(true);
 
 #if DEBUG
     /// <summary>For checks: gets what a restart would have been for, and nothing restarts.</summary>
     internal Action<string>? InsteadOfRestart;
 #endif
 
-    private bool _asking;
-
-    public async void RestartToUpdate()
+    /// <summary>All that is here goes in now.</summary>
+    private void Install()
     {
-        if (_window.Ends || _asking) return;
-        var menu = _window.Escape.IsOpen;
-        if (_window.Plugins.Looked is not { } at || DateTime.Now - at > TimeSpan.FromHours(1))
-        {
-            // Without the internet, the update must not have to wait for the list of plugins.
-            _asking = true;
-            await Task.WhenAny(_window.Plugins.Refresh(), Task.Delay(3000));
-            _asking = false;
-            if (_window.Ends || menu != _window.Escape.IsOpen) return; // Somebody went on to something else.
-        }
-        if (NewPlugins.Count > 0) _window.Escape.Open(null, _window.Escape.Closed, PluginQuestion, "Update plugins too?", news: QuestionNews);
-        else
-        {
-            _window.Escape.Drop();
-            RestartNow();
-        }
+        var own = _window.Updates.Ready;
+        var names = _window.Plugins.Waiting.Select(m => m.Name).Concat(own ? _window.Plugins.Installed.Where(m => _window.Plugins.Coming(m.Id) is not null).Select(m => m.Name) : []).Distinct().ToList();
+        Along = names.Count > 2 ? $"{names.Count} plugins" : string.Join(" and ", names);
+        if (own) RestartNow(); else Again(true);
     }
 
     private void RestartNow()
@@ -367,14 +280,19 @@ internal sealed class Upkeep
         _window.Close();
     }
 
-    /// <summary>For a plugin whose new version is waiting. An update of VibeCast goes in along the way.</summary>
-    public void Restart()
+    /// <summary>Closes and opens again. Plugins whose new version is waiting take over with that.</summary>
+    public void Restart() => Again(_window.Plugins.Waiting.Count > 0);
+
+    /// <param name="screen">With the update screen in between.</param>
+    private void Again(bool screen)
     {
         if (_window.Ends) return;
         if (_window.Updates.Ready) { RestartToUpdate(); return; }
 #if DEBUG
         if (InsteadOfRestart is { } instead) { instead("plugins"); return; }
 #endif
+        Renewing = screen;
+        if (Along == "") Along = _window.Plugins.Waiting is [var one] ? one.Name : "your plugins";
         Program.StartAgain = true;
         _window.Close();
     }

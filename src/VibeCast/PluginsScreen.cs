@@ -50,7 +50,7 @@ internal sealed class PluginsScreen : Screen
         if (here.Count == 0) items.Add(new("No plugins installed", () => { }, Then.Stay) { Icon = MenuIcons.Plugin });
         items.Add(MenuItem.Heading("Updates"));
         if (_all.Waiting.Count > 0) items.Add(new(Restart, _shell.Restart, Then.Stay) { Icon = MenuIcons.Reload, Value = () => Names(_all.Waiting) });
-        if (_all.Outdated.Count > 0) items.Add(new(UpdateAll, () => Update(), Then.Stay) { Icon = MenuIcons.Update, Value = () => _all.Fetching is null ? Names(_all.Outdated) : "Downloading…" });
+        if (_all.Outdated.Count > 0) items.Add(new(UpdateAll, _shell.RestartToUpdate, Then.Stay) { Icon = MenuIcons.Update, Value = () => _all.Fetching is null ? Names(_all.Outdated) : "Downloading…" });
         if (_all.Waiting.Count + _all.Outdated.Count > 0) items.Add(new(WhatsNew, _shell.ShowPluginNews, Then.Stay) { Icon = MenuIcons.Episodes });
         if (_all.Outdated.Count == 0) items.Add(new("Check for updates", () => { if (!_looking) Look(); }, Then.Stay)
         {
@@ -74,15 +74,6 @@ internal sealed class PluginsScreen : Screen
         _list.Paint();
         await Task.WhenAll(_all.Refresh(), Task.Delay(500)); // Long enough to see that it looked.
         _looking = false;
-        Fill();
-    }
-
-    private async void Update()
-    {
-        if (_all.Fetching is not null) return;
-        _said.Clear();
-        foreach (var (id, problem) in await _all.UpdateAll()) _said[id] = problem;
-        if (_said.Count == 0) Sounds.Play(Cue.Open);
         Fill();
     }
 
@@ -131,7 +122,7 @@ internal sealed class PluginsScreen : Screen
         var requires = m?.Requires ?? release?.Requires;
         var lines = new List<(string Text, Brush Colour)>();
         if (item.Label == Restart) lines.Add(($"Updates are ready and will be installed when VibeCast restarts: {string.Join(", ", _all.Waiting.Select(w => $"{w.Name} {w.Version}"))}. Press OK to restart. VibeCast reopens automatically.", Theming.Dim));
-        else if (item.Label == UpdateAll) lines.Add(($"{string.Join(". ", _all.Outdated.Select(o => $"{o.Name}: {o.Version} to {_all.NewerOf(o)!.Version}"))}. Press OK to download {(_all.Outdated.Count == 1 ? "it" : "them all")}.", Theming.Dim));
+        else if (item.Label == UpdateAll) lines.Add(($"{string.Join(". ", _all.Outdated.Select(o => $"{o.Name}: {o.Version} to {_all.NewerOf(o)!.Version}"))}. Press OK to update {(_all.Outdated.Count == 1 ? "it" : "them all")}.", Theming.Dim));
         else if (item.Label == WhatsNew)
             foreach (var n in _all.NewsOfAll(false))
             {

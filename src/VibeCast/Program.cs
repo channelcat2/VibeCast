@@ -44,7 +44,7 @@ public static class Program
         app.DispatcherUnhandledException += (_, e) => { if (Rescue.Is(e.Exception)) Crashed(e.Exception); else e.Handled = window.Plugins.Blame(e.Exception); };
         app.Run(window);
         single.Dispose();
-        if (StartAgain && Environment.ProcessPath is { } self) Process.Start(self);
+        if (StartAgain && Environment.ProcessPath is { } self) Process.Start(self, StartAgainWith);
     }
 
     /// <summary>The Home button of a remote started this, by way of the helper.</summary>
@@ -60,6 +60,8 @@ public static class Program
 
     /// <summary>Open again after closing.</summary>
     public static bool StartAgain { get; set; }
+    /// <summary>The arguments for that, from <see cref="Curtain.Show"/>.</summary>
+    public static string[] StartAgainWith { get; set; } = [];
 
     /// <summary>Started twice: brings the one that is already open to the front.</summary>
     private static void ShowOther()

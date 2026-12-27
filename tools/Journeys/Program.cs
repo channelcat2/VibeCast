@@ -115,7 +115,7 @@ async Task<(List<string> Wrong, List<(int, string)> Stalls, Trip Trip)> Copy(Jou
         ["VIBECAST_BROWSER"] = sites.Browser, ["VIBECAST_NOW"] = "2026-06-20T16:30",
         // What the app itself asks goes to a proxy that is not there. Only this PC is reached without one.
         ["HTTP_PROXY"] = "http://127.0.0.1:9", ["HTTPS_PROXY"] = "http://127.0.0.1:9", ["NO_PROXY"] = "127.0.0.1,localhost",
-    }.Concat(j.More).Concat(more)) start.Environment[k] = v;
+    }.Concat(j.More).Concat(more)) start.Environment[k] = v.Replace("DATA", data);
     foreach (var no in new[] { "VIBECAST_DESKTOP", "VIBECAST_HDR", "VIBECAST_WRITE", "VIBECAST_LINK" }) if (!j.More.ContainsKey(no) && !more.ContainsKey(no)) start.Environment.Remove(no);
 
     var wrong = new List<string>();

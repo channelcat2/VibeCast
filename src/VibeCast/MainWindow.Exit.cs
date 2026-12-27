@@ -67,11 +67,12 @@ public sealed partial class MainWindow
         Try(_keyboard.Close);
         foreach (var page in _stack.ToList()) Try(page.OnLeaving);
         string[]? updated = null;
-        if (_upkeep.Restarting && Updates.ReadyVersion is { } version)
+        if ((_upkeep.Restarting ? Updates.ReadyVersion : _upkeep.Renewing ? "" : null) is { } version)
             await Try(async () =>
             {
                 GetWindowRect(Handle, out var r);
-                updated = await Curtain.Show(new Rect(r.L, r.T, r.R - r.L, r.B - r.T), Fullscreen && _devSize is null, version);
+                updated = await Curtain.Show(new Rect(r.L, r.T, r.R - r.L, r.B - r.T), Fullscreen && _devSize is null, version, _upkeep.Along);
+                if (_upkeep.Renewing) Program.StartAgainWith = updated ?? [];
             });
         if (_vanished)
         {
@@ -79,7 +80,7 @@ public sealed partial class MainWindow
             Try(PutAwayAll);
             if (page) await Task.Delay(PageMs);
         }
-        else if (!_upkeep.Restarting && WindowState != WindowState.Minimized) await Try(FadeOut);
+        else if (!_upkeep.Restarting && updated is null && WindowState != WindowState.Minimized) await Try(FadeOut);
         foreach (var page in _stack.ToList()) Try(page.Close); // A game saves where it is.
         Try(Plugins.Stop);
         if (!_upkeep.Restarting || updated is not null || _vanished) Hide(); // Without the update screen, this one stays up for as long as it can.
