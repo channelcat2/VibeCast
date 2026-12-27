@@ -13,7 +13,7 @@ The page of a film or series in Plex shows how good your copies are, for a serie
 
 When there can be a better copy, the button says **Upgrade to 4K** instead. Choose it there, and Reelhound looks for one. The page then shows how far it is, and says so when no copy was found yet. The new copy replaces the old one. What is offered depends on your Reelhound: upgrading a series to 4K needs a version that can do that. Otherwise the page says that Reelhound doesn't offer it.
 
-When there is no 4K copy of a film anywhere but one that is better than yours, such as in 1080p, VibeCast asks whether to **upgrade to 1080p instead**. If you say no, Reelhound keeps looking for 4K. The question comes when nothing is playing. It is also on the page of the film and in Discord.
+When there is no 4K copy of a film anywhere but one that is better than yours, such as in 1080p, VibeCast asks whether to **upgrade to 1080p instead**. If you say no, Reelhound keeps looking for 4K. The question comes when nothing is playing. It is also on the page of the film and in Discord. This needs a Reelhound from after December 27, 2026.
 
 ## Connect it
 
