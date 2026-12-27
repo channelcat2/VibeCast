@@ -29,6 +29,7 @@ Directory.CreateDirectory(folder);
 var media = new Media(root);
 using var plex = new FakePlex(movies: 60, media: media.Film, image: media.Picture);
 using var sdr = new FakePlex(movies: 60, media: media.Sdr, image: media.Picture) { Sdr = true };
+using var pictures = new FakePlex(movies: 60, media: media.Film, image: media.Picture) { Pictures = Path.Combine(root, @"tests\VibeCast.Tests\Pages\pictures.mks") };
 await using var sites = new Sites(Path.Combine(root, @"tests\VibeCast.Tests\Pages"));
 await sites.Start();
 // Whoever uses the PC goes first. What is started here gets the same.
@@ -112,7 +113,7 @@ async Task<(List<string> Wrong, List<(int, string)> Stalls, Trip Trip)> Copy(Jou
     var start = new ProcessStartInfo(exe) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
     foreach (var (k, v) in new Dictionary<string, string>
     {
-        ["VIBECAST_WINDOW"] = "1280x720", ["VIBECAST_DATA"] = data, ["VIBECAST_SCRIPT"] = string.Join(';', steps), ["VIBECAST_SERVER"] = j.Sdr ? sdr.Url : plex.Url, ["VIBECAST_SILENT"] = "1",
+        ["VIBECAST_WINDOW"] = "1280x720", ["VIBECAST_DATA"] = data, ["VIBECAST_SCRIPT"] = string.Join(';', steps), ["VIBECAST_SERVER"] = j.Sdr ? sdr.Url : j.Pictures ? pictures.Url : plex.Url, ["VIBECAST_SILENT"] = "1",
         ["DOTNET_DISABLE_GUI_ERRORS"] = "1", // A box about a missing .NET would open in front of whoever uses the PC.
         ["VIBECAST_BROWSER"] = sites.Browser, ["VIBECAST_NOW"] = "2026-06-20T16:30",
         // What the app itself asks goes to a proxy that is not there. Only this PC is reached without one.

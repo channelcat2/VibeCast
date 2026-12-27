@@ -52,5 +52,19 @@ public class FilmScriptTests
     }
 
     [Fact]
+    public async Task PicturesComeAfterText()
+    {
+        var (pictures, foreign, text) = (Sub("English (PGS)", "pgs"), new PlexStream { Id = "f", Codec = "pgs", Index = 3, DisplayTitle = "English Forced", Forced = true }, Sub("English"));
+        async Task<string> Asked(params PlexStream[] all)
+        {
+            var asked = new List<string>();
+            await FilmScript.Best(all, null, Hour, "English", s => { asked.Add(s.Label); return Task.FromResult((true, Enumerable.Range(0, 900).Select(i => new SubtitleLine(TimeSpan.FromSeconds(i), "x")).ToList())); }, true);
+            return string.Join(", ", asked);
+        }
+        Assert.Equal("English (PGS)", await Asked(foreign, Sub("French (PGS)", "pgs"), pictures));
+        Assert.Equal("English", await Asked(foreign, pictures, text));
+    }
+
+    [Fact]
     public async Task PicturesAreNotRead() => Assert.Equal((0, ""), await Read(null, Hour, (Sub("English", "pgs"), 900)));
 }

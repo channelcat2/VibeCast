@@ -5,7 +5,7 @@ using System.Text;
 namespace VibeCast.Core;
 
 /// <summary>
-/// Reads the text subtitles inside a Matroska film without reading the film: its index says where each line is, so only the lines themselves are
+/// Reads the subtitles inside a Matroska film without reading the film: its index says where each line is, so only the lines themselves are
 /// fetched. Files are made that way by nearly every program. One whose index leaves the lines out has none here.
 /// </summary>
 public static class MkvSubtitles
@@ -13,20 +13,21 @@ public static class MkvSubtitles
     /// <summary>Gives these bytes of the file, or fewer at its end.</summary>
     public delegate Task<byte[]> Fetch(long from, int count, CancellationToken ct);
 
-    private const int Head = 1 << 18, MostIndex = 64 << 20, Piece = 1024, MostLine = 1 << 16, MostLines = 20_000;
+    private const int Head = 1 << 18, MostIndex = 64 << 20, Piece = 1024, MostLine = 1 << 16, MostPicture = 1 << 20, PicturePiece = 24 << 10, MostLines = 20_000;
     private const uint Tracks = 0x1654AE6B, Cues = 0x1C53BB6B, Cluster = 0x1F43B675;
-    private sealed record Track(ulong Number, bool Styled, bool Packed, byte[] Stripped);
+    private sealed record Track(ulong Number, bool Styled, bool Pictures, bool Packed, byte[] Stripped);
 
     /// <param name="stream">Its number among all the tracks of the file, from 0.</param>
     /// <param name="patience">For so long it fetches lines. They come from all over the film, so that when time is up some of every part are there.</param>
+    /// <param name="see">Reads a subtitle that is a picture. Without it only those that are text have lines.</param>
     /// <returns>The lines, the earliest first, and whether they are all there. Null when they can't be read this way.</returns>
-    public static async Task<(List<SubtitleLine> Lines, bool Whole)?> Read(Fetch fetch, int stream, TimeSpan patience, CancellationToken ct)
+    public static async Task<(List<SubtitleLine> Lines, bool Whole)?> Read(Fetch fetch, int stream, TimeSpan patience, CancellationToken ct, Func<PgsPicture, Task<string>>? see = null)
     {
-        try { return await Inside(fetch, stream, patience, ct).ConfigureAwait(false); }
+        try { return await Inside(fetch, stream, patience, see, ct).ConfigureAwait(false); }
         catch (Exception e) when (e is InvalidDataException or ArgumentException or OverflowException or IndexOutOfRangeException) { return null; } // Not such a file, or a broken one.
     }
 
-    private static async Task<(List<SubtitleLine>, bool)?> Inside(Fetch fetch, int stream, TimeSpan patience, CancellationToken ct)
+    private static async Task<(List<SubtitleLine>, bool)?> Inside(Fetch fetch, int stream, TimeSpan patience, Func<PgsPicture, Task<string>>? see, CancellationToken ct)
     {
         var head = await fetch(0, Head, ct).ConfigureAwait(false);
         var at = 0;
@@ -48,7 +49,7 @@ public static class MkvSubtitles
                         switch (BinaryPrimitives.ReadUInt32BigEndian(id)) { case Tracks: tracks = start + (long)where; break; case Cues: index = start + (long)where; break; }
             at = e.To;
         }
-        if (tracks < 0 || index < 0 || scale <= 0 || TrackOf(await Part(tracks, Tracks).ConfigureAwait(false), stream) is not { } track) return null;
+        if (tracks < 0 || index < 0 || scale <= 0 || TrackOf(await Part(tracks, Tracks).ConfigureAwait(false), stream) is not { } track || track.Pictures && see is null) return null;
 
         var places = new List<(long Time, long At)>();
         foreach (var point in All(await Part(index, Cues).ConfigureAwait(false), 0xBB))
@@ -65,7 +66,7 @@ public static class MkvSubtitles
         var order = Enumerable.Range(0, 16).Select(k => (k * 7) % 16).SelectMany(k => Enumerable.Range(0, places.Count).Where(i => i % 16 == k)).ToList();
         try
         {
-            await Parallel.ForEachAsync(order, new ParallelOptions { MaxDegreeOfParallelism = 6, CancellationToken = late.Token }, async (i, stop) =>
+            await Parallel.ForEachAsync(order, new ParallelOptions { MaxDegreeOfParallelism = track.Pictures ? 3 : 6, CancellationToken = late.Token }, async (i, stop) =>
             {
                 var words = await Line(places[i].At, track, stop).ConfigureAwait(false);
                 if (words is null) { Interlocked.Increment(ref missed); return; }
@@ -90,11 +91,11 @@ public static class MkvSubtitles
         async Task<string?> Line(long place, Track of, CancellationToken stop)
         {
             // Around the place, for the name and size of the cluster are 5 to 12 bytes long and not counted. What is there says itself where it begins.
-            var got = await fetch(place, Piece, stop).ConfigureAwait(false);
+            var got = await fetch(place, of.Pictures ? PicturePiece : Piece, stop).ConfigureAwait(false);
             for (var skip = 5; skip <= 12; skip++)
             {
                 var n = skip;
-                if (n >= got.Length || got[n] is not (0xA0 or 0xA3) || Next(got, ref n) is not { Size: > 4 and < MostLine } e) continue;
+                if (n >= got.Length || got[n] is not (0xA0 or 0xA3) || Next(got, ref n) is not { Size: > 4 and < MostPicture } e || !of.Pictures && e.Size >= MostLine) continue;
                 if (e.To > got.Length)
                 {
                     got = await fetch(place, e.To, stop).ConfigureAwait(false);
@@ -106,21 +107,27 @@ public static class MkvSubtitles
                 if (block is null) continue;
                 var b = 0;
                 if (Size(block, ref b) != (long)of.Number || b + 3 > block.Length || (block[b + 2] & 6) != 0) continue;
-                return Words(block[(b + 3)..], of);
+                if (!of.Pictures) return Words(block[(b + 3)..], of);
+                return PgsPicture.Read(Data(block[(b + 3)..], of)) is { } picture ? await see!(picture).ConfigureAwait(false) : "";
             }
             return null;
         }
     }
 
-    private static string Words(byte[] data, Track of)
+    private static byte[] Data(byte[] data, Track of)
     {
         if (of.Packed)
         {
             using var from = new ZLibStream(new MemoryStream(data), CompressionMode.Decompress);
-            var all = new byte[MostLine];
+            var all = new byte[of.Pictures ? MostPicture : MostLine];
             data = all[..from.ReadAtLeast(all, all.Length, false)];
         }
-        var text = Encoding.UTF8.GetString([.. of.Stripped, .. data]);
+        return of.Stripped.Length == 0 ? data : [.. of.Stripped, .. data];
+    }
+
+    private static string Words(byte[] data, Track of)
+    {
+        var text = Encoding.UTF8.GetString(Data(data, of));
         // ReadOrder, Layer, Style, Name, three margins, Effect, and then the words.
         if (of.Styled) text = text.Split(',', 9) is { Length: 9 } parts && !parts[8].Contains(@"\p1", StringComparison.Ordinal) ? parts[8].Replace("\\N", " ").Replace("\\n", " ").Replace("\\h", " ") : "";
         return SubtitleLines.Plain(text);
@@ -130,7 +137,7 @@ public static class MkvSubtitles
     {
         if (All(all, 0xAE).ElementAtOrDefault(stream) is not { } t || Number(t, 0x83) != 17 || Number(t, 0xD7) is not { } number || Bytes(t, 0x86) is not { } codec) return null;
         var name = Encoding.ASCII.GetString(codec).TrimEnd('\0');
-        if (name is not ("S_TEXT/UTF8" or "S_TEXT/ASCII" or "S_TEXT/ASS" or "S_TEXT/SSA" or "S_ASS" or "S_SSA")) return null;
+        if (name is not ("S_TEXT/UTF8" or "S_TEXT/ASCII" or "S_TEXT/ASS" or "S_TEXT/SSA" or "S_ASS" or "S_SSA" or "S_HDMV/PGS")) return null;
         var (packed, stripped) = (false, Array.Empty<byte>());
         if (Bytes(t, 0x6D80) is { } codings)
             foreach (var one in All(codings, 0x6240))
@@ -143,7 +150,7 @@ public static class MkvSubtitles
                     default: return null;
                 }
             }
-        return new(number, name.EndsWith("SS", StringComparison.Ordinal) || name.EndsWith("SSA", StringComparison.Ordinal), packed, stripped);
+        return new(number, name.EndsWith("SS", StringComparison.Ordinal) || name.EndsWith("SSA", StringComparison.Ordinal), name == "S_HDMV/PGS", packed, stripped);
     }
 
     // ---- The pieces that such a file is made of: a name, a size, and what is in it ----

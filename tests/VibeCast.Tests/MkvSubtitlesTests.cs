@@ -64,6 +64,25 @@ public class MkvSubtitlesTests
     }
 
     [Fact]
+    public async Task LinesThatArePictures()
+    {
+        // Made by Pages/pictures.py: five lines, each taken away again later. What Windows makes of them is seen by the journey "picture subtitles".
+        var film = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Pages", "pictures.mks"));
+        var seen = new System.Collections.Concurrent.ConcurrentBag<PgsPicture>();
+        var got = await MkvSubtitles.Read(Of(film), 3, TimeSpan.FromMinutes(2), default, p => { seen.Add(p); return Task.FromResult($"{p.Width}x{p.Height}"); });
+        Assert.True(got!.Value.Whole);
+        Assert.Equal([1, 7, 13, 19, 25], got.Value.Lines.Select(l => (int)l.At.TotalSeconds));
+        // Dark writing on white, cut to where it is. The second has two rows.
+        Assert.All(seen, p => { Assert.Equal(p.Width * p.Height, p.Pixels.Length); Assert.InRange(p.Pixels.Count(x => x < 60) / (double)p.Pixels.Length, 0.03, 0.4); Assert.Equal(255, p.Pixels[0]); });
+        Assert.InRange(seen.Max(p => p.Height), seen.Min(p => p.Height) * 1.6, seen.Min(p => p.Height) * 3);
+        Assert.Null(await MkvSubtitles.Read(Of(film), 3, TimeSpan.FromMinutes(2), default)); // Nobody there who can read them.
+        // Broken ones end without a word.
+        var random = new Random(5);
+        for (var n = 0; n < 200; n++) { var broken = (byte[])film.Clone(); for (var k = 0; k < 40; k++) broken[random.Next(broken.Length)] = (byte)random.Next(256); await MkvSubtitles.Read(Of(broken), 3, TimeSpan.FromMinutes(2), default, _ => Task.FromResult("x")); }
+        for (var n = 0; n < 2000; n++) { var part = new byte[200]; random.NextBytes(part); (part[0], part[1], part[2]) = ((byte)(0x14 + n % 3), 0, 60); PgsPicture.Read(part); }
+    }
+
+    [Fact]
     public async Task WhatCantBeReadIsSaid()
     {
         Assert.Null(await Read(Film("S_TEXT/UTF8", [Text("a")], indexed: false)));

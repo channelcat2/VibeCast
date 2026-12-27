@@ -20,6 +20,8 @@ public sealed class FakePlex : IDisposable
     /// <summary>FAKE_SERIES=800 makes the second library a large one.</summary>
     private static readonly int Series = int.TryParse(Environment.GetEnvironmentVariable("FAKE_SERIES"), out var n) ? n : 0;
     public string Url { get; }
+    /// <summary>The subtitles inside its films are pictures, and are read from this file. See Pages/pictures.py.</summary>
+    public string? Pictures { get; init; }
     public ConcurrentQueue<string> Requests { get; } = new();
     public int PinPollsBeforeToken { get; set; } = 2;
     public string MachineId { get; set; } = "machine-1";
@@ -70,7 +72,7 @@ public sealed class FakePlex : IDisposable
 
     private void Handle(HttpListenerContext c)
     {
-        t_sdr = Sdr;
+        (t_sdr, t_pictures) = (Sdr, Pictures is not null);
         var path = c.Request.Url!.AbsolutePath;
         var q = c.Request.QueryString;
         Requests.Enqueue($"{c.Request.HttpMethod} {c.Request.Url.PathAndQuery}");
@@ -212,6 +214,8 @@ public sealed class FakePlex : IDisposable
                 else { c.Response.StatusCode = 404; c.Response.Close(); }
                 return;
             }
+            // A player asks with the key in the address, and whoever reads the subtitles inside with it in a header.
+            if (Pictures is not null && c.Request.QueryString["X-Plex-Token"] is null && path.Contains("/parts/2/")) { File_(c, Pictures); return; }
             if (_media is not null) { File_(c, _media); return; }
         }
         if (path.EndsWith("/related"))
@@ -409,6 +413,7 @@ public sealed class FakePlex : IDisposable
     /// <summary>Its films have no HDR. FAKE_SDR=1 does that too.</summary>
     public bool Sdr { get; init; } = Environment.GetEnvironmentVariable("FAKE_SDR") == "1";
     [ThreadStatic] private static bool t_sdr; // Of the one that answers now.
+    [ThreadStatic] private static bool t_pictures; // Of the one that answers now.
     private static bool Plain => t_sdr;
 
     private static object[] Media(bool english = false, int files = 0) =>
@@ -420,7 +425,7 @@ public sealed class FakePlex : IDisposable
                 new { id = 10, streamType = 1, index = 0, codec = "hevc", colorTrc = Plain ? "bt709" : "smpte2084", DOVIPresent = Plain ? "0" : "1", DOVIProfile = Environment.GetEnvironmentVariable("FAKE_DV5") == "1" ? 5 : 8, frameRate = 23.976, selected = true },
                 new { id = 11, streamType = 2, index = 1, codec = "truehd", channels = 8, displayTitle = "English (TRUEHD 7.1)", extendedDisplayTitle = "TrueHD Atmos 7.1 (English)", selected = english },
                 new { id = 12, streamType = 2, index = 2, codec = "ac3", channels = 6, displayTitle = "French (AC3 5.1)", selected = !english },
-                new { id = 13, streamType = 3, index = 3, codec = "srt", displayTitle = "English (SRT)" },
+                new { id = 13, streamType = 3, index = 3, codec = t_pictures ? "pgs" : "srt", languageCode = "eng", displayTitle = t_pictures ? "English (PGS)" : "English (SRT)" },
                 new { id = 14, streamType = 3, codec = "srt", key = "/library/streams/14", displayTitle = "German (SRT External)" },
                 .. Enumerable.Range(20, files).Select(n => (object)new { id = n, streamType = 3, codec = "srt", key = $"/library/streams/{n}", displayTitle = $"File {n}", selected = n == 23 })] } } },
     ];
@@ -531,7 +536,7 @@ public sealed class FakePlex : IDisposable
         {
             var p = range["bytes=".Length..].Split('-');
             from = long.Parse(p[0]);
-            if (p[1].Length > 0) to = long.Parse(p[1]);
+            if (p[1].Length > 0) to = Math.Min(to, long.Parse(p[1]));
             c.Response.StatusCode = 206;
             c.Response.AddHeader("Content-Range", $"bytes {from}-{to}/{f.Length}");
         }

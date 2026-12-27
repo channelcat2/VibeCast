@@ -255,6 +255,7 @@ public sealed partial class Playback
         _choice = null;
         _shown.Clear();
         _read.Clear();
+        EndPictures();
         _drawn = null;
         LeaveBars();
         _subtitles = [];
@@ -1166,6 +1167,7 @@ public sealed partial class Playback
         Active = _started = _pictured = _over = false;
         _run++;
         _lookStop.Cancel();
+        EndPictures();
         _tick.Stop();
         _seek.Stop();
         HideBar();
@@ -1964,7 +1966,7 @@ public sealed partial class Playback
     internal async Task<(bool Whole, List<SubtitleLine> Lines)> Said(CancellationToken ct)
     {
         var now = TimeSpan.FromMilliseconds(Position);
-        var (whole, all) = await Script(ct);
+        var (whole, all) = await Script(ct, false);
         // With only a part of the file, what was on the screen fills the rest.
         return all.Count == 0 ? (false, _shown.Until(now)) : (whole, SubtitleLines.Until(whole ? all : all.Concat(_shown.Until(now)).DistinctBy(l => ((int)l.At.TotalSeconds / 2, l.Text)), now));
     }
@@ -1973,13 +1975,18 @@ public sealed partial class Playback
     /// What is said in all of the film, from a subtitle file beside it or from the subtitles inside of it. Empty when there are none that are text.
     /// Whole is false when not all of it could be read in time.
     /// </summary>
-    internal async Task<(bool Whole, List<SubtitleLine> Lines)> Script(CancellationToken ct)
+    /// <param name="looks">Subtitles that are pictures are read too, once for each film. That takes some 20 seconds or more. Without it they are only there when that was done.</param>
+    internal async Task<(bool Whole, List<SubtitleLine> Lines)> Script(CancellationToken ct, bool looks = true)
     {
         var on = SubtitleChoices().Skip(1).ToList().FindIndex(c => c.Current);
         var chosen = on >= 0 && on < _subtitles.Count ? _subtitles[on] : null;
         var run = _run;
-        var got = await FilmScript.Best(_subtitles, chosen, Length, FilmScript.Language, s => run == _run ? LinesOf(s, ct) : Task.FromResult((false, new List<SubtitleLine>())));
-        if (run == _run && got.Lines.Count == 0) VlcEngine.Log($"no lines of the film to look in: {FilmScript.Why(_subtitles)}");
+        var got = await FilmScript.Best(_subtitles, chosen, Length, FilmScript.Language, s => run == _run ? FilmScript.Seen(s) ? Looked(s, looks, ct) : LinesOf(s, ct) : Task.FromResult((false, new List<SubtitleLine>())), true);
+        if (run == _run && looks && _saidWhy != (run, got.Lines.Count == 0))
+        {
+            _saidWhy = (run, got.Lines.Count == 0);
+            InputLog.Note(got.Lines.Count == 0 ? $"Subtitles for the assistant: no lines, {FilmScript.Why(_subtitles)}" : $"Subtitles for the assistant: {got.Lines.Count} lines{(got.Whole ? "" : ", not all")}");
+        }
         return run == _run ? got : (false, []);
     }
 
@@ -1995,6 +2002,39 @@ public sealed partial class Playback
         return got;
     }
     private readonly Dictionary<string, (bool Whole, List<SubtitleLine> Lines)> _read = []; // Of this film.
+    private (int, bool) _saidWhy = (-1, false);
+
+    private readonly Dictionary<string, Task<(bool Whole, List<SubtitleLine> Lines)>> _pictureLines = []; // Of this film, those that are pictures.
+    private CancellationTokenSource? _endPictures;
+    private void EndPictures() { _endPictures?.Cancel(); _endPictures = null; _pictureLines.Clear(); }
+
+    /// <summary>The lines of one that is pictures. It goes on when nobody waits for it any more, until the film is over.</summary>
+    private async Task<(bool Whole, List<SubtitleLine> Lines)> Looked(PlexStream stream, bool begin, CancellationToken ct)
+    {
+        if (!_pictureLines.TryGetValue(stream.Id, out var all))
+        {
+            if (!begin || _choice is not { } choice) return (false, []);
+            _endPictures ??= new();
+            _pictureLines[stream.Id] = all = Look(_server, choice.Part.Key, stream, _endPictures.Token);
+        }
+        if (begin && !all.IsCompleted) await Task.WhenAny(all, Task.Delay(TimeSpan.FromSeconds(75), ct));
+        ct.ThrowIfCancellationRequested();
+        return all.IsCompletedSuccessfully ? all.Result : (false, []);
+
+        static async Task<(bool Whole, List<SubtitleLine> Lines)> Look(PlexServer server, string file, PlexStream stream, CancellationToken ct)
+        {
+            var clock = Stopwatch.StartNew();
+            var said = "";
+            try
+            {
+                if (LineReader.For(stream.LanguageTag ?? stream.LanguageCode) is not { } see) { said = $"Windows can't read {stream.Label}"; return (false, []); }
+                var got = await FilmScript.Read(server, file, stream, s => said = s, ct, see);
+                return got.Lines.Count > 0 ? (true, got.Lines) : got; // Nothing more comes, also when a few could not be read.
+            }
+            catch (Exception e) when (Errors.IsNetwork(e) || e is System.Runtime.InteropServices.COMException) { said = $"{e.GetType().Name}, {e.Message}"; return (false, []); }
+            finally { if (!ct.IsCancellationRequested) InputLog.Note($"Subtitles that are pictures: {said}, {clock.ElapsedMilliseconds} ms"); }
+        }
+    }
 
     public sealed record TrackChoice(string Label, bool Current, Action Pick);
 

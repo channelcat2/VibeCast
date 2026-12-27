@@ -8,6 +8,8 @@ internal sealed record Journey(string Name, params string[] Steps)
     public Dictionary<string, string> More { get; init; } = [];
     /// <summary>The films of Plex have no HDR.</summary>
     public bool Sdr { get; init; }
+    /// <summary>The subtitles of its films are pictures, as on a Blu-ray.</summary>
+    public bool Pictures { get; init; }
     public Action<string>? Prepare { get; init; }
     public Action<Trip>? Check { get; init; }
     /// <summary>
@@ -133,6 +135,8 @@ internal sealed record Journey(string Name, params string[] Steps)
             "popup:Game|🍺|Somebody says a name|Take a sip.", "wait:900", "shot:game1.png", "wait:900", "shot:game2.png", "popup:Difference|📖|The letter|He reads it alone in the kitchen.|His uncle tears it up before he can read it.|In the film|In the series", "wait:1200", "shot:difference.png",
             "popup:Rules|🎲|Drinking game|🧙 Somebody casts a spell: one sip/🦉 An owl: two sips/🏆 Points for a house: cheers", "wait:1200", "shot:rules.png", "popup:Moment|🎉||", "wait:1000", "shot:moment.png",
             "put:5", "popups:200,2", "expect:popups~open=True Game .*Popup 2", "popups", "Back", Home, "expect:popups~at=away .*open=False", "quit"),
+        // Subtitles that are pictures are read by Windows, once for the film. The recognition has to know English, which every Windows here does.
+        new("picture subtitles", Begin, "Down", "expect:where~area=Rows", "Select", "playing", "expect:script~whole=True 5 lines, 1s “What are you doing in my garden\\?” to 25s “I'll go first, and you follow me\\.”", "script", "home", Home, "quit") { Pictures = true },
         // What the assistant reads before it writes popups: all that is said, while the subtitles of the services are off. Each file is asked for once, and Netflix's own choice stays.
         new("subtitles off", [Begin, .. new[] { ("netflix", "https://www.netflix.com/watch/81000001"), ("hulu", "https://www.hulu.com/watch/one"), ("prime", "https://www.primevideo.com/detail/ONE"), ("max", "https://play.hbomax.com/video/watch/one"), ("disney", "https://www.disneyplus.com/play/one") }
             .SelectMany(a => new[] { $"choose:{a.Item1}", $"expect:where~app={a.Item1}", "expect:js:document.readyState === 'complete' && !!window.__vibecastTv~js true", $"js:location.href = '{a.Item2}'", $"expect:script~whole=True 36 lines, 2s “Line 2” to 3502s “Line 3502”, until now 1 whole", "script",
