@@ -1261,6 +1261,29 @@ public class NetflixOwnControlsTests(HeadlessEdge edge) : NetflixScreenTestsShar
         await page.Wait("anyShown().length === 0");
     }
 
+    /// <summary>VibeCast can't control the player, and Netflix has no controls either. Every press still does something that is seen.</summary>
+    [Theory]
+    [InlineData("ArrowDown", 40)]
+    [InlineData("ArrowRight", 39)]
+    public async Task NoPressIsLostWithoutAnyControls(string key, int code)
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await OpenNetflixFilm("/watch/1", end.Token);
+        // Until VibeCast has given up on the player, its bar comes as always.
+        await page.Until(d => !d.GetProperty("open").GetBoolean() && !d.GetProperty("covering").GetBoolean(), "the film");
+        await page.Wait("document.querySelector('.watch-video video')?.currentTime > 6.5");
+        await page.Press(key, code);
+        var now = await page.Until(d => d.GetProperty("mode").GetString() == "bar", "the buttons");
+        Assert.DoesNotContain(now.GetProperty("buttons").EnumerateArray(), b => b.GetString() is "subtitles" or "audio");
+        await page.Press("Enter", 13);
+        await page.Wait("document.querySelector('.watch-video video').paused");
+        await page.Press("ArrowRight", 39);
+        await page.Until(d => d.GetProperty("mode").GetString() == "bar" && d.GetProperty("button").GetString() != now.GetProperty("button").GetString(), "the next button");
+        await page.Evaluate("__vibecast.back()");
+        await page.Until(d => d.GetProperty("mode").GetString() == "", "the film alone");
+        Assert.Empty(page.Errors);
+    }
+
     /// <summary>A script that fails on its way leaves Netflix as it is.</summary>
     [Fact]
     public async Task NetflixControlsStayWhenTheScriptFails()

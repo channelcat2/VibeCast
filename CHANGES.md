@@ -3,6 +3,7 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Netflix: the controller and the remote also bring up buttons over a film when VibeCast can't control Netflix's player
 
 ## 0.1.288
 - Alt+F4 closes VibeCast at once from anywhere: films, streaming apps, games, menus and parties
