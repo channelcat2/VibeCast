@@ -5,7 +5,13 @@
 # From the environment, or the one that git uses. Never printed.
 function Get-SignIn {
     if ($env:GITHUB_TOKEN) { return $env:GITHUB_TOKEN }
-    $answer = "protocol=https`nhost=github.com`n" | git credential fill
+    # Started with "powershell -File", PowerShell puts a byte order mark in front of what it pipes to a program, and git then does not know the first word.
+    $before = [Console]::InputEncoding
+    try {
+        [Console]::InputEncoding = New-Object Text.UTF8Encoding $false
+        $answer = "protocol=https`nhost=github.com`n" | git credential fill
+    }
+    finally { [Console]::InputEncoding = $before }
     $token = ($answer | Where-Object { $_ -like 'password=*' }) -replace '^password=', ''
     if (-not $token) { throw 'No GitHub sign-in found. Push to a repository once, or set GITHUB_TOKEN.' }
     $token

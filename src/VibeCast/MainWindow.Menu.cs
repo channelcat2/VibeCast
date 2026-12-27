@@ -67,7 +67,7 @@ public sealed partial class MainWindow
         var paused = _playback.Active ? _playback.Paused : _webPaused;
         if (paused is not { } still || _playback is { Active: true, Started: false }) return false;
         if (key == Nav.Play && !still || key == Nav.Pause && still) return true;
-        if (_playback.Active) _playback.TogglePause();
+        if (_playback.Active) _playback.TogglePause(key);
         else { _web.OnNav(Nav.PlayPause); _webPaused = !still; Later(); }
         _escape.Refresh();
         return true;

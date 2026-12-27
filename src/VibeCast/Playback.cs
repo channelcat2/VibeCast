@@ -1347,7 +1347,7 @@ public sealed partial class Playback
     {
         if (_about.Open)
         {
-            if (key is Nav.PlayPause or Nav.Play or Nav.Pause) TogglePause();
+            if (key is Nav.PlayPause or Nav.Play or Nav.Pause) TogglePause(key);
             else if (key == Nav.Stop) GoOut();
             else if (!TitleMenus.Read(_aboutText, key)) SlideOut(_about);
             return true;
@@ -1356,7 +1356,7 @@ public sealed partial class Playback
         if (!_details.Open && OnAir && Tv!.OnNav(key)) return true;
         if (_details.Open)
         {
-            if (key is Nav.PlayPause or Nav.Play or Nav.Pause) TogglePause();
+            if (key is Nav.PlayPause or Nav.Play or Nav.Pause) TogglePause(key);
             else if (key == Nav.Stop) GoOut();
             else if (key is not (Nav.Up or Nav.Down)) SlideOut(_details);
             return true;
@@ -1376,8 +1376,8 @@ public sealed partial class Playback
         switch (key)
         {
             case Nav.Select or Nav.PlayPause: TogglePause(); break;
-            case Nav.Play: if (_paused) TogglePause(); break;
-            case Nav.Pause: if (!_paused) TogglePause(); break;
+            case Nav.Play: if (_paused) TogglePause(key); break;
+            case Nav.Pause: if (!Paused) TogglePause(key); break;
             case Nav.Left: Skip(-_settings.SkipSeconds); break;
             case Nav.Right: Skip(_settings.SkipSeconds); break;
             case Nav.Rewind: Skip(-60); break;
@@ -1413,16 +1413,31 @@ public sealed partial class Playback
         return true;
     }
 
-    internal void TogglePause()
+    /// <param name="key">Play and Pause mean only that, and everything else changes it.</param>
+    internal void TogglePause(Nav key)
     {
         if (!_started || Tv?.Resting == true) ShowBar(); // Nobody pauses commercials.
-        else if (!Refuses()) { SetPaused(!_paused); if (_paused) _window.Together.Suggest(); }
+        else if (Refuses()) { }
+        else if (key != Nav.Play && Held)
+        {
+            // To whoever presses it the film is playing. It stays where it is, and the others hear of it, for the party believes that it goes on in a moment.
+            _quietly = false;
+            _window.Together.PauseHeld(Position);
+            ShowBar();
+            _window.Together.Suggest();
+        }
+        else { SetPaused(!_paused); if (_paused) _window.Together.Suggest(); }
     }
+    internal void TogglePause() => TogglePause(Nav.PlayPause);
+
+    /// <summary>The party holds the film for a moment to keep everybody together, and has not said so. Nobody here takes that for a pause.</summary>
+    private bool Held => _paused && _quietly && _window.Together.HoldsBriefly;
 
     /// <summary>Goes on, where the person here decides about that. Not under commercials, for it would be heard with them.</summary>
     public void Resume() { if (Fixed?.Invoke() != true && Tv?.Resting != true) SetPaused(false); }
 
-    public bool Paused => _paused;
+    /// <summary>As it looks to whoever watches.</summary>
+    public bool Paused => _paused && !Held;
 
     /// <summary>The party did it by itself to keep everybody together, so the controls don't come up for it.</summary>
     private bool _quietly;
@@ -1765,12 +1780,12 @@ public sealed partial class Playback
         if (_item is not { } item) return;
         _title.Text = item.DisplayTitle;
         _sub.Text = item.Type == "episode" ? item.DisplaySubtitle : string.Join("  ·  ", _choice?.Badges() ?? []);
-        _state.Text = !_started ? "Loading…" : _paused ? "Paused" : _buffering ? "Buffering…" : "";
+        _state.Text = !_started ? "Loading…" : Paused ? "Paused" : _buffering ? "Buffering…" : "";
         var (pos, len) = (Position, Length);
         _now.Text = Ui.Time(pos);
         _left.Text = len > 0 ? $"{Ui.Time(len - pos)} left" : "";
         _ends.Text = len > 0 ? $"   ·   ends at {DateTime.Now.AddMilliseconds(len - pos):t}" : "";
-        if (_paused != _pauseDrawn) BuildButtons();
+        if (Paused != _pauseDrawn) BuildButtons();
         PlaceFill(len > 0 ? Math.Clamp((double)pos / len, 0, 1) * _track.ActualWidth : 0);
     }
 
@@ -1808,11 +1823,11 @@ public sealed partial class Playback
 
     private void BuildButtons()
     {
-        _pauseDrawn = _paused;
+        _pauseDrawn = Paused;
         _subtitled = SubtitleChoices().Count > 0;
         var chapters = _pictured && _item?.Chapter is { Count: > 1 } ? _item.Chapter : null;
         // In the same order as over the streaming services: play, subtitles, the rest of what is used most, and what is only looked up now and then.
-        List<PlayerButton> all = [new("play", _paused ? MenuIcons.Play : WidePause, () => _paused ? "Play" : "Pause", TogglePause, Main: true)];
+        List<PlayerButton> all = [new("play", Paused ? MenuIcons.Play : WidePause, () => Paused ? "Play" : "Pause", TogglePause, Main: true)];
         if (_subtitled) all.Add(new("subtitles", MenuIcons.Subtitles, () => SubtitleLabel, ToggleSubtitles, () => SubtitlesOn));
         if (_pictured) all.Add(new("sound", MenuIcons.Tracks, () => _subtitled ? "Audio and subtitles" : "Audio", OpenMenu));
         if (_next is { } next) all.Add(new("next", MenuIcons.Next, () => $"Next: {next.Title}", () => Jump(1)));

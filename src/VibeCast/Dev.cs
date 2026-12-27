@@ -635,6 +635,8 @@ internal static class Dev
             case "partyplay": Out($"partyplay: {await w.Link.Ask(c => c.Party(new(VibeCast.Core.PartyDo.Play, w.Together.Party!.Queue[0].Id))) ?? "done"}"); break; // The first of the queue, as if somebody else had put it on.
             case "smalljs": w.Web.InSmall(arg); break; // In the page whose film went into the corner.
             case "partynext": w.Together.StartNext(); break;
+            case "held": // held:PlayPause presses that just while the party holds the film for a moment, which nobody can see.
+                w.Playback.Put(true, null, true); w.Playback.OnNav(Enum.Parse<Nav>(arg)); break;
             case "partysay": await w.Link.Client!.Say(new(null, arg)); break; // Something for the party.
             case "trace": // trace:60000 writes down four times a second for so long where the film and the party are, while the script goes on.
                 _ = Trace(w, int.Parse(arg)); break;

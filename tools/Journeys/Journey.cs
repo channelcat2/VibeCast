@@ -152,7 +152,7 @@ internal sealed record Journey(string Name, params string[] Steps)
         .. Plugins(),
         // Two at once. The guest comes in when the film runs already, the host skips and pauses, and the host's own film is never moved by the party.
         new("party", Begin, "enter:CODE,Ana,cat,3", "expect:link~online=True me=Ana", "invite", @"expect:link~Bo\+", "party:invite,Bo", "expect:together~party=2", "partyfilm:20", "partynext", "playing", "trace:24000",
-            "expect:where~playing=True paused=False", "wait:1000", "popups:3", "expect:popups~open=True Fact .*Popup 1", "wait:500", "put:35", "wait:8000", "Select", "expect:where~paused=True", "wait:3000", "party:end", "wait:500", "quit")
+            "expect:where~playing=True paused=False", "wait:1000", "popups:3", "expect:popups~open=True Fact .*Popup 1", "wait:500", "put:35", "wait:8000", "held:Select", "expect:where~paused=True", "wait:3000", "party:end", "wait:500", "quit")
         {
             Guest = [Begin, "file:HOST/code.txt", "enter:HOST/code.txt,Bo,fox,1", "expect:link~online=True me=Bo", "expect:together~calls=1", "party:join", "expect:together~party=2", "expect:where~playing=True", "playing", "trace:24000", "expect:popups~open=True Fact .*Popup 1", "wait:12000", "quit"],
             Both = Together,

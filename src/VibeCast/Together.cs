@@ -1315,6 +1315,10 @@ public sealed partial class Together
 
     internal int Unread => _unread.GetValueOrDefault("");
     internal bool MayPause => Party is { Now.Item.App: not PartyItem.Game } p && p.MayPause(Me);
+    /// <summary>The player here stands still only so that everybody stays together, and nothing has said that the party waits.</summary>
+    internal bool HoldsBriefly => With && Party?.Now is { } on && (on.For is null ? !on.Paused : _waitsSince == 0 || _waitsSaid != _waitsSince && Environment.TickCount64 - _newAt >= 8000);
+    /// <summary>Somebody here pressed pause during that, so now everybody stands still until somebody goes on.</summary>
+    internal void PauseHeld(long at) { if (Party?.Now is { } on) { _told = true; Ask(new(PartyDo.Sync, on.Item.Id, At: at, On: true)); } }
     internal void TogglePause() { if (MayPause && Party?.Now is { } on) Ask(new(PartyDo.Sync, on.Item.Id, At: on.Where(_clock.At(Environment.TickCount64)), On: !on.Paused)); }
     /// <summary>Said once more, everybody goes to the party's place.</summary>
     private void SyncAll() { if (Party?.Now is { } on) { _told = true; Ask(new(PartyDo.Sync, on.Item.Id, At: on.Where(_clock.At(Environment.TickCount64)), On: on.Paused)); } }

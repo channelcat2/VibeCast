@@ -70,7 +70,9 @@ Console.WriteLine("\nWhat kept the page busy for longest, in ms. It cannot answe
 foreach (var s in results.SelectMany(r => r.Stalls.Select(s => (s.Ms, s.What, r.Journey.Name))).GroupBy(s => s.What).Select(g => (Most: g.MaxBy(s => s.Ms), Times: g.Count())).OrderByDescending(g => g.Most.Ms).Take(12))
     Console.WriteLine($"{s.Most.Ms,6}  {s.Times,3} times  {s.Most.What}, {s.Most.Name}");
 Console.WriteLine($"\n{results.Count - failed} of {results.Count} journeys went well, in {clock.Elapsed.TotalSeconds:0} s.{(failed > 0 ? $" Look at {folder}" : "")}");
-if (failed == 0 && Given("keep") is null) try { Directory.Delete(folder, true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // A browser may still be closing its files.
+var second = Directory.Exists(folder) ? Directory.GetDirectories(folder, "*-first") : [];
+if (failed == 0 && second.Length > 0) Console.WriteLine($"What the first try left behind is in {string.Join(", ", second)}");
+else if (failed == 0 && Given("keep") is null) try { Directory.Delete(folder, true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // A browser may still be closing its files.
 return failed > 0 ? 1 : 0;
 
 async Task<(List<string>, List<(int, string)>)> Go(Journey j)
