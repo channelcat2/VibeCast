@@ -39,7 +39,7 @@ A series opens on the next episode you have not seen. All episodes are in one li
 
 With many seasons, small arrows show that the line of seasons goes on. You can click them.
 
-The bar above the episodes is the season, with a piece for each episode. What you have watched is filled in, the episode you are on has an outline, and the line below the bar marks the highlighted episode. The words above it say the same, such as *Episode 5 of 12, 7 left after this*, and how much of the whole series you have watched. With a mouse, click a piece to go to that episode.
+The bar above the episodes is the season, with a piece for each episode. What you have watched is filled in, the episode you are on has an outline, and the line below the bar marks the highlighted episode. The words above it say the same, such as *Episode 5 of 12, 7 left after this*, and how much of the whole series you have watched. With a mouse, click a piece to go to that episode. Beside it stands how good your copies of that season are, such as *4K*, *Dolby Vision* and *Dolby Atmos*.
 
 ## During a film
 

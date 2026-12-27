@@ -45,12 +45,30 @@ public sealed record OwnCopies(string Words, bool All4K)
         return new($"Your copies: {Join(counts)}.", all4K);
     }
 
+    /// <summary>One season in a few words that stand beside each other, such as "4K", "Dolby Vision" and "Dolby Atmos", or "480p and 720p". Empty when Plex doesn't say.</summary>
+    /// <param name="asked">Those of <see cref="ToAsk"/> with all that the server knows.</param>
+    public static List<string> OfSeason(IEnumerable<PlexItem> episodes, IReadOnlyCollection<PlexItem> asked)
+    {
+        var all = episodes.ToList();
+        var lines = all.Select(e => e.Media is { Count: > 0 } m ? m.Max(Lines) : 0).Where(l => l > 0).Distinct().Order().ToList();
+        if (lines.Count == 0) return [];
+        var more = lines.Count == 1 && asked.FirstOrDefault(a => all.Any(e => e.RatingKey == a.RatingKey)) is { } known && MediaChoice.Best(known) is { } copy ? copy.Badges().Skip(1) : [];
+        return [Join(lines.Select(Name)), .. more];
+    }
+
+    /// <summary>What the button to the page about downloads says: what is on its way, or that there is a copy in 4K to get.</summary>
+    public static string Button(IReadOnlyList<DownloadOption>? options, DownloadProgress? progress) =>
+        progress is { Stage: "downloading" } ? "Downloading" : progress is { Stage: "searching" or "pending" or "importing" } ? progress.Short
+        : Upgrade(options) is not null ? "Upgrade to 4K" : "Downloads and quality";
+
+    public static DownloadOption? Upgrade(IReadOnlyList<DownloadOption>? options) => options?.FirstOrDefault(o => o.Label.Contains("Upgrade to 4K", StringComparison.OrdinalIgnoreCase));
+
     /// <summary>What the page says under the buttons of a title that is in Plex.</summary>
     /// <param name="from">What downloads, such as "Reelhound".</param>
     public static string Hint(OwnCopies? own, IReadOnlyList<DownloadOption> options, DownloadProgress? progress, string from)
     {
         if (progress is not null) return progress.Stage == "stalled" ? $"{from} keeps looking and downloads it as soon as there is one." : "";
-        if (options.Any(o => o.Label.Contains("Upgrade to 4K", StringComparison.Ordinal))) return "The better copy replaces the current one when its download finishes.";
+        if (Upgrade(options) is not null) return "The better copy replaces the current one when its download finishes.";
         if (options.Any(o => o.Label.Contains("4K", StringComparison.Ordinal))) return "";
         return own switch { null => options.Count > 0 ? "" : "No better version is available right now.", { All4K: true } => options.Count > 0 ? "" : "Already in 4K, so there is nothing to upgrade.", _ => $"{from} doesn't offer this in 4K." };
     }

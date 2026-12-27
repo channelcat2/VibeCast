@@ -161,6 +161,13 @@ public sealed class FoundScreen : Screen
         foreach (var t in new[] { _tagline, _meta, _summary, _people, _copies, _note, _whereNote }) t.MaxWidth = Math.Max(500, wide);
     }
 
+    /// <summary>What this Plex server knows, for when nothing else can be reached: its copies can still be described.</summary>
+    private static FoundTitle FromPlex(PlexItem i) => new()
+    {
+        Type = i.Type == "show" ? "tv" : "movie", Id = i.TmdbId ?? 0, Title = i.Title, Year = i.Year?.ToString() ?? "", Overview = i.Summary ?? "", Genres = [.. i.Genres.Take(3)], PlexKey = i.RatingKey,
+        State = "available", Minutes = i.Type == "movie" ? (int)(i.Duration / 60_000) : 0,
+    };
+
     private static FoundTitle FromCatalog(CatalogTitle c) => new()
     {
         Type = c.Type == "show" ? "tv" : "movie", Id = c.TmdbId ?? 0, Title = c.Title, Year = c.Year?.ToString(CultureInfo.InvariantCulture) ?? "",
@@ -279,7 +286,7 @@ public sealed class FoundScreen : Screen
             if (_plexKey is null || t.State == "partial") o.State = t.State;
             t = o;
         }
-        if ((t ?? _online ?? (_catalog is { } c ? FromCatalog(c) : null)) is { } shown) Paint(shown, t?.Options);
+        if ((t ?? _online ?? (_catalog is { } c ? FromCatalog(c) : _plexKey is not null && (_owned ?? _from) is { } own ? FromPlex(own) : null)) is { } shown) Paint(shown, t?.Options);
         else if (_note.Text.Length == 0) Say(_note, "Can't reach Plex's catalog online. Check the internet connection.");
     }
 
@@ -511,9 +518,13 @@ public sealed class FoundScreen : Screen
         GlideButton Button(string key, string label, string icon, Action act) => new(key, label, ink => MenuIcons.Draw(icon, 29, ink, 2.3), _colours.Ink, act);
         if (plexKey is not null) buttons.Add(new GlideButton("plex", t.Type == "tv" ? "Open in Plex" : "Watch in Plex", ink => ServiceMark.Of("plex")!.Draw(28, 28, ink), _colours.Ink, () => OpenInPlex(t, plexKey)));
         if (_catalog?.Trailer is { } clip) buttons.Add(new GlideButton("trailer" + clip.Id, "Trailer", ink => ServiceMark.Of("youtube")!.Draw(32, 28, ink), _colours.Ink, () => _shell.Watch(new WebPlace("youtube", clip.Id, $"{t.Title}: {clip.Name}", "", null, 0, 0, 0))));
+        // The quality is known without it, and what is better takes a plugin that is connected.
+        var source = _shell.Downloads is null && plexKey is not null && _own is not { All4K: true } ? _shell.Plugins.Downloads : null;
+        if (source is not null) buttons.Add(Button("connect", $"Connect {source.Name}", MenuIcons.Update, () => _shell.Open(source.Connect())));
         foreach (var o in options) buttons.Add(Button("option" + o.Id + o.Label, o.Label, MenuIcons.Update, () => Act(o)));
         if (_plexId is not null && _watchlisted is { } on) buttons.Add(Button("list" + on, on ? "Remove from watchlist" : "Add to watchlist", on ? MenuIcons.Check : MenuIcons.Plus, Watchlist));
         _buttons.Set(buttons);
+        if (ToUpgrade && !_chosen && OwnCopies.Upgrade(options) is { } better) { ToUpgrade = false; Dispatcher.InvokeAsync(() => { if (!_chosen && _buttons.Items.ToList().FindIndex(b => b.Key == "option" + better.Id + better.Label) is >= 0 and var at) _buttons.Focus(at); }, DispatcherPriority.Loaded); } // Once the row knows how wide it is.
         _buttonBox.Visibility = buttons.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         if (buttons.Count == 0 && _group == 0 && _where.Items.Count > 0) Into(1, false);
         else if (!_chosen && _group == 1 && buttons.Count > 0) Into(0, false); // The first buttons came after the services.
@@ -521,7 +532,7 @@ public sealed class FoundScreen : Screen
         if (t.Progress is { Stage: not ("searching" or "pending") }) _said = null; // What came of it is there to see.
         if (!_asking)
             Say(_note, _said is not null ? _said : _shell.Downloads is { } from && (t.State is "available" or "partial" || plexKey is not null && t.Options is not null) ? OwnCopies.Hint(_own, options, t.Progress, from.Name)
-                : options.Count > 0 ? "" : _shell.Downloads is null ? plexKey is null ? _shell.Plugins.Downloads is { } source ? $"Connect {source.Name} under Settings > Plugins > {source.Name} to download it." : "To download it, add a plugin for that under Settings > Plugins." : ""
+                : options.Count > 0 ? "" : source is not null ? $"Connect {source.Name} to look for better copies, such as in 4K." : _shell.Downloads is null ? plexKey is null ? _shell.Plugins.Downloads is { } plugin ? $"Connect {plugin.Name} under Settings > Plugins > {plugin.Name} to download it." : "To download it, add a plugin for that under Settings > Plugins." : ""
                 : _id == 0 ? "" : _note.Text);
         // With such a plugin, follows a download closely, and anything else now and then. Plex's catalog is only asked once.
         if (_shell.Downloads is null || t.Options is null) return;
@@ -529,6 +540,8 @@ public sealed class FoundScreen : Screen
         _timer.Start();
     }
     private string? _sign;
+    /// <summary>The focus goes to the upgrade to 4K as soon as that is known.</summary>
+    internal bool ToUpgrade { private get; set; }
 
     // ---- The copies that are in Plex ----
 

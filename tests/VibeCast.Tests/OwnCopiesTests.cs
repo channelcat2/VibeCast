@@ -34,6 +34,27 @@ public class OwnCopiesTests
     }
 
     [Fact]
+    public void ASeasonHasItsQualityInAFewWords()
+    {
+        List<PlexItem> old = [.. Enumerable.Range(1, 3).Select(e => Episode(1, e, Media(e < 3 ? "480" : "720")))], fine = [.. Enumerable.Range(1, 3).Select(e => Episode(2, e, Media("4k", 6, "smpte2084", true, true)))];
+        var asked = OwnCopies.ToAsk([.. old, .. fine]);
+        Assert.Equal(["480p and 720p"], OwnCopies.OfSeason(old, asked));
+        Assert.Equal(["4K", "Dolby Vision", "Dolby Atmos"], OwnCopies.OfSeason(fine, asked));
+        Assert.Equal(["4K"], OwnCopies.OfSeason(fine, [])); // As long as the server was not asked about it.
+        Assert.Empty(OwnCopies.OfSeason([new() { Type = "episode" }], []));
+    }
+
+    [Fact]
+    public void TheButtonSaysWhatThereIsToGet()
+    {
+        Assert.Equal("Downloads and quality", OwnCopies.Button(null, null));
+        Assert.Equal("Downloads and quality", OwnCopies.Button([new("upgrade", "Upgrade to 1080p")], null));
+        Assert.Equal("Upgrade to 4K", OwnCopies.Button([new("tv-4k", "Upgrade to 4K"), new("upgrade", "Upgrade to 1080p")], null));
+        Assert.Equal("Looking for a copy", OwnCopies.Button([new("tv-4k", "Upgrade to 4K")], new() { Stage = "searching" }));
+        Assert.Equal("Downloading", OwnCopies.Button([], new() { Stage = "downloading", Percent = 0.4 }));
+    }
+
+    [Fact]
     public void SeasonsOfTheSameQualityAreSaidOnce()
     {
         Assert.Equal(new("Your copies are in 4K with stereo sound.", true), Series([.. Enumerable.Range(1, 5).Select(s => Episode(s, 1, Media("4k")))]));

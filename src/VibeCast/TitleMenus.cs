@@ -98,13 +98,15 @@ public static class TitleMenus
     }
 
     /// <summary>Everything there is to read about a title.</summary>
-    public static StackPanel About(IShell shell, PlexItem i, double width)
+    /// <param name="copies">How good the copies of a series are. A film says that of its file.</param>
+    public static StackPanel About(IShell shell, PlexItem i, double width, string copies = "")
     {
         var meta = Ui.Label("", 21, Ui.Dim, maxWidth: width).Margin(0, 8, 0, 0);
         Showcase.Say(meta, i, shell);
         var s = Ui.Stack(Ui.Label(i.Type == "episode" ? i.Title : i.DisplayTitle, 40, bold: true, maxWidth: width), meta);
         if (!string.IsNullOrEmpty(i.Tagline)) s.Children.Add(Ui.Label(i.Tagline, 23, Ui.Accent, maxWidth: width).Margin(0, 20, 0, 0));
         s.Children.Add(Ui.Label(i.Summary is { Length: > 0 } t ? t : "Plex has no description for this title.", 24, maxWidth: width).Margin(0, 20, 0, 0));
+        Line("Quality", copies);
         Line("Directed by", string.Join(", ", i.Director?.Select(d => d.Tag) ?? []));
         Line("With", string.Join("\n", i.Role?.Take(12).Select(r => string.IsNullOrEmpty(r.Role) ? r.Tag : $"{r.Tag} as {r.Role}") ?? []));
         if (MediaChoice.Best(i) is { } c)
@@ -137,13 +139,13 @@ public sealed class AboutScreen : Screen
 {
     private readonly ScrollViewer _text;
 
-    public AboutScreen(IShell shell, PlexItem item)
+    public AboutScreen(IShell shell, PlexItem item, string copies = "")
     {
         var back = new Showcase(shell, 0, false);
         Children.Add(back);
         Children.Add(_text = new ScrollViewer
         {
-            Content = TitleMenus.About(shell, item, 1100).Margin(70, 70, 70, 70), VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, Focusable = false,
+            Content = TitleMenus.About(shell, item, 1100, copies).Margin(70, 70, 70, 70), VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, Focusable = false,
         });
         Loaded += (_, _) => back.Show(item, null);
     }

@@ -11,7 +11,7 @@ namespace VibeCast;
 public sealed class SeasonStrip : Grid
 {
     private readonly TextBlock _head = Ui.Label("", 24, bold: true), _rest = Ui.Label("", 22, Showcase.Soft).Margin(18, 0, 0, 0), _all = Ui.Label("", 20, Ui.Dim);
-    private readonly StackPanel _words;
+    private readonly StackPanel _words, _copies = new() { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(26, 0, 0, 0) };
     private readonly Pieces _bar = new();
     private int? _season;
 
@@ -21,7 +21,7 @@ public sealed class SeasonStrip : Grid
     public SeasonStrip()
     {
         (Height, VerticalAlignment, Opacity) = (66, VerticalAlignment.Top, 0);
-        _words = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Top, Children = { _head, _rest } };
+        _words = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Top, Children = { _head, _rest, _copies } };
         (_rest.VerticalAlignment, _head.VerticalAlignment) = (VerticalAlignment.Bottom, VerticalAlignment.Bottom);
         (_all.HorizontalAlignment, _all.VerticalAlignment) = (HorizontalAlignment.Right, VerticalAlignment.Top);
         _all.Margin(0, 4, 0, 0);
@@ -46,11 +46,22 @@ public sealed class SeasonStrip : Grid
         _bar.Show(episodes.Select(e => e.ViewOffset > 0 ? Math.Max(0.08, e.Progress) : e.IsWatched ? 1.0 : 0).ToArray(), p.Current, other, first ? 320 : 0);
     }
 
+    /// <summary>How good the copies of the season are, see <see cref="OwnCopies.OfSeason"/>.</summary>
+    public void Quality(IReadOnlyList<string> copies)
+    {
+        if (_quality.SequenceEqual(copies)) return;
+        _quality = copies;
+        _copies.Children.Clear();
+        foreach (var c in copies) _copies.Children.Add(Ui.Badge(c, 17));
+        Ui.Animate(_copies, OpacityProperty, 1, 260, 0);
+    }
+    private IReadOnlyList<string> _quality = [];
+
     /// <summary>The episode in focus, or null while something else has it.</summary>
     public void Point(int? at) => _bar.Point(at);
 
     /// <summary>For checks.</summary>
-    internal string Describe() => $"{_head.Text} | {_rest.Text} | {_all.Text}";
+    internal string Describe() => $"{_head.Text} | {_rest.Text} | {string.Join(", ", _quality)} | {_all.Text}";
 
     /// <summary>Drawn once. Only a clip and the marker move, so nothing is laid out or drawn again meanwhile.</summary>
     private sealed class Pieces : FrameworkElement

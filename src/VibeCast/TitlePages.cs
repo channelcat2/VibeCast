@@ -108,6 +108,30 @@ public abstract class TitleScreen : BoardScreen
     }
 
     protected abstract void BuildRows();
+    protected abstract void BuildButtons();
+
+    // ---- Better copies ----
+
+    private FoundTitle? _better;
+
+    /// <summary>The way to the page that says how good the copies are, and gets better ones. It says so itself when there is one in 4K to get.</summary>
+    protected void AddQuality()
+    {
+        if (Shell.Plugins.Downloads is null || Title is not { TmdbId: not null } t) return;
+        Buttons.Add(OwnCopies.Button(_better?.Options, _better?.Progress), () => Discover.OpenFor(Shell, t, OwnCopies.Upgrade(_better?.Options) is not null), 22).Icon(MenuIcons.Update);
+    }
+
+    /// <summary>Asks the plugin that downloads what it can get for this title.</summary>
+    protected async void LookForBetter()
+    {
+        if (Shell.Downloads is not { } d || Title is not { TmdbId: { } id } t) return;
+        FoundTitle now;
+        try { now = await d.TitleAsync(t.Type == "show" ? "tv" : "movie", id); }
+        catch (Exception e) when (Errors.IsNetwork(e)) { return; } // The page behind the button says what is wrong.
+        var before = OwnCopies.Button(_better?.Options, _better?.Progress);
+        _better = now;
+        if (before != OwnCopies.Button(now.Options, now.Progress)) BuildButtons(); // In the same place, so the focus stays where it is.
+    }
 
     // From a button, a film comes out of the artwork behind the page. When it is closed it goes to where previews play, and the page comes down over it.
     public override (Rect Area, ImageSource? Image)? Picture => Board.Active ? base.Picture : Showcase.Art;
@@ -198,6 +222,7 @@ public sealed class MovieScreen : TitleScreen
             _item = full;
             Paint(true);
             BuildRows();
+            LookForBetter();
         }
         catch (Exception e) when (Errors.IsNetwork(e)) { Note = "Can't reach the server."; }
     }
@@ -229,7 +254,7 @@ public sealed class MovieScreen : TitleScreen
     /// <summary>A similar title was marked as watched, or the like.</summary>
     protected override void Changed() => LoadRelated(true);
 
-    private void BuildButtons()
+    protected override void BuildButtons()
     {
         var index = Buttons.Index;
         Buttons.Clear();
@@ -244,10 +269,10 @@ public sealed class MovieScreen : TitleScreen
             if (c.Subtitles.Count > 0) Buttons.Add(TitleMenus.Short(c.CurrentSubtitle?.Label ?? "Subtitles off"), () => TitleMenus.Subtitles(Shell, _item, null, BuildButtons), 22).Icon(MenuIcons.Subtitles);
             if (c.Audio.Count > 1) Buttons.Add(TitleMenus.Short(c.CurrentAudio?.Label), () => TitleMenus.Audio(Shell, _item, null, BuildButtons), 22).Icon(MenuIcons.Sound);
         }
+        AddQuality();
         AddTrailer();
         Buttons.Add(_item.ViewCount > 0 ? "Watched" : "Mark as watched", ToggleWatched, 22).Icon(_item.ViewCount > 0 ? MenuIcons.Check : MenuIcons.Plus);
         Buttons.Add("About", () => Shell.Open(new AboutScreen(Shell, _item)), 22).Icon(MenuIcons.About);
-        if (Shell.Downloads is not null && _item.TmdbId is not null) Buttons.Add("Downloads and quality", () => Discover.OpenFor(Shell, _item), 22).Icon(MenuIcons.Update);
         Glass(Buttons);
         Buttons.Focus(index);
     }
@@ -415,12 +440,30 @@ public sealed class ShowScreen : TitleScreen
             _ready.TrySetResult();
             Status.Text = _episodes.Count == 0 ? "No episodes." : "";
             LoadRelated();
+            LookForBetter();
+            LookCloser();
         }
         catch (Exception e) when (Errors.IsNetwork(e))
         {
             _ready.TrySetResult();
             if (!_built) Status.Text = InHand.Say("Can't reach the server. Press Back and try again.");
         }
+    }
+
+    private List<PlexItem> _asked = [];
+
+    /// <summary>The list of episodes tells how many lines they have. HDR and the sound are only known of an episode that is asked for by itself.</summary>
+    private async void LookCloser()
+    {
+        var of = _episodes;
+        var asked = await Task.WhenAll(OwnCopies.ToAsk(of).Select(async e =>
+        {
+            try { return await Shell.Server.GetItemAsync(e.RatingKey); }
+            catch (Exception x) when (Errors.IsNetwork(x)) { return null; }
+        }));
+        if (of != _episodes) return; // Read again meanwhile.
+        _asked = [.. asked.OfType<PlexItem>()];
+        ShowStrip();
     }
 
     private List<BoardRow> Rows() => [new(null, TileShape.Landscape, _episodes.Count, i => _episodes[i]) { Peek = 96 }, .. Extras()];
@@ -444,6 +487,7 @@ public sealed class ShowScreen : TitleScreen
         _stripOf = Math.Max(0, _seasons.FindLastIndex(s => Board.Column >= s.First));
         var season = _seasons[_stripOf];
         _strip.Show(season.Number, _episodes.GetRange(season.First, season.Count), season.Progress, _episodes.Count(e => e.IsWatched), _episodes.Count);
+        _strip.Quality(OwnCopies.OfSeason(_episodes.GetRange(season.First, season.Count), _asked));
         _strip.Point(Buttons.Active || _tabs.Active ? null : Board.Column - season.First);
     }
 
@@ -456,7 +500,7 @@ public sealed class ShowScreen : TitleScreen
     }
 
 #if DEBUG
-    internal string Ways => $"seasons: more before {_tabsBefore.Shows}, more after {_tabsAfter.Shows}";
+    internal string Ways => $"{_strip.Describe()}; buttons {string.Join(", ", Buttons.Children.OfType<Chip>().Select(c => c.Label))}; seasons: more before {_tabsBefore.Shows}, more after {_tabsAfter.Shows}";
 #endif
 
     private void BuildTabs()
@@ -472,16 +516,16 @@ public sealed class ShowScreen : TitleScreen
     private void ToSeason(Season s) => Board.Select(0, Place(s));
     private static int Place(Season s) => s.First + Math.Max(0, s.Progress.Current);
 
-    private void BuildButtons()
+    protected override void BuildButtons()
     {
         var index = Buttons.Index;
         Buttons.Clear();
         if (_next is { } n) Buttons.Add($"{(n.ViewOffset > 0 ? "Resume" : "Play")} S{n.ParentIndex} · E{n.Index}", () => Play(n), 22).Icon(MenuIcons.Play);
         if (_show is { } show)
         {
+            AddQuality();
             AddTrailer();
-            Buttons.Add("About the series", () => Shell.Open(new AboutScreen(Shell, show)), 22).Icon(MenuIcons.About);
-            if (Shell.Downloads is not null && show.TmdbId is not null) Buttons.Add("Downloads and quality", () => Discover.OpenFor(Shell, show), 22).Icon(MenuIcons.Update);
+            Buttons.Add("About the series", () => Shell.Open(new AboutScreen(Shell, show, OwnCopies.OfSeries(_episodes, _asked)?.Words ?? "")), 22).Icon(MenuIcons.About);
             Buttons.Add(show.IsWatched ? "Mark all as unwatched" : "Mark all as watched", async () =>
             {
                 try { await Shell.Server.SetWatchedAsync(show, !show.IsWatched); }

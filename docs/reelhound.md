@@ -9,9 +9,9 @@ It adds rows to the home page with what is downloading and what came into Plex l
 
 ## Quality and upgrades
 
-**Downloads and quality** on the page of a film or series in Plex says how good your copies are, for a series season by season, such as "Season 1 is in 480p and 720p. Season 2 is in 4K with Dolby Vision and Dolby Atmos."
+The page of a film or series in Plex shows how good your copies are, for a series beside the season you picked. **Downloads and quality** says it for all seasons, such as "Season 1 is in 480p and 720p. Season 2 is in 4K with Dolby Vision and Dolby Atmos."
 
-**Upgrade to 4K** looks for a better copy. The page then shows how far it is, and says so when no copy was found yet. The new copy replaces the old one. What is offered depends on your Reelhound: upgrading a series to 4K needs a version that can do that. Otherwise the page says that Reelhound doesn't offer it.
+When there can be a better copy, the button says **Upgrade to 4K** instead. Choose it there, and Reelhound looks for one. The page then shows how far it is, and says so when no copy was found yet. The new copy replaces the old one. What is offered depends on your Reelhound: upgrading a series to 4K needs a version that can do that. Otherwise the page says that Reelhound doesn't offer it.
 
 ## Connect it
 

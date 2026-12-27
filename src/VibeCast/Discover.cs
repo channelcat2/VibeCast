@@ -18,9 +18,10 @@ public static class Discover
     }
 
     /// <summary>For a title of Plex: what can still be fetched for it, such as a better copy or missing episodes.</summary>
-    public static void OpenFor(IShell shell, PlexItem plex)
+    /// <param name="upgrade">Its upgrade to 4K has the focus.</param>
+    public static void OpenFor(IShell shell, PlexItem plex, bool upgrade = false)
     {
-        if (plex.TmdbId is { } id) shell.Open(new FoundScreen(shell, plex.Type == "show" ? "tv" : "movie", id, null, plex, false));
+        if (plex.TmdbId is { } id) shell.Open(new FoundScreen(shell, plex.Type == "show" ? "tv" : "movie", id, null, plex, false) { ToUpgrade = upgrade });
     }
 
     /// <summary>The way to connect the plugin that downloads, as one more title in the rows of Discover.</summary>
