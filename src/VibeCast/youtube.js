@@ -404,7 +404,8 @@
   const stuck = () => busy && !hurry;
   let open = false, busy = false, mouse = false, home = null, kept = null, mine = null;
   const row = () => rows[at], item = () => row()?.items[row().index];
-  const moved = e => e.isTrusted && !stuck() && (e.movementX || e.movementY);
+  const wheel = vibecastWheel(), pointing = vibecastPointing();
+  const moved = e => e.isTrusted && !stuck() && (e.movementX || e.movementY) && pointing.at(e);
 
   function addRow(name, load) {
     const r = { load, items: [], cards: [], index: 0, offset: 0, y: 0, track: el('div', 'track'), state: 'new', name, list: rows };
@@ -1416,7 +1417,7 @@
   }, true);
   for (const what of ['keyup', 'keypress']) addEventListener(what, e => { if (open) e.stopImmediatePropagation(); }, true);
 
-  let idle, wheeled = 0;
+  let idle;
   host.addEventListener('pointermove', e => {
     if (!moved(e)) return;
     all.classList.remove('still');
@@ -1427,13 +1428,15 @@
   input.onpointerdown = () => { zone = 'input'; paint(true); };
   host.addEventListener('wheel', e => {
     e.preventDefault();
-    if (performance.now() - wheeled < 160 || stuck()) return;
+    if (stuck()) return;
+    pointing.turned(e);
+    const { by, across } = wheel(e);
+    if (!by) return;
     hurry?.();
-    wheeled = performance.now();
+    all.classList.remove('still');
     zone = 'rows';
-    const by = e.deltaY || e.deltaX;
-    if (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) { const r = row(); if (r) r.index = Math.max(0, Math.min(r.items.length - 1, r.index + Math.sign(by))); }
-    else at = Math.max(0, Math.min(rows.length - 1, at + Math.sign(by)));
+    if (across) { const r = row(); if (r) r.index = Math.max(0, Math.min(r.items.length - 1, r.index + by)); }
+    else at = Math.max(0, Math.min(rows.length - 1, at + by));
     paint();
   }, { passive: false });
 

@@ -257,7 +257,8 @@ function vibecastScreen(service) {
   // Why the site's own page is in sight on the first page: 'asks', when it has a question first, or 'empty', when nothing could be loaded here.
   let site = '';
   const row = () => rows[at], item = () => row()?.items[row().index];
-  const moved = e => e.isTrusted && !busy && (e.movementX || e.movementY);
+  const wheel = vibecastWheel(), pointing = vibecastPointing();
+  const moved = e => e.isTrusted && !busy && (e.movementX || e.movementY) && pointing.at(e);
   const place = () => ({ screen, arg, at, arrived, key: row()?.key, places: Object.fromEntries(rows.filter(r => r.index || r.want).map(r => [r.key, r.index || r.want])) });
   const keep = more => { saved = { trail, now: place(), ...more }; try { sessionStorage.setItem(store, JSON.stringify(saved)); } catch { /* Only the way back is lost. */ } };
 
@@ -1683,7 +1684,7 @@ function vibecastScreen(service) {
   for (const what of ['keyup', 'keypress']) addEventListener(what, e => { if (!isOver()) return; e.stopImmediatePropagation(); if (what === 'keyup' && e.key === 'Enter' && holding.on) { holding.stop(); key('Enter'); } }, true);
 
   addEventListener('resize', () => { if (open && zone === 'rail') paint(mouse); }); // The lines are around the middle of the screen.
-  let idle, wheeled = 0;
+  let idle;
   host.addEventListener('pointermove', e => {
     if (!moved(e)) return;
     all.classList.remove('still');
@@ -1694,16 +1695,17 @@ function vibecastScreen(service) {
   input.onpointerdown = () => { zone = 'input'; paint(true); };
   host.addEventListener('wheel', e => {
     e.preventDefault();
-    if (performance.now() - wheeled < 160 || busy) return;
-    wheeled = performance.now();
+    if (busy) return;
+    pointing.turned(e);
+    const { by, across } = wheel(e);
+    if (!by) return;
+    all.classList.remove('still');
     arrived = false;
     zone = 'rows';
-    const by = e.deltaY || e.deltaX;
     if (S.list && row()) {
-      const across = e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY);
-      if (!across || by > 0 || at > 0) alongList('Arrow' + (across ? by < 0 ? 'Left' : 'Right' : by < 0 ? 'Up' : 'Down'), row());
-    } else if (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) { const r = row(); if (r) r.index = clamp(r.index + Math.sign(by), 0, Math.max(0, r.items.length - 1)); }
-    else at = clamp(at + Math.sign(by), 0, Math.max(0, rows.length - 1));
+      for (let i = Math.abs(by); i > 0; i--) if (!across || by > 0 || at > 0) alongList('Arrow' + (across ? by < 0 ? 'Left' : 'Right' : by < 0 ? 'Up' : 'Down'), row());
+    } else if (across) { const r = row(); if (r) r.index = clamp(r.index + by, 0, Math.max(0, r.items.length - 1)); }
+    else at = clamp(at + by, 0, Math.max(0, rows.length - 1));
     paint();
   }, { passive: false });
 

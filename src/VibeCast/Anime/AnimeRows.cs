@@ -127,9 +127,10 @@ internal sealed class AnimeRows : Canvas
     }
 
     /// <summary>The wheel of a mouse.</summary>
-    public void Wheel(int delta)
+    public void Wheel(Nav way)
     {
         _touched = true;
-        Go(Math.Clamp(Index - Math.Sign(delta), 0, Math.Max(0, _lines.Count - 1)));
+        if (way is Nav.Left or Nav.Right) Row?.OnNav(way);
+        else Go(Math.Clamp(Index + (way == Nav.Up ? -1 : 1), 0, Math.Max(0, _lines.Count - 1)));
     }
 }

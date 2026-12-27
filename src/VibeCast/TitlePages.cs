@@ -35,8 +35,9 @@ public abstract class TitleScreen : BoardScreen
         Children.Add(_buttonBox = Line(Buttons, buttonsTop));
         Buttons.Clicked += () => FocusRow(Buttons);
         Board.Clicked += () => FocusRow(null);
-        Board.WheeledOut += () => OnNav(Nav.Up);
     }
+
+    private protected override void WheelOut() => OnNav(Nav.Up);
 
     /// <summary>A line of buttons that scrolls along when there are more than fit.</summary>
     protected static ScrollViewer Line(ChipRow row, double top) => new()

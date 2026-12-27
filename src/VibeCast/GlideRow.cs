@@ -141,7 +141,7 @@ internal sealed class GlideRow : Panel
 
     private void Listen(GlideItem item)
     {
-        item.MouseMove += (_, _) => { if (!Pointer.Hidden && (_items.IndexOf(item) != Index || !_active)) { Pointed?.Invoke(); Focus(_items.IndexOf(item)); } };
+        item.MouseMove += (_, _) => { if (Pointer.Chooses && (_items.IndexOf(item) != Index || !_active)) { Pointed?.Invoke(); Focus(_items.IndexOf(item)); } };
         item.MouseLeftButtonUp += (_, e) =>
         {
             e.Handled = true;

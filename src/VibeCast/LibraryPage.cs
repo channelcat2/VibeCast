@@ -40,7 +40,6 @@ public sealed class LibraryScreen : BoardScreen
         _choices.Clicked += () => { shell.FocusContent(); FocusChoices(true); };
         _rail.Chosen += c => { shell.FocusContent(); FocusChoices(false); OnLetter(c); };
         Board.Clicked += () => FocusChoices(false);
-        Board.WheeledOut += () => { };
         Board.Activated += item => Details.Open(shell, item);
         Board.SizeChanged += (_, _) => Build();
         BuildChoices();

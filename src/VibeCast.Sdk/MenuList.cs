@@ -1,4 +1,5 @@
 using System.Windows;
+using VibeCast.Core;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -165,7 +166,39 @@ public sealed class MenuList : Canvas
         };
         PreviewMouseLeftButtonUp += (_, e) => { e.Handled = _carried; (_grabbed, _carried) = (null, false); };
         MouseLeave += (_, _) => (_grabbed, _carried) = (null, false);
-        MouseWheel += (_, e) => { e.Handled = true; OnNav(e.Delta > 0 ? Nav.Up : Nav.Down); };
+        MouseWheel += (_, e) => { e.Handled = true; Wheel(e.Delta, e.GetPosition(this)); };
+    }
+
+    private readonly WheelSteps _turns = new();
+    private long _wheeled = -10_000; // When the wheel last moved the list.
+    private double View => double.IsNaN(Height) ? ActualHeight : Height;
+    private double Furthest => Math.Max(0, ContentHeight - View);
+    /// <summary>There is more than fits.</summary>
+    internal bool Scrolls => Furthest >= 1;
+
+    /// <summary>The wheel moves the lines under the pointer, and the highlight goes to the one that comes to lie there. In a list that fits it goes from line to line.</summary>
+    private void Wheel(int delta, Point at)
+    {
+        if (_grabbed is not null || _rows.Count == 0) return;
+        if (!FollowsPointer || !Scrolls)
+        {
+            for (var steps = _turns.Turn(delta, Environment.TickCount64); steps != 0; steps -= Math.Sign(steps)) OnNav(steps > 0 ? Nav.Up : Nav.Down);
+            return;
+        }
+        Pointed?.Invoke();
+        _wheeled = Environment.TickCount64;
+        var to = Math.Clamp(_scrolled - delta / (double)WheelSteps.Notch * 2 * (_rowHeight + Gap), 0, Furthest);
+        if (to == _scrolled) return;
+        _scrolled = to;
+        Glide(_scroll, -to, true, 220);
+        var over = new Rect(0, 0, ActualWidth, View).Contains(at) ? _rows.FindIndex(r => at.Y + to < r.Top + r.Box.Height + Gap) : -1;
+        if (over < 0)
+        {
+            // The pointer is beside it, so the highlight only stays in view.
+            var (first, last) = (_rows.FindIndex(r => r.Top >= to), _rows.FindLastIndex(r => r.Top + r.Box.Height <= to + View));
+            over = Math.Clamp(Index, Math.Max(0, first), Math.Max(Math.Max(0, first), last));
+        }
+        if (over != Index) Focus(over, scroll: false);
     }
 
     private Row? _grabbed;
@@ -223,7 +256,7 @@ public sealed class MenuList : Canvas
             {
                 row.Box.MouseMove += (_, _) =>
                 {
-                    if (!FollowsPointer) return;
+                    if (!FollowsPointer || Environment.TickCount64 - _wheeled < 300) return; // The lines are still on their way.
                     Pointed?.Invoke();
                     if (_rows.IndexOf(row) is var i && i >= 0 && i != Index) Focus(i, scroll: false);
                 };
@@ -277,8 +310,12 @@ public sealed class MenuList : Canvas
         };
         row.Box.MouseWheel += (_, e) =>
         {
+            // In a long list it is for scrolling, also when a slider comes by. Only with the pointer on the slider itself it is for that.
+            if (Scrolls && (Environment.TickCount64 - _wheeled < 1000 || !row.OnSlider(e))) return;
             e.Handled = true;
-            row.Item.Adjust?.Invoke(Math.Sign(e.Delta));
+            var steps = _turns.Turn(e.Delta, Environment.TickCount64);
+            if (steps == 0) return;
+            row.Item.Adjust?.Invoke(Math.Sign(steps));
             Refresh();
         };
     }
@@ -326,7 +363,7 @@ public sealed class MenuList : Canvas
     /// <summary>Keeps the highlight in view, with the line after it.</summary>
     private void Follow(bool moving)
     {
-        var view = double.IsNaN(Height) ? ActualHeight : Height;
+        var view = View;
         if (view <= 0 || Index >= _rows.Count) return;
         var (top, bottom) = (_rows[Index].Top, _rows[Index].Top + _rowHeight);
         var room = Math.Min(_rowHeight, Math.Max(0, (view - _rowHeight) / 2));

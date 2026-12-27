@@ -157,7 +157,15 @@ if (window === window.top && /(^|\.)instagram\.com$/.test(location.hostname)) {
     const box = a.getBoundingClientRect();
     if (!ask(r, { x: box.x + box.width / 2, y: box.y + box.height / 2 }, open)) open();
   }, true);
-  addEventListener('wheel', e => { if (!on() || !list || e.composedPath().some(p => p.localName === 'vibecast-watch')) return; e.preventDefault(); if (Math.abs(e.deltaY) > 3 && performance.now() - flipped > 420) flip(Math.sign(e.deltaY), shown); }, { capture: true, passive: false });
+  let rolled = -1e9;
+  addEventListener('wheel', e => {
+    if (!on() || !list || e.composedPath().some(p => p.localName === 'vibecast-watch')) return;
+    e.preventDefault();
+    // A touchpad goes on for a while after a swipe. That is still the same one, and goes one reel further.
+    const goesOn = performance.now() - rolled < 150 && Math.abs(vibecastTurned(e)) < 120;
+    rolled = performance.now();
+    if (!goesOn && Math.abs(e.deltaY) > 3 && performance.now() - flipped > 420) flip(Math.sign(e.deltaY), shown);
+  }, { capture: true, passive: false });
 
   // ---- The heart, and the way to the rest of Instagram ----
 

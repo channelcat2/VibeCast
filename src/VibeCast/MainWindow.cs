@@ -2157,6 +2157,19 @@ public sealed partial class MainWindow : Window, IShell
         FollowTab();
     }
 
+    private readonly PageWheel _pageWheel = new();
+    /// <summary>The page that the wheel is for. None while something lies over it.</summary>
+    private Screen? Wheels => PagesVisible && _stack.Count > 0 && !_web.Active && !(_opening.Arriving || Voice.IsOpen || _escape.IsOpen || Trying.IsOpen || Over.IsOpen || _changes.IsOpen || _whoPage.IsOpen || _keyboard.IsOpen)
+        && _welcome is not { IsOpen: true } ? _stack.Peek() : null;
+
+    protected override void OnPreviewMouseWheel(MouseWheelEventArgs e)
+    {
+        base.OnPreviewMouseWheel(e);
+        if (Wheels is not { } page || (e.OriginalSource is DependencyObject over && (over == _barBox || _barBox.IsAncestorOf(over)))) return;
+        _lastInput = Environment.TickCount64;
+        _pageWheel.Turn(page, e);
+    }
+
     private void OnBarWheel(object sender, MouseWheelEventArgs e)
     {
         e.Handled = true;
@@ -4018,6 +4031,7 @@ public sealed partial class MainWindow : Window, IShell
 #endif
         if (msg == 0x112 && ((int)w & 0xFFF0) == 0xF060) { handled = true; Vanish("Close of the window"); return 0; } // Its cross, the taskbar, or Alt+F4 that a page had no use for.
         if (msg == 0x20E && HomeInFront) { Pointer.Show(); _home.Wheel((short)(w >> 16), true); handled = true; return 0; } // A wheel that is tilted, which WPF doesn't tell.
+        if (msg == 0x20E && Wheels is IWheeled wide) { Pointer.Show(); _pageWheel.Across(wide, (short)(w >> 16), false); handled = true; return 0; }
         if (msg == 0x7E) Dispatcher.BeginInvoke(() => { if (Fullscreen) ApplyMode(true); }); // The display changed size, for example after a refresh rate switch.
         // A device came or went, or the PC woke up: the CEC adapter may have too.
         if (msg == 0xFF) { _remotes.OnInput(l); return 0; }

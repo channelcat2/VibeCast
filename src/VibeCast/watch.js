@@ -1503,12 +1503,15 @@
     }
     paintEnd();
   }
+  const endWheel = vibecastWheel();
   end.addEventListener('wheel', e => {
     e.preventDefault();
     if (leaves) return;
     stopSoon();
+    const { by, across } = endWheel(e);
+    if (!by || across) return;
     const was = endRow;
-    endRow = clamp(endRow + Math.sign(e.deltaY), 0, Math.max(0, Math.ceil(nexts.length / perRow) - 2));
+    endRow = clamp(endRow + by, 0, Math.max(0, Math.ceil(nexts.length / perRow) - 2));
     if (was !== endRow) { zone = 'grid'; choice = Math.min(nexts.length - 1, endRow * perRow + choice % perRow); paintEnd(false); }
   }, { passive: false });
 

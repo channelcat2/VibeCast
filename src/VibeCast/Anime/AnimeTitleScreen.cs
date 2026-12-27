@@ -6,7 +6,7 @@ using VibeCast.Core;
 namespace VibeCast;
 
 /// <summary>One anime: where to watch it, what else there is about it, and what its fans also like.</summary>
-internal sealed class AnimeTitleScreen : Screen
+internal sealed class AnimeTitleScreen : Screen, IWheeled
 {
     private readonly MainWindow _window;
     private readonly AnimeLists _lists;
@@ -18,7 +18,6 @@ internal sealed class AnimeTitleScreen : Screen
     private CatalogTitle? _catalog;
     private PlexItem? _own;
     private bool _looked, _closed;
-    private int _wheel;
 
     public AnimeTitleScreen(MainWindow window, AnimeLists lists, AnimeTaste taste, AnimeTitle title)
     {
@@ -139,14 +138,7 @@ internal sealed class AnimeTitleScreen : Screen
     internal override FrameworkElement? Pressed => _rows.Current;
 
     protected override void OnMouseMove(MouseEventArgs e) { base.OnMouseMove(e); if (!Pointer.Hidden) _stage.Awake(); }
-    protected override void OnMouseWheel(MouseWheelEventArgs e)
-    {
-        base.OnMouseWheel(e);
-        e.Handled = true;
-        if (Math.Abs(_wheel += e.Delta) < 120) return;
-        _wheel = 0;
-        _rows.Wheel(e.Delta);
-    }
+    void IWheeled.Wheel(Nav way) { _stage.Awake(); _rows.Wheel(way); }
 
     internal Browsing Looks() => new(DiscoverScreen.AppId) { Name = "Discover", Title = _title.Name, Detail = "Anime", Picture = _title.Cover };
     internal string Describe() => $"anime title: at {_rows.Id} {_rows.Row?.Index}/{_rows.Row?.Items.Count} of {_rows.Count} rows, looked {_looked}, catalogue {_catalog?.Title ?? "none"}, plex {_own?.Title ?? "none"}, note \"{_note.Text}\", stage {_stage.Describe()}";

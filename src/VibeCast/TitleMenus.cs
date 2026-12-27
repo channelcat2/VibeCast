@@ -146,7 +146,7 @@ public sealed class AboutScreen : Screen
         Children.Add(_text = new ScrollViewer
         {
             Content = TitleMenus.About(shell, item, 1100, copies).Margin(70, 70, 70, 70), VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, Focusable = false,
-        });
+        }.Smooth());
         Loaded += (_, _) => back.Show(item, null);
     }
 

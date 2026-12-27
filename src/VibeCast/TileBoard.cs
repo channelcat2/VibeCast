@@ -74,8 +74,6 @@ public sealed class TileBoard : FrameworkElement
     public event Action<PlexItem, Point>? MenuWanted;
     /// <summary>A click landed on the board while something else had the focus.</summary>
     public event Action? Clicked;
-    /// <summary>The wheel was turned up at the first row.</summary>
-    public event Action? WheeledOut;
     /// <summary>The title that is under the mouse now, or null when none is any more.</summary>
     public event Action<PlexItem?>? Pointed;
 
@@ -303,21 +301,22 @@ public sealed class TileBoard : FrameworkElement
         (r.Title is null ? 0 : HeaderHeight) + TileSize(r.Shape).Height + LabelsOf(r.Shape) + RowGap;
 
     /// <summary>The row at the top of a wall: the one before the focus, as long as both are in view, and at the end the first of those that fill the page. So no row is ever cut at the top.</summary>
-    private int WallTop()
+    private int WallTop(int row)
     {
-        var top = _row > 0 && _tops[_row + 1] - _tops[_row - 1] - RowGap + Top <= ActualHeight ? _row - 1 : _row;
+        var top = row > 0 && _tops[row + 1] - _tops[row - 1] - RowGap + Top <= ActualHeight ? row - 1 : row;
         while (top > 0 && _tops[^1] - _tops[top - 1] - RowGap + Top <= ActualHeight) top--;
         return top;
     }
 
+    /// <summary>How far the page is scrolled when this row has the focus. On a stage that row is always at the top, under its description.</summary>
+    private double TargetOf(int row) => _stage ? _tops[row] - Top
+        : Wall is not null ? _tops[WallTop(row)] - Top
+        : Math.Clamp((_tops[row] + _tops[row + 1]) / 2 - ActualHeight / 2, 0, Math.Max(0, _tops[^1] + Top - ActualHeight));
+
     private void Arrange(bool animate)
     {
         if (IsEmpty || ActualHeight < 1 || ActualWidth < 1 || !IsLoaded) return;
-        var max = Math.Max(0, _tops[^1] + Top - ActualHeight);
-        // On a stage the row in focus is always at the top, under its description.
-        _targetY = _stage ? _tops[_row] - Top
-            : Wall is not null ? _tops[WallTop()] - Top
-            : Math.Clamp((_tops[_row] + _tops[_row + 1]) / 2 - ActualHeight / 2, 0, max);
+        _targetY = TargetOf(_row);
         _still = !animate;
 
         var from = -_scroll.Y;
@@ -414,13 +413,18 @@ public sealed class TileBoard : FrameworkElement
         return p;
     }
 
-    protected override void OnMouseWheel(MouseWheelEventArgs e)
+    /// <summary>One step of the wheel, down (1) or up (-1). It goes as many rows as it takes for the page to move, for a wall shows several at once.</summary>
+    public void Wheel(int by)
     {
-        e.Handled = true;
         if (IsEmpty) return;
-        if (!_active && Clicked is not null) Clicked(); // The focus was above the rows, and comes down to them first.
-        else if (e.Delta > 0 && _row == 0) WheeledOut?.Invoke();
-        else MoveRow(e.Delta > 0 ? -1 : 1);
+        if (!_active) Clicked?.Invoke(); // The focus was above the rows, and comes down to them.
+        var (from, to) = (TargetOf(_row), _row);
+        do to += by; while (to > 0 && to < _rows.Count - 1 && Math.Abs(TargetOf(to) - from) < 1);
+        to = Math.Clamp(to, 0, _rows.Count - 1);
+        if (Math.Abs(TargetOf(to) - from) < 1) to = Math.Clamp(_row + by, 0, _rows.Count - 1); // All of it is in view.
+        if (to == _row) return;
+        MoveRow(to - _row);
+        Sounds.Play(Cue.Move);
     }
 
     /// <summary>The title at a place on the board, or none between them.</summary>

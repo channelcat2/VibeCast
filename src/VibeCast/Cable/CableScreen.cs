@@ -8,7 +8,7 @@ using VibeCast.Core;
 namespace VibeCast;
 
 /// <summary>The app Cable TV: the guide, with every channel and what is on now and later. The programme in focus is above it, with a little of its picture.</summary>
-internal sealed class CableScreen : Screen
+internal sealed class CableScreen : Screen, IWheeled
 {
     public const string AppId = CableTv.AppId;
     public static readonly Look Card = new("Cable TV", "Channels from your library, on all day", Look.Rgb(0x06182B), Look.Rgb(0x1F6FB8), Look.Rgb(0xF2B233),
@@ -290,6 +290,14 @@ internal sealed class CableScreen : Screen
         return false;
     }
 
+    void IWheeled.Wheel(Nav way)
+    {
+        if (_message is not null) return;
+        if (_choice is not null && way is Nav.Up or Nav.Down) way = way == Nav.Up ? Nav.Left : Nav.Right; // The providers are beside each other.
+        if (_choice is null && way is (Nav.Up or Nav.Down)) { Tv.Stirs(); _grid.Row(way == Nav.Up ? -1 : 1, true); return; } // It ends at the first and the last channel.
+        OnNav(way);
+    }
+
     public override bool OnText(string text)
     {
         if (_message is not null || _choice is not null || text.Length != 1 || !char.IsAsciiDigit(text[0])) return false;
@@ -558,8 +566,6 @@ internal sealed class CableGrid : FrameworkElement
         new(text, System.Globalization.CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, bold ? Bold : Plain, size, color, 1.5) { MaxTextWidth = Math.Max(1, width), MaxLineCount = lines, Trimming = TextTrimming.CharacterEllipsis };
 
     // ---- The mouse ----
-
-    protected override void OnMouseWheel(MouseWheelEventArgs e) { e.Handled = true; Go(Math.Clamp(_row + (e.Delta > 0 ? -1 : 1), 0, Math.Max(0, _channels.Count - 1))); }
 
     protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
     {

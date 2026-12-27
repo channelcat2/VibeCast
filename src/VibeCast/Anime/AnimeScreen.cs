@@ -10,7 +10,7 @@ namespace VibeCast;
 /// Anime in Discover: what is new, what suits whoever watches because of what they watched anywhere, and what fans say and recommend. The title in focus fills
 /// the upper half, see <see cref="AnimeStage"/>, and rows of slanted covers go by below it.
 /// </summary>
-internal sealed class AnimeScreen : Screen
+internal sealed class AnimeScreen : Screen, IWheeled
 {
     private readonly MainWindow _window;
     private readonly Task<List<SeenTitle>> _seen;
@@ -20,7 +20,7 @@ internal sealed class AnimeScreen : Screen
     private readonly CancellationTokenSource _gone = new();
     private AnimeLists? _lists;
     private AnimeTaste? _taste;
-    private int _turn, _wheel;
+    private int _turn;
 
     /// <param name="seen">What was watched in Plex and the streaming apps.</param>
     public AnimeScreen(MainWindow window, Task<List<SeenTitle>> seen)
@@ -88,15 +88,7 @@ internal sealed class AnimeScreen : Screen
     internal override FrameworkElement? Pressed => _rows.Current;
 
     protected override void OnMouseMove(MouseEventArgs e) { base.OnMouseMove(e); if (!Pointer.Hidden) _stage.Awake(); }
-    protected override void OnMouseWheel(MouseWheelEventArgs e)
-    {
-        base.OnMouseWheel(e);
-        e.Handled = true;
-        _stage.Awake();
-        if (Math.Abs(_wheel += e.Delta) < 120) return;
-        _rows.Wheel(_wheel);
-        _wheel = 0;
-    }
+    void IWheeled.Wheel(Nav way) { _stage.Awake(); _rows.Wheel(way); }
 
     /// <summary>The lines about the title in focus, and about all of the page.</summary>
     public IEnumerable<MenuItem> Items()

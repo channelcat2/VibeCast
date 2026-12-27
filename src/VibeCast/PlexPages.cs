@@ -6,7 +6,7 @@ using VibeCast.Core;
 namespace VibeCast;
 
 /// <summary>A page of rows or a grid, with the title in focus shown large above them.</summary>
-public abstract class BoardScreen : Screen
+public abstract class BoardScreen : Screen, IWheeled
 {
     protected readonly IShell Shell;
     protected readonly TileBoard Board;
@@ -100,6 +100,17 @@ public abstract class BoardScreen : Screen
         Board.Active = active;
         Follow();
     }
+
+    void IWheeled.Wheel(Nav way) => Wheel(way);
+    /// <summary>The wheel goes through the rows, also with the pointer over the artwork, and with Shift along the row in focus.</summary>
+    private protected virtual void Wheel(Nav way)
+    {
+        if (way is Nav.Left or Nav.Right) OnNav(way);
+        else if (way == Nav.Down || (Board.Active && Board.Row > 0)) Board.Wheel(way == Nav.Down ? 1 : -1);
+        else if (Board.Active) WheelOut();
+    }
+    /// <summary>It was turned up at the first row.</summary>
+    private protected virtual void WheelOut() { }
 
     public override bool OnNav(Nav key)
     {

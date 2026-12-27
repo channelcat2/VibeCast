@@ -289,6 +289,24 @@ internal static class Dev
                         await Task.Delay(60);
                         break;
                     case "cornershot": if (w.Together.Corner.Web is { } small1) await small1.Shot(Path.Combine(Settings.Folder, arg)); break; // The page of the small picture, as far as it draws anything.
+                    case "webwheel": // webwheel:-120,0.5,0.5 turns the wheel over that place of a web page, as Windows tells its browser. webwheel:-120,0.5,0.5,3 does it three times, a moment apart.
+                    {
+                        var turn = arg.Split(',');
+                        nint browser = 0;
+                        EnumChildWindows(new WindowInteropHelper(w).Handle, (h, _) =>
+                        {
+                            var name = new System.Text.StringBuilder(80);
+                            GetClassNameW(h, name, 80);
+                            if (name.ToString() == "Chrome_WidgetWin_1" && IsWindowVisible(h)) browser = h;
+                            return true;
+                        }, 0);
+                        GetWindowRect(browser, out var pane);
+                        var (atX, atY) = ((int)(pane.L + double.Parse(turn[1]) * (pane.R - pane.L)), (int)(pane.T + double.Parse(turn[2]) * (pane.B - pane.T)));
+                        for (var i = turn.Length > 3 ? int.Parse(turn[3]) : 1; i > 0; i--) { PostMessageW(browser, 0x20A, (nint)(int.Parse(turn[0]) << 16), (atY << 16) | (atX & 0xFFFF)); await Task.Delay(30); }
+                        Out($"webwheel {arg} -> {(browser == 0 ? "no page" : $"{pane.R - pane.L}x{pane.B - pane.T}")}");
+                        await Task.Delay(400);
+                        break;
+                    }
                     case "webshot": await w.Web.Shot(Path.Combine(Settings.Folder, arg)); break;
                     case "version": Out($"version {Updates.Version}, {w.Updates.Status}"); break;
                     case "update":

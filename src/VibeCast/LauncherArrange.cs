@@ -357,6 +357,12 @@ public sealed partial class Launcher
 
     protected override void OnPreviewMouseWheel(MouseWheelEventArgs e)
     {
+        if (_sheet is ThemePicker themes && !Covering)
+        {
+            e.Handled = true;
+            for (var steps = _wheel.Turn(e.Delta, Environment.TickCount64); steps != 0; steps -= Math.Sign(steps)) themes.OnNav(steps > 0 ? Nav.Left : Nav.Right);
+            return;
+        }
         if (_sheet is not null || Covering) return;
         e.Handled = true;
         if (!Moving)

@@ -72,6 +72,24 @@ public static class Pointer
         return GetCursorPos(out var s) ? s : _at;
     }
 
+    private static Spot? _turned;
+    /// <summary>The wheel was turned. What slides under the pointer since then is not what it points at.</summary>
+    internal static void Turned() => _turned = Now();
+
+    /// <summary>What is under the pointer may take the highlight. Not after a turn of the wheel, until the mouse has gone further than a hand on the wheel moves it.</summary>
+    internal static bool Chooses
+    {
+        get
+        {
+            if (Hidden) return false;
+            if (_turned is not { } was) return true;
+            var now = Now();
+            if (Math.Abs(now.X - was.X) + Math.Abs(now.Y - was.Y) <= 40) return false;
+            _turned = null;
+            return true;
+        }
+    }
+
     private struct Spot { public int X, Y; }
     [DllImport("user32")] private static extern bool GetCursorPos(out Spot p);
 }

@@ -14,7 +14,7 @@ namespace VibeCast;
 /// The app Discover. First it asks how somebody wants to find something, and the posters behind the question already take the shape of each answer. Then one
 /// is inside of that way, see <see cref="Way"/>. All ways share one space with the same posters, so everything flies from one to the next.
 /// </summary>
-internal sealed class DiscoverScreen : Screen, ITakesSpeech
+internal sealed class DiscoverScreen : Screen, ITakesSpeech, IWheeled
 {
     public const string AppId = "discover";
     public static readonly Look Card = new("Discover", "Find your next film or series", Look.Rgb(0x120A33), Look.Rgb(0x7A5CFF), Look.Rgb(0xFF6FA8),
@@ -559,18 +559,12 @@ internal sealed class DiscoverScreen : Screen, ITakesSpeech
         e.Handled = true;
     }
 
-    protected override void OnMouseWheel(MouseWheelEventArgs e)
+    void IWheeled.Wheel(Nav way)
     {
-        base.OnMouseWheel(e);
-        if (!_inside) { Choose(_choice - Math.Sign(e.Delta)); e.Handled = true; return; }
-        _wheel += e.Delta;
-        if (Math.Abs(_wheel) < 120) return;
+        if (!_inside) { Choose(_choice + (way is Nav.Up or Nav.Left ? -1 : 1)); return; }
         Touch();
-        _way?.Zoom(Math.Sign(_wheel));
-        _wheel = 0;
-        e.Handled = true;
+        if (way is Nav.Up or Nav.Down) _way?.Zoom(way == Nav.Up ? 1 : -1);
     }
-    private int _wheel;
 
     // ---- For the menu, and for others ----
 

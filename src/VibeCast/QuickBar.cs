@@ -1,4 +1,5 @@
 using System.Windows;
+using VibeCast.Core;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -157,13 +158,15 @@ internal sealed class QuickBar : Grid
         MouseWheel += (_, e) =>
         {
             e.Handled = true;
-            if (_in is { } on && Rows[on.Row][on.At] is { Of.Kind: SpotKind.Slider } s) Turn(s, e.Delta > 0 ? 1 : -1); else OnNav(e.Delta > 0 ? Nav.Up : Nav.Down);
+            for (var steps = _wheel.Turn(e.Delta, Environment.TickCount64); steps != 0; steps -= Math.Sign(steps))
+                if (_in is { } on && Rows[on.Row][on.At] is { Of.Kind: SpotKind.Slider } s) Turn(s, Math.Sign(steps)); else OnNav(steps > 0 ? Nav.Up : Nav.Down);
         };
         Fill();
         if (at is null || !To(at, false)) First();
         _moves = true;
     }
 
+    private readonly WheelSteps _wheel = new();
     private List<List<Spot>> Rows => _leaf.Rows;
     public string Section => _at < _all.Count ? _all[_at].Id : "";
     /// <summary>What is highlighted. Null while that is a button of the bar.</summary>

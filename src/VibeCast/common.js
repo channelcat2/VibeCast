@@ -7,6 +7,39 @@
  */
 const vibecastBeside = () => innerWidth / innerHeight > 1.8 ? Math.floor(innerWidth / 2 - innerHeight * 8 / 9) : 0;
 const vibecastAside = side => innerWidth / innerHeight > 1.8 ? Math.max(0, Math.floor((innerWidth - innerHeight * 16 / 9 - side - 56) / 2)) : 0;
+/** What Windows told of a turn of the wheel: 120 for each notch, more than none is down or to the right. How far a page scrolls by it depends on the settings of the PC. */
+function vibecastTurned(e, tilted) {
+  // The browser divides it by the zoom of the page and cuts it off, so a notch can come as 119.
+  const zoom = outerHeight / innerHeight || 1, told = -((tilted ? e.wheelDeltaX : e.wheelDeltaY || e.wheelDeltaX) || 0) * zoom, notches = Math.round(told / 120) * 120;
+  return Math.abs(told - notches) <= zoom + .5 && notches ? notches : told;
+}
+/**
+ * Turns the wheel of a mouse, or the many small parts that a touchpad sends, into whole steps.
+ * @returns (event) => { by: how many steps, less than none is up or left; across: sideways, with Shift or a wheel that is tilted }
+ */
+function vibecastWheel() {
+  let left = 0, when = -1e9, sideways = false, downAt = -1e9;
+  return e => {
+    const now = performance.now(), tilted = Math.abs(e.deltaX) > Math.abs(e.deltaY), across = e.shiftKey || tilted;
+    const told = vibecastTurned(e, tilted);
+    // A finger that scrolls down on a touchpad also goes a little to the side.
+    if (!across) downAt = now; else if (!e.shiftKey && now - downAt < 300) return { by: 0, across };
+    if (now - when > 400 || across !== sideways || Math.sign(told) !== Math.sign(left)) left = 0;
+    [when, sideways] = [now, across];
+    left += told;
+    const by = Math.trunc((left + 4 * Math.sign(left)) / 120); // A little is lost where the browser cuts off.
+    left -= by * 120;
+    return { by: Math.max(-4, Math.min(4, by)), across };
+  };
+}
+/** Whether the mouse points at something, instead of what slid under it with the wheel: after a turn it has to go further than a hand on the wheel moves it. */
+function vibecastPointing() {
+  let from = null;
+  return {
+    turned: e => { from = { x: e.clientX, y: e.clientY }; },
+    at: e => { if (from && Math.hypot(e.clientX - from.x, e.clientY - from.y) > 40) from = null; return !from; },
+  };
+}
 /** Lets the sound of a film die away, and gives back what puts it as it was, once the film no longer runs. */
 function vibecastFadeOut(film, ms) {
   const from = film.volume, muted = film.muted, since = performance.now();

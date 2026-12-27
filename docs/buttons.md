@@ -96,7 +96,9 @@ An 8BitDo adapter shows Windows a controller of its own, and not the one that is
 
 ## Mouse
 
-- Turn the wheel on the home page to go through its rows. Hold Shift, or tilt the wheel, to go along a row.
+- Turn the wheel to go through the rows of any page: home, Plex, search, Discover, the guide of Cable TV and the streaming apps. It works wherever on the page the pointer is, also with two fingers on a touchpad.
+- Hold Shift, or tilt the wheel, to go along a row.
+- In a long menu the wheel scrolls the lines. Over a slider, it moves the slider.
 - Move the mouse during a film or in an app, and a round button at the right edge opens the quick menu. A click beside the menu closes it.
 - Right-click a film for its menu.
 - Drag an app on the home page to another place, or right-click it to move or hide it.

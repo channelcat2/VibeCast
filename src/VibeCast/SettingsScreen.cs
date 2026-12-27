@@ -157,6 +157,7 @@ public sealed class SettingsScreen : Screen, ITakesSpeech
             _pages[to.Name] = page = to.Make();
             page.Visibility = Visibility.Collapsed;
             page.PreviewMouseMove += (_, _) => { if (!_inside && !Pointer.Hidden) Enter(true); };
+            page.PreviewMouseWheel += (_, e) => { if (!_inside) { Enter(true); e.Handled = PageWheel.Long(page) is null; } }; // Going in is the first step.
             Children.Add(page);
             if (ActualWidth > 0) Arrange(ActualWidth);
         }

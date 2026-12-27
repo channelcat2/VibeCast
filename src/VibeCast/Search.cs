@@ -177,6 +177,14 @@ public sealed class SearchScreen : BoardScreen, ITakesSpeech
         return base.OnNav(key);
     }
 
+    /// <summary>While typing, the wheel first goes from the keys to what was found. Up at the first row leads back to them.</summary>
+    private protected override void Wheel(Nav way)
+    {
+        if (!_typing) base.Wheel(way);
+        else if (way == Nav.Down && !Board.IsEmpty) { _real = false; SetTyping(false); Sounds.Play(Cue.Move); }
+    }
+    private protected override void WheelOut() => OnNav(Nav.Up);
+
     /// <summary>Esc leaves the page and never deletes, as Backspace does.</summary>
     public override bool OnEscape()
     {

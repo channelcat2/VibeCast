@@ -57,6 +57,32 @@ public class AppScreenTests(HeadlessEdge edge) : IClassFixture<HeadlessEdge>
         Assert.Empty(page.Errors);
     }
 
+    /// <summary>A notch of the wheel is a row, and so are the small parts of a touchpad together. The card that comes to lie under the pointer does not take the highlight.</summary>
+    [Theory, MemberData(nameof(Apps))]
+    public async Task TheWheelGoesThroughTheRows(string id, string home)
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await edge.Open(id, end.Token);
+        await page.AddScript(AppScripts.Of(id, Read));
+        await page.Go(home);
+        await page.Until(d => d.GetProperty("open").GetBoolean() && Filled(d) >= 2 && d.TryGetProperty("title", out var t) && t.GetString() == "Sample One", "the screen with its rows");
+
+        await page.Wheel(0, 1);
+        await page.Until(d => d.GetProperty("at").GetInt32() == 1, "the second row after a notch");
+        await page.Move(603, 602);
+        await page.Move(606, 604);
+        await page.Wheel(0, -1, 0.5);
+        await Task.Delay(100, end.Token);
+        Assert.Equal("1", await page.Evaluate("JSON.parse(window.__vibecastTv.describe()).at"));
+        await page.Wheel(0, -1, 0.5);
+        await page.Until(d => d.GetProperty("at").GetInt32() == 0, "the first row after two halves of a notch");
+
+        await Task.Delay(450, end.Token);
+        await page.Wheel(1, 0);
+        await page.Until(d => d.GetProperty("title").GetString() == "Sample Two", "the second title after the wheel was tilted");
+        Assert.Empty(page.Errors);
+    }
+
     /// <summary>The preview covers the card, but not how long the film is and how much of it was watched.</summary>
     [Theory, InlineData("crunchyroll", "https://www.crunchyroll.com/", "23 min"), InlineData("youtube", "https://www.youtube.com/", "12:34")]
     public async Task ThePreviewKeepsLengthAndProgress(string id, string home, string length)
@@ -2901,6 +2927,13 @@ public sealed class SamplePage(ClientWebSocket socket, string id, CancellationTo
     public async Task Click(int x, int y)
     {
         foreach (var type in new[] { "mousePressed", "mouseReleased" }) await Call("Input.dispatchMouseEvent", new { type, x, y, button = "left", clickCount = 1 });
+    }
+    /// <summary>Turns the wheel by a notch, 1 is down or to the right, or by a part of one as a touchpad does.</summary>
+    public async Task Wheel(int across, int down, double part = 1)
+    {
+        // The test browser always tells a whole notch, divided by the size of its picture. The page makes up for that with its zoom, so that is where a part goes.
+        await Evaluate($"Object.defineProperty(window, 'outerHeight', {{ configurable: true, value: innerHeight * devicePixelRatio * {part.ToString(System.Globalization.CultureInfo.InvariantCulture)} }}), 0");
+        await Call("Input.dispatchMouseEvent", new { type = "mouseWheel", x = 600, y = 600, deltaX = across * 100, deltaY = down * 100 });
     }
     public Task Move(int x, int y) => Call("Input.dispatchMouseEvent", new { type = "mouseMoved", x, y });
 

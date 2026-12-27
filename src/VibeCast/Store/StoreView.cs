@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Windows.Interop;
+using VibeCast.Core;
 
 namespace VibeCast;
 
@@ -14,7 +15,9 @@ internal sealed class StoreView : HwndHost
     public event Action<float, float>? Moved;
     public event Action<float, float>? Clicked;
     public event Action? RightClicked;
+    /// <summary>One step of the wheel, up (1) or down (-1).</summary>
     public event Action<int>? Wheel;
+    private readonly WheelSteps _steps = new();
     /// <summary>The mouse was pulled with its button down, or moves while <see cref="Grabbed"/>. In parts of the height, to the right and up.</summary>
     public event Action<float, float>? Pulled, Looked;
     /// <summary>Something else has taken the mouse, so it no longer turns the eyes.</summary>
@@ -118,7 +121,10 @@ internal sealed class StoreView : HwndHost
                 if (_grabbed && l != hwnd) { _grabbed = false; Lost?.Invoke(); }
                 break;
             case 0x205: if (!_grabbed) Pointer.Show(); RightClicked?.Invoke(); break;
-            case 0x20A: Wheel?.Invoke((short)(w >> 16)); handled = true; break;
+            case 0x20A:
+                handled = true;
+                for (var steps = _steps.Turn((short)(w >> 16), Environment.TickCount64); steps != 0; steps -= Math.Sign(steps)) Wheel?.Invoke(Math.Sign(steps));
+                break;
         }
         return 0;
     }
