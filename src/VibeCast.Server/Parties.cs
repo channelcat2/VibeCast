@@ -30,6 +30,8 @@ internal sealed partial class Parties
         public Dictionary<string, DateTime> Gone { get; } = [];
         /// <summary>How it goes for each, as their VibeCast says it.</summary>
         public Dictionary<string, PartyHere> Here { get; init; } = [];
+        /// <summary>Lets it wait for those whose film loads.</summary>
+        public PartyHold Hold { get; } = new();
         public bool Locked { get; set; }
         public bool Apart { get; set; }
         /// <summary>The app that was opened for everybody, until something is on.</summary>
@@ -53,7 +55,7 @@ internal sealed partial class Parties
         /// <summary>What the host put at its place in the queue by hand. Votes move nothing past it.</summary>
         public HashSet<string> Placed { get; init; } = [];
         /// <param name="to">Who gets it. What somebody is called at Plex is only for the host and themselves.</param>
-        public Party Show(string? to = null) => new(Id, Host, [.. Members], [.. Invited.Keys], [.. Queue], Now, Open) { Shelf = Shelf?.Id, Here = [.. Here.Values], Locked = Locked, Screens = true, Apart = Apart, App = App, Follows = [.. Follows], Looks = [.. Looks.Values], Players = Seats.Show(Members), Sorts = true, Shops = true, Adds = Adds, Switches = Switches, Phones = [.. Phones.Select(p => new PartyPhone(p.Id, p.Of, p.Name, p.Avatar, p.Colour, p.Line is not null))],
+        public Party Show(string? to = null) => new(Id, Host, [.. Members], [.. Invited.Keys], [.. Queue], Now, Open) { Shelf = Shelf?.Id, Here = [.. Here.Values], Locked = Locked, Screens = true, Holds = true, Late = [.. Hold.Late], Apart = Apart, App = App, Follows = [.. Follows], Looks = [.. Looks.Values], Players = Seats.Show(Members), Sorts = true, Shops = true, Adds = Adds, Switches = Switches, Phones = [.. Phones.Select(p => new PartyPhone(p.Id, p.Of, p.Name, p.Avatar, p.Colour, p.Line is not null))],
             Muted = [.. Mutes.Where(Within)], Polls = [.. Polls], Votes = [.. Votes], Needs = [.. Needs], Shared = [.. Shared], Kits = [.. Kits.Select(k => new PartyKit(k.Key, to is not null && (to == Host || to == k.Key) ? k.Value : [.. k.Value.Select(h => h with { Account = null })]))] };
         /// <summary>A member, or a guest with a phone.</summary>
         public bool Within(string who) => Members.Contains(who) || Phones.Exists(p => p.Of is null && p.Id == who);
@@ -279,7 +281,9 @@ internal sealed partial class Parties
                     // About something that is no longer on, so it is late.
                     if (room.Now is not { } now || now.Item.Id != ask.Id) return null;
                     if (!host && !room.Open) return (403, "Only the host can pause and skip in this party.");
-                    room.Now = now with { Paused = ask.On, At = Math.Max(0, ask.At), Since = Clock, By = me };
+                    // Who only makes it go on doesn't want to wait any longer. Who went to another place does, for everybody has to load that.
+                    if (now.For is { } waited && !ask.On && Math.Abs(ask.At - now.At) <= PartyHold.Near) room.Hold.GoOn(waited);
+                    room.Now = now with { Paused = ask.On, At = Math.Max(0, ask.At), Since = Clock, By = me, For = null };
                     return null;
                 case PartyDo.Next:
                     // Everybody's film ends at about the same time. The first who says so moves on, and the others name one that is over.
@@ -308,6 +312,7 @@ internal sealed partial class Parties
         if (room.App is not null) { room.Now = null; return; }
         room.Now = new(item, false, Math.Max(0, at), Clock) { By = by };
         if (item.App == PartyItem.Game) room.Seats.Begin(room.Members);
+        Weigh(room); // Everybody loads it now, and begins together.
     }
 
     private static PartyItem? Good(PartyItem? item, string me) =>
@@ -319,6 +324,7 @@ internal sealed partial class Parties
         room.Members.Remove(who);
         room.Gone.Remove(who);
         room.Here.Remove(who);
+        room.Hold.Forget(who);
         room.Follows.Remove(who);
         room.Looks.Remove(who);
         room.Kits.Remove(who);
@@ -358,14 +364,30 @@ internal sealed partial class Parties
     }
 
     /// <summary>How it goes for somebody in their party. Gives what the others should hear, or null when they are in none.</summary>
-    public PartyHere? Here(string me, PartyHere here)
+    /// <param name="moved">The party waits or goes on because of it, which everybody has to know.</param>
+    public PartyHere? Here(string me, PartyHere here, out bool moved)
     {
+        moved = false;
         lock (_gate)
         {
             if (Of(me) is not { } room) return null;
-            return room.Here[me] = here.Clean(me);
+            room.Here[me] = here.Clean(me);
+            room.Hold.Hear(me, room.Here[me], Clock);
+            moved = Weigh(room);
+            return room.Here[me];
         }
     }
+
+    private static bool Weigh(Room room)
+    {
+        var late = room.Hold.Late.Count;
+        var next = room.Hold.Weigh(room.Now, room.Members.Where(m => !room.Gone.ContainsKey(m)), room.Apart, Clock);
+        if (next is not null) room.Now = next;
+        return next is not null || late != room.Hold.Late.Count;
+    }
+
+    /// <summary>To be asked every second or so, for it waits for nobody for ever. True when a party goes on.</summary>
+    public bool Weigh() { lock (_gate) { var moved = false; foreach (var room in _rooms) moved |= Weigh(room); return moved; } }
 
     /// <summary>What somebody looks at now, or null when they no longer browse. Gives what the others should hear, or null when they are in no party.</summary>
     public Browsed? Browses(string me, Browsing? what)

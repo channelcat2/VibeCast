@@ -569,6 +569,8 @@ internal static class Dev
                     case "smalljs": w.Web.InSmall(arg); break; // In the page whose film went into the corner.
                     case "partynext": w.Together.StartNext(); break;
                     case "partysay": await w.Link.Client!.Say(new(null, arg)); break; // Something for the party.
+                    case "trace": // trace:60000 writes down four times a second for so long where the film and the party are, while the script goes on.
+                        _ = Trace(w, int.Parse(arg)); break;
                     case "together": Out(w.Together.Describe() + "\n" + w.Together.Talk.Describe()); break;
                     case "enter": // enter:code.txt,Cy,cat,3 joins the server of VIBECAST_LINK with that code, as somebody new.
                     {
@@ -1024,6 +1026,13 @@ internal static class Dev
 
     private static void Out(string s) =>
         File.AppendAllText(Path.Combine(Settings.Folder, "dev.txt"), s + "\n");
+
+    /// <summary>With the clock of the PC, so that the lines of two copies can be laid beside each other.</summary>
+    private static async Task Trace(MainWindow w, int ms)
+    {
+        for (var began = Stopwatch.StartNew(); began.ElapsedMilliseconds < ms; await Task.Delay(250))
+            Out($"trace {DateTime.Now:HH:mm:ss.fff} {w.Playback.Trace()} {w.Together.Trace()}");
+    }
 
     private static async Task Volley(MainWindow w, int span)
     {

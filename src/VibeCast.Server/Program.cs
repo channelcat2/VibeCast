@@ -519,6 +519,12 @@ _ = Task.Run(async () =>
     }
     catch (OperationCanceledException) { }
 });
+_ = Task.Run(async () =>
+{
+    using var every = new PeriodicTimer(TimeSpan.FromSeconds(1));
+    try { while (await every.WaitForNextTickAsync(app.Lifetime.ApplicationStopping)) if (parties.Weigh()) hub.Tell(); }
+    catch (OperationCanceledException) { }
+});
 // Games from before the server started again, whose host doesn't show them any more.
 if (parties.Games is { Count: > 0 } before)
     _ = Task.Run(async () => { await Task.Delay(45_000); foreach (var key in before) if (!relay.Has(key) && parties.Over(key)) hub.Tell(); });

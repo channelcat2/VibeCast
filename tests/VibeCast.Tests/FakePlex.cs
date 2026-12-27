@@ -493,6 +493,18 @@ public sealed class FakePlex : IDisposable
         c.Response.Close();
     }
 
+    /// <summary>FAKE_SLOW=900 lets only so many kilobytes of a film through in a second, for all who watch it together, as a slow line does.</summary>
+    private static readonly int Slow = int.TryParse(Environment.GetEnvironmentVariable("FAKE_SLOW"), out var kb) ? kb : 0;
+    private static readonly Lock Line = new();
+    private static double _free;
+    private static void Wait(int bytes)
+    {
+        if (Slow == 0) return;
+        double until;
+        lock (Line) until = _free = Math.Max(_free, Environment.TickCount64) + bytes / (Slow * 1.024);
+        if (until - Environment.TickCount64 is > 1 and var ms) Thread.Sleep((int)ms);
+    }
+
     private static void File_(HttpListenerContext c, string file)
     {
         using var f = File.OpenRead(file);
@@ -509,10 +521,11 @@ public sealed class FakePlex : IDisposable
         c.Response.ContentType = "video/x-matroska";
         c.Response.ContentLength64 = to - from + 1;
         f.Position = from;
-        var buffer = new byte[1 << 16];
+        var buffer = new byte[Slow > 0 ? 1 << 14 : 1 << 16];
         for (var left = to - from + 1; left > 0;)
         {
             var n = f.Read(buffer, 0, (int)Math.Min(left, buffer.Length));
+            Wait(n);
             c.Response.OutputStream.Write(buffer, 0, n);
             left -= n;
         }

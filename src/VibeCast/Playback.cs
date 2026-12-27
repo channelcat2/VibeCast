@@ -209,7 +209,7 @@ public sealed class Playback
             var e = new VlcEngine(_settings);
             e.Player.Playing += (_, _) => On(() => OnPlaying(e));
             e.Player.TimeChanged += (_, _) => { if (!_pictured) On(() => _ = OnPicture()); };
-            e.Player.Paused += (_, _) => On(() => { if (_early) { Lies(e); return; } _paused = true; Report("paused"); ShowBar(); });
+            e.Player.Paused += (_, _) => On(() => { if (_early) { Lies(e); return; } _paused = true; Report("paused"); if (_quietly) UpdateBar(); else ShowBar(); });
             e.Player.EndReached += (_, _) => On(() => _ = OnEnd());
             e.Player.EncounteredError += (_, _) => On(() => _ = Fail("VLC couldn't play this file."));
             e.Player.Buffering += (_, b) => On(() => { _buffering = b.Cache < 100; UpdateBar(); });
@@ -240,7 +240,7 @@ public sealed class Playback
         if (air is not null) (fromStart, at) = (true, null); // Places kept in Plex mean nothing here.
         _server = server;
         Active = true;
-        _started = _pictured = _paused = _dragging = _onButtons = _over = false; // An episode may come right after another one.
+        _started = _pictured = _paused = _dragging = _onButtons = _over = _quietly = false; // An episode may come right after another one.
         (_spu, _marker, _passed, _hushed) = (null, null, null, null);
         _heard = null;
         (_next, _tail, _stay, _peekWanted, _peekShown, _peek.Source) = (null, null, false, -1, -1, null);
@@ -306,6 +306,8 @@ public sealed class Playback
                 Hold(into);
                 media.AddOption(string.Create(System.Globalization.CultureInfo.InvariantCulture, $":start-time={into / 1000.0:0.###}"));
             }
+            // Everybody in a party waits while one loads, so one that seldom has to is worth a moment more at the beginning.
+            if (_window.Together.InOne) media.AddOption($":network-caching={Math.Max(PartyBufferMs, _settings.BufferMs)}");
             if (_early) media.AddOption(":start-paused");
             if (begins > 0)
                 media.AddOption(string.Create(System.Globalization.CultureInfo.InvariantCulture, $":start-time={begins / 1000.0:0.###}"));
@@ -836,7 +838,7 @@ public sealed class Playback
             if (_settings.AudioDelayMs != 0) e.Player.SetAudioDelay(_settings.AudioDelayMs * 1000L);
         }
         Report("playing");
-        ShowBar();
+        if (_quietly) UpdateBar(); else ShowBar();
     }
 
     /// <summary>Time has moved, so there is a picture.</summary>
@@ -966,7 +968,7 @@ public sealed class Playback
     internal Func<PlexItem, Action, Task<bool>>? Asks { get; set; }
 
     /// <summary>From one film straight to another one. The player, the screen and the sound stay as they are where the next one needs the same.</summary>
-    internal async Task GoOnWith(PlexItem next, bool fromStart = false, Airing? air = null)
+    internal async Task GoOnWith(PlexItem next, bool fromStart = false, Airing? air = null, long? at = null)
     {
         Report("stopped");
         var run = ++_run;
@@ -974,7 +976,7 @@ public sealed class Playback
         _seekTarget = null;
         _started = false;
         if (Player is { } p) await Task.Run(p.Stop);
-        if (run == _run) await Play(_server, next, fromStart, air);
+        if (run == _run) await Play(_server, next, fromStart, air, at);
     }
 
     /// <param name="plain">Without showing the page the film came from.</param>
@@ -1177,6 +1179,7 @@ public sealed class Playback
     }
 
     private const long KnownMs = 5000;
+    private const int PartyBufferMs = 4000;
 
     private void Tick()
     {
@@ -1187,7 +1190,7 @@ public sealed class Playback
         if (_started && !_paused && now - _lastReport > ReportEveryMs) Report("playing");
         if (_bar.Open)
         {
-            if (_started && !_paused && !_buffering && !_dragging && now > _hideAt) { HideBar(); _host.PointerVisible = false; }
+            if (_started && !Stands && (!_buffering || _quietly) && !_dragging && now > _hideAt) { HideBar(); _host.PointerVisible = false; }
             else UpdateBar();
         }
         if (_details.Open) UpdateInfo();
@@ -1299,7 +1302,7 @@ public sealed class Playback
             case Nav.Previous when Chapters.Count > 1: ToChapter(-1); break;
             // As on most players: Previous starts this one over, and a second press soon after goes to the one before.
             case Nav.Previous: if (Position > 10_000) StartAgain(); else Jump(-1); break;
-            case Nav.Back when _bar.Open && _started && !_paused: HideBar(); break;
+            case Nav.Back when _bar.Open && _started && !Stands: HideBar(); break;
             case Nav.Back or Nav.Stop: GoOut(); break;
         }
         return true;
@@ -1332,24 +1335,34 @@ public sealed class Playback
 
     public bool Paused => _paused;
 
-    public void SetPaused(bool paused)
+    /// <summary>The party did it by itself to keep everybody together, so the controls don't come up for it.</summary>
+    private bool _quietly;
+    /// <summary>Somebody paused it, so the controls stay.</summary>
+    private bool Stands => _paused && !_quietly;
+
+    public void SetPaused(bool paused, bool quietly = false)
     {
         if (!_started || paused == _paused) return;
+        _quietly = quietly;
         // Set now, not when VLC confirms, so quick presses never act on an old state.
         _paused = paused;
         Player?.SetPause(paused);
-        ShowBar();
+        if (quietly) UpdateBar(); else ShowBar();
     }
 
     /// <summary>How it is, for watching together.</summary>
     public PlayerNow Now => _over ? new(true, false, Length, false) : new(_started && _pictured, _paused, Position, _buffering && !_paused || _dragging || _seekTarget is not null || _held is not null);
 
+    internal string Trace() => $"at={Position} vlc={Player?.Time ?? -1} paused={_paused} busy={Now.Busy} buffers={_buffering} bar={_bar.Open} pictured={_pictured}";
+
     /// <summary>Brings the film to this place, running or paused.</summary>
-    public void Put(bool paused, long at)
+    /// <param name="to">Null when it stays where it is.</param>
+    public void Put(bool paused, long? to, bool quietly = false)
     {
         if (!_started) return;
-        if (Math.Abs(Position - at) > 250) { _seekTarget = Math.Clamp(at, 0, Math.Max(0, Length - 3000)); ApplySeek(); }
-        SetPaused(paused);
+        if (to is { } at && Math.Abs(Position - at) > 250) { _seekTarget = Math.Clamp(at, 0, Math.Max(0, Length - 3000)); ApplySeek(); }
+        if (paused == _paused) _quietly |= quietly;
+        SetPaused(paused, quietly);
     }
 
     /// <summary>A click on the picture.</summary>
@@ -1529,7 +1542,7 @@ public sealed class Playback
     // ---- Controls ----
 
     /// <summary>The quick menu comes in the place of the buttons, and they come back after it when the film is paused.</summary>
-    internal void MakeRoom(bool on) { if (on) HideBar(); else if (Active && _paused) ShowBar(); }
+    internal void MakeRoom(bool on) { if (on) HideBar(); else if (Active && Stands) ShowBar(); }
 
     private void HideBar()
     {
@@ -1611,7 +1624,7 @@ public sealed class Playback
             if (field == value) return;
             field = value;
             if (value) HideBar();
-            else if (_paused) ShowBar();
+            else if (Stands) ShowBar();
         }
     }
 
@@ -1624,7 +1637,7 @@ public sealed class Playback
             if (field == value) return;
             field = value;
             if (value) HideBar();
-            else if (_paused) ShowBar();
+            else if (Stands) ShowBar();
         }
     }
 
@@ -1635,7 +1648,7 @@ public sealed class Playback
     internal void Covered(bool on)
     {
         if (!Active) return;
-        if (on) HideBar(); else if (_paused) ShowBar();
+        if (on) HideBar(); else if (Stands) ShowBar();
     }
 
     private void ShowBar()

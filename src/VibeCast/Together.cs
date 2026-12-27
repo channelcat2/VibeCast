@@ -144,7 +144,7 @@ public sealed partial class Together
                 var by = n2.By ?? (b.Open ? null : b.Host); // An older server doesn't say who it was.
                 Tell(by, by is null ? $"Skipped to {Ui.Time(n2.At)}" : $"{Name(by)} skipped to {Ui.Time(n2.At)}", "For everyone in the party.");
             }
-            if (b.Now is { } n && a.Now is { } o2 && n.Item.Id == o2.Item.Id && n.Paused != o2.Paused && !alone && (With || Corner.IsOpen) && (n.By is not null || !_told))
+            if (b.Now is { } n && a.Now is { } o2 && n.Item.Id == o2.Item.Id && n.Paused != o2.Paused && n.For is null && o2.For is null && !alone && (With || Corner.IsOpen) && (n.By is not null || !_told))
             {
                 // Everybody sees who it was, also whoever did it, and so that it reached the others.
                 var by = n.By ?? (b.Open ? null : b.Host);
@@ -338,7 +338,7 @@ public sealed partial class Together
     private void Report(PartyHere h)
     {
         var time = Environment.TickCount64;
-        if (_link.State?.Party?.Here is null || h == _sent && time - _sentAt < AgainMs || h.Is == _sent?.Is && h.Item == _sent.Item && time - _sentAt < 900) return; // How far off somebody is may change with each look.
+        if (_link.State?.Party?.Here is null || h == _sent && time - _sentAt < AgainMs || h.Is == _sent?.Is && h.Item == _sent.Item && h.Behind is null == _sent.Behind is null && time - _sentAt < 900) return; // How far off somebody is may change with each look.
         (_sent, _sentAt) = (h, time);
         _link.Say(new Live(PartyHere.Kind) { Data = System.Text.Json.JsonSerializer.SerializeToElement(h, ServerClient.Json) });
     }
@@ -745,6 +745,7 @@ public sealed partial class Together
                     }
                     _wanted = false;
                     _failed = null;
+                    _stood = false;
                     Mirror(); // Opening it can take a while.
                     _ = Opens(() => Open(now.Item, step.At)); // The host may choose another one meanwhile.
                     break;
@@ -753,17 +754,26 @@ public sealed partial class Together
                     _ = Opens(() => Open(now.Item, step.At, true));
                     break;
                 case PartyMove.Pause or PartyMove.Play:
-                    if (!Host && !party.Open && here.Player.Paused != now.Paused && now == _steady && Environment.TickCount64 - _toldHost > 30_000)
+                    if (!Host && !party.Open && here.Player.Paused != now.Paused && here.Player.Paused != _stood && now == _steady && Environment.TickCount64 - _toldHost > 30_000)
                     {
                         _toldHost = Environment.TickCount64;
                         Refused(); // Its page let it through all the same.
                     }
-                    Put(step.Do == PartyMove.Pause, step.At);
+                    if (now.Item.App == PartyPlaces.Plex) _window.PartyLog($"{(step.Do == PartyMove.Pause ? "stands still" : "runs")} {(step.Stay ? "from where it is" : $"from {Ui.Time(step.At)}")}, which was {(now.Where(clock) - here.Player.At) / 1000.0:0.0} s behind{(now.For is null ? "" : ", while the party waits")}");
+                    if (Host && step.Do == PartyMove.Play && _window.Playback is { Active: true, Air: not null, Paused: true } && _window.Tv.Resting)
+                    {
+                        // The commercials of a channel began just as the party had waited for somebody. The program goes on after them, for everybody.
+                        _told = true;
+                        await Try(new(PartyDo.Sync, now.Item.Id, At: here.Player.At, On: true));
+                        break;
+                    }
+                    Put(step.Do == PartyMove.Pause, step.At, step.Stay, !now.Paused || now.For is not null);
                     break;
                 case PartyMove.Tell: _told = true; await Try(new(PartyDo.Sync, now.Item.Id, At: step.At, On: step.Paused)); break;
                 case PartyMove.Next: await Next(now); break;
             }
             _steady = now;
+            SayWaits(now);
             Mirror();
         }
         finally
@@ -772,6 +782,20 @@ public sealed partial class Together
             if (_again) { _again = false; _ = Look(); }
         }
     }
+
+    /// <summary>A film that stands still by itself looks broken, so after a moment it says for whom.</summary>
+    private void SayWaits(PartyPlay now)
+    {
+        var time = Environment.TickCount64;
+        if (now.For is not { } who || !With) { _waitsSince = 0; return; }
+        if (_waitsSince == 0) _waitsSince = time;
+        if (time - _waitsSince < SayWaitsMs || time - _newAt < 8000 || _waitsSaid == _waitsSince) return; // The card says it at the beginning.
+        _waitsSaid = _waitsSince;
+        var all = who.Split(' ').Where(p => Party?.Members.Contains(p) == true).ToList();
+        if (all.Count > 0) Tell(all[0], all is [var one] && one == Me ? "The party is waiting for you" : $"Waiting for {string.Join(", ", all.Where(p => p != Me).Select(Name))}", "It continues when the video has loaded.");
+    }
+    private const int SayWaitsMs = 1800;
+    private long _waitsSince, _waitsSaid;
 
     /// <summary>The last look saw this on already, so a player that is paused now was paused here.</summary>
     private PartyPlay? _steady;
@@ -895,8 +919,8 @@ public sealed partial class Together
             return;
         }
         _length = seen.Length;
-        var step = _small.Step(party with { Host = "", Open = false }, Me, seen, clock);
-        if (step.Do is PartyMove.Pause or PartyMove.Play) Corner.Put(step.Do == PartyMove.Pause, step.At);
+        var step = _small.Step(party with { Host = "", Open = false }, Me, seen, clock, true);
+        if (step.Do is PartyMove.Pause or PartyMove.Play) Corner.Put(step.Do == PartyMove.Pause, step.At, step.Stay);
         else if (step.Do == PartyMove.Next && !_window.Tv.GoesOnBeside) await Next(now);
         else if (step.Do == PartyMove.Reopen)
         {
@@ -1024,11 +1048,17 @@ public sealed partial class Together
         });
     }
 
-    private void Put(bool paused, long at)
+    /// <param name="stay">It is at the right place already.</param>
+    /// <param name="quietly">Nobody asked for it, so the controls stay away.</param>
+    private void Put(bool paused, long at, bool stay = false, bool quietly = false)
     {
-        if (_window.Playback.Active) _window.Playback.Put(paused, at);
+        _stood = paused;
+        if (_window.Playback.Active) _window.Playback.Put(paused, stay ? null : at, quietly);
         else _window.Web.Put(paused, at);
     }
+
+    /// <summary>Whether the party made the player here stand still. When it does something else, that was the person.</summary>
+    private bool _stood;
 
     /// <summary>What is on here now.</summary>
     private async Task<Seen> Here()
@@ -1078,7 +1108,7 @@ public sealed partial class Together
                 catch (Exception e) when (Errors.IsNetwork(e)) { (why, short_) = ("Plex isn't responding.", "Their Plex server isn't responding."); }
             if (Party?.Now?.Item.Id != item.Id) return; // Something else is on by now.
             if (found is null) { (_failed, _notFound) = ((item.Id, short_), (item.Id, _window.HasPlex ? _window.PlexId : null)); _watch.Skip(); Tell(null, $"Can't open {item.Title}", why); return; }
-            await _window.PlayFor(found, at < 60_000, () => Party?.Now?.Item.Id == item.Id, item.Key);
+            await _window.PlayFor(found, at < 60_000, () => Party?.Now?.Item.Id == item.Id, item.Key, Party.Now.Where(_clock.At(Environment.TickCount64))); // Where Plex has it is another place, and to go on from there would load it twice.
             return;
         }
         if (WebApp.All.FirstOrDefault(a => a.Id == item.App) is not { } app || PartyPlaces.Address(item.App, item.Key) is not { } url)
@@ -1434,6 +1464,8 @@ public sealed partial class Together
 
 #if DEBUG
     internal void StartNext() { if (Party is { Queue: [var first, ..] }) Start(first); }
+    internal string Trace() => $"goal={(_clock.Known ? Party?.Now?.Where(_clock.At(Environment.TickCount64)) : null)} stops={Party?.Now?.Paused} note={_note.Said}";
+
     internal string Describe() => $"together there={There} party={(Party is { } p ? $"{p.Members.Count} host={Name(p.Host)} queue={p.Queue.Count} now={p.Now?.Item.Title} paused={p.Now?.Paused}" : "none")} calls={Calls.Count} with={With} aside={_watch.Aside} "
         + $"here={_here.App}:{_here.Key} at={_here.Player.At} goal={(_clock.Known ? Party?.Now?.Where(_clock.At(Environment.TickCount64)) : null)} {Aim.Describe()} {Shots.Describe()} {Toys.Describe()} talk={Talk.IsOpen} note={_note.Said} {Quick.Describe()} touch={Touch.IsOpen} over={Touch.Over} {Faces.Describe()} {_across.Describe()} {Corner.Describe()} browsing={_watch.Browsing} states={string.Join(",", Party?.Members.Select(m => $"{Name(m)}={StateOf(m)}/{SayOf(m)}") ?? [])} party={Shown} {Card.Describe()} {Polls.Describe()} {Tab.Describe()} {FollowState}";
 #endif

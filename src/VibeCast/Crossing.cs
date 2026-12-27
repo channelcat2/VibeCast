@@ -61,11 +61,11 @@ public partial class MainWindow
 
     /// <summary>From an app straight to a film of Plex. Afterwards everything is as if it had been opened from the home page.</summary>
     /// <param name="still">Whether it is still wanted.</param>
-    private async Task CrossTo(PlexItem item, bool fromStart, Func<bool> still)
+    private async Task CrossTo(PlexItem item, bool fromStart, Func<bool> still, long? start = null)
     {
         while (_starting || _playback.Ending) await Task.Delay(15); // The one before may just be on its way, when somebody chooses quickly.
         if (_closing || !still()) return;
-        if (_playback.Active) { await _playback.GoOnWith(item, fromStart); return; }
+        if (_playback.Active) { await _playback.GoOnWith(item, fromStart, at: start); return; }
         _starting = true;
         try
         {
@@ -73,7 +73,7 @@ public partial class MainWindow
             _backToPage = false;
             _escape.Close();
             _keyboard.Close();
-            Together.Picked(Together.Of(item), fromStart ? 0 : item.ViewOffset);
+            Together.Picked(Together.Of(item), start ?? (fromStart ? 0 : item.ViewOffset));
             var way = Hold();
             _atHome = true;
             LeavePlugin(screen: false);
@@ -93,6 +93,6 @@ public partial class MainWindow
             Sounds.Stop();
         }
         finally { _starting = false; }
-        await _playback.Play(Server, item, fromStart);
+        await _playback.Play(Server, item, fromStart, at: start);
     }
 }

@@ -25,7 +25,8 @@ public enum PartyMove
     Put,
 }
 
-public readonly record struct PartyStep(PartyMove Do, long At = 0, bool Paused = false);
+/// <param name="Stay">The player is at the right place already.</param>
+public readonly record struct PartyStep(PartyMove Do, long At = 0, bool Paused = false, bool Stay = false);
 
 /// <summary>Follows what a party has on: opens it here, keeps it in step, and notices when somebody goes their own way or the film is over.</summary>
 public sealed class PartyWatch
@@ -80,7 +81,8 @@ public sealed class PartyWatch
     public void Chose(string app, string key, long clock) => _chosen = ($"{app} {key}", clock);
 
     /// <param name="clock">The clock of the server.</param>
-    public PartyStep Step(Party? party, string me, Seen here, long clock)
+    /// <param name="small">It is only the small picture, which the server doesn't help.</param>
+    public PartyStep Step(Party? party, string me, Seen here, long clock, bool small = false)
     {
         var what = here is { App: { } app, Key: { } key } ? $"{app} {key}" : null;
         Coming = false;
@@ -145,15 +147,16 @@ public sealed class PartyWatch
             _at = here.Player.At;
             if (here.Ended && clock - _here > 5000) return Over(PartyMove.Next);
             var behind = now.Where(clock) - here.Player.At;
-            var tell = _leads ? Math.Abs(behind) > 700 || here.Player.Paused != now.Paused : _fresh && !_back && host && !now.Paused && behind is > 1000 and < Loading;
+            var tell = now.For is not null ? _leads && Math.Abs(behind) > PartyHold.Near : _leads ? Math.Abs(behind) > 700 || here.Player.Paused != now.Paused : _fresh && !_back && host && !now.Paused && behind is > 1000 and < Loading;
             _fresh = _leads = false;
             if (tell) { _sync.Tell(now, here.Player, clock); return new(PartyMove.Tell, here.Player.At, here.Player.Paused); }
         }
-        var step = _sync.Step(now, here.Player with { Busy = busy }, clock, host || party.Open);
+        var step = _sync.Step(now, here.Player with { Busy = busy }, clock, host || party.Open,
+            new(party.Holds && PartyHold.For(item) && !party.Apart, party.Late?.Contains(me) == true, small, now.For == me));
         return step.Do switch
         {
-            SyncDo.Pause => new(PartyMove.Pause, step.At, true),
-            SyncDo.Play => new(PartyMove.Play, step.At),
+            SyncDo.Pause => new(PartyMove.Pause, step.At, true, step.Stay),
+            SyncDo.Play => new(PartyMove.Play, step.At, Stay: step.Stay),
             SyncDo.Tell => new(PartyMove.Tell, step.At, step.Paused),
             _ => default,
         };

@@ -268,6 +268,8 @@ They are saved with your profile on the server. People with an older version of 
 
 Each VibeCast plays with its own sign-in, so everybody needs an account for the service, or the title in the Plex library that they use. Adverts are waited for: whoever saw one catches up. Live streams open for everybody, but can't be kept in step. Some services let an account play in one place at a time only, so two people who share one can't watch together there. A game that somebody shares has no small picture.
 
+**Films from Plex and Cable TV wait for whoever is slow.** When the film still loads for somebody, it stands still for everybody, a note says who the party waits for, and it goes on for all at the same moment. Nobody is waited for longer than 25 seconds at once: after that the others go on, and that person catches up. Press play to go on sooner, if you may pause for everyone. This needs the newest version for everybody and on the server.
+
 Messages between two people are kept on the server. Those of a party are gone when it ends.
 
 ## Play together

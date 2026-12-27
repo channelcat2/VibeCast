@@ -144,9 +144,10 @@ internal sealed class Hub(Store store, Parties parties, Func<string> title, Func
                 if (Pokes.Of(poke.What) is { } done) parties.ToPhones(hand, new { kind = Poke.Kind, poke.From, poke.To, done.Id, done.Emoji, done.Did });
                 break;
             case PartyHere.Kind when message.Data is { } data && store.Device(from.Device)?.Person is { } who && from.Heres.Take(Environment.TickCount64):
-                if (PartyHere.Read(data) is not { } said || parties.Here(who, said) is not { } here) break;
+                if (PartyHere.Read(data) is not { } said || parties.Here(who, said, out var moved) is not { } here) break;
                 var how = new Live(PartyHere.Kind) { Data = System.Text.Json.JsonSerializer.SerializeToElement(here, ServerClient.Json) };
                 foreach (var m in parties.For(who).Mine?.Members ?? []) To(m, how);
+                if (moved) Tell();
                 break;
             case Browsing.Kind when store.Device(from.Device)?.Person is { } one && from.Looks.Take(Environment.TickCount64):
                 if (parties.Browses(one, message.Data is { } looks ? Browsed.Read(looks)?.Now : null) is not { } sees) break;

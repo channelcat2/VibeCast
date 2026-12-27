@@ -22,6 +22,8 @@ public sealed record PartyPlay(PartyItem Item, bool Paused, long At, long Since)
     public long Where(long now) => Paused ? At : At + Math.Max(0, now - Since);
     /// <summary>Who put it on, or last paused it, went on or moved in it. Null when it came on by itself, and from an older server.</summary>
     public string? By { get; init; }
+    /// <summary>Those whose film loads and for whom it stands still, with spaces between them. Null when it runs, or when somebody paused it.</summary>
+    public string? For { get; init; }
 }
 
 /// <summary>People who watch together. The host decides what is on, and what the others may do: at first they only add to the queue.</summary>
@@ -42,6 +44,10 @@ public sealed record Party(string Id, string Host, List<string> Members, List<st
     public PartyItem? App { get; init; }
     /// <summary>The server knows the modes. While it is locked, it passes the host's screen on to the others. An older one can't.</summary>
     public bool Screens { get; init; }
+    /// <summary>The server lets the party wait for those whose film loads, see <see cref="PartyHold"/>. An older one can't.</summary>
+    public bool Holds { get; init; }
+    /// <summary>For whom it doesn't wait any more.</summary>
+    public List<string>? Late { get; init; }
     /// <summary>Those who chose to see what the host browses. Null from a server that can't do that.</summary>
     public List<string>? Follows { get; init; }
     /// <summary>What those in it look at, as far as they have said.</summary>

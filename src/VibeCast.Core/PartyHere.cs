@@ -13,6 +13,11 @@ public sealed record PartyHere(string Who, string Is)
     public string? Item { get; init; }
     /// <summary>How many milliseconds they are behind the party, or ahead when it is below 0.</summary>
     public long Off { get; init; }
+    /// <summary>
+    /// The same to a tenth of a second while the film is there and can run, also when it is so little that nobody is told. 0 when they are as good as
+    /// together, and null while it loads. An older VibeCast never says it.
+    /// </summary>
+    public long? Behind { get; init; }
     /// <summary>What the host is about to put on.</summary>
     public string? Title { get; init; }
     /// <summary>Why it can't be opened there, in a few words.</summary>
@@ -36,7 +41,7 @@ public sealed record PartyHere(string Who, string Is)
     /// <summary>As the others may get it, whatever was sent.</summary>
     public PartyHere Clean(string who) => new(who, ServerText.Clean(Is, 20) ?? "")
     {
-        Item = Item is { Length: <= 40 } ? Item : null, Off = Math.Clamp(Off, -36_000_000, 36_000_000), Title = ServerText.Clean(Title, 200), Note = ServerText.Clean(Note, 120),
+        Item = Item is { Length: <= 40 } ? Item : null, Off = Math.Clamp(Off, -36_000_000, 36_000_000), Behind = Behind is { } b ? Math.Clamp(b, -36_000_000, 36_000_000) : null, Title = ServerText.Clean(Title, 200), Note = ServerText.Clean(Note, 120),
     };
 }
 
@@ -88,7 +93,7 @@ public static class PartyIs
 /// <summary>Finds out how the party's film goes here, for the others to see. It says something else only once that has lasted, so that nobody's state flickers.</summary>
 public sealed class PartyMirror
 {
-    private const long Slack = 1500, Near = 1000, Lasts = 1500, Waits = 900, MostOpening = 20_000;
+    private const long Slack = 1500, Near = 1000, Lasts = 1500, Waits = 900, Briefly = 400, MostOpening = 20_000;
     private string _is = "", _item = "";
     private string _next = "";
     private long _since, _opening;
@@ -105,7 +110,7 @@ public sealed class PartyMirror
         if (party.Now is not { } now) { (_is, _item) = ("", ""); return new(me, PartyIs.Nothing); }
         if (now.Item.Id != _item) (_is, _next, _item, _was) = (PartyIs.Loading, "", now.Item.Id, false);
         var off = now.Where(clock) - here.Player.At;
-        var how = watch.With ? !here.Is(now.Item) ? PartyIs.Loading : !here.Player.Ready ? PartyIs.Sync // Something live has no place to be at.
+        var how = watch.With ? !here.Is(now.Item) ? PartyIs.Loading : !here.Player.Ready ? here.Player.Busy && PartyHold.For(now.Item) ? PartyIs.Loading : PartyIs.Sync // Something live has no place to be at, and a film without a picture is not there yet.
                 : here.Player.Busy ? _was ? PartyIs.Buffering : PartyIs.Loading
                 : Math.Abs(off) > (_is == PartyIs.Off ? Near : Slack) ? PartyIs.Off : PartyIs.Sync
             : watch.Aside ? failed is not null ? PartyIs.Failed : small ? PartyIs.Small : PartyIs.Away : PartyIs.Loading;
@@ -114,7 +119,7 @@ public sealed class PartyMirror
         {
             (PartyIs.Loading, PartyIs.Off) => 6000,
             (PartyIs.Sync, PartyIs.Off) => Lasts,
-            (PartyIs.Sync or PartyIs.Off, PartyIs.Buffering) => Waits,
+            (PartyIs.Sync or PartyIs.Off, PartyIs.Buffering) => party.Holds && PartyHold.For(now.Item) ? Briefly : Waits,
             _ => 0,
         };
         if (wait == 0) _next = "";
@@ -124,7 +129,11 @@ public sealed class PartyMirror
             if (clock - _since < wait) how = _is;
         }
         _was |= how == PartyIs.Sync;
-        return Keep(how, now.Item.Id, how == PartyIs.Off ? off / 1000 * 1000 : 0) with { Note = how == PartyIs.Failed ? failed : null };
+        return Keep(how, now.Item.Id, how == PartyIs.Off ? off / 1000 * 1000 : 0) with
+        {
+            Note = how == PartyIs.Failed ? failed : null,
+            Behind = watch.With && here.Is(now.Item) && here.Player is { Ready: true, Busy: false } ? Math.Abs(off) <= PartyHold.Slack ? 0 : off / 100 * 100 : null,
+        };
 
         PartyHere Keep(string what, string? item, long by)
         {
