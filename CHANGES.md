@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.288
 - Alt+F4 closes VibeCast at once from anywhere: films, streaming apps, games, menus and parties
 - What has to be saved, such as your place or your game, is saved after VibeCast is off the screen
 - Opening VibeCast again right after closing it always works
