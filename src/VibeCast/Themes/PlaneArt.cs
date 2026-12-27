@@ -155,7 +155,10 @@ internal static partial class PlaneSkins
     };
 
     private static void DeltaSide(Easel e) => e.Side(222, 381, 0, l => l.Way(0xFAFBFC, "470,340 420,372 330,400 | 1100,400 | 1100,340"));
-    private static void AmericanSide(Easel e) => e.Side(225, 388, 0, l => l.Way(0xE8EDF1, "545,205 440,345 400,400 | 1100,400 | 1100,205").Way(0xD21F2C, "522,264 | 487,300 | 1100,300 | 1100,264"));
+    /// <summary>The two lowest of its red stripes run on over the hull, one right below the fin and one below the windows, on white that ends in the same slanted line. Measured on an A320, a 737 and a 787.</summary>
+    private static void AmericanSide(Easel e) => e.Side(225, 388, 0, l => l.Way(0xEEF1F3, "594,205 | 487,331 | 1100,331 | 1100,205")
+        .Within("M 586,223 L 565,259 H 1100 V 205 H 597 Z", m => m.Fade(0, 225, 0, 259, (0, 0xD42530), (0.55, 0xC41E2A), (1, 0xD0222D)))
+        .Within("M 533,287 L 509,314 H 1100 V 287 Z", m => m.Fade(0, 287, 0, 314, (0, 0xC01D28), (0.5, 0xA91A24), (1, 0xC4202B))));
 
     private static void Southwest(Easel e) => e.All(0xE01E26).Fin(690, l => l
         .Way(0xFFCB08, "-60,900 | -60,0 | 870,0 | 835,37 650,225 525,370 400,500 280,620 235,690 130,800")
@@ -244,16 +247,22 @@ internal static partial class PlaneSkins
         .Way(0xE4132D, "600,188 | 910,206 | 910,268 | 675,382 | 480,282").Way(0x8E0B24, "675,382 | 665,760 | 652,760 | 605,657 | 443,400 | 400,330 | 480,282")
         .Way(0xE4132D, "747,427 | 910,335 | 910,520").Way(0x8E0B24, "747,427 | 910,520 | 910,760 | 727,760"));
 
-    private static void Flag(Easel e) => e.All(0xF4F7F9).Fin(657, l =>
+    /// <summary>Seven blue stripes in front of four red ones and three grey ones, and an eighth, white and a red one below them all. Every second red one was missing here once.</summary>
+    private static void Flag(Easel e) => e.All(0xF1F4F6).Fin(657, l =>
     {
-        foreach (var (a, b) in new[] { (137, 160), (264, 297), (398, 433), (533, 570) }) l.Fill(0xDDE6EC, $"M 0,{a} H 1000 V {b} H 0 Z");
-        // Blue in front, a little higher than the red ones behind.
-        foreach (var (a, b, x1, x2, x3, x4) in new[] { (20, 90, 775, 717, 846, 812), (106, 160, 703, 655, 802, 772), (173, 226, 645, 590, 764, 738), (240, 293, 583, 536, 727, 698), (308, 362, 525, 470, 690, 658), (378, 432, 458, 404, 650, 622), (447, 499, 385, 325, 615, 583) })
+        // How far the front edge and the slanted line where blue meets red are at each height.
+        static double Front(double y) => 744 - 0.81 * (y - 20);
+        static double Middle(double y) => 870 - 0.503 * (y - 20);
+        for (var i = 0; i < 7; i++)
         {
-            l.Fill(0x15529B, $"M {x1},{a} L {x3},{a} L {x4},{b} L {x2},{b} Z");
-            var m = (a + b) / 2; l.Fill(0x2F78BE, $"M {x1},{a} L {x3},{a} L {(x3 + x4) / 2},{m} C {(x3 + x1) / 2},{m + 12} {(x3 + x1) / 2},{m - 14} {(x1 + x2) / 2},{m - 4} Z");
+            var (a, b, c) = (i == 0 ? 0 : 33 + i * 76, 95 + i * 76, 109 + i * 76);
+            // Blue on top, with white below it, and what is behind that is as high as both.
+            string Part(double from, double to, double low) => FormattableString.Invariant($"M {from:0.#},{a} L {(from == 1000 ? 1000 : Middle(a)):0.#},{a} L {Middle(low):0.#},{low} L {to:0.#},{low} Z");
+            l.Within(Part(Front(a) - 40, Front(b) - 40, b), m => m.Fade(300, a, 900, b + 60, (0, 0x12668F), (0.35, 0x0A4670), (0.6, 0x12648E), (1, 0x0B4A75)));
+            var (x, y) = i % 2 == 0 ? (0xCB202BU, 0xB01A25U) : (0xE3E8EBU, 0xC9D0D5U);
+            l.Within(FormattableString.Invariant($"M {Middle(a):0.#},{a} H 1000 V {(i == 6 ? b : c)} H {Middle(i == 6 ? b : c):0.#} Z"), m => m.Fade(0, a, 0, c, (0, x), (0.6, y), (1, x)));
         }
-        foreach (var (a, b, x1, x2) in new[] { (20, 90, 848, 814), (160, 226, 772, 738), (297, 362, 696, 658), (433, 498, 622, 583), (570, 633, 250, 197) }.Where(r => r.Item1 != 160)) l.Fill(0xD21F2C, $"M {x1},{a} H 1000 V {b} H {x2} Z");
+        l.Within("M 277,626 L 226,712 H 1000 V 626 Z", m => m.Fade(0, 626, 0, 700, (0, 0xD42530), (0.55, 0xC41E2A), (1, 0xD0222D)));
     });
 
     private static void Allegiant(Easel e) => e.All(0x1747C8).Fin(712, l => l

@@ -112,6 +112,10 @@ public sealed record Airframe
     /// <summary>The first and the last window, from the nose.</summary>
     public double PaneFrom { get; init; }
     public double PaneTo { get; init; }
+    /// <summary>Which places of the row have a window, a 1 for each, on the left side and then on the right. The door of a business jet is only on the left, and its hatch on the right. Empty is all of them, except where a door is.</summary>
+    public string Row { get; init; } = "";
+    /// <summary>The windows of one side as bits, the first one lowest.</summary>
+    public int Bits(int side) => Row == "" ? 0 : Row.Split(' ')[side].Select((c, i) => c == '1' ? 1 << i : 0).Sum();
     /// <summary>From the nose to the middle of each door, with those over the wings as negative numbers, for they are smaller.</summary>
     public double[] Doors { get; init; } = [];
     /// <summary>The measures of a helicopter, which has its own.</summary>
@@ -443,10 +447,187 @@ public sealed record Airframe
             FinHigh = 2.9, FinRoot = 3.4, FinTip = 1.5, FinSweep = 42, FinBack = 0.5, StabSpan = 6.5, StabRoot = 1.5, StabTip = 0.8, StabSweep = 14, StabUp = 0.30, Power = Power.TailFans, EngineWide = 0.98, EngineLong = 2.7, EngineAhead = 9.6,
             Pitch = 0.86, PaneWide = 0.34, PaneHigh = 0.38, PaneFrom = 5.4, PaneTo = 9.4, Doors = [4.4], PaneY = 0.26, Mixed = true,
         };
-        Add("C56X,C560,C550,C55B", citation);
-        Add("C25B,C25A,C25C,C25M,C525,C500,C501,C510,HDJT", citation with { Length = 15.0, Wide = 1.6, High = 1.62, Span = 16.0, WingAt = 6.4, Sweep = 4, StabUp = 1, FinTip = 1.7, StabSpan = 5.9, EngineWide = 0.86, EngineLong = 2.4, EngineAhead = 8.7, PaneFrom = 4.9, PaneTo = 8.4 });
-        Add("C68A,C680,C700", citation with { Length = 19.0, Wide = 2.1, High = 2.1, Span = 22, WingAt = 8.0, Root = 3.8, Mid = 2.7, Tip = 1.0, Sweep = 17, End = WingEnd.Sharklet, EndHigh = 0.8, StabUp = 0.95, FinHigh = 3.6, FinRoot = 3.8, FinTip = 2.1, StabSpan = 7.4, StabRoot = 2, EngineWide = 1.15, EngineLong = 3.1, EngineAhead = 11.8, PaneFrom = 5.8, PaneTo = 11.4, NoseLong = 4.2 });
-        Add("C750,C650", citation with { Length = 22, Wide = 1.98, High = 1.98, Span = 20.9, WingAt = 9.6, Root = 5.0, Mid = 2.9, Tip = 0.9, Sweep = 39, End = WingEnd.Sharklet, EndHigh = 0.9, StabUp = 1, FinHigh = 3.4, FinRoot = 4.2, FinTip = 2.6, StabSpan = 7.9, StabSweep = 40, StabRoot = 2.4, EngineWide = 1.4, EngineLong = 3.8, EngineAhead = 13.6, PaneFrom = 6.4, PaneTo = 13 });
+        // Each measured on a photo of it from the side.
+        Add("C510", citation with // Citation Mustang
+        {
+            NoseLong = 3.03, TailLong = 3, Length = 12.37, Wide = 1.5, High = 1.52,
+            Lines = new("0 -.302,.118 -.128,.396 -.003,1 .149,1.507 .267,2 .344,2.271 .51,2.549 .649,2.757 .705,3.035 .74,3.59 .76", "0 -.302,.083 -.476,.292 -.559,.569 -.622,1.021 -.684,1.785 -.74,2.826 -.76", "0 0,.06 .144,.2 .262,.5 .361,1 .457,1.5 .529,2 .575,2.5 .704,3 .75,3.6 .75,4.2 .75",
+                "0 .288,.035 .378,.118 .497,.59 .635,2.188 .698,3.229 .76", "0 .205,.451 -.024,.938 -.198,1.562 -.441,2.257 -.628,3.16 -.76", "0 .048,.3 .259,1 .443,2 .622,3 .733,4 .75,5 .75,6 .75", 3.49, "2 .344 39 .135 31 .635 2 .677,47 .184 80 .253 73 .531 50 .566"),
+            Span = 13.16, WingAt = 4.88, Root = 2.05, Mid = 1.75, Tip = 0.9, Sweep = 10, Rise = 4.5, WingY = -0.85, End = WingEnd.Plain,
+            Belly = "-2 -0.65 -0.71 0.18,-1.7 -0.55 -0.77 0.46,-0.31 -0.42 -0.95 0.65,0.73 -0.27 -1 0.75,1.77 -0.19 -0.98 0.78,2.53 -0.23 -0.86 0.73,3.16 -0.38 -0.7 0.52,3.46 -0.46 -0.57 0.3",
+            FinHigh = 1.61, FinRoot = 2.26, FinTip = 1.25, FinSweep = 53.16, FinBack = 0.03,
+            StabSpan = 5.2, StabRoot = 1.25, StabTip = 0.65, StabSweep = 30.23, StabUp = 0.91, StabAt = 0.31, StabY = 2.09, StabRise = 3,
+            EngineWide = 0.76, EngineLong = 1.83, EngineAhead = 6.8, EngineY = 0.43,
+            Pitch = 0.66, PaneWide = 0.4, PaneHigh = 0.24, PaneY = 0.43, PaneFrom = 4.28, PaneTo = 6.26, Doors = [3.95], Row = "111 111",
+        });
+        Add("C525", citation with // CitationJet, CJ1 and M2
+        {
+            NoseLong = 3.17, TailLong = 3.24, Length = 12.98, Wide = 1.62, High = 1.66,
+            Lines = new("0 -.424,.097 -.262,.407 -.124,.952 .014,1.372 .117,1.717 .221,2.062 .462,2.407 .703,2.683 .786,3.166 .821,3.855 .828", "0 -.424,.076 -.572,.407 -.71,.959 -.786,1.786 -.821,2.89 -.828", "0 0,.06 .147,.2 .251,.5 .36,1 .452,1.5 .522,2 .647,2.5 .784,3 .81,3.6 .81,4.2 .81",
+                "0 .359,.069 .566,.607 .648,2.179 .807,3.021 .828", "0 .303,.676 .048,1.641 -.228,2.331 -.434,3.159 -.641,4.055 -.828", "0 .04,.3 .216,1 .373,2 .561,3 .704,4 .805,5 .81,6 .81", 3.46, "2 .276 44 .131 32 .69 2 .717,52 .221 81 .207 66 .621 44 .648"),
+            Span = 14.3, WingAt = 4.63, Root = 2.25, Mid = 1.85, Tip = 0.95, Sweep = 4, Rise = 5, WingY = -0.86, End = WingEnd.Plain,
+            Belly = "-1.9 -0.7 -0.77 0.19,-1.6 -0.6 -0.83 0.5,-1.05 -0.46 -0.96 0.7,-0.08 -0.29 -1.06 0.81,0.95 -0.21 -1.04 0.84,1.71 -0.25 -0.92 0.79,2.33 -0.41 -0.72 0.57,2.63 -0.5 -0.62 0.32",
+            FinHigh = 1.78, FinRoot = 2.35, FinTip = 1.25, FinSweep = 49.55, FinBack = 0,
+            StabSpan = 5.72, StabRoot = 1.25, StabTip = 0.65, StabSweep = 37.34, StabUp = 0.91, StabAt = 0.12, StabY = 2.28, StabRise = 3,
+            EngineWide = 0.81, EngineLong = 1.86, EngineAhead = 6.82, EngineY = 0.49,
+            Pitch = 0.51, PaneWide = 0.26, PaneHigh = 0.34, PaneY = 0.37, PaneFrom = 3.74, PaneTo = 5.79, Doors = [3.99], Row = "1111 1111",
+        });
+        Add("C25A", citation with // CJ2
+        {
+            NoseLong = 3.17, TailLong = 3, Length = 14.53, Wide = 1.62, High = 1.61,
+            Lines = new("0 -.444,.105 -.29,.347 -.194,.992 0,1.556 .161,1.815 .258,2.121 .46,2.444 .661,2.806 .742,3.169 .782,3.895 .806", "0 -.444,.105 -.605,.387 -.677,.992 -.766,1.637 -.798,3.089 -.806", "0 0,.06 .128,.2 .24,.5 .329,1 .44,1.5 .521,2 .634,2.5 .767,3 .807,3.6 .81,4.2 .81",
+                "0 .315,.097 .46,.903 .621,2.177 .75,4.129 .806", "0 .242,.903 -.065,1.952 -.427,2.677 -.653,3.323 -.806", "0 .043,.3 .195,1 .381,2 .599,3 .758,4 .808,5 .81,6 .81", 3.37, "2 .258 43 .202 23 .702 2 .685,51 .274 81 .274 66 .645 37 .677"),
+            Span = 15.19, WingAt = 5.87, Root = 2.35, Mid = 1.95, Tip = 0.95, Sweep = 4, Rise = 5, WingY = -0.83, End = WingEnd.Plain,
+            Belly = "-3 -0.69 -0.75 0.19,-2.7 -0.58 -0.81 0.5,-1.65 -0.44 -0.96 0.7,-0.36 -0.28 -1.08 0.81,1.09 -0.2 -1.12 0.84,2.22 -0.24 -1 0.79,2.94 -0.4 -0.76 0.57,3.24 -0.48 -0.6 0.32",
+            FinHigh = 1.87, FinRoot = 2.38, FinTip = 1.39, FinSweep = 48.61, FinBack = 0.02,
+            StabSpan = 6.3, StabRoot = 1.3, StabTip = 0.65, StabSweep = 35.1, StabUp = 0.89, StabAt = 0.18, StabY = 2.27, StabRise = 3,
+            EngineWide = 0.8, EngineLong = 2.24, EngineAhead = 7.78, EngineY = 0.6,
+            Pitch = 0.48, PaneWide = 0.27, PaneHigh = 0.31, PaneY = 0.43, PaneFrom = 3.67, PaneTo = 6.55, Doors = [3.91], Row = "111111 111111",
+        });
+        Add("C25B", citation with // CJ3
+        {
+            NoseLong = 2.97, TailLong = 3.24, Length = 15.59, Wide = 1.62, High = 1.59,
+            Lines = new("0 -.427,.112 -.28,.388 -.168,1 -.013,1.595 .116,1.983 .237,2.284 .435,2.629 .668,2.974 .763,3.491 .797", "0 -.427,.112 -.616,.388 -.685,1.078 -.763,1.94 -.789,4.181 -.797", "0 0,.06 .129,.2 .252,.5 .339,1 .431,1.5 .494,2 .573,2.5 .727,3 .81,3.6 .81,4.2 .81",
+                "0 .435,.103 .565,.948 .599,2.586 .72,4.655 .797", "0 .349,.086 .237,1.293 -.168,2.5 -.556,3.362 -.728,4.052 -.797", "0 .051,.3 .222,1 .357,2 .555,3 .712,4 .796,5 .81,6 .81", 3.35, "2 .237 40 .151 29 .668 2 .651,49 .237 81 .237 72 .608 43 .625"),
+            Span = 16.26, WingAt = 6.59, Root = 2.5, Mid = 2.05, Tip = 0.95, Sweep = 4, Rise = 5, WingY = -0.86, End = WingEnd.Plain,
+            Belly = "-2.37 -0.68 -0.74 0.19,-2.07 -0.57 -0.8 0.5,-0.69 -0.44 -0.91 0.7,0.43 -0.28 -1.04 0.81,1.55 -0.2 -1.08 0.84,2.5 -0.24 -0.95 0.79,3.28 -0.4 -0.76 0.57,3.58 -0.48 -0.6 0.32",
+            FinHigh = 2.17, FinRoot = 2.75, FinTip = 1.49, FinSweep = 51.88, FinBack = 0,
+            StabSpan = 6.3, StabRoot = 1.35, StabTip = 0.65, StabSweep = 26.74, StabUp = 0.94, StabAt = 0, StabY = 2.63, StabRise = 3,
+            EngineWide = 0.85, EngineLong = 2.28, EngineAhead = 8.71, EngineY = 0.54,
+            Pitch = 0.51, PaneWide = 0.27, PaneHigh = 0.33, PaneY = 0.39, PaneFrom = 3.71, PaneTo = 7.25, Doors = [3.94], Row = "1111111 1111111",
+        });
+        Add("C25C,C25M", citation with // CJ4
+        {
+            NoseLong = 2.95, TailLong = 3.45, Length = 16.26, Wide = 1.62, High = 1.62,
+            Lines = new("0 -.437,.108 -.261,.423 -.135,1.009 .027,1.505 .117,1.91 .234,2.225 .45,2.586 .658,2.946 .766,3.486 .811", "0 -.437,.108 -.604,.514 -.676,1.054 -.73,2.045 -.784,2.676 -.811", "0 0,.06 .134,.2 .249,.5 .334,1 .428,1.5 .487,2 .584,2.5 .734,3 .809,3.6 .81,4.2 .81",
+                "0 .387,.072 .505,1.153 .595,2.595 .703,5.207 .811", "0 .342,.883 -.018,2.324 -.514,3.405 -.721,4.306 -.811", "0 .04,.3 .165,1 .335,2 .541,3 .687,4 .772,5 .806,6 .81", 3.41, "2 .252 40 .144 36 .631 2 .631,43 .162 81 .162 69 .613 42 .631"),
+            Span = 15.49, WingAt = 6.32, Root = 2.9, Mid = 2.3, Tip = 1.1, Sweep = 14, Rise = 5, WingY = -0.91, End = WingEnd.Plain,
+            Belly = "-2.42 -0.69 -0.75 0.19,-2.12 -0.58 -0.83 0.5,-0.77 -0.45 -0.97 0.7,0.59 -0.28 -1.1 0.81,1.94 -0.2 -1.15 0.84,3.11 -0.24 -1.01 0.79,4.01 -0.41 -0.79 0.57,4.31 -0.49 -0.61 0.32",
+            FinHigh = 2.2, FinRoot = 2.57, FinTip = 1.55, FinSweep = 50.36, FinBack = 0.16,
+            StabSpan = 6.3, StabRoot = 1.4, StabTip = 0.7, StabSweep = 30.55, StabUp = 0.92, StabAt = 0.16, StabY = 2.59, StabRise = 3,
+            EngineWide = 0.95, EngineLong = 2.61, EngineAhead = 9.07, EngineY = 0.45,
+            Pitch = 0.53, PaneWide = 0.27, PaneHigh = 0.34, PaneY = 0.36, PaneFrom = 3.98, PaneTo = 7.68, Doors = [4.32, -8.29], Row = "0011111 1011111",
+        });
+        Add("C550,C55B,C551", citation with // Citation II and Bravo
+        {
+            NoseLong = 2.9, TailLong = 3.98, Length = 14.19, Wide = 1.63, High = 1.6,
+            Lines = new("0 -.424,.1 -.32,.42 -.176,1.004 0,1.54 .144,1.98 .28,2.26 .52,2.58 .696,2.9 .784,3.46 .8", "0 -.424,.1 -.6,.42 -.704,.98 -.776,1.7 -.8,3.7 -.8", "0 0,.06 .122,.2 .233,.5 .342,1 .449,1.5 .523,2 .603,2.5 .765,3 .815,3.6 .815,4.2 .815",
+                "0 .36,.176 .72,1.776 .8,5.776 .8", "0 .264,1.296 0,2.416 -.28,3.776 -.6,4.976 -.8", "0 .056,.3 .282,1 .372,2 .51,3 .629,4 .736,5 .815,6 .815", 3.28, "2 .24 42 .144 34 .656 2 .672,53 .176 81 .2 73 .664 46 .672"),
+            Span = 15.9, WingAt = 6.02, Root = 2.7, Mid = 2.2, Tip = 1, Sweep = 1, Rise = 4, WingY = -0.75, End = WingEnd.Plain,
+            Belly = "-1.82 -0.68 -0.74 0.2,-1.52 -0.58 -0.81 0.51,-0.72 -0.28 -0.85 0.81,0.48 -0.2 -0.9 0.85,1.68 -0.2 -0.87 0.85,2.48 -0.4 -0.77 0.57,2.78 -0.48 -0.6 0.33",
+            FinHigh = 2.38, FinRoot = 2.29, FinTip = 1.04, FinSweep = 38.59, FinBack = -0.07, Ridge = 3.3, RidgeHigh = 0.55, RidgeBow = 1.7,
+            StabSpan = 5.8, StabRoot = 1.5, StabTip = 0.75, StabSweep = 10, StabUp = 0.06, StabAt = 1.78, StabY = 0.72, StabRise = 9,
+            EngineWide = 0.92, EngineLong = 2.18, EngineAhead = 7.84, EngineY = 0.3,
+            Pitch = 0.51, PaneWide = 0.27, PaneHigh = 0.32, PaneY = 0.37, PaneFrom = 4.06, PaneTo = 7.13, Doors = [4.32], Row = "111111 111111",
+        });
+        Add("C500,C501", citation with // Citation I
+        {
+            NoseLong = 2.81, TailLong = 3.8, Length = 13.17, Wide = 1.63, High = 1.62,
+            Lines = new("0 -.4,.107 -.285,.367 -.152,1.004 .033,1.552 .167,1.996 .293,2.256 .5,2.515 .7,2.811 .789,3.256 .811", "0 -.4,.107 -.559,.441 -.67,1.033 -.767,1.922 -.804,4.144 -.811", "0 0,.06 .112,.2 .227,.5 .34,1 .453,1.5 .523,2 .597,2.5 .775,3 .815,3.6 .815,4.2 .815",
+                "0 .144,.163 .626,1.644 .737,5.348 .811", "0 -.1,.533 -.189,1.644 -.263,2.756 -.411,3.867 -.648,4.756 -.811", "0 .135,.3 .41,1 .47,2 .541,3 .625,4 .736,5 .812,6 .815", 3.32, "2 .33 42 .159 33 .7 2 .678,53 .196 81 .181 74 .7 44 .685"),
+            Span = 14.35, WingAt = 5.22, Root = 2.5, Mid = 2, Tip = 0.95, Sweep = 1, Rise = 4, WingY = -0.74, End = WingEnd.Plain,
+            Belly = "-1.67 -0.69 -0.75 0.2,-1.37 -0.58 -0.82 0.51,-0.48 -0.28 -0.88 0.81,0.78 -0.2 -0.91 0.85,1.89 -0.2 -0.86 0.85,2.48 -0.41 -0.77 0.57,2.78 -0.49 -0.61 0.33",
+            FinHigh = 2.48, FinRoot = 2.29, FinTip = 1.07, FinSweep = 36.76, FinBack = -0.09, Ridge = 3.6, RidgeHigh = 0.6, RidgeBow = 1.7,
+            StabSpan = 5.74, StabRoot = 1.45, StabTip = 0.75, StabSweep = 10, StabUp = 0.06, StabAt = 1.76, StabY = 0.81, StabRise = 9,
+            EngineWide = 0.84, EngineLong = 1.87, EngineAhead = 6.72, EngineY = 0.3,
+            Pitch = 0.52, PaneWide = 0.25, PaneHigh = 0.33, PaneY = 0.38, PaneFrom = 3.95, PaneTo = 6.03, Doors = [4.21], Row = "1111 1111",
+        });
+        Add("C560", citation with // Citation V, Ultra and Encore
+        {
+            NoseLong = 3.01, TailLong = 3.93, Length = 14.82, Wide = 1.63, High = 1.63,
+            Lines = new("0 -.421,.116 -.219,.446 -.054,1 .112,1.603 .236,2.017 .335,2.306 .566,2.595 .748,3.008 .798,3.587 .814", "0 -.421,.116 -.632,.446 -.715,1 -.773,1.851 -.814,4.661 -.814", "0 0,.06 .148,.2 .293,.5 .397,1 .495,1.5 .555,2 .616,2.5 .776,3 .815,3.6 .815,4.2 .815",
+                "0 .442,.074 .731,2.017 .814,4.909 .814", "0 .302,1.19 -.012,2.43 -.277,3.669 -.55,4.909 -.814", "0 .079,.3 .275,1 .382,2 .512,3 .618,4 .722,5 .815,6 .815", 3.3, "2 .335 41 .153 34 .69 2 .674,54 .178 81 .169 75 .674 43 .682"),
+            Span = 15.9, WingAt = 6.15, Root = 3, Mid = 2.3, Tip = 1, Sweep = 2, Rise = 4, WingY = -0.73, End = WingEnd.Plain,
+            Belly = "-1.62 -0.69 -0.76 0.2,-1.32 -0.59 -0.82 0.51,-0.66 -0.28 -0.88 0.81,0.58 -0.2 -0.93 0.85,1.82 -0.2 -0.89 0.85,2.81 -0.41 -0.79 0.57,3.11 -0.49 -0.61 0.33",
+            FinHigh = 2.42, FinRoot = 2.29, FinTip = 1.14, FinSweep = 36.71, FinBack = -0.06, Ridge = 2.7, RidgeHigh = 0.58, RidgeBow = 1.7,
+            StabSpan = 6.55, StabRoot = 1.5, StabTip = 0.75, StabSweep = 12, StabUp = 0.06, StabAt = 1.89, StabY = 0.86, StabRise = 9,
+            EngineWide = 0.88, EngineLong = 1.98, EngineAhead = 8.38, EngineY = 0.35,
+            Pitch = 0.52, PaneWide = 0.26, PaneHigh = 0.33, PaneY = 0.38, PaneFrom = 4.11, PaneTo = 7.74, Doors = [4.36], Row = "1111111 1111111",
+        });
+        Add("C56X", citation with // Excel and XLS
+        {
+            NoseLong = 3.24, TailLong = 4.3, Length = 15.67, Wide = 1.83, High = 1.88,
+            Lines = new("0 -.482,.124 -.283,.407 -.177,1 .053,1.558 .221,1.823 .336,2.265 .646,2.708 .823,3.239 .912,3.947 .938", "0 -.482,.097 -.708,.496 -.814,1.115 -.876,2 -.903,3.062 -.938", "0 0,.06 .16,.2 .293,.5 .391,1 .508,1.5 .589,2 .711,2.5 .841,3 .904,3.6 .915,4.2 .915",
+                "0 .496,.248 .867,2.018 .938,4.319 .938", "0 .425,.956 .027,2.018 -.283,3.08 -.593,4.673 -.903,5.381 -.938", "0 .041,.3 .295,1 .448,2 .606,3 .743,4 .838,5 .906,6 .915", 3.1, "2 .274 39 .248 40 .602 2 .619,40 .248 54 .248 64 .575 47 .584,64 .265 80 .274 80 .558 70 .575"),
+            Span = 17.17, WingAt = 6.25, Root = 3.1, Mid = 2.4, Tip = 1.05, Sweep = 2, Rise = 4, WingY = -0.82, End = WingEnd.Plain,
+            Belly = "-3.31 -0.8 -0.87 0.22,-3.01 -0.68 -0.94 0.57,-1.06 -0.52 -1.04 0.79,0.53 -0.33 -1.19 0.92,1.86 -0.23 -1.2 0.95,3.01 -0.28 -1.13 0.9,4.07 -0.47 -0.93 0.64,4.37 -0.56 -0.7 0.37",
+            FinHigh = 2.34, FinRoot = 2.3, FinTip = 1.07, FinSweep = 37.98, FinBack = -0.09, Ridge = 2.2, RidgeHigh = 0.5, RidgeBow = 1.7,
+            StabSpan = 6.8, StabRoot = 1.65, StabTip = 0.85, StabSweep = 14, StabUp = 0.06, StabAt = 1.93, StabY = 0.97, StabRise = 8,
+            EngineWide = 1.02, EngineLong = 2.48, EngineAhead = 8.64, EngineY = 0.54,
+            Pitch = 0.77, PaneWide = 0.25, PaneHigh = 0.35, PaneY = 0.42, PaneFrom = 4.61, PaneTo = 8.48, Doors = [4.25, -8.19], Row = "11111 11111",
+        });
+        Add("C680", citation with // Sovereign
+        {
+            NoseLong = 3.24, TailLong = 3.88, Length = 19.35, Wide = 1.85, High = 1.91,
+            Lines = new("0 -.483,.129 -.333,.558 -.15,.987 -.011,1.631 .172,1.953 .279,2.328 .526,2.758 .794,3.24 .923,3.991 .955", "0 -.483,.182 -.655,.773 -.762,1.845 -.869,2.918 -.923,4.421 -.955", "0 0,.06 .094,.2 .226,.5 .321,1 .44,1.5 .53,2 .63,2.5 .784,3 .89,3.6 .925,4.2 .925",
+                "0 .365,.075 .526,1.631 .74,3.777 .955", "0 .204,.129 .064,1.631 -.333,3.777 -.815,4.85 -.955", "0 .088,.3 .277,1 .414,2 .592,3 .744,4 .874,5 .925,6 .925", 3.4, "2 .258 34 .236 42 .655 2 .655,40 .268 54 .268 59 .601 45 .612,67 .268 82 .268 78 .569 70 .569"),
+            Span = 19.3, WingAt = 8.28, Root = 3.9, Mid = 2.7, Tip = 1.15, Sweep = 15, Rise = 4, WingY = -0.85, End = WingEnd.Plain,
+            Belly = "-4.16 -0.81 -0.89 0.22,-3.86 -0.69 -0.96 0.57,-1.93 -0.53 -1.07 0.8,-0.21 -0.33 -1.2 0.93,1.07 -0.24 -1.32 0.96,2.79 -0.24 -1.32 0.96,4.29 -0.29 -1.2 0.91,5.36 -0.48 -0.96 0.65,5.66 -0.57 -0.72 0.37",
+            FinHigh = 3.09, FinRoot = 3.59, FinTip = 1.56, FinSweep = 41.87, FinBack = 0.04, Ridge = 0.6, RidgeHigh = 0.6, RidgeBow = 1.7,
+            StabSpan = 8, StabRoot = 2.2, StabTip = 1, StabSweep = 30.05, StabUp = 0.22, StabAt = 2.38, StabY = 1.43, StabRise = 3,
+            EngineWide = 1.26, EngineLong = 3.29, EngineAhead = 11.64, EngineY = 0.35,
+            Pitch = 0.76, PaneWide = 0.28, PaneHigh = 0.38, PaneY = 0.42, PaneFrom = 4.2, PaneTo = 10.27, Doors = [4.5, -10.05], Row = "01111110 11111111",
+        });
+        Add("C68A", citation with // Latitude
+        {
+            NoseLong = 3.42, TailLong = 4.43, Length = 18.97, Wide = 2.13, High = 2.27,
+            Lines = new("0 -.6,.124 -.393,.549 -.202,1.005 -.042,1.717 .202,2.035 .329,2.407 .648,2.884 .913,3.415 1.072,4.264 1.136", "0 -.6,.177 -.786,.655 -.86,1.823 -.966,3.097 -1.072,4.37 -1.136", "0 0,.06 .116,.2 .264,.5 .356,1 .47,1.5 .57,2 .674,2.5 .858,3 .98,3.6 1.05,4.2 1.065",
+                "0 .541,.234 .648,2.357 .966,3.949 1.136", "0 .435,1.72 -.149,3.418 -.626,4.692 -.966,5.541 -1.136", "0 .058,.3 .167,1 .332,2 .553,3 .738,4 .907,5 1.017,6 1.065", 3.64, "2 .255 45 .255 52 .648 2 .669,46 .255 83 .308 80 .626 53 .669"),
+            Span = 22.05, WingAt = 8.03, Root = 3.9, Mid = 2.8, Tip = 1.15, Sweep = 14, Rise = 4, WingY = -0.83, End = WingEnd.Sharklet, EndHigh = 0.95,
+            Belly = "-3.96 -0.97 -1.06 0.26,-3.66 -0.82 -1.14 0.66,-1.96 -0.62 -1.25 0.92,0.16 -0.4 -1.43 1.06,2.07 -0.28 -1.5 1.11,3.66 -0.34 -1.37 1.04,4.72 -0.57 -1.09 0.75,5.02 -0.68 -0.85 0.43",
+            FinHigh = 3.18, FinRoot = 3.7, FinTip = 1.55, FinSweep = 42.17, FinBack = 0.02, Ridge = 0.75, RidgeHigh = 0.3, RidgeBow = 1,
+            StabSpan = 8.6, StabRoot = 2.3, StabTip = 1, StabSweep = 29.44, StabUp = 0.24, StabAt = 2.36, StabY = 1.62, StabRise = 3,
+            EngineWide = 1.14, EngineLong = 3.26, EngineAhead = 11.41, EngineY = 0.35,
+            Pitch = 0.63, PaneWide = 0.32, PaneHigh = 0.42, PaneY = 0.31, PaneFrom = 5.7, PaneTo = 8.87, Doors = [4.9, -9.52], Row = "11111 11111",
+        });
+        Add("C700", citation with // Longitude
+        {
+            NoseLong = 3.91, TailLong = 3.73, Length = 22.3, Wide = 2.13, High = 2.24,
+            Lines = new("0 -.701,.127 -.488,.432 -.329,1.005 -.098,1.651 .146,2.017 .268,2.444 .61,2.871 .878,3.359 1.061,3.907 1.11,4.822 1.122", "0 -.701,.188 -.915,.92 -1.012,2.139 -1.061,3.724 -1.098,5.066 -1.122", "0 0,.06 .121,.2 .286,.5 .381,1 .507,1.5 .604,2 .691,2.5 .864,3 .988,3.6 1.059,4.2 1.065",
+                "0 .305,.146 .488,1.61 .829,2.829 1.122", "0 .146,1 -.244,2.829 -.829,4.659 -1.122", "0 .086,.3 .253,1 .462,2 .72,3 .945,4 1.017,5 1.065,6 1.065", 3.84, "2 .268 43 .305 33 .732 2 .732,48 .329 83 .366 77 .707 37 .732"),
+            Span = 21, WingAt = 8.18, Root = 4.8, Mid = 3.3, Tip = 1.2, Sweep = 27, Rise = 4, WingY = -0.92, End = WingEnd.Sharklet, EndHigh = 1.2,
+            Belly = "-3.29 -0.95 -1.04 0.26,-2.99 -0.81 -1.13 0.66,-1.65 -0.62 -1.35 0.92,0.06 -0.39 -1.61 1.06,1.89 -0.28 -1.74 1.11,3.72 -0.34 -1.69 1.04,5.18 -0.56 -1.35 0.75,5.48 -0.67 -0.84 0.43",
+            FinHigh = 2.83, FinRoot = 3.22, FinTip = 2.38, FinSweep = 41.62, FinBack = 0.15, Ridge = 1.2, RidgeHigh = 0.35, RidgeBow = 1,
+            StabSpan = 8.3, StabRoot = 2.3, StabTip = 1, StabSweep = 46.03, StabUp = 0.86, StabAt = 0.7, StabY = 3.27, StabRise = 5,
+            EngineWide = 1.24, EngineLong = 3.68, EngineAhead = 12.91, EngineY = 0.44,
+            Pitch = 0.6, PaneWide = 0.3, PaneHigh = 0.44, PaneY = 0.37, PaneFrom = 6.05, PaneTo = 10.25, Doors = [5.1], Row = "1111111 1111111",
+        });
+        Add("C750", citation with // Citation X
+        {
+            NoseLong = 3.43, TailLong = 3.81, Length = 22.04, Wide = 1.95, High = 1.99,
+            Lines = new("0 -.524,.12 -.295,.542 -.139,1 .066,1.627 .307,1.988 .488,2.349 .753,2.831 .934,3.434 .982,4.518 .994", "0 -.524,.241 -.741,1.024 -.837,2.108 -.898,3.313 -.958,4.518 -.994", "0 0,.06 .122,.2 .275,.5 .369,1 .507,1.5 .612,2 .733,2.5 .882,3 .952,3.6 .975,4.2 .975",
+                "0 .488,.181 .584,2.349 .849,4.759 .994", "0 .367,1.145 .006,2.952 -.536,4.759 -.994", "0 .068,.3 .175,1 .329,2 .535,3 .716,4 .864,5 .975,6 .975", 3.48, "2 .247 40 .223 41 .693 2 .681,46 .247 58 .283 62 .633 47 .657,69 .283 83 .307 78 .608 70 .62"),
+            Span = 19.38, WingAt = 6.93, Root = 5.2, Mid = 3.2, Tip = 1.1, Sweep = 38, Rise = 3, WingY = -0.78, End = WingEnd.Plain,
+            Belly = "-2.95 -0.84 -0.92 0.23,-2.65 -0.72 -1 0.6,-1.2 -0.55 -1.3 0.84,0.6 -0.35 -1.5 0.97,2.41 -0.25 -1.47 1.01,4.22 -0.3 -1.26 0.96,5.42 -0.5 -0.9 0.68,5.72 -0.6 -0.75 0.39",
+            FinHigh = 2.9, FinRoot = 3.27, FinTip = 2.34, FinSweep = 48.34, FinBack = -0.02,
+            StabSpan = 7.95, StabRoot = 2.5, StabTip = 1.1, StabSweep = 49.06, StabUp = 0.74, StabAt = 0.06, StabY = 2.84, StabRise = 2,
+            EngineWide = 1.3, EngineLong = 4.52, EngineAhead = 10.72, EngineY = 0.84,
+            Pitch = 0.71, PaneWide = 0.25, PaneHigh = 0.36, PaneY = 0.46, PaneFrom = 4.25, PaneTo = 9.19, Doors = [4.6], Row = "0111111 1111111",
+        });
+        Add("C650", citation with // Citation III, VI and VII
+        {
+            NoseLong = 2.97, TailLong = 3.96, Length = 16.9, Wide = 1.83, High = 1.89,
+            Lines = new("0 -.5,.121 -.29,.542 -.15,1.009 -.009,1.477 .159,1.738 .299,2.084 .551,2.505 .766,2.972 .897,3.533 .944", "0 -.5,.168 -.729,1.009 -.776,2.131 -.85,3.439 -.925,4.187 -.944", "0 0,.06 .13,.2 .285,.5 .344,1 .432,1.5 .534,2 .694,2.5 .826,3 .896,3.6 .915,4.2 .915",
+                "0 .411,.093 .505,1.215 .598,2.617 .832,4.019 .944", "0 .318,1.215 -.15,2.617 -.57,4.019 -.832,4.953 -.944", "0 .053,.3 .169,1 .331,2 .554,3 .737,4 .861,5 .915,6 .915", 3.3, "2 .327 37 .252 38 .673 2 .682,41 .299 55 .299 57 .626 44 .645,67 .318 82 .327 79 .579 71 .598"),
+            Span = 16.31, WingAt = 5.73, Root = 2.9, Mid = 2.2, Tip = 0.9, Sweep = 27, Rise = 3, WingY = -0.85, End = WingEnd.Plain,
+            Belly = "-2.03 -0.8 -0.88 0.22,-1.73 -0.68 -0.95 0.57,-0.42 -0.33 -1.12 0.92,0.98 -0.24 -1.18 0.95,2.38 -0.24 -1.14 0.95,3.79 -0.47 -0.93 0.64,4.09 -0.57 -0.71 0.37",
+            FinHigh = 2.56, FinRoot = 2.52, FinTip = 1.71, FinSweep = 37.02, FinBack = -0.05, Ridge = 0.75, RidgeHigh = 0.25, RidgeBow = 1,
+            StabSpan = 5.6, StabRoot = 1.8, StabTip = 0.85, StabSweep = 41.67, StabUp = 0.85, StabAt = 0.37, StabY = 2.78, StabRise = 3,
+            EngineWide = 1.02, EngineLong = 2.73, EngineAhead = 8.75, EngineY = 0.53,
+            Pitch = 0.65, PaneWide = 0.25, PaneHigh = 0.34, PaneY = 0.46, PaneFrom = 4.02, PaneTo = 7.94, Doors = [4.41], Row = "011111 111111",
+        });
+        Add("HDJT", citation with // HondaJet
+        {
+            NoseLong = 2.75, TailLong = 3, EngineAt = 1.42, Length = 12.99, Wide = 1.52, High = 1.71,
+            Lines = new("0 -.46,.138 -.355,.5 -.196,1.007 -.014,1.442 .13,1.804 .275,2.094 .529,2.42 .746,2.746 .833,3.181 .855", "0 -.46,.21 -.558,.645 -.688,1.225 -.812,2.022 -.855,2.964 -.855", "0 0,.06 .054,.2 .139,.5 .249,1 .383,1.5 .483,2 .614,2.5 .741,3 .76,3.6 .76,4.2 .76",
+                "0 .457,.072 .587,.87 .674,2.319 .783,3.406 .855", "0 .312,.29 .13,.87 -.087,1.957 -.558,2.681 -.855", "0 .073,.3 .23,1 .381,2 .6,3 .749,4 .76,5 .76,6 .76", 3.58, "2 .239 32 .29 29 .674 2 .623,39 .254 57 .297 77 .601 39 .659"),
+            Span = 12.12, WingAt = 5.61, Root = 2, Mid = 1.6, Tip = 0.8, Sweep = 7, Rise = 5, WingY = -0.86, End = WingEnd.Canted, EndHigh = 0.75,
+            Belly = "-3.16 -0.73 -0.8 0.18,-2.86 -0.62 -0.86 0.47,-1.85 -0.47 -1 0.65,-0.83 -0.3 -1.13 0.76,0.62 -0.21 -1.18 0.79,1.7 -0.26 -1.07 0.74,2.64 -0.43 -0.78 0.53,2.94 -0.51 -0.64 0.3",
+            FinHigh = 2.23, FinRoot = 2.47, FinTip = 1.36, FinSweep = 49.54, FinBack = -0.03, Ridge = 0.7, RidgeHigh = 0.3, RidgeBow = 1.7,
+            StabSpan = 5, StabRoot = 1, StabTip = 0.55, StabSweep = 37.61, StabUp = 0.74, StabAt = 0.16, StabY = 2.34, StabRise = 1,
+            EngineWide = 0.83, EngineLong = 2.03, EngineAhead = 7.38, EngineY = 0.18,
+            Pitch = 0.7, PaneWide = 0.26, PaneHigh = 0.35, PaneY = 0.37, PaneFrom = 4.39, PaneTo = 6.49, Doors = [3.98], Row = "111 111",
+        });
         var lear = citation with { Length = 17.7, Wide = 1.75, High = 1.75, NoseLong = 4.4, Span = 14.6, WingAt = 8.2, Root = 3.1, Mid = 2.2, Tip = 0.9, Sweep = 17, Rise = 3, End = WingEnd.Canted, EndHigh = 0.9, StabUp = 1, FinHigh = 2.9, FinTip = 2.0, StabSpan = 5.2, StabSweep = 28, EngineWide = 1.0, EngineLong = 2.7, EngineAhead = 11.0, PaneFrom = 5.4, PaneTo = 10.4 };
         Add("LJ45,LJ40,LJ70,LJ75", lear); Add("LJ35,LJ31,LJ55,LJ60", lear with { Length = 15.6, Wide = 1.6, High = 1.6, WingAt = 7.2, EngineAhead = 9.6, PaneTo = 8.6, Span = 13.4 });
         Add("E55P,E50P", lear with { Length = 15.6, Wide = 1.74, High = 1.74, NoseLong = 3.6, Span = 15.9, WingAt = 6.8, Sweep = 24, EngineWide = 0.95, EngineAhead = 9.4, PaneFrom = 4.7, PaneTo = 9, StabSpan = 6.1, Nose = NoseShape.Blunt });

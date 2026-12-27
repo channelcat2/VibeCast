@@ -44,7 +44,7 @@ internal sealed record Livery(string Codes, string Title, uint Tail, Sign Sign =
     public string Font { get; init; } = "b";
 }
 
-/// <summary>The name on the hull: how far it begins behind the first door, how high its middle is over that of the hull, how high its capitals are, and how long it is.</summary>
+/// <summary>The name on the hull: how far it begins behind the first door, how high its middle is over that of the hull, or with 10 more over that of the windows, how high its capitals are, and how long it is.</summary>
 internal sealed record NamePlace(float Gap, float Middle, float Capitals, float Length = 0, Emblem Emblem = Emblem.None);
 /// <summary>What stands beside the name: the red triangle of Delta, or the eagle of American, which always is on the side of the nose.</summary>
 internal enum Emblem { None, Triangle, Eagle }
@@ -61,8 +61,8 @@ internal static class Liveries
     public static readonly Livery[] All =
     [
         // ---- North America ----
-        new("AAL", "American", 0xB3202C, Sign.Bands, 0xF4F6F8, 0x14558F, 4.5f) { Body = 0xCFD5DB, Belly = 0xB9C0C8, Waist = -0.75f, Ink = 0x4C5B68, Big = true, Engine = 0xCFD5DB, Tip = 0xCFD5DB, Place = new(0.98f, 0.42f, 0.67f, 3.9f, Emblem.Eagle), Font = "m" },
-        new("ENY,JIA,PDT", "American Eagle", 0xB3202C, Sign.Bands, 0xF4F6F8, 0x14558F, 4.5f) { Body = 0xCFD5DB, Belly = 0xB9C0C8, Waist = -0.75f, Ink = 0x4C5B68, Engine = 0xCFD5DB, Place = new(0.85f, 0.42f, 0.55f, 0f, Emblem.Eagle), Font = "m" },
+        new("AAL", "American", 0xB3202C, Sign.Bands, 0xF4F6F8, 0x14558F, 4.5f) { Body = 0xB3BCC3, Belly = 0xA9B2B9, Waist = -0.75f, Ink = 0x3E5262, Big = true, Engine = 0xB3BCC3, Tip = 0xB3BCC3, Place = new(1.1f, 10.02f, 0.67f, 4.35f, Emblem.Eagle), Font = "m" },
+        new("ENY,JIA,PDT", "American Eagle", 0xB3202C, Sign.Bands, 0xF4F6F8, 0x14558F, 4.5f) { Body = 0xB3BCC3, Belly = 0xA9B2B9, Waist = -0.75f, Ink = 0x3E5262, Engine = 0xB3BCC3, Tip = 0xB3BCC3, Place = new(0.65f, 9.76f, 0.5f, 3.7f, Emblem.Eagle), Font = "m" },
         new("DAL", "DELTA", 0x0B2A5B, Sign.Peak, 0xE01933, 0x991933) { Belly = 0x0B2A5B, Waist = -0.72f, Engine = 0x0B2A5B, Ink = 0x0B2A5B, Tip = 0x0B2A5B, Big = true, Place = new(0.90f, 0.57f, 0.33f, 2.5f, Emblem.Triangle) },
         new("EDV", "DELTA", 0x0B2A5B, Sign.Peak, 0xE01933, 0x991933) { Belly = 0x0B2A5B, Waist = -0.72f, Engine = 0x0B2A5B, Ink = 0x0B2A5B, Place = new(0.95f, 0.60f, 0.38f, 1.9f, Emblem.Triangle) },
         new("UAL", "UNITED", 0x0033A0, Sign.Fade, 0x1565C8, 0x69B3E7) { Hull = Hull.Edge, Belly = 0xB8C4D2, Waist = -0.30f, Engine = 0x0033A0, Ink = 0x0033A0, Tip = 0x0033A0, Big = true, Place = new(0.88f, 0.45f, 0.58f, 5.2f) },

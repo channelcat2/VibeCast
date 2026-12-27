@@ -842,7 +842,7 @@ void name(inout Paint1 k, Livery y, float s, float w, float3 p, float px, float 
     // Behind the first door, in halves of the height of the hull, see NamePlace.
     float fat = F[0].z, aspect = y.engine.w, high = fat * y.word.z, len = high * aspect, door = abs(F[4].x) + (fat > 2.5 ? 0.53 : 0.43), most = F[28].y;
     if (len > most) { high *= most / len; len = most; }
-    float unit = high / y.word.z, left1 = p.z < 0 ? 1 : 0, gap = y.word.x, mid = fat * y.word.y;
+    float unit = high / y.word.z, left1 = p.z < 0 ? 1 : 0, gap = y.word.x, mid = y.word.y > 5 ? F[1].w + fat * (y.word.y - 10) : fat * y.word.y;
     // The name of Delta begins with its triangle on both sides, so on the right the name itself is nearer to the door.
     if (y.word.w == 1 && left1 < 0.5) gap = 0.27;
     float from = door + gap * unit, x = left1 > 0.5 ? (s - from) / len : (from + len - s) / len, v = 0.5 - (p.y - mid) / high;
@@ -856,7 +856,9 @@ void name(inout Paint1 k, Livery y, float s, float w, float3 p, float px, float 
     else if (y.word.w == 2)
     {
         float size = high * 0.63; float2 q = float2((s - (from - 1.12 * size)) / size, (p.y - (mid - high * 0.30)) / size);
-        float d1 = quad(q, float2(0, 0), float2(0.40, 0.60), float2(0.70, 0.58), float2(0.52, 0)), d2 = quad(q, float2(0.53, 0.72), float2(0.72, 1), float2(1, 1), float2(0.86, 0.72));
+        float d1 = max(quad(q, float2(0, 0), float2(0.25, 0.52), float2(0.80, 0.52), float2(0.40, 0)), length(q - float2(0.43, 0.29)) - 0.27 - 0.6 * saturate(0.25 - q.y)), d2 = quad(q, float2(0.62, 0.67), float2(0.86, 1), float2(1.18, 1), float2(0.99, 0.67));
+        // The white line of its head between the two.
+        k.c = lerp(k.c, 0.80, inside(max(max(length(q - float2(0.43, 0.29)) - 0.33, 0.46 - q.y), 0.16 - q.x) * size, px));
         k.c = lerp(k.c, lerp(float3(0.42, 0.010, 0.020), float3(0.66, 0.035, 0.030), saturate(q.y * 1.6)), inside(d1 * size, px)); k.c = lerp(k.c, lerp(float3(0.010, 0.13, 0.42), float3(0.04, 0.36, 0.66), saturate(q.y * 3 - 2)), inside(d2 * size, px));
     }
     if (x <= 0 || x >= 1 || v <= 0 || v >= 1) return;
@@ -983,13 +985,16 @@ Paint1 hullpaint(Bit b, Livery y, float px)
     // ---- Windows ----
     float2 eyes = fairing ? 0 : lookout(p, s, px);
     bool rows = !freight && F[2].y > F[2].x && !fairing && !small && form != 10 && form != 11;
+    bool listed = form == 9 && F[2].z == 0 && F[2].w > 0;
     if (rows && abs(p.z) > F[0].y * 0.5)
     {
         float n = (s - F[2].x) / F[1].x, i = floor(n); float2 hw = F[1].yz; float r = min(hw.x, hw.y) * (hw.x > 0.3 ? 0.98 : 0.72);
         float2 g = float2((frac(n) - 0.5) * F[1].x, p.y - F[1].w); float row = 0;
         float on = step(F[2].x, s) * step(s, F[2].y);
         if (F[2].z > 0 && p.y > F[1].w + 1.2) { g.y = p.y - F[3].x; on = step(F[2].z, s) * step(s, F[2].w - 1.5); row = 1; }
-        [unroll] for (int j = 0; j < 6; j++) { float at2 = doors[j]; if (at2 > 0) on *= step(fat > 2.5 ? 0.85 : 0.72, abs(s - at2)); }
+        // Business jets have other windows on each side, so they say which.
+        if (listed) on *= ((uint)(p.z < 0 ? F[2].w : F[3].x) >> (uint)clamp(i, 0, 23)) & 1;
+        else [unroll] for (int j = 0; j < 6; j++) { float at2 = doors[j]; if (at2 > 0) on *= step(fat > 2.5 ? 0.85 : 0.72, abs(s - at2)); }
         float d = length(max(abs(g) - hw + r, 0)) - r, blur = saturate(px / (hw.x * 1.1) - 0.8);
         float glass = lerp(inside(d, px * 1.2), 4 * hw.x * hw.y / F[1].x / (hw.y * 2 + px * 0.5) * inside(abs(g.y) - hw.y, px * 1.3), blur) * on * 1, frame = inside(d - 0.030, px * 1.2) * on * (1 - blur);
         float n1 = hash(float2(i, row * 31 + (p.z > 0 ? 7 : 3)) + AZ.w * 19.7);
@@ -1005,21 +1010,23 @@ Paint1 hullpaint(Bit b, Livery y, float px)
         float door = 9, inside1 = 9, floor1 = F[1].w - 0.98; bool big = fat > 2.5; float2 size = big ? float2(0.53, 0.94) : float2(0.43, 0.90);
         [unroll] for (int j = 0; j < 6; j++)
         {
-            float at2 = doors[j]; if (at2 == 0) continue;
+            float at2 = doors[j]; if (at2 == 0 || listed && (at2 > 0) == (p.z > 0)) continue;
             bool over = at2 < 0; float2 h = over ? float2(0.27, 0.48) : size, g = float2(s - abs(at2), p.y - (over ? F[1].w - 0.08 : floor1 + h.y)); float r = over ? 0.10 : 0.16;
+            if (listed) { h = over ? float2(0.24, 0.39) : fat * float2(0.36, 0.785); g.y = p.y - (over ? F[1].w - 0.12 : 0); r = 0.11; }
             door = min(door, abs(length(max(abs(g) - h + r, 0)) + min(max(abs(g.x) - h.x + r, abs(g.y) - h.y + r), 0) - r));
             if (!over)
             {
-                float2 z = g - float2(0, 0.42); lay(k, float3(0.016, 0.019, 0.024), 0.05, inside(length(max(abs(z) - float2(0.03, 0.06), 0)) - 0.06, px * 1.2) * step(F[0].y * 0.4, abs(p.z)));
+                float2 z = g - float2(0, 0.42); if (!listed) lay(k, float3(0.016, 0.019, 0.024), 0.05, inside(length(max(abs(z) - float2(0.03, 0.06), 0)) - 0.06, px * 1.2) * step(F[0].y * 0.4, abs(p.z)));
                 ink = max(ink, inside(box(g - float2(0.05, -0.10), float2(0.13, 0.035)), px * 1.2) * 0.8 * step(F[0].y * 0.4, abs(p.z)));
             }
         }
         // Where the bags go in, on its right side, and what is large on the left side of those that carry freight.
-        if (p.z > 0) { float2 h = big ? float2(1.35, 0.85) : float2(0.68, 0.55); float y1 = -fat * (big ? 0.50 : 0.52); door = min(door, min(abs(box(float2(s - F[0].x * 0.265, p.y - y1), h)), abs(box(float2(s - F[0].x * 0.665, p.y - y1), h)))); }
+        if (listed) { }
+        else if (p.z > 0) { float2 h = big ? float2(1.35, 0.85) : float2(0.68, 0.55); float y1 = -fat * (big ? 0.50 : 0.52); door = min(door, min(abs(box(float2(s - F[0].x * 0.265, p.y - y1), h)), abs(box(float2(s - F[0].x * 0.665, p.y - y1), h)))); }
         else if (freight && form != 10 && form != 11) door = min(door, abs(box(float2(s - F[0].x * 0.245, p.y - fat * 0.28), big ? float2(1.85, 1.50) : float2(1.7, 1.05))));
         ink = max(ink, rule(door, 0.014, px) * step(F[0].y * 0.25, abs(p.z)) * 1.25);
         // Its number, near the tail.
-        if (How.x > 0.5) { float2 h = float2(fat * 0.62, fat * 0.155), g = float2((s - F[7].z * 1.045) * (p.z < 0 ? 1 : -1) / h.x, -(p.y - fat * (F[2].z > 0 && F[2].w > F[7].z ? 0.36 : 0.60)) / h.y) * 0.5 + 0.5; if (all(g > 0) && all(g < 1) && abs(p.z) > 0.2) { float n = Words.SampleBias(Clamp, float2(g.x * 0.5, 0.78 + g.y * 0.2), -0.5).x; k.c = lerp(k.c, lum > 0.2 ? float3(0.05, 0.055, 0.07) : 0.8, n); } }
+        if (How.x > 0.5 && !listed) { float2 h = float2(fat * 0.62, fat * 0.155), g = float2((s - F[7].z * 1.045) * (p.z < 0 ? 1 : -1) / h.x, -(p.y - fat * (F[2].z > 0 && F[2].w > F[7].z ? 0.36 : 0.60)) / h.y) * 0.5 + 0.5; if (all(g > 0) && all(g < 1) && abs(p.z) > 0.2) { float n = Words.SampleBias(Clamp, float2(g.x * 0.5, 0.78 + g.y * 0.2), -0.5).x; k.c = lerp(k.c, lum > 0.2 ? float3(0.05, 0.055, 0.07) : 0.8, n); } }
         // The round front with the radar in it ends in a seam, and small plates behind it measure the air.
         ink = max(ink, rule(s - F[3].z * 0.42, 0.010, px));
         // Oil and dust that the wind drew along underneath.
@@ -1115,7 +1122,9 @@ void finpaint(inout Paint1 k, inout float ink, Bit b, Livery y, float px)
     if (y.tail.w > 99)
     {
         // Drawn for a fin that leans back by 40 degrees, in parts of its height. The right side is seen in a mirror.
-        float2 g = float2((s - F[6].x) / F[6].z + (0.8391 - F[7].x) * v, v), at2 = float2(clamp((g.x + 0.12) / 1.75, 0.004, 0.996) * 0.5 + (p.z > 0 ? 0.5 : 0), (1 - (g.y + 0.12) / 1.22) * 0.7929); at2.y = min(at2.y, 0.788);
+        // The stripes of American fill each fin from its front to its back, so theirs is as wide as each type's. It was drawn for an A320.
+        float line2 = y.word.w == 2 && at1 > 0 ? at1 * lerp(0.878, 0.309, saturate(v)) : line1 / F[6].z;
+        float2 g = float2(line2 + 0.8391 * v, v), at2 = float2(clamp((g.x + 0.12) / 1.75, 0.004, 0.996) * 0.5 + (p.z > 0 ? 0.5 : 0), (1 - (g.y + 0.12) / 1.22) * 0.7929); at2.y = min(at2.y, 0.788);
         k.c = 0.88 * (How.w > 0.5 ? Art.SampleBias(Clamp, at2, -0.5).rgb : Tails.SampleBias(Clamp, float3(at2, y.tail.w - 100), -0.5).rgb);
     }
     if (form == 3) k.c = y.tail.rgb;
@@ -1138,13 +1147,19 @@ void enginepaint(inout Paint1 k, inout float ink, Bit b, Livery y, float px)
     int form = (int)(F[5].w + 0.5); bool small = F[5].z > 0.5;
     // ---- An engine ----
     k.c = y.engine.rgb; k.rough = 0.20; float x = b.t.x, reach1 = F[14].w, a = b.t.y; bool props = F[15].z == 2;
+    if (form == 9 && F[2].z == 0 && F[2].w > 0 && How.x > 0.5)
+    {
+        // Business jets have their number here, on the side that faces out.
+        float half1 = min(0.26 * reach1, F[14].z * 0.78); float2 g = float2((x - 0.52) * reach1 * (p.z < 0 ? 1 : -1) / half1, (a - (p.z < 0 ? 0.25 : 0.75)) * (p.z < 0 ? 1 : -1) * PI * F[14].z / (half1 * 0.25)) * 0.5 + 0.5;
+        if (all(g > 0) && all(g < 1)) { float n = Words.SampleBias(Clamp, float2(g.x * 0.5, 0.78 + g.y * 0.2), -0.5).x; k.c = lerp(k.c, dot(k.c, 0.333) > 0.2 ? float3(0.05, 0.055, 0.07) : 0.8, n); }
+    }
     if (props) { ink = max(rule((x - 0.34) * reach1, 0.008, px), rule((x - 0.62) * reach1, 0.008, px)); float soot = smoothstep(0.35, 0.9, x) * noise(float2(x * 3, a * 40)); k.c *= 1 - 0.45 * soot; }
     else
     {
         float lip = inside((x - 0.075) * reach1, px); k.c = lerp(k.c, 0.76, lip); k.metal = lip * 0.95; k.rough = lerp(k.rough, 0.16, lip); k.coat = 1 - lip;
         ink = max(rule((x - 0.075) * reach1, 0.008, px), max(rule((x - 0.30) * reach1, 0.012, px), rule((x - 0.62) * reach1, 0.012, px)));
         ink = max(ink, rule((abs(a - 0.5) - 0.02) * PI * F[14].z, 0.008, px) * step(0.30, x)); // It opens along its lowest line.
-        float2 g = float2((x - 0.46) * reach1, (abs(a - 0.5) - 0.24) * PI * F[14].z); ink = max(ink, rule(box(g, float2(0.20, 0.13)), 0.007, px));
+        float2 g = float2((x - 0.46) * reach1, (abs(a - 0.5) - 0.24) * PI * F[14].z); ink = max(ink, rule(box(g, float2(0.20, 0.13)), 0.007, px) * (form == 9 ? 0 : 1));
         float end = inside((0.965 - x) * reach1, px); k.c = lerp(k.c, 0.34, end * 0.7); k.metal = max(k.metal, end * 0.6);
     }
 }

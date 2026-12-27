@@ -74,6 +74,32 @@ public class AirframeTests
         Assert.True(all.Select(a => (a.Length, a.Wide, a.Own!.Flats, a.Own.Rotor)).Distinct().Count() >= all.Count - 5);
     }
 
+    /// <summary>Counted on photos: how many windows the cabin of each business jet has on its left and on its right side.</summary>
+    [Theory]
+    [InlineData("C510", 3, 3)]
+    [InlineData("C525", 4, 4)]
+    [InlineData("C25A", 6, 6)]
+    [InlineData("C25B", 7, 7)]
+    [InlineData("C25C", 5, 6)]
+    [InlineData("C500", 4, 4)]
+    [InlineData("C550", 6, 6)]
+    [InlineData("C560", 7, 7)]
+    [InlineData("C56X", 5, 5)]
+    [InlineData("C680", 6, 8)]
+    [InlineData("C68A", 5, 5)]
+    [InlineData("C700", 7, 7)]
+    [InlineData("C750", 6, 7)]
+    [InlineData("C650", 5, 6)]
+    [InlineData("HDJT", 3, 3)]
+    public void Business_jets_have_as_many_windows_as_the_real_ones(string type, int left, int right)
+    {
+        var (a, known) = Airframe.Of(type, PlaneForm.Business);
+        Assert.True(known);
+        Assert.Equal((left, right), (System.Numerics.BitOperations.PopCount((uint)a.Bits(0)), System.Numerics.BitOperations.PopCount((uint)a.Bits(1))));
+        // All of them lie in the row that is drawn.
+        Assert.All(a.Row.Split(' '), r => Assert.Equal(r.Length, (int)Math.Round((a.PaneTo - a.PaneFrom) / a.Pitch)));
+    }
+
     [Fact]
     public void A_type_that_is_not_known_is_said_to_be_so()
     {
