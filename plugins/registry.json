@@ -185,22 +185,23 @@
       "id": "retro",
       "versions": [
         {
-          "version": "1.96.0",
+          "version": "1.96.1",
           "api": 42,
-          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.96.0/retro-1.96.0.zip",
-          "sha256": "6e31b04ccc8f97df27968619c8b629fe116bc8cb7931dcfa204c2df5d44cc41a",
-          "size": 164237405,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.96.1/retro-1.96.1.zip",
+          "sha256": "a3dba4725b0759c33dd664fe2028ea44578b42e37d16240f140b08b6217d5eac",
+          "size": 164237607,
           "requires": {
             "filters": "1.2.2"
           },
           "changes": [
-            "Characters hold the real controller of each console, with its own shape, colours and buttons.",
-            "The GameCube, Xbox and Xbox 360 controllers on the Assign buttons page look more like the real ones."
+            "Duke Nukem 3D: the music is no longer drowned out by shots and voices",
+            "DOS games: the sound card is easier to find, right in the menu of a game and in Game settings while you play",
+            "Duke Nukem 3D only offers the sound cards that work with it"
           ],
           "small": {
-            "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.96.0/retro-1.96.0-update.zip",
-            "sha256": "349503c695005f34e8a9c3dcb283e117aecf63d3deaeae37a5ff1e45f02c9ddf",
-            "size": 20065255,
+            "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.96.1/retro-1.96.1-update.zip",
+            "sha256": "08acef048da61e32e09188750bec83227754a0070ebe454be5e97a1763618273",
+            "size": 20065457,
             "parts": [
               {
                 "path": "blastem_libretro.dll",
@@ -337,6 +338,20 @@
               }
             ]
           }
+        },
+        {
+          "version": "1.96.0",
+          "api": 42,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.96.0/retro-1.96.0.zip",
+          "sha256": "6e31b04ccc8f97df27968619c8b629fe116bc8cb7931dcfa204c2df5d44cc41a",
+          "size": 164237405,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "Characters hold the real controller of each console, with its own shape, colours and buttons.",
+            "The GameCube, Xbox and Xbox 360 controllers on the Assign buttons page look more like the real ones."
+          ]
         },
         {
           "version": "1.95.0",
