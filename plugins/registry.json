@@ -2605,21 +2605,21 @@
       "id": "assistant",
       "versions": [
         {
-          "version": "0.18.0",
+          "version": "0.18.1",
           "api": 46,
-          "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.18.0/assistant-0.18.0.zip",
-          "sha256": "9a5ee7789a677a0316f5fb39337ca022d535ee4c916514f5a1da76f31ef744cc",
-          "size": 21792208,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.18.1/assistant-0.18.1.zip",
+          "sha256": "ab382fcb12518144a88a8d49e2db025b397f6c98e5c21fab76442f00ca1bf6b8",
+          "size": 21793203,
           "requires": {},
           "changes": [
-            "Every rule of a drinking game now moves the count of the sips",
-            "Counts are right wherever you go in the video, because all moments are found at the beginning",
-            "Something new to count is counted from the beginning of the video"
+            "The rules of a game are always shown, also when you skip or open a menu just as they come up",
+            "When a game cannot be made, it says why instead of standing at 0",
+            "Rules whose words are never said are left out"
           ],
           "small": {
-            "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.18.0/assistant-0.18.0-update.zip",
-            "sha256": "7337eccf212b27f13356a53b40f13685fbc64d25c1aae9bdbd28c4ae94bba455",
-            "size": 1332494,
+            "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.18.1/assistant-0.18.1-update.zip",
+            "sha256": "5a8d665a7262565694f5d40107f11a9525a1f1c342e9aaa7e310a11796306cf6",
+            "size": 1333489,
             "parts": [
               {
                 "path": "Anthropic.dll",
@@ -2658,6 +2658,19 @@
               }
             ]
           }
+        },
+        {
+          "version": "0.18.0",
+          "api": 46,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.18.0/assistant-0.18.0.zip",
+          "sha256": "9a5ee7789a677a0316f5fb39337ca022d535ee4c916514f5a1da76f31ef744cc",
+          "size": 21792208,
+          "requires": {},
+          "changes": [
+            "Every rule of a drinking game now moves the count of the sips",
+            "Counts are right wherever you go in the video, because all moments are found at the beginning",
+            "Something new to count is counted from the beginning of the video"
+          ]
         },
         {
           "version": "0.17.0",
