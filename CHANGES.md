@@ -3,6 +3,9 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Airplanes: mist covers the ground until the real land has loaded, instead of made-up lakes and city lights
+- Airplanes: the land of a new place loads about 20 seconds sooner, and the last twelve places stay on the PC
+- Location: short names such as Vegas, NYC or Philly find the city you mean
 
 ## 0.1.279
 - Assistant: a film you have in Plex is found there even when the search of Plex is slow or misses it, and plays right away

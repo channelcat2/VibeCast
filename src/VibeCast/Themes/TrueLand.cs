@@ -32,7 +32,7 @@ internal sealed partial class TrueLand
     public const int Looks = 4096, Highs = 2048, Levels = 11;
     /// <summary>How far each of the pictures goes, one within the other.</summary>
     private static readonly double[] Rings = [5.2, 13.5, 35, Reach];
-    private const int Small = 512, Kept = 3;
+    private const int Small = 512, Kept = 12;
     private static readonly byte[] Sign = "VCLAND03"u8.ToArray();
 
     /// <summary>Kilometres in one measure of the picture that this land is made for.</summary>
@@ -187,21 +187,30 @@ internal sealed partial class TrueLand
         var parts = Path.Combine(folder, "parts", Path.GetFileNameWithoutExtension(Name(at, miles)));
         Directory.CreateDirectory(parts);
         var unit = miles * Plane.KmPerNauticalMile / 12;
-        var looks = new List<Sheet>(); var heights = new List<Heights>(); var lights = new List<Sheet>();
-        foreach (var ring in Rings)
+        var looks = new Sheet[Rings.Length]; var heights = new Heights[Rings.Length]; var lights = new Sheet?[Rings.Length];
+        // The large pictures take some twelve seconds each until they are made there, so two are asked for at a time.
+        using var two = new SemaphoreSlim(2);
+        async Task Ring(int i)
         {
-            var (l, r) = (Longitude(at, -ring * unit), Longitude(at, ring * unit));
-            var (left, right, bottom, top) = (MapX(l), MapX(r), MapY(Latitude(at, -ring * unit)), MapY(Latitude(at, ring * unit)));
-            looks.Add(await Picture(parts, left, bottom, right, top, 2048, "https://tiles.maps.eox.at/wms?service=WMS&version=1.1.1&request=GetMap&layers=s2cloudless_3857&styles=&srs=EPSG:3857&format=image/jpeg", stop).ConfigureAwait(false));
-            heights.Add(await High(parts, left, bottom, right, top, ring < 20 ? 5 : 3, stop).ConfigureAwait(false));
-            if (ring is 13.5 or Reach) lights.Add(await Picture(parts, left, bottom, right, top, 1024, "https://gibs.earthdata.nasa.gov/wms/epsg3857/best/wms.cgi?service=WMS&version=1.1.1&request=GetMap&layers=VIIRS_CityLights_2012&styles=&srs=EPSG:3857&format=image/jpeg", stop).ConfigureAwait(false));
+            var ring = Rings[i];
+            await two.WaitAsync(stop).ConfigureAwait(false);
+            try
+            {
+                var (l, r) = (Longitude(at, -ring * unit), Longitude(at, ring * unit));
+                var (left, right, bottom, top) = (MapX(l), MapX(r), MapY(Latitude(at, -ring * unit)), MapY(Latitude(at, ring * unit)));
+                looks[i] = await Picture(parts, left, bottom, right, top, 2048, "https://tiles.maps.eox.at/wms?service=WMS&version=1.1.1&request=GetMap&layers=s2cloudless_3857&styles=&srs=EPSG:3857&format=image/jpeg", stop).ConfigureAwait(false);
+                heights[i] = await High(parts, left, bottom, right, top, ring < 20 ? 5 : 3, stop).ConfigureAwait(false);
+                if (ring is 13.5 or Reach) lights[i] = await Picture(parts, left, bottom, right, top, 1024, "https://gibs.earthdata.nasa.gov/wms/epsg3857/best/wms.cgi?service=WMS&version=1.1.1&request=GetMap&layers=VIIRS_CityLights_2012&styles=&srs=EPSG:3857&format=image/jpeg", stop).ConfigureAwait(false);
+            }
+            finally { two.Release(); }
         }
+        await Task.WhenAll(Enumerable.Range(0, Rings.Length).Select(Ring)).ConfigureAwait(false);
         return await Task.Factory.StartNew(() =>
         {
             Thread.CurrentThread.Priority = ThreadPriority.BelowNormal;
-            Compose(Path.Combine(folder, Name(at, miles)), at, (float)unit, looks, heights, lights);
+            Compose(Path.Combine(folder, Name(at, miles)), at, (float)unit, looks, heights, [.. lights.OfType<Sheet>()]);
             if (!keep) try { Directory.Delete(parts, true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-            looks.Clear(); heights.Clear(); lights.Clear();
+            Array.Clear(looks); Array.Clear(heights); Array.Clear(lights);
             GC.Collect(2, GCCollectionMode.Optimized, false); // Some hundred megabytes that nobody needs any more.
             return Open(folder, at, miles);
         }, stop, TaskCreationOptions.LongRunning, TaskScheduler.Default).ConfigureAwait(false);
@@ -215,6 +224,17 @@ internal sealed partial class TrueLand
     {
         var file = Path.Combine(parts, Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(address)))[..24]);
         if (File.Exists(file)) return await File.ReadAllBytesAsync(file, stop).ConfigureAwait(false);
+        // A server that is busy for a moment is asked once more, and then once again, before all of it has to wait for minutes.
+        for (var again = 0; ; again++)
+            try { return await Ask(file, address, stop).ConfigureAwait(false); }
+            catch (Exception e) when (again < 2 && !stop.IsCancellationRequested && e is HttpRequestException { StatusCode: null or >= HttpStatusCode.InternalServerError } or OperationCanceledException or IOException)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(again == 0 ? 4 : 15), stop).ConfigureAwait(false);
+            }
+    }
+
+    private static async Task<byte[]> Ask(string file, string address, CancellationToken stop)
+    {
         using var answer = await Http.GetAsync(address, stop).ConfigureAwait(false);
         answer.EnsureSuccessStatusCode();
         // When it is busy it can send a page instead.
@@ -296,7 +316,7 @@ internal sealed partial class TrueLand
 
     private static int LooksSize { get { var all = 0; for (int i = 0, w = Looks; i < Levels; i++, w /= 2) all += w * w / 2; return all; } }
 
-    private static void Compose(string file, RoughPlace at, float unit, List<Sheet> looks, List<Heights> heights, List<Sheet> lights)
+    private static void Compose(string file, RoughPlace at, float unit, Sheet[] looks, Heights[] heights, Sheet[] lights)
     {
         var how = new ParallelOptions { MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount / 3, 1, 6) };
         // Where each column and each line is on the map.

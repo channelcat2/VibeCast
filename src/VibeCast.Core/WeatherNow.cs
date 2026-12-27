@@ -95,9 +95,23 @@ public static class OpenMeteo
         // "Portland, Oregon" is looked for as Portland, and Oregon chooses among them.
         var parts = words.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
         if (parts.Length == 0 || parts[0].Length < 2) return [];
-        using var doc = JsonDocument.Parse(await Http.GetStringAsync($"https://geocoding-api.open-meteo.com/v1/search?name={Uri.EscapeDataString(parts[0])}&count={(parts.Length > 1 ? 50 : 6)}&language=en", ct).ConfigureAwait(false));
-        return Places(doc.RootElement, parts.Length > 1 ? parts[1] : null);
+        async Task<List<RoughPlace>> Ask(string name)
+        {
+            using var doc = JsonDocument.Parse(await Http.GetStringAsync($"https://geocoding-api.open-meteo.com/v1/search?name={Uri.EscapeDataString(name)}&count={(parts.Length > 1 ? 50 : 6)}&language=en", ct).ConfigureAwait(false));
+            return Places(doc.RootElement, parts.Length > 1 ? parts[1] : null);
+        }
+        var meant = Meant(parts[0]);
+        // "Vegas, Cuba" is a place too, so what is typed counts first when a country or state is with it.
+        if (parts.Length > 1 && await Ask(parts[0]).ConfigureAwait(false) is var all && (all.Count > 0 || meant is null)) return all;
+        return await Ask(meant ?? parts[0]).ConfigureAwait(false);
     }
+
+    /// <summary>The city that people call by a shorter name. The search only knows whole names, and "Vegas" would find villages in Peru and Cuba.</summary>
+    public static string? Meant(string name) => name.Trim().TrimEnd('.').Replace(".", "").ToLowerInvariant() switch
+    {
+        "vegas" => "Las Vegas", "la" => "Los Angeles", "nyc" or "ny" => "New York", "sf" or "san fran" or "frisco" => "San Francisco", "philly" => "Philadelphia",
+        "nola" => "New Orleans", "slc" => "Salt Lake City", "vancity" => "Vancouver", "rio" => "Rio de Janeiro", _ => null,
+    };
 
     /// <summary>The city that a time zone is named after. There are many of the same name, so it is the one with that very zone.</summary>
     public static async Task<RoughPlace?> CityOf(string name, string zone, CancellationToken ct = default)

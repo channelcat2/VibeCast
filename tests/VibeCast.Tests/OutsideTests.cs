@@ -93,6 +93,14 @@ public class OutsideTests
         Assert.Empty(OpenMeteo.Places(Json("""{"generationtime_ms":0.5}""")));
     }
 
+    [Theory]
+    [InlineData("vegas", "Las Vegas")]
+    [InlineData("Vegas.", "Las Vegas")]
+    [InlineData("L.A.", "Los Angeles")]
+    [InlineData("Las Vegas", null)]
+    [InlineData("Lisbon", null)]
+    public void Short_names_mean_the_city_that_people_mean(string typed, string? city) => Assert.Equal(city, OpenMeteo.Meant(typed));
+
     [Fact]
     public void Planes_in_the_air_are_read_and_fly_on()
     {

@@ -613,8 +613,17 @@ float4 Show(Point v) : SV_Target
         {
             s = min(s, 78);
             float3 fade = fading(s * (1 + 0.6 * max(Weather.y, Weather.z)));
-            fade = max(fade, max(smoothstep(44, 72, s), True.y));
-            c = lerp(c, veil(l, d), fade);
+            float3 far = veil(l, d);
+            fade = max(fade, smoothstep(44, 72, s));
+            c = lerp(c, far, fade);
+            if (True.y > 0.001)
+            {
+                // A layer of white mist hides a land that is still to come. Plain haze would look like the sea.
+                float2 q = (e.o.xz + d.xz * (max(e.o.y, 0.3) / max(-d.y, 0.012)) - blown() * 0.5) * 0.30;
+                float rolls = clouds(q + 0.6 * clouds(q * 0.6 + 7, 3), 5), side = clouds(q + l.to.xz * 0.12 + 0.6 * clouds(q * 0.6 + 7, 3), 5);
+                float3 white = l.light * (0.21 + 0.40 * clamp(rolls - side, -0.25, 0.35) + 0.10 * rolls) * (1 - 0.6 * l.grey) + air(normalize(float3(0.1, 1, 0.3))) * (0.75 + 0.5 * rolls) + 0.004;
+                c = lerp(c, lerp(white, far, saturate(1 - exp(-pow(s * 0.030, 1.6)))), True.y);
+            }
         }
     }
     return float4(falling(e, l, d, max(c * k3.a + k3.rgb, 0)), 0);

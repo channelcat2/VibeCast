@@ -504,7 +504,7 @@ internal sealed class ThemeView : FrameworkElement
         /// <summary>See <see cref="ThemePainter.Dials"/>.</summary>
         public Vector4 Dials;
         /// <summary>See <see cref="IOutside.Below"/>.</summary>
-        public (TrueLand? Land, float Unit) Below;
+        public (TrueLand? Land, float Unit, bool Comes) Below;
 
         public void Ask(HomeTheme theme, int turn, ThemeMoment moment, int width, int height, ReadOnlySpan<Vector4> things, int count)
         {
@@ -588,7 +588,7 @@ internal sealed class ThemeView : FrameworkElement
                         _surface = _new = Lend(painter);
                     }
                     (painter.Number, painter.Dials) = (number, dials);
-                    (painter.Land, painter.Unit) = below;
+                    (painter.Land, painter.Unit, painter.LandComes) = below;
                     var ask1 = _drawn++ % 240; // Some of them are measured, and only then is the card asked for its clock.
                     painter.Timed = ask1 % 30 == 20;
                     var began = Stopwatch.GetTimestamp();

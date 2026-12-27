@@ -107,6 +107,7 @@ foreach (var shot in args.Skip(1))
             var ahead = (x * ct + z * st) * cu + y * su; var over = y * cu - (x * ct + z * st) * su; var plain = new PlaneCamera(default, ahead);
             cam = new(new Vector3(0, 5, 0) + x * seat.X + y * seat.Y + z * seat.Z, ahead, MathF.Atan2(-Vector3.Dot(over, plain.Right), Vector3.Dot(over, plain.Up)), Key("lens", 0.74f));
         }
+        painter.LandComes = Key("comes", 0) > 0; // As while the land of a place loads.
         painter.Dials = new(Key("knots", 452), Key("feet", 35020), Key("climb", 0.0f) * 9000, 63840);
         cam.Into(ref m);
         if (theme.Things && theme.Outside) Planes(things, cam, type, Key("turn", 1), Livery(airline), Key("far", 1.15f), Key("bank", -0.2f), Key("climb", 0.0f), inside);

@@ -210,6 +210,8 @@ internal sealed unsafe partial class ThemePainter
 
     /// <summary>The land there is around the place, or null for one that is made up.</summary>
     public TrueLand? Land { get; set; }
+    /// <summary>The land of the place is still to come. Until then haze lies over the made-up one, whose sea would be wrong there.</summary>
+    public bool LandComes { get; set; }
     /// <summary>Kilometres in one measure of the picture.</summary>
     public float Unit { get; set; } = 1;
 
@@ -223,6 +225,7 @@ internal sealed unsafe partial class ThemePainter
             s.Mist = Math.Min(1, s.Mist + gone / 1.2f);
             if (s.Mist >= 1) { Change(s, Land); if (first) s.Mist = 0; }
         }
+        else if (LandComes && Land is null) s.Mist = first ? 1 : Math.Min(1, s.Mist + gone / 1.2f);
         else s.Mist = Math.Max(0, s.Mist - gone / 1.8f);
         if (s.Truth is not { } t) return new(0, s.Mist * s.Mist * (3 - 2 * s.Mist), 0, 0);
         return new(Unit / t.Unit, s.Mist * s.Mist * (3 - 2 * s.Mist), (t.Snow - t.Floor) / 1000 * t.HighUp, 1.5f * t.HighUp);

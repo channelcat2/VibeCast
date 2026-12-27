@@ -483,7 +483,7 @@ internal sealed class PlanesScreen : Screen, IOutside
     }
 
     Aircraft? IOutside.Focus => _director.Target;
-    (TrueLand? Land, float Unit) IOutside.Below => (_air.Land, _air.Unit);
+    (TrueLand? Land, float Unit, bool Comes) IOutside.Below => (_air.Land, _air.Unit, _air.LandComes);
     string? IOutside.Said() => _director.Said();
 
     int IOutside.Fill(Vector4[] things, double t, double free)
@@ -656,7 +656,6 @@ internal sealed class PlanesScreen : Screen, IOutside
         var colour = s is null ? ((SolidColorBrush)Ui.Accent).Color : Liveries.Accent(s.Livery);
         _accent.Background = _over.Foreground = PlaneLook.Of(colour);
         _route.Visibility = _left.Visibility = s?.Route is null ? Visibility.Collapsed : Visibility.Visible;
-        _credits.Text = Credits + (_air.Land is null ? "" : "\n" + TrueLand.Credits);
         _credits.Visibility = s is null && _air.Place is not null ? Visibility.Visible : Visibility.Collapsed;
         _portrait.Source = null;
         if (s is not null) _portraits.Get(s.Frame.Number, s.Livery, Math.Clamp((int)(480 * _host.Scale()), 320, 1100), p => { if (s == _filled) _portrait.Source = p; });
@@ -686,6 +685,8 @@ internal sealed class PlanesScreen : Screen, IOutside
         var home = _air.City;
         _city.Text = _air.Place is null ? "Airplanes" : with is not null && there is not null ? "Below the aircraft" : home.Length > 0 ? char.ToUpper(home[0], CultureInfo.CurrentCulture) + home[1..] : home;
         _sky.Text = _air.Searching ? "Finding your location…" : _air.Place is null ? "Demo flights. Set your location to see the real ones." : Weather(there ?? _air.Weather);
+        var credits = (Credits + "\n" + (_air.Land is not null ? TrueLand.Credits : !_air.LandComes ? "" : _air.LandFailed ? "Map unavailable. VibeCast will try again" : "Loading map…")).TrimEnd();
+        if (_credits.Text != credits) _credits.Text = credits;
         if (Chosen is { } s) About(s); else All();
     }
 

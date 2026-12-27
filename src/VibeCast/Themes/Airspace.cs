@@ -189,6 +189,14 @@ internal sealed class Airspace
     /// <summary>The land as it is there, once it has come.</summary>
     public TrueLand? Land => Place is null ? null : _land;
 
+    /// <summary>It isn't there yet, and until then there is only haze: a made-up coast would look like a wrong place.</summary>
+    public bool LandComes => Searching || Place is { } at && _land is null && TrueLand.Can(at)
+#if DEBUG
+        && (Pretended is null || TrueLand.Has(Path.Combine(Settings.Folder, "land"), at, Ranges[_range]))
+#endif
+        ;
+    public bool LandFailed => _landFailed > 0;
+
     /// <summary>
     /// What this PC has is there at once. Otherwise it is asked for, when it is clear how far around the place one looks, and once for each place.
     /// </summary>
@@ -196,7 +204,7 @@ internal sealed class Airspace
     {
         var folder = Path.Combine(Settings.Folder, "land");
         var now = DateTime.UtcNow;
-        var clear = now - _placed > TimeSpan.FromSeconds(10) && (Answered && _askFlights > now + TimeSpan.FromSeconds(5) || _flightsFailed > 0);
+        var clear = now - _placed > TimeSpan.FromSeconds(Finds ? 10 : 2) && (Answered && _askFlights > now + TimeSpan.FromSeconds(5) || _flightsFailed > 0);
 #if DEBUG
         clear &= Pretended is null;
 #endif
