@@ -29,9 +29,23 @@ public sealed partial class Together
     /// <summary>The window of the shots, where it belongs.</summary>
     internal void Show(ShotStage shots, int colour, bool above)
     {
+        shots.Ready(colour, _window.UiScale * System.Windows.Media.VisualTreeHelper.GetDpi(_window).DpiScaleX);
+        Show(shots, above);
+    }
+
+    /// <summary>An effect of a popup, at a place of the window from 0 to 1.</summary>
+    internal void Happen(string effect, string emoji, Point at, double seconds)
+    {
+        if (!Shots.ReadyFor(effect, emoji, _window.UiScale * System.Windows.Media.VisualTreeHelper.GetDpi(_window).DpiScaleX)) return;
+        Show(Shots, _shotsAbove && Aim.IsOn);
+        Size page = new(_window.ViewSize.Width / _window.UiScale, _window.ViewSize.Height / _window.UiScale);
+        Shots.Celebrate(effect, new(at.X * page.Width, at.Y * page.Height), page, emoji, seconds);
+    }
+
+    private void Show(ShotStage shots, bool above)
+    {
         var dots = System.Windows.Media.VisualTreeHelper.GetDpi(_window).DpiScaleX;
         var (at, view) = (_window.PointAt(0, 0), _window.ViewSize);
-        shots.Ready(colour, _window.UiScale * dots);
         (_shotsAbove, _shotsAt) = (above, Environment.TickCount64);
         if (!_afterShots.IsEnabled) _afterShots.Start();
         shots.ShowAt(new System.Windows.Interop.WindowInteropHelper(_window).Handle, (int)Math.Round(at.X * dots), (int)Math.Round(at.Y * dots), (int)(view.Width * dots), (int)(view.Height * dots), above);

@@ -183,7 +183,7 @@ public sealed class FakePlex : IDisposable
                 else { c.Response.StatusCode = 404; c.Response.Close(); }
                 return;
             case "/library/streams/14":
-                Bytes(c, Encoding.UTF8.GetBytes("1\n00:00:01,000 --> 00:01:30,000\nExternal subtitle\n"), "text/plain");
+                Bytes(c, Environment.GetEnvironmentVariable("VIBECAST_FAKE_SRT") is { } lines ? File.ReadAllBytes(lines) : Encoding.UTF8.GetBytes("1\n00:00:01,000 --> 00:01:30,000\nExternal subtitle\n"), "text/plain");
                 return;
             case var file when file.StartsWith("/library/streams/2"): // Those of film 7. A line each second, so that a change shows at once.
                 Bytes(c, Encoding.UTF8.GetBytes(string.Concat(Enumerable.Range(1, 58).Select(s => $"{s}\n00:00:{s:00},000 --> 00:00:{s:00},990\nThis is file {file[^2..]}\n\n"))), "text/plain");

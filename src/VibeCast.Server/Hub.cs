@@ -19,6 +19,7 @@ internal sealed class Hub(Store store, Parties parties, Func<string> title, Func
         public Patience Shots { get; } = new(Shot.Most + 4, Shot.EveryMs - 10);
         public Patience Pokes { get; } = new(Poke.Most, Poke.EveryMs - 100);
         public Patience Throws { get; } = new(Poke.MostThrown, Poke.ThrownMs - 50);
+        public Patience Popups { get; } = new(PartyPopup.Most, PartyPopup.EveryMs - 500);
         public Patience Lasers { get; } = new(12, Laser.MoveMs - 10);
         /// <summary>Their laser pointer shines for the others, so they have to hear when it goes out.</summary>
         public Laser? Shines { get; set; }
@@ -137,6 +138,10 @@ internal sealed class Hub(Store store, Parties parties, Func<string> title, Func
                 laser = laser with { From = holder };
                 from.Shines = laser.On ? laser : null;
                 Shine(laser);
+                break;
+            case PartyPopup.Kind when message.Data is { } card && PartyPopup.Read(card) is { } popup && store.Device(from.Device)?.Person is { } brings && !parties.Muted(brings) && from.Popups.Take(Environment.TickCount64):
+                var pops = new Live(PartyPopup.Kind) { Data = System.Text.Json.JsonSerializer.SerializeToElement(popup with { From = brings }, ServerClient.Json) };
+                foreach (var m in parties.For(brings).Mine?.Members ?? []) if (m != brings) To(m, pops);
                 break;
             case Poke.Kind when message.Data is { } touch && Poke.Read(touch) is { } poke && store.Device(from.Device)?.Person is { } hand && parties.Reaches(hand, poke.To) && (Pokes.Of(poke.What)?.Thrown == true ? from.Throws : from.Pokes).Take(Environment.TickCount64):
                 poke = poke with { From = hand };

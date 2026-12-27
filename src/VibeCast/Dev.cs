@@ -494,6 +494,33 @@ internal static class Dev
             case "helperon": w.Remotes.Helper.Pretend(true, arg == "restart"); break; // Only how it looks.
             case "nearby": w.Remotes.PretendNearby(arg); break;
             case "section": w.ShowSettings(arg); await Task.Delay(500); break;
+            case "popups": // popups:3,9 begins some that come so many seconds from now.
+                if (arg == "") { Out(w.Popups.Describe()); break; }
+                await Expect(w, "where~playing=True|app=(?!none)");
+                if (await w.Popups.Begin("Test") is { } pops && await w.Guide.Now() is { } onNow)
+                    pops.Add(arg.Split(',').Select((s, i) => new VibeCast.Core.Popup(onNow.At + TimeSpan.FromSeconds(double.Parse(s)), (VibeCast.Core.PopupKind)(i % 2), "🎬", $"Popup {i + 1}")));
+                break;
+            case "popup": // popup:Game|🍺|Title|Text|Other|Name there|Name here shows that over what is on. "/" in the text begins a new line.
+                if (arg.Split('|') is { Length: > 3 } said) w.Popups.Take((new VibeCast.Core.Popup(TimeSpan.Zero, Enum.Parse<VibeCast.Core.PopupKind>(said[0]), said[1], said[3].Replace('/', '\n')) { Title = said[2], Other = said.ElementAtOrDefault(4) ?? "", OtherName = said.ElementAtOrDefault(5) ?? "", HereName = said.ElementAtOrDefault(6) ?? "", X = said.Length > 8 ? double.Parse(said[7], System.Globalization.CultureInfo.InvariantCulture) : null, Y = said.Length > 8 ? double.Parse(said[8], System.Globalization.CultureInfo.InvariantCulture) : null }).Fitting()!, null);
+                break;
+            case "effect": // effect:fireworks,0.5,0.4,🎉 at that place.
+            {
+                var bits = arg.Split(',');
+                double Of(int i, double or) => bits.Length > i ? double.Parse(bits[i], System.Globalization.CultureInfo.InvariantCulture) : or;
+                w.Popups.Take(new VibeCast.Core.Popup(TimeSpan.Zero, VibeCast.Core.PopupKind.Effect, bits.ElementAtOrDefault(3) ?? "", "") { Effect = bits[0], X = Of(1, 0.5), Y = Of(2, 0.42) }.Fitting()!, null);
+                break;
+            }
+            case "tally": // tally:Drinks,🍺,3 is what somebody else in the party would count.
+                w.Popups.Take(new VibeCast.Core.Popup(TimeSpan.Zero, VibeCast.Core.PopupKind.Count, "", "") { Tally = arg.Split(',')[0], Counted = arg.Split(',')[1], Total = int.Parse(arg.Split(',')[2]) }, null);
+                break;
+            case "filmframe": // filmframe:12.5,name.jpg keeps the picture of the film at that second.
+            {
+                var asked = Environment.TickCount64;
+                var got = await w.Playback.Frames([TimeSpan.FromSeconds(double.Parse(arg.Split(',')[0], System.Globalization.CultureInfo.InvariantCulture))], true, default);
+                if (got.Count > 0) File.WriteAllBytes(Path.Combine(Settings.Folder, arg.Split(',')[1]), got[0].Jpeg);
+                Out($"filmframe {got.Count} in {Environment.TickCount64 - asked} ms");
+                break;
+            }
             case "volume": Out($"{w.VolumeView.Describe()}, status {w.Receivers.Status}, level {w.Receivers.Volume.Level}, input {w.Receivers.Volume.Input}, sound {w.Receivers.Volume.Sound}"); break;
             case "ownvolume": Out(await w.OwnVolume.Describe()); break; // With VIBECAST_VOLUME=real it is the real sound of this PC.
             case "volkey": w.VolumeKeys.OnMessage(0x312, Convert.ToInt32(arg, 16), 0); await Task.Delay(100); break; // volkey:5601 is up, 5602 down, 5603 mute.
@@ -1181,7 +1208,7 @@ internal static class Dev
 
     private static RenderTargetBitmap Whole(MainWindow w)
     {
-        var all = new Window[] { w }.Concat(w.Playback.Overlays).Concat(w.Escape.Window.IsVisible ? [w.Escape.Window] : []).Concat(w.WebKeyboard.IsOpen ? [w.WebKeyboard.Window] : []).Concat(w.Voice.IsOpen ? [w.Voice.Window] : []).Concat(w.VolumeView.IsOpen ? [w.VolumeView.Window] : []).Concat(new[] { w.Together.Corner.Window, w.Together.Corner.Frame, w.Together.Faces.Window, w.Together.Across.Window, w.Together.Quick.Window, w.Together.Aim.Hint, w.Together.Tab.Window, w.Together.Bar.Window, w.Together.Card.Window, w.Together.Polls.Window }.Where(o => o.IsVisible)).Concat(w.Together.Talk.IsOpen ? [w.Together.Talk.Window] : []).Concat(w.Together.Note.IsOpen ? [w.Together.Note.Window] : []).Concat(w.Trying.IsOpen ? [w.Trying.Window] : []).Concat(w.Over is { IsOpen: true, Apart: true } ? [w.Over.Window] : []).Concat(w.PadHints.Window.IsVisible ? [w.PadHints.Window] : []).Concat(w.Saver.Window is { } saver ? [saver] : []).ToList();
+        var all = new Window[] { w }.Concat(w.Playback.Overlays).Concat(w.Escape.Window.IsVisible ? [w.Escape.Window] : []).Concat(w.WebKeyboard.IsOpen ? [w.WebKeyboard.Window] : []).Concat(w.Voice.IsOpen ? [w.Voice.Window] : []).Concat(w.Popups.Windows).Concat(w.VolumeView.IsOpen ? [w.VolumeView.Window] : []).Concat(new[] { w.Together.Corner.Window, w.Together.Corner.Frame, w.Together.Faces.Window, w.Together.Across.Window, w.Together.Quick.Window, w.Together.Aim.Hint, w.Together.Tab.Window, w.Together.Bar.Window, w.Together.Card.Window, w.Together.Polls.Window }.Where(o => o.IsVisible)).Concat(w.Together.Talk.IsOpen ? [w.Together.Talk.Window] : []).Concat(w.Together.Note.IsOpen ? [w.Together.Note.Window] : []).Concat(w.Trying.IsOpen ? [w.Trying.Window] : []).Concat(w.Over is { IsOpen: true, Apart: true } ? [w.Over.Window] : []).Concat(w.PadHints.Window.IsVisible ? [w.PadHints.Window] : []).Concat(w.Saver.Window is { } saver ? [saver] : []).ToList();
         var dv = new DrawingVisual();
         var dpi = VisualTreeHelper.GetDpi(w).DpiScaleX;
         using (var dc = dv.RenderOpen())

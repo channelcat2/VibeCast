@@ -58,6 +58,7 @@ public sealed partial class MainWindow
         Try(Voice.Cancel);
         Try(() => HoldVolumeKeys(false));
         Try(_volume.Close);
+        Try(Popups.Close);
         Try(Receivers.Stop);
         Try(Link.Stop);
         Try(Together.Close);

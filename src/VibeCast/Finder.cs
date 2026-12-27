@@ -292,6 +292,10 @@ internal sealed class Finder(MainWindow window) : IGuide
         return window.Web.App is not null && await window.Web.FilmHere() is not null && await window.Web.Choose(name, option) ? null : "There is no such choice now.";
     }
 
+    public Task<IPopups?> Popups(string name) => window.Popups.Begin(name);
+    public Task<IReadOnlyList<FilmFrame>> Frames(IReadOnlyList<TimeSpan> at, bool sharp, CancellationToken ct = default) => window.Playback.Frames(at, sharp, ct);
+    public bool HasFrames => window.Playback.HasFrames;
+
     private static string NameOf(PlexItem i) => i.Type == "episode" ? $"{i.GrandparentTitle}: {i.Title} (season {i.ParentIndex}, episode {i.Index})" : i.Title;
 
     // ---- What it does ----

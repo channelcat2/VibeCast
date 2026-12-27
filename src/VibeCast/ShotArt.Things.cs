@@ -163,6 +163,56 @@ internal static partial class ShotArt
             case "star":
                 dc.DrawGeometry(Round(C(0xFFF6B0), C(0xFFB81E)), new Pen(B(0xB87404), 2) { LineJoin = PenLineJoin.Round }, Shape([.. Enumerable.Range(0, 10).Select(i => On(24, 25, i * Math.PI / 5 - Math.PI / 2, i % 2 == 0 ? 22 : 9.5))], true));
                 return (48, 48);
+            case "glow":
+            {
+                // A spark of a firework: white in the middle, with its colour around it.
+                var hue = Bright[number];
+                dc.DrawEllipse(new RadialGradientBrush([new(Colors.White, 0), new(Colors.White, 0.12), new(hue, 0.30), new(Color.FromArgb(0x70, hue.R, hue.G, hue.B), 0.52), new(Color.FromArgb(0, hue.R, hue.G, hue.B), 1)]), null, new(60, 60), 60, 60);
+                return (120, 120);
+            }
+            case "ring":
+                foreach (var (ink, thick) in new[] { (B(0xFFD98A, 0x38), 26.0), (B(0xFFE9B8, 0x80), 13.0), (B(0xFFFFFF, 0xF0), 5.0) }) dc.DrawEllipse(null, new Pen(ink, thick), new(150, 150), 134, 134);
+                return (300, 300);
+            case "rays":
+            {
+                // Fourteen beams that get lost towards the edge.
+                var light = new RadialGradientBrush([new(C(0xFFF3C8, 0xD0), 0), new(C(0xFFE08A, 0x70), 0.35), new(C(0xFFD25C, 0), 1)]) { MappingMode = BrushMappingMode.Absolute, Center = new(320, 320), GradientOrigin = new(320, 320), RadiusX = 318, RadiusY = 318 };
+                for (var i = 0; i < 14; i++) { var a = i * Math.Tau / 14; var thin = i % 2 == 0 ? 0.13 : 0.07; dc.DrawGeometry(light, null, Shape([new(320, 320), On(320, 320, a - thin, 318), On(320, 320, a + thin, 318)], true)); }
+                dc.DrawEllipse(new RadialGradientBrush(C(0xFFFBE6, 0xA0), C(0xFFE9A8, 0)), null, new(320, 320), 150, 150);
+                return (640, 640);
+            }
+            case "mark":
+            {
+                // As drawn by hand with a thick pen, a little more than once around.
+                var way = Shape([.. Enumerable.Range(0, 74).Select(i => { var x = i / 73.0; var a = -2.2 + x * Math.Tau * 1.10; return new Point(130 + Math.Cos(a) * (108 + 9 * x), 130 + Math.Sin(a) * (98 + 12 * x)); })], false);
+                foreach (var (ink, thick) in new[] { (B(0x000000, 0x70), 17.0), (B(0xFFFFFF), 12.5), (B(0xFF4D5E), 8.0) }) dc.DrawGeometry(null, new Pen(ink, thick) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round }, way);
+                return (260, 260);
+            }
+            case "arrow":
+            {
+                var arrow = Geometry.Parse("M14,62 C44,34 82,32 112,46 L104,20 L176,62 L112,112 L114,82 C84,68 50,72 24,92 Z");
+                dc.PushTransform(new TranslateTransform(3, 5));
+                dc.DrawGeometry(B(0x000000, 0x60), new Pen(B(0x000000, 0x60), 9) { LineJoin = PenLineJoin.Round }, arrow);
+                dc.Pop();
+                dc.DrawGeometry(null, new Pen(B(0xFFFFFF), 9) { LineJoin = PenLineJoin.Round }, arrow);
+                dc.DrawGeometry(new LinearGradientBrush(C(0xFF7A5C), C(0xF23350), 90), null, arrow);
+                return (190, 130);
+            }
+            case "bubble":
+                dc.DrawEllipse(new RadialGradientBrush([new(C(0xCFEFFF, 0x10), 0), new(C(0xBFE6FF, 0x28), 0.75), new(C(0xF3D8FF, 0x90), 0.93), new(C(0xFFFFFF, 0xD8), 1)]), new Pen(B(0xFFFFFF, 0xA0), 1.5), new(50, 50), 48, 48);
+                dc.DrawEllipse(B(0xFFFFFF, 0xD0), null, new(33, 29), 10, 6);
+                dc.DrawEllipse(B(0xFFFFFF, 0x70), null, new(68, 73), 5, 3);
+                return (100, 100);
+            case "air":
+            {
+                var hue = Bright[number];
+                Color Mixed(double white, double black) => Color.FromRgb((byte)((hue.R + (255 - hue.R) * white) * (1 - black)), (byte)((hue.G + (255 - hue.G) * white) * (1 - black)), (byte)((hue.B + (255 - hue.B) * white) * (1 - black)));
+                dc.DrawGeometry(null, new Pen(B(0xFFFFFF, 0xB0), 2), Geometry.Parse("M70,166 C62,196 80,216 70,250 C64,270 74,282 70,298"));
+                dc.DrawGeometry(new SolidColorBrush(Mixed(0, 0.25)), null, Geometry.Parse("M60,170 L80,170 74,156 66,156 Z"));
+                dc.DrawGeometry(Round(Mixed(0.55, 0), Mixed(0, 0.18)), null, Geometry.Parse("M70,6 C114,6 134,42 130,78 C126,116 98,146 70,160 C42,146 14,116 10,78 C6,42 26,6 70,6 Z"));
+                dc.DrawEllipse(B(0xFFFFFF, 0xA0), null, new(44, 46), 11, 20);
+                return (140, 300);
+            }
             case "bill": return Bill(dc);
             default: throw new ArgumentException(name);
         }

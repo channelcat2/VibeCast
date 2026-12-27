@@ -59,6 +59,22 @@ internal static class Toys
         Say(_ => what, side, own * loud, 0.015, pitch);
     }
 
+    // ---- Popups over a film ----
+
+    private static readonly Lazy<Task<Dictionary<string, (float[] What, float Loud)>>> Cards = new(() => Task.Run(() => ToySounds.Popups.AsParallel().Select(a => (a.Key, Value: (a.Value.Make(), a.Value.Loud))).ToDictionary(a => a.Key, a => a.Value)));
+    /// <summary>The same as <see cref="Loud"/>, for popups that somebody asked for here. Those of others in a party go by the sounds of the party.</summary>
+    public static Func<float?> WithPopups { get; set; } = () => null;
+    public static void ReadyForPopups() => _ = Cards.Value;
+
+    /// <summary>One of <see cref="PopupSounds"/>.</summary>
+    public static async void Popup(string name, double side, bool own)
+    {
+        if (!ToySounds.Popups.ContainsKey(name) || (own ? WithPopups() : Loud()) is not { } may) return;
+        var output = Output();
+        var (what, loud) = (await Cards.Value.ConfigureAwait(false))[name];
+        Put(what, side, loud * (own ? 1 : 0.8f), 0.01, may, output);
+    }
+
     // ---- The video store ----
 
     private static readonly Lazy<Task<Dictionary<string, float[]>>> Shop = new(() => Task.Run(() => ToySounds.Video.AsParallel().Select(a => (a.Key, Value: a.Value())).ToDictionary(a => a.Key, a => a.Value)));

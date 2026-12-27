@@ -123,6 +123,7 @@ public sealed partial class MainWindow : Window, IShell
     public Remotes Remotes => _remotes;
     public Receivers Receivers { get; }
     internal VolumeView VolumeView => _volume;
+    internal Popups Popups { get; }
     internal VolumeKeys VolumeKeys => _volumeKeys;
     internal OwnVolume OwnVolume { get; }
     /// <summary>VibeCast turns its own volume, and shows it. Over the game of another program that would change nothing, so there it is left to Windows.</summary>
@@ -240,6 +241,7 @@ public sealed partial class MainWindow : Window, IShell
         _playback.Shrinking = ShrinkFilm;
         _playback.Left += (film, at) => _leftAt = (film, at);
         Toys.Loud = () => !Settings.PartySounds || _playback.SendsSound ? null : _devSize is null ? 1 : 0; // A check is silent.
+        Toys.WithPopups = () => _playback.SendsSound ? null : _devSize is null ? 1 : 0;
         ArcadeSound.May = () => _playback.SendsSound ? null : _devSize is null;
         ArcadeSound.Output = () => _playback.Active ? Settings.AudioDevice : null;
         Toys.InStore = () => !Settings.StoreSounds || _playback.SendsSound ? null : _devSize is null ? 1 : 0;
@@ -279,6 +281,7 @@ public sealed partial class MainWindow : Window, IShell
         Over = new OverPage(this, _over);
         Over.Closed += () => { _uncovered = Environment.TickCount64; if (_web.Active && !_home.Covering && !_escape.IsOpen && !Typing) _web.FocusPage(); };
         Guide = new Finder(this);
+        Popups = new Popups(this);
         _volumeKeys = new VolumeKeys(Receivers, OwnVolume, () => _closing || RemoteActions!.Trying || Saver!.Wake());
         Application.Current.Activated += (_, _) => HoldVolumeKeys();
         Application.Current.Deactivated += (_, _) => { HoldVolumeKeys(false); _steam!.Left(); };

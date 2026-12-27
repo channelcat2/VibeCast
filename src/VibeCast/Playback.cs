@@ -11,7 +11,7 @@ using VibeCast.Core;
 namespace VibeCast;
 
 /// <summary>Plays one title at a time: display setup, VLC, on-screen controls, and progress reports to Plex.</summary>
-public sealed class Playback
+public sealed partial class Playback
 {
     private const long ReportEveryMs = 10_000, HideAfterMs = 3500;
 

@@ -156,6 +156,46 @@ public sealed record PlayerInfo
     public IReadOnlyList<(TimeSpan At, string Title)> Chapters { get; init; } = [];
 }
 
+/// <summary>One picture of a film. Since version 46.</summary>
+public sealed record FilmFrame(TimeSpan At, byte[] Jpeg);
+
+/// <summary>
+/// Popups over one film, series or video, each at its moment. They rest while that isn't in front, and go on when it is again, until they are ended or others
+/// begin. Use it on the interface thread. Since version 46.
+/// </summary>
+public interface IPopups
+{
+    string Name { get; }
+    /// <summary>False once they were ended, or others took their place.</summary>
+    bool Open { get; }
+    /// <summary>None is shown while this is on.</summary>
+    bool Paused { get; set; }
+    /// <summary>Where the film is. Null while it isn't in front, or an ad is on.</summary>
+    TimeSpan? At { get; }
+    /// <summary>So many are still to come.</summary>
+    int Left { get; }
+    /// <summary>All that were added, by their time, and whether each was shown already.</summary>
+    IReadOnlyList<(Popup Popup, bool Shown)> All { get; }
+    /// <summary>The one that was shown last, also with <see cref="Show"/>.</summary>
+    Popup? Last { get; }
+    /// <summary>Takes out those that fit, so that they don't come. Says how many that were.</summary>
+    int Remove(Func<Popup, bool> which);
+    /// <summary>More of them, in any order. What lies behind already only comes after somebody goes back.</summary>
+    void Add(IEnumerable<Popup> popups);
+    /// <summary>What is counted on the screen, up to four. Those that are gone from the list go from the screen.</summary>
+    void Counts(IReadOnlyList<PopupTally> tallies);
+    IReadOnlyList<PopupTally> Tallies { get; }
+    /// <summary>None of their sounds is heard.</summary>
+    bool Quiet { get; set; }
+    /// <summary>What a tally has come to.</summary>
+    int Total(string tally);
+    /// <summary>Moves a tally on, without a popup.</summary>
+    void Count(string tally, int by);
+    /// <summary>Shows one now, whatever its time is. Lost while something lies over the film.</summary>
+    void Show(Popup popup);
+    void End();
+}
+
 /// <summary>
 /// Finds what there is to watch and play, everywhere VibeCast looks: Plex, the streaming services, videos and the games of other plugins. Opening
 /// goes the same way as with the remote, so a party asks first and the rights of its host count. Ask on the interface thread. Since version 29.
@@ -209,6 +249,17 @@ public interface IGuide
     Task<string?> Seek(TimeSpan at, bool plays);
     /// <summary>Picks one of the <see cref="PlayerInfo.Choices"/>, for what is on now. Says what is wrong, or null. Since version 31.</summary>
     Task<string?> Choose(string name, string option);
+    /// <summary>Begins popups over what is on, in the place of those before. In a party the others see them too. Null when nothing plays. Since version 46.</summary>
+    Task<IPopups?> Popups(string name) => Task.FromResult<IPopups?>(null);
+    /// <summary>
+    /// Pictures of the film that is on, as JPEG files, in the order they were asked for and without those that could not be had. Only films, series and videos of Plex
+    /// have any, for the picture of a service is protected. The person may not want pictures to leave the PC. Since version 46.
+    /// </summary>
+    /// <param name="sharp">Taken from the film itself at exactly that time, 640 wide, which takes a second or two for each. Otherwise from the small ones that the Plex server
+    /// has made, if it has, which are some seconds off.</param>
+    Task<IReadOnlyList<FilmFrame>> Frames(IReadOnlyList<TimeSpan> at, bool sharp, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<FilmFrame>>([]);
+    /// <summary>There can be pictures of what is on. Since version 46.</summary>
+    bool HasFrames => false;
     /// <summary>All films or series of their own library that fit, the newest first. Throws when the library does not answer. Since version 32.</summary>
     Task<IReadOnlyList<Pick>> Owned(OwnedWish wish, CancellationToken ct = default);
     /// <summary>The name of the plugin that downloads, such as "Reelhound", when it is connected. Since version 32.</summary>

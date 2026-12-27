@@ -832,6 +832,7 @@ public sealed partial class WebHost : Grid
 #endif
         if (OnlyFilm) await core.AddScriptToExecuteOnDocumentCreatedAsync(AppScripts.OnlyFilm);
         await AddSubtitles(core, app.Id);
+        ReadPassing(core, app);
         if (HasFilters?.Invoke(app) == true) await AddFilter(view, core);
         _themed[app.Id] = await core.AddScriptToExecuteOnDocumentCreatedAsync(ThemeScript);
         // With one sign-in for several people, the service is told apart who of its own profiles each of them is. See vibecastWatcher in common.js.
@@ -1691,7 +1692,9 @@ public sealed partial class WebHost : Grid
         try
         {
             if (Core is not { } core) return (false, []);
-            return LinesOf(JsonSerializer.Deserialize<JsonElement>(await core.ExecuteScriptAsync("window.__vibecastSubtitles?.said?.() ?? null")));
+            var said = LinesOf(JsonSerializer.Deserialize<JsonElement>(await core.ExecuteScriptAsync("window.__vibecastSubtitles?.said?.() ?? null")));
+            // The file has what was said before subtitles were on, too.
+            return !said.Whole && Passed(said.Lines) is { } all && said.Lines.Count > 0 ? (false, SubtitleLines.Until(all, said.Lines[^1].At + TimeSpan.FromSeconds(1))) : said;
         }
         catch (Exception e) when (e is InvalidOperationException or JsonException or System.Runtime.InteropServices.COMException or ObjectDisposedException) { return (false, []); }
     }
@@ -1725,7 +1728,52 @@ public sealed partial class WebHost : Grid
 
     /// <summary>What is said in all of the film in front, also later. Services that don't tell only know what was on the screen.</summary>
     internal async Task<(bool Whole, List<SubtitleLine> Lines)> AllSaid() =>
-        await AskLater("(async () => ({ whole: true, lines: await window.__vibecastTv?.script?.() ?? window.__vibecastScript?.() }))()", 10) is { } o && LinesOf(o) is { Whole: true, Lines.Count: > 0 } all ? all : await Said() is var said ? (false, said.Lines) : default;
+        await AskLater("(async () => ({ whole: true, lines: await window.__vibecastTv?.script?.() ?? window.__vibecastScript?.() }))()", 10) is { } o && LinesOf(o) is { Whole: true, Lines.Count: > 0 } all ? all : await Seen();
+
+    private async Task<(bool Whole, List<SubtitleLine> Lines)> Seen()
+    {
+        try
+        {
+            if (Core is not { } core) return (false, []);
+            var seen = LinesOf(JsonSerializer.Deserialize<JsonElement>(await core.ExecuteScriptAsync("window.__vibecastSubtitles?.said?.() ?? null"))).Lines;
+            if (Passed(seen) is not { } all) return (false, seen);
+            // All of it when it goes on until the end, from close to the beginning. Some services load it piece by piece.
+            var length = (await FilmNow())?.Length ?? 0;
+            return (length > 0 && all[0].At < TimeSpan.FromMinutes(6) && all[^1].At.TotalMilliseconds > length * 0.85, all);
+        }
+        catch (Exception e) when (e is InvalidOperationException or JsonException or System.Runtime.InteropServices.COMException or ObjectDisposedException) { return (false, []); }
+    }
+
+    // ---- Subtitle files that come by ----
+
+    /// <summary>What the players of services load for themselves while subtitles are on. YouTube and Crunchyroll tell theirs anyway.</summary>
+    private readonly Dictionary<string, PassingSubtitles> _passing = [];
+    private static readonly HashSet<string> Passes = ["netflix", "disney", "hulu", "max", "prime", "appletv"];
+
+    private List<SubtitleLine>? Passed(List<SubtitleLine> seen) => App is { } app && _passing.GetValueOrDefault(app.Id)?.Fit(seen) is { Count: > 0 } all ? all : null;
+
+    private void ReadPassing(CoreWebView2 core, WebApp app)
+    {
+        if (!Passes.Contains(app.Id)) return;
+        var all = _passing[app.Id] = new();
+        core.WebResourceResponseReceived += async (_, e) =>
+        {
+            try
+            {
+                if (e.Request.Method != "GET" || e.Response is not { StatusCode: 200 or 206, Headers: var headers }) return;
+                string? Header(string name) => headers.Contains(name) ? headers.GetHeader(name) : null;
+                var url = e.Request.Uri;
+                if (!PassingSubtitles.Perhaps(url, Header("Content-Type"), long.TryParse(Header("Content-Length"), out var size) ? size : -1)) return;
+                using var body = await e.Response.GetContentAsync(); // What the browser has already. It loads nothing.
+                if (body is null) return;
+                using var into = new MemoryStream();
+                await body.CopyToAsync(into);
+                var bytes = into.ToArray();
+                if (await Task.Run(() => all.Add(url, bytes)) is > 0 and var lines) WebLog.Say(app.Name, $"subtitles came by, {lines} lines");
+            }
+            catch (Exception x) when (x is InvalidOperationException or IOException or ArgumentException or System.Runtime.InteropServices.COMException or ObjectDisposedException) { }
+        };
+    }
 
     /// <param name="corner">Where the film may go when it is left, in parts of the window.</param>
     /// <param name="guest">It is the film of a party with somebody else as the host, who alone goes on to another one.</param>

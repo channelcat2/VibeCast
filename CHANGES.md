@@ -3,6 +3,10 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Assistant: ask for popups while you watch, such as a drinking game, fun facts, or what differs from the book or another version
+- Popups can count things on the screen, play effects and sounds such as confetti or a fanfare, and point at something in the picture
+- Say what you want different, such as fewer, only about the music, or that one was wrong, and the popups change as you watch on
+- In a party, everybody sees the popups at the same moment in the video
 
 ## 0.1.301
 - Plex: films and series whose file starts with a dubbed version, such as Italian, play in the language of your Windows

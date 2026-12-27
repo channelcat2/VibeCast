@@ -93,6 +93,7 @@ public sealed partial class MainWindow
         Trying.Reposition();
         Over.Reposition();
         _volume.Reposition();
+        Popups.Reposition();
         _padHints.Reposition();
         Saver.Reposition();
     }

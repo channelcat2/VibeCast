@@ -62,6 +62,11 @@ internal static partial class ShotArt
             if (Emoji.Picture(name[5..]) is { } sign) { dc.PushTransform(new ScaleTransform(80, 80)); dc.DrawDrawing(sign); dc.Pop(); }
             return (80, 80);
         }
+        if (name.StartsWith("big."))
+        {
+            if (Emoji.Picture(name[4..]) is { } sign) { dc.PushTransform(new ScaleTransform(260, 260)); dc.DrawDrawing(sign); dc.Pop(); }
+            return (260, 260);
+        }
         var kind = name.Split('/')[0];
         var tone = name.Contains('/') ? Faces.Tone(int.Parse(name.Split('/')[1])) : Colors.White;
         if (kind.StartsWith("hole")) return Hole(dc, kind[^1] - '0');

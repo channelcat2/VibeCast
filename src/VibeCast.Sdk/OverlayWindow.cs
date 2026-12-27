@@ -103,6 +103,9 @@ public sealed class OverlayWindow : Window
     /// <summary>How long it waits, in milliseconds, before it fades in the next time it is shown.</summary>
     public int AppearAfter { get; set; }
 
+    /// <summary>The mouse goes through all of it, to what lies under it. Once it has a window.</summary>
+    internal void LetClicksThrough() { var h = new WindowInteropHelper(this).Handle; SetWindowLongPtrW(h, -20, GetWindowLongPtrW(h, -20) | 0x20); }
+
     /// <summary>In front of the program's other windows, without taking the keyboard.</summary>
     public void Raise() => SetWindowPos(new WindowInteropHelper(this).Handle, 0, 0, 0, 0, 0, Topmost ? 0x213u : 0x13);
 

@@ -87,6 +87,15 @@ internal sealed record Journey(string Name, params string[] Steps)
         new("films", Begin, "Down", "expect:where~area=Rows", "Select", "playing", "expect:where~playing=True paused=False", "expect:state~state=Playing", "wait:700",
             "Select", "expect:where~paused=True", "Select", "expect:where~paused=False", "Right", "wait:400", "Escape", "expect:where~menu=True", "Escape", "expect:where~menu=False",
             "expect:state~ bar=False", "Back", Home, "Select", "playing", "expect:state~ bar=False", "Back", Home, "quit"), // And once more: the second film uses the player again.
+        // Popups of a plugin: they come at their time, make way for the menu, stay away once the film is left, and go on with it.
+        new("popups", Begin, "Down", "expect:where~area=Rows", "Select", "playing", "expect:state~state=Playing", "popups:2,14", "expect:popups~open=True Fact .*Popup 1", "wait:1000", "shot:fact.png", "Escape", "expect:where~menu=True", "expect:popups~open=False", "Escape",
+            "popup:Game|🍺|Somebody says a name|Take a sip.", "wait:900", "shot:game1.png", "wait:900", "shot:game2.png", "popup:Difference|📖|The letter|He reads it alone in the kitchen.|His uncle tears it up before he can read it.|In the film|In the series", "wait:1200", "shot:difference.png",
+            "popup:Rules|🎲|Drinking game|🧙 Somebody casts a spell: one sip/🦉 An owl: two sips/🏆 Points for a house: cheers", "wait:1200", "shot:rules.png", "popup:Moment|🎉||", "wait:1000", "shot:moment.png",
+            "expect:popups~open=True Game .*Popup 2", "popups", "Back", Home, "expect:popups~at=away .*open=False", "quit"),
+        // Tallies, places and effects of popups. Those of others in a party come the same way.
+        new("fanfare", Begin, "Down", "expect:where~area=Rows", "Select", "playing", "expect:state~state=Playing", "tally:Sips,🍺,3", "tally:Spells,🪄,12", "expect:popups~counts=Sips=3, Spells=12", "wait:600", "tally:Sips,🍺,4", "wait:150", "shot:tally.png",
+            "popup:Fact|🦉|Look there|This owl was in three films.||||0.8|0.4", "effect:circle,0.8,0.4", "wait:900", "shot:place.png", "popup:Game|🍺|Take a sip|Somebody says a name.||||0.2|0.5", "effect:confetti", "wait:900", "shot:confetti.png", "Escape", "expect:popups~counts=none", "Escape", "expect:popups~counts=Sips=4",
+            "filmframe:5,frame.jpg", "Back", Home, "expect:popups~counts=none", "quit"),
         new("plex pages", Begin, "Select", "expect:where~page=HomeScreen", "Back", Home, "title:3", "expect:where~page=(?!HomeScreen|none)", "Back", Home, "search", "expect:where~page=SearchScreen", "type:sample", "wait:500", "Back", "Back", "home", Home, "quit"),
         new("menus", [Begin, "Escape", "expect:where~menu=True", "Right", "Right", "Left", "Escape", "expect:where~menu=False",
             .. new[] { "Playback", "Sound", "Picture", "Subtitles", "Remotes", "Controllers", "Plugins", "VibeCast" }.SelectMany(s => new[] { $"settings:{s}", "expect:where~sheet=Settings|page=Settings", "Down", "Down", "wait:200" }),
@@ -95,14 +104,14 @@ internal sealed record Journey(string Name, params string[] Steps)
         .. Plugins(),
         // Two at once. The guest comes in when the film runs already, the host skips and pauses, and the host's own film is never moved by the party.
         new("party", Begin, "enter:CODE,Ana,cat,3", "expect:link~online=True me=Ana", "invite", @"expect:link~Bo\+", "party:invite,Bo", "expect:together~party=2", "partyfilm:20", "partynext", "playing", "trace:16000",
-            "expect:where~playing=True paused=False", "wait:5000", "put:35", "wait:8000", "Select", "expect:where~paused=True", "wait:3000", "party:end", "wait:500", "quit")
+            "expect:where~playing=True paused=False", "wait:1000", "popups:3", "wait:4000", "put:35", "wait:8000", "Select", "expect:where~paused=True", "wait:3000", "party:end", "wait:500", "quit")
         {
-            Guest = [Begin, "file:HOST/code.txt", "enter:HOST/code.txt,Bo,fox,1", "expect:link~online=True me=Bo", "expect:together~calls=1", "party:join", "expect:together~party=2", "expect:where~playing=True", "playing", "trace:16000", "wait:16000", "quit"],
+            Guest = [Begin, "file:HOST/code.txt", "enter:HOST/code.txt,Bo,fox,1", "expect:link~online=True me=Bo", "expect:together~calls=1", "party:join", "expect:together~party=2", "expect:where~playing=True", "playing", "trace:16000", "expect:popups~open=True Fact .*Popup 1", "wait:12000", "quit"],
             Both = Together,
         },
         // As on 2026-12-26 with Netflix: the guest gets a longer logo. The host's film may wait, but never goes back.
         new("party netflix", Begin, "enter:CODE,Ana,cat,3", "expect:link~online=True me=Ana", "invite", @"expect:link~Bo\+", "party:invite,Bo", "expect:together~party=2", "partyon:netflix,81000001,Sample",
-            "expect:where~app=netflix", "trace:22000", "wait:22000", "party:end", "wait:500", "quit")
+            "expect:where~app=netflix", "trace:22000", "wait:8000", "popups:3", "expect:popups~open=True Fact .*Popup 1", "wait:9000", "party:end", "wait:500", "quit")
         {
             Guest = [Begin, "file:HOST/code.txt", "enter:HOST/code.txt,Bo,fox,1", "expect:link~online=True me=Bo", "expect:together~calls=1", "party:join", "expect:together~party=2", "expect:where~app=netflix", "trace:22000", "wait:22000", "quit"],
             Both = Together,

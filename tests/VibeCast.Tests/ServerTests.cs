@@ -670,6 +670,34 @@ public class ServerPartyTests : ServerTestsShared
     }
 
     [Fact]
+    public async Task Popups_reach_the_party()
+    {
+        using var ann = new ServerClient(_server.Address);
+        await ann.Join("One", await _server.Setup());
+        var a = (await ann.Add(new("Ann", "fox", 0))).Me!;
+        using var ben = new ServerClient(_server.Address);
+        await ben.Join("Two", (await ann.Invite()).Code);
+        var b = (await ben.Add(new("Ben", "bear", 1))).Me!;
+        using var cat = new ServerClient(_server.Address);
+        await cat.Join("Three", (await ann.Invite()).Code);
+        await cat.Add(new("Cat", "cat", 2));
+        using var wait = new CancellationTokenSource(60_000);
+        using var one = new LiveSocket(await ann.Open(wait.Token));
+        using var two = new LiveSocket(await ben.Open(wait.Token));
+        using var three = new LiveSocket(await cat.Open(wait.Token));
+        var party = (await ann.Party(new(PartyDo.Invite, b))).Party!;
+        await ben.Party(new(PartyDo.Join, party.Id));
+
+        static Live Of(string from, string text) => new(PartyPopup.Kind) { Data = System.Text.Json.JsonSerializer.SerializeToElement(new PartyPopup(from, new(TimeSpan.FromSeconds(5), PopupKind.Fact, "🎬", text) { X = 0.5, Y = 0.25, Effect = "confetti", Tally = "Sips", Total = 4 }), ServerClient.Json) };
+        await three.Send(Of(a, "Not in the party"), wait.Token);
+        await one.Send(Of(b, "It was Ann, whatever she says"), wait.Token);
+        Live? got;
+        while ((got = await two.Receive(wait.Token)) is { } m && m.Kind != PartyPopup.Kind) { }
+        var popup = PartyPopup.Read(got!.Data!.Value)!;
+        Assert.Equal((a, "It was Ann, whatever she says", 0.25, "confetti", 4), (popup.From, popup.Popup.Text, popup.Popup.Y, popup.Popup.Effect, popup.Popup.Total));
+    }
+
+    [Fact]
     public async Task A_laser_pointer_shines_for_the_others_and_goes_out_when_its_owner_does()
     {
         using var ann = new ServerClient(_server.Address);

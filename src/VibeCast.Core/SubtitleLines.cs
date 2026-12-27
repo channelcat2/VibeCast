@@ -44,7 +44,7 @@ public static partial class SubtitleLines
 
     public static string Plain(string text) => Gaps().Replace(WebUtility.HtmlDecode(Marks().Replace(text, "")), " ").Trim();
 
-    private static TimeSpan? Time(string text)
+    internal static TimeSpan? Time(string text)
     {
         var at = 0.0;
         foreach (var p in text.Trim().Replace(',', '.').Split(':'))
