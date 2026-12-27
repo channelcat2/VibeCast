@@ -2577,21 +2577,19 @@
       "id": "assistant",
       "versions": [
         {
-          "version": "0.15.0",
-          "api": 44,
-          "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.15.0/assistant-0.15.0.zip",
-          "sha256": "1ef835b0486fd161f56cdf1c163e21a646fb0ab402290b23250d93079468c482",
-          "size": 21722385,
+          "version": "0.15.1",
+          "api": 45,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.15.1/assistant-0.15.1.zip",
+          "sha256": "f66e98e88be49b78b87033236c849c4294bc8c8a8dd23593ea065cd3e59bc5f6",
+          "size": 21723147,
           "requires": {},
           "changes": [
-            "Play for it: what is rare follows your wish, such as an award-winning short among terrible videos",
-            "Play for it: say how much you want of each, such as 90% and 10%, and the packs keep to it",
-            "Say never mind or cancel, and nothing happens. If you correct yourself, the last thing you said counts"
+            "Ask for a scene of a film you have in Plex, and it plays from there instead of stopping at its page"
           ],
           "small": {
-            "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.15.0/assistant-0.15.0-update.zip",
-            "sha256": "9c2bfee3dbcee570eb1a8b1180a8673fc79a6887ef300a94a5d186802047f1ca",
-            "size": 1262671,
+            "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.15.1/assistant-0.15.1-update.zip",
+            "sha256": "ba565da5faf57d3f7871f7b1a081318f87d3025d4be9bffec0158d92d23f3e2f",
+            "size": 1263433,
             "parts": [
               {
                 "path": "Anthropic.dll",
@@ -2630,6 +2628,19 @@
               }
             ]
           }
+        },
+        {
+          "version": "0.15.0",
+          "api": 44,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.15.0/assistant-0.15.0.zip",
+          "sha256": "1ef835b0486fd161f56cdf1c163e21a646fb0ab402290b23250d93079468c482",
+          "size": 21722385,
+          "requires": {},
+          "changes": [
+            "Play for it: what is rare follows your wish, such as an award-winning short among terrible videos",
+            "Play for it: say how much you want of each, such as 90% and 10%, and the packs keep to it",
+            "Say never mind or cancel, and nothing happens. If you correct yourself, the last thing you said counts"
+          ]
         },
         {
           "version": "0.13.0",
