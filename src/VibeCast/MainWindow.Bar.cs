@@ -75,6 +75,7 @@ public sealed partial class MainWindow
             new("home", "Home", MenuIcons.Home, () => AppsCard(wrap), there ? null : wrap(new("VibeCast home", HomeButton, Then.Leave) { Icon = MenuIcons.Home, Help = "The home page, with all apps." })) { Tint = Blue },
             Together.Section(wrap) is { } party ? party with { Tint = Violet } : null,
             now,
+            now is not null && (_playback.Active || _web.App is not null) && !InGame ? Popups.Section() is { } pops ? pops with { Tint = Rose } : null : null,
             Together.Kept ? null : new("search", "Search", Launcher.Magnifier, () => SearchCard(wrap), wrap(Find)) { Tint = Teal },
             new("settings", "Settings", MenuIcons.Settings, () => new("Settings", "", Wrapped(BarCard.Tiles(SettingsItems, "All settings", "Theme", "Switch profile", "Add profile", "Edit home page", "Restart to update plugins", "Update VibeCast", "Restart to update", "Exit VibeCast"), wrap), Wrapped(VolumeItem.Select(i => new BarSpot(i, SpotKind.Slider)), wrap)))
             {
@@ -84,7 +85,7 @@ public sealed partial class MainWindow
         return [.. all.OfType<BarSection>()];
     }
 
-    private static readonly Color Blue = Color.FromRgb(0x3E, 0x9B, 0xFF), Violet = Color.FromRgb(0xC9, 0x5C, 0xF5), Teal = Color.FromRgb(0x1F, 0xCB, 0xB4), Slate = Color.FromRgb(0x7F, 0x9A, 0xC8), Green = Color.FromRgb(0x55, 0xCF, 0x6B);
+    private static readonly Color Blue = Color.FromRgb(0x3E, 0x9B, 0xFF), Violet = Color.FromRgb(0xC9, 0x5C, 0xF5), Teal = Color.FromRgb(0x1F, 0xCB, 0xB4), Slate = Color.FromRgb(0x7F, 0x9A, 0xC8), Green = Color.FromRgb(0x55, 0xCF, 0x6B), Rose = Color.FromRgb(0xFF, 0x6F, 0x91);
 
     private static IReadOnlyList<BarSpot> Wrapped(IEnumerable<BarSpot> all, Func<MenuItem, MenuItem> wrap) => [.. all.Select(s => s with { Item = wrap(s.Item) })];
 

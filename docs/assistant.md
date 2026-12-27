@@ -49,6 +49,7 @@ Ask for something to go along with a film, an episode or a video, and small popu
 - **Effects and sounds** are there for the great moments: fireworks, balloons, hearts, falling roses, a drum roll, an air horn and many more. Ask for one right now with "fireworks!". The sounds can be turned off in the menu. While your receiver gets the film's Dolby or DTS sound untouched, there are none.
 - **Pointing at something** needs **Pictures of my Plex films**. The assistant then finds it in the very picture of that moment, and circles it or puts something on it.
 - **Change them** by saying so: "fewer of them", "only about the music", "make it two sips", "that last one was wrong", "count the owls too". You can also ask about one: "is that true?"
+- **Popups in the quick menu** has a timeline of the film with a mark for each moment. Left and Right go from one to the next, and OK goes there or removes it. What is still to come only says what kind it is, so that nothing is given away. **Reveal upcoming** shows it all. There you can also see the rules again, correct a count, hide the popups for a while, change them, or end them.
 - Without a film on, they begin with the next one. For a series they go on with each next episode. "Stop the popups" ends them, and so does the menu.
 - In a party, everybody sees them at the same moment, also those who don't have the assistant.
 

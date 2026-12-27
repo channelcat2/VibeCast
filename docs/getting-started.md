@@ -100,6 +100,7 @@ A bar comes up at the bottom, with what belongs to it right above. Left and Righ
 - **Home** goes to the home page. Above it are your apps. The app you leave is paused and keeps its place. It shrinks into its thumbnail, which only then changes back to the usual one. You can move on at once, without waiting for that.
 - **Party** is your own character. Invite friends here, see what is next, and send emojis. See [Watch together](server.md#watch-together).
 - **What is on** has the name of the film, game or app you are in, with **Pause**, its subtitles, audio and settings. On the home page it is what you can continue.
+- **Popups** is there while the assistant's [popups](assistant.md#popups-while-you-watch) are running, with their timeline.
 - **Search** looks for films, series and videos.
 - **Settings** has the volume, all settings, the theme, [profiles](profiles.md), [Update VibeCast](install.md) and exit. Go to the volume and press Left or Right, or OK to mute. A small sign on **Settings** says that an update is ready.
 

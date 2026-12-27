@@ -133,6 +133,8 @@ public sealed class PopupTrack
     private TimeSpan _from;
 
     public int Count => _all.Count;
+    /// <summary>Where the film was when it was last told.</summary>
+    public TimeSpan Place => _at ?? TimeSpan.Zero;
     /// <summary>All of them by their time, and whether each was shown already.</summary>
     public IReadOnlyList<(Popup Popup, bool Shown)> All => [.. _all.Select(a => (a.Popup, a.Shown))];
     /// <summary>Takes out what fits. Says how many that were.</summary>

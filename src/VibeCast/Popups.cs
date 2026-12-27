@@ -11,7 +11,7 @@ namespace VibeCast;
 /// Popups over what plays, at the moments they belong to: facts, rules of a game, what is different elsewhere. A plugin brings them, see
 /// <see cref="IPopups"/>. They go with the film: they rest while it isn't in front, and go on when it is again. In a party the others see each one too.
 /// </summary>
-internal sealed class Popups(MainWindow window)
+internal sealed partial class Popups(MainWindow window)
 {
     private const int LookMs = 250, AskMs = 1500;
 
@@ -51,6 +51,9 @@ internal sealed class Popups(MainWindow window)
         public int Total(string tally) => (Of(tally)?.Start ?? 0) + Items.Total(tally);
         public void Count(string tally, int by) { Items.MoveOn(tally, by); if (Open) all.ShowCounts(this); }
         public bool Quiet { get; set; }
+        public string State { get; set; } = "";
+        public Action<string>? Change { get; set; }
+        public Func<IEnumerable<MenuItem>>? Menu { get; set; }
         /// <summary>What the others in the party know of each tally.</summary>
         public Dictionary<string, int> Told { get; } = new(StringComparer.OrdinalIgnoreCase);
         public long ToldAt { get; set; }
@@ -59,6 +62,7 @@ internal sealed class Popups(MainWindow window)
     private readonly DispatcherTimer _clock = new() { Interval = TimeSpan.FromMilliseconds(LookMs) };
     private Track? _track;
     private bool _asks, _ticks;
+    private double _length; // Of what is on in an app.
     private (string Id, long At, bool Runs, long When)? _web; // What the page said last, and when.
 
     internal PopupView View => field ??= new(window);
@@ -96,6 +100,7 @@ internal sealed class Popups(MainWindow window)
     {
         if (_track is not { } track) { if (!window.Playback.Active && window.Web.App is null) Stop(); else ShowCounts(null); return; }
         TimeSpan? at = null;
+        if (!window.Escape.IsOpen) _picked = null;
         if (window.Playback is { Active: true, Item: { } film } play) { if (play.Started && OfPlex(film) == track.Id) at = TimeSpan.FromMilliseconds(play.Time.At); }
         else if (window.Web.App is not null)
         {
@@ -118,7 +123,7 @@ internal sealed class Popups(MainWindow window)
     private async void Ask(Track track)
     {
         _asks = true;
-        try { var film = await window.Web.FilmHere(); if (_track == track) _web = film is null || film.Ended ? ("", 0, false, Environment.TickCount64) : (OfWeb(film), film.Player.At, film.Player is { Paused: false, Busy: false }, Environment.TickCount64); }
+        try { var film = await window.Web.FilmHere(); if (_track == track && film is not null) _length = film.Length; if (_track == track) _web = film is null || film.Ended ? ("", 0, false, Environment.TickCount64) : (OfWeb(film), film.Player.At, film.Player is { Paused: false, Busy: false }, Environment.TickCount64); }
         finally { _asks = false; }
     }
 

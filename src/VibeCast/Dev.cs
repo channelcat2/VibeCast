@@ -506,6 +506,17 @@ internal static class Dev
                 if (await w.Popups.Begin("Test") is { } pops && await w.Guide.Now() is { } onNow)
                     pops.Add(arg.Split(',').Select((s, i) => new VibeCast.Core.Popup(onNow.At + TimeSpan.FromSeconds(double.Parse(s)), (VibeCast.Core.PopupKind)(i % 2), "🎬", $"Popup {i + 1}")));
                 break;
+            case "popupgame": // A game with rules, a count and what comes true at these seconds of the film: popupgame:5,20,90
+                await Expect(w, "where~playing=True");
+                if (await w.Popups.Begin("Drinking game") is { } game && await w.Guide.Now() is { } onNow2)
+                {
+                    game.Counts([new("Sips", "🍺")]);
+                    game.Add([new(onNow2.At, VibeCast.Core.PopupKind.Rules, "🎲", "🚪 A door slams: take a sip\n👋 Somebody says hello: take two sips"),
+                        .. arg.Split(',').Select((s, i) => new VibeCast.Core.Popup(TimeSpan.FromSeconds(double.Parse(s)), VibeCast.Core.PopupKind.Game, i % 2 == 0 ? "🚪" : "👋", i % 2 == 0 ? "A door slams" : "Somebody says hello") { Title = i % 2 == 0 ? "Take a sip" : "Take two sips", Tally = "Sips", By = 1 + i % 2 })]);
+                    game.Change = words => Out($"change: {words}");
+                    game.Menu = () => [new("Popup sounds", () => game.Quiet = !game.Quiet, Then.Stay) { Icon = MenuIcons.Sound, On = () => !game.Quiet }, new("End popups", game.End) { Icon = MenuIcons.Leave }];
+                }
+                break;
             case "popup": // popup:Game|🍺|Title|Text|Other|Name there|Name here shows that over what is on. "/" in the text begins a new line.
                 if (arg.Split('|') is { Length: > 3 } said) w.Popups.Take((new VibeCast.Core.Popup(TimeSpan.Zero, Enum.Parse<VibeCast.Core.PopupKind>(said[0]), said[1], said[3].Replace('/', '\n')) { Title = said[2], Other = said.ElementAtOrDefault(4) ?? "", OtherName = said.ElementAtOrDefault(5) ?? "", HereName = said.ElementAtOrDefault(6) ?? "", X = said.Length > 8 ? double.Parse(said[7], System.Globalization.CultureInfo.InvariantCulture) : null, Y = said.Length > 8 ? double.Parse(said[8], System.Globalization.CultureInfo.InvariantCulture) : null }).Fitting()!, null);
                 break;

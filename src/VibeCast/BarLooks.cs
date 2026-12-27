@@ -192,3 +192,76 @@ internal sealed class NowHero : Grid, IGoesOn
 
 /// <summary>Something on a card that is another every second, and is told so.</summary>
 internal interface IGoesOn { void GoOn(); }
+
+/// <summary>What <see cref="MomentsLine"/> shows. All places are from 0 at the beginning of the film to 1 at its end.</summary>
+/// <param name="All">Each moment by its time: whether it is over, and whether it has a card of its own.</param>
+/// <param name="On">The one that is chosen.</param>
+internal sealed record MomentsNow(IReadOnlyList<(double At, bool Over, bool Tall)> All, double Here, int On, string Time, string Emoji, string Text);
+
+/// <summary>A film as a line, with a mark for each moment. What is over is bright, and over the line stands what the chosen one is.</summary>
+internal sealed class MomentsLine : Grid
+{
+    private sealed class Marks(Brush word, Brush quiet, Brush line) : FrameworkElement
+    {
+        private const double Thick = 6;
+        public MomentsNow? Now;
+        protected override void OnRender(DrawingContext dc)
+        {
+            var (w, y) = (ActualWidth, ActualHeight / 2);
+            dc.DrawRectangle(Brushes.Transparent, null, new Rect(0, 0, w, ActualHeight));
+            if (Now is not { } now) return;
+            double X(double at) => Side + Math.Clamp(at, 0, 1) * Math.Max(0, w - 2 * Side);
+            dc.PushOpacity(0.35);
+            dc.DrawRoundedRectangle(quiet, null, new Rect(Side, y - Thick / 2, Math.Max(0, w - 2 * Side), Thick), Thick / 2, Thick / 2);
+            dc.Pop();
+            dc.DrawRoundedRectangle(line, null, new Rect(Side, y - Thick / 2, Math.Max(Thick, X(now.Here) - Side), Thick), Thick / 2, Thick / 2);
+            foreach (var over in new[] { false, true })
+            {
+                dc.PushOpacity(over ? 1 : 0.6);
+                foreach (var m in now.All) if (m.Over == over) { var high = m.Tall ? 24.0 : 14; dc.DrawRoundedRectangle(over ? line : quiet, null, new Rect(X(m.At) - 2, y - high / 2, 4, high), 2, 2); }
+                dc.Pop();
+            }
+            dc.DrawEllipse(word, null, new Point(X(now.Here), y), 6, 6);
+            if (now.On < now.All.Count) dc.DrawRoundedRectangle(null, new Pen(word, 3), new Rect(X(now.All[now.On].At) - 7, y - 19, 14, 38), 7, 7);
+        }
+    }
+
+    private const double Side = 10;
+    private readonly Marks _marks;
+    private readonly TextBlock _time, _text;
+    private readonly Border _emoji = new() { Width = 32, Height = 32, Margin = new Thickness(14, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+    private string _drawn = "";
+
+    public MomentsLine(Brush word, Brush quiet, Brush line)
+    {
+        (_time, _text) = (One(quiet), One(word));
+        _text.Margin = new Thickness(14, 0, 0, 0);
+        System.Windows.Documents.Typography.SetNumeralAlignment(_time, FontNumeralAlignment.Tabular);
+        var top = new Grid { ColumnDefinitions = { new() { Width = GridLength.Auto }, new() { Width = GridLength.Auto }, new() } };
+        foreach (var (i, e) in new FrameworkElement[] { _time, _emoji, _text }.Index()) { SetColumn(e, i); top.Children.Add(e); }
+        RowDefinitions.Add(new() { Height = new(46) });
+        RowDefinitions.Add(new());
+        SetRow(_marks = new(word, quiet, line), 1);
+        Children.Add(top);
+        Children.Add(_marks);
+
+        static TextBlock One(Brush ink)
+        {
+            var t = Ui.Label("", 25, ink, true);
+            (t.TextWrapping, t.TextTrimming, t.VerticalAlignment) = (TextWrapping.NoWrap, TextTrimming.CharacterEllipsis, VerticalAlignment.Center);
+            return t;
+        }
+    }
+
+    public void To(MomentsNow now)
+    {
+        (_time.Text, _text.Text) = (now.Time, now.Text);
+        if (_drawn != now.Emoji) { _drawn = now.Emoji; _emoji.Child = now.Emoji.Length > 0 ? Emoji.Draw(now.Emoji, 32) : null; }
+        _emoji.Visibility = now.Emoji.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        _marks.Now = now;
+        _marks.InvalidateVisual();
+    }
+
+    /// <summary>The part of the film at this place of it.</summary>
+    public double At(double x) => Math.Clamp((x - Side) / Math.Max(1, ActualWidth - 2 * Side), 0, 1);
+}

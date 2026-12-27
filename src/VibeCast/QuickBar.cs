@@ -23,6 +23,8 @@ internal enum SpotKind
     Picture,
     /// <summary>As wide as the card, and Left and Right turn it.</summary>
     Slider,
+    /// <summary>A film from its beginning to its end with what happens in it, as wide as the card. Left and Right go from one to the next.</summary>
+    Moments,
 }
 
 /// <summary>Something to choose on a card. It does what the line of a menu does.</summary>
@@ -31,6 +33,10 @@ internal sealed record BarSpot(MenuItem Item, SpotKind Kind = SpotKind.Tile)
     /// <summary>What is drawn, for all but tiles and buttons with their line drawing. It is made anew whenever <see cref="Key"/> is another.</summary>
     public Func<FrameworkElement>? Draw { get; init; }
     public string Key { get; init; } = "";
+    /// <summary>For <see cref="SpotKind.Moments"/>.</summary>
+    public Func<MomentsNow>? Moments { get; init; }
+    /// <summary>It is as wide as the card, and Left and Right belong to it.</summary>
+    public bool Turns => Kind is SpotKind.Slider or SpotKind.Moments;
     /// <summary>A few words under the name.</summary>
     public string? Note { get; init; }
     /// <summary>What most would want now. It has the highlight from the start.</summary>
@@ -159,7 +165,7 @@ internal sealed class QuickBar : Grid
         {
             e.Handled = true;
             for (var steps = _wheel.Turn(e.Delta, Environment.TickCount64); steps != 0; steps -= Math.Sign(steps))
-                if (_in is { } on && Rows[on.Row][on.At] is { Of.Kind: SpotKind.Slider } s) Turn(s, Math.Sign(steps)); else OnNav(steps > 0 ? Nav.Up : Nav.Down);
+                if (_in is { } on && Rows[on.Row][on.At] is { Of.Turns: true } s) Turn(s, Math.Sign(steps)); else OnNav(steps > 0 ? Nav.Up : Nav.Down);
         };
         Fill();
         if (at is null || !To(at, false)) First();
@@ -245,7 +251,7 @@ internal sealed class QuickBar : Grid
         }
         Lay();
         // A slider is as wide as the rest of the card.
-        if (Rows.SelectMany(r => r).Where(s => s.Of.Kind == SpotKind.Slider).ToList() is { Count: > 0 } sliders)
+        if (Rows.SelectMany(r => r).Where(s => s.Of.Turns).ToList() is { Count: > 0 } sliders)
         {
             var wide = Math.Max(820, _leaf.Inside.Children.OfType<StackPanel>().Where(l => !sliders.Any(s => l.Children.Contains(s.Box))).Select(l => l.ActualWidth).DefaultIfEmpty().Max() - 12);
             foreach (var s in sliders) s.Box.Width = wide;
@@ -294,7 +300,7 @@ internal sealed class QuickBar : Grid
 
     private void Pop(int wait)
     {
-        foreach (var row in Rows) foreach (var (i, s) in row.Index()) BarMoves.Size(s.Size, 1, 320, s.Of.Kind == SpotKind.Slider ? 0.97 : 0.86, wait + i * 22);
+        foreach (var row in Rows) foreach (var (i, s) in row.Index()) BarMoves.Size(s.Size, 1, 320, s.Of.Turns ? 0.97 : 0.86, wait + i * 22);
     }
 
     private FrameworkElement Head(BarCard card)
@@ -413,6 +419,7 @@ internal sealed class QuickBar : Grid
         TextBlock? note = null;
         Rectangle? share = null;
         SliderLine? slider = null;
+        MomentsLine? moments = null;
         var pulse = new ScaleTransform(1, 1);
 
         TextBlock Word(string text, double size, double wide, bool bold = true)
@@ -449,6 +456,9 @@ internal sealed class QuickBar : Grid
                 note!.FontWeight = FontWeights.SemiBold;
                 System.Windows.Documents.Typography.SetNumeralAlignment(note, FontNumeralAlignment.Tabular);
                 (inside, wide, tall, pad, round) = (row, 820, 84, new Thickness(26, 0, 6, 0), 28);
+                break;
+            case SpotKind.Moments:
+                (inside, wide, tall, pad, round) = (moments = new MomentsLine(word, quiet, line), 820, 132, new Thickness(28, 12, 28, 10), 28);
                 break;
             case SpotKind.Button:
                 var words = Ui.Stack(Word(s.Item.Label, 25, 460));
@@ -498,12 +508,14 @@ internal sealed class QuickBar : Grid
             held.MouseLeftButtonDown += (_, e) => { if (s.Item.Slide is null) return; e.Handled = true; Point(box); held.CaptureMouse(); s.Item.Slide(held.At(e.GetPosition(held).X)); };
             held.MouseLeftButtonUp += (_, e) => { if (!held.IsMouseCaptured) return; e.Handled = true; held.ReleaseMouseCapture(); };
         }
+        if (moments is { } film) box.MouseLeftButtonDown += (_, e) => { s.Item.Slide?.Invoke(film.At(e.GetPosition(film).X)); film.To(s.Moments!()); };
         box.MouseLeftButtonUp += (_, e) => { e.Handled = true; if (Point(box)) { Sounds.Play(Cue.Select); Press(); } };
 
         void Live()
         {
             if (note is not null && NoteOf(s) is { } text && note.Text != text) note.Text = text;
             slider?.To(s.Item.Level?.Invoke() ?? 0, _moves);
+            moments?.To(s.Moments!());
             if (share is not null) share.Width = Math.Clamp(s.Item.Progress!() ?? 0, 0, 1) * 152;
         }
         Live();
@@ -643,7 +655,9 @@ internal sealed class QuickBar : Grid
     {
         if (_in is { } at)
         {
-            var s = Rows[at.Row][at.At];
+            if (Rows[at.Row][at.At].Of.Kind == SpotKind.Moments) Fill(); // What it does belongs to the one it is on now.
+            if (_in is not { } still) return;
+            var s = Rows[still.Row][still.At];
             BarMoves.Size(s.Size, 1, 260, 0.94);
             _choose(s.Of.Item);
             return;
@@ -678,7 +692,7 @@ internal sealed class QuickBar : Grid
         else if (key is Nav.Left or Nav.Right)
         {
             var by = key == Nav.Left ? -1 : 1;
-            if (Rows[at.Row][at.At] is { Of.Kind: SpotKind.Slider } s) { Turn(s, by); return; }
+            if (Rows[at.Row][at.At] is { Of.Turns: true } s) { Turn(s, by); return; }
             _in = (at.Row, Math.Clamp(at.At + by, 0, Rows[at.Row].Count - 1));
         }
         else if (key is Nav.Up or Nav.Down)
@@ -686,7 +700,7 @@ internal sealed class QuickBar : Grid
             var row = at.Row + (key == Nav.Up ? -1 : 1);
             if (row >= Rows.Count) { if (_above.Count == 0) _in = null; }
             // From something as wide as the card one goes back over the button.
-            else if (row >= 0) _in = (row, Nearest(Rows[row], X(Rows[at.Row][at.At] is { Of.Kind: SpotKind.Slider } ? _items[_at].Box : Rows[at.Row][at.At].Box)));
+            else if (row >= 0) _in = (row, Nearest(Rows[row], X(Rows[at.Row][at.At] is { Of.Turns: true } ? _items[_at].Box : Rows[at.Row][at.At].Box)));
         }
         if ((_at, _in) == was) return;
         Sounds.Play(Cue.Move);
@@ -729,5 +743,5 @@ internal sealed class QuickBar : Grid
         Ui.Animate(_cardLayer, OpacityProperty, 0, 130);
     }
 
-    public string Describe() => $"bar {string.Join(",", _all.Select(s => s.Id))} at={Section} card=[{string.Join(" / ", Rows.Select(r => string.Join(", ", r.Select(s => s.Of.Item.Label + (s.Of.Kind == SpotKind.Slider ? $" {s.Of.Item.Value?.Invoke()}" : "")))))}] over={_above.Count} on={Selected?.Label ?? "(bar)"}";
+    public string Describe() => $"bar {string.Join(",", _all.Select(s => s.Id))} at={Section} card=[{string.Join(" / ", Rows.Select(r => string.Join(", ", r.Select(s => s.Of.Item.Label + (s.Of.Kind == SpotKind.Slider ? $" {s.Of.Item.Value?.Invoke()}" : s.Of.Moments?.Invoke() is { } m ? $" {m.On + 1} of {m.All.Count} at {m.Time} {m.Emoji} {m.Text}" : "")))))}] over={_above.Count} on={Selected?.Label ?? "(bar)"}";
 }

@@ -191,6 +191,12 @@ public interface IPopups
     int Total(string tally);
     /// <summary>Moves a tally on, without a popup.</summary>
     void Count(string tally, int by);
+    /// <summary>What goes on while there is nothing to see yet, in a few words, for the quick menu. Empty when all is there. Since version 47.</summary>
+    string State { get; set; }
+    /// <summary>Takes what somebody wants to be different, in their own words, such as "make the rules harder". The quick menu asks for it, and is gone by then. Since version 47.</summary>
+    Action<string>? Change { get; set; }
+    /// <summary>More lines for their part of the quick menu, each with a drawing. VibeCast has those for the timeline, the rules, the counts and pausing itself. Since version 47.</summary>
+    Func<IEnumerable<MenuItem>>? Menu { get; set; }
     /// <summary>Shows one now, whatever its time is. Lost while something lies over the film.</summary>
     void Show(Popup popup);
     void End();

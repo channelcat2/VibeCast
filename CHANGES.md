@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Popups: they have their own part of the quick menu, with a timeline of when things happen. Go to a moment, or remove it
+- Popups: show the rules again, correct a count, or change the game, all in that menu
 
 ## 0.1.308
 - Assistant: it can read subtitles that are pictures, as in copies of Blu-rays, for popups, games, questions and scenes
