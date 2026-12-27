@@ -229,5 +229,10 @@ The menu in a game has everything else:
 - **Screen layout**: the Wii U has a second screen, in its GamePad. The settings of a game show the TV, the GamePad, or both. While you play, Back (View, Create or −) and the right stick pressed in together switch to the GamePad and back. When the GamePad is seen, press the right stick in to touch its screen: the stick moves a pointer and A touches. Press it again to give the stick back to the game. A mouse touches too.
 - **Black borders**: the Nintendo 64 leaves a few lines black around its picture, which a TV hid. VibeCast finds and hides them. **Game settings** can show them.
 - **Sound**: the filter and the mode, in the menu of a game under **Filters**. Left and Right change them, and OK shows the full list. By default a game plays its original sound. The **Sound filter** is a television, an arcade cabinet, a tape and more. The **Sound mode**, such as Game, Cinema or Hall, fills your surround speakers with the stereo or mono sound of a game. VibeCast sets Windows to 7.1 or 5.1 meanwhile, if your TV or receiver supports it. See [picture and sound](picture-and-sound.md#sound-modes). **Applies to** uses both for this game or for all games.
+- **Game surround**, in the same place, plays the surround sound that a game has itself. It is on **Automatic** at first:
+  - Xbox, Xbox 360, PlayStation 3 and Wii U games play in 5.1 if Windows is set to 5.1 or 7.1 when the game starts, which VibeCast does by itself if your TV or receiver supports it.
+  - On the Super Nintendo, Genesis, Nintendo 64, PlayStation, PlayStation 2, Dreamcast, GameCube, Wii, arcade and DOS, some games hide surround in stereo, as Dolby Surround or Pro Logic II. VibeCast recognizes it after a few such sounds, plays it on all speakers and remembers the game.
+  - Many of these games start in stereo. Choose **Surround** in the game’s own sound options once. In Super Mario Sunshine it is under **Options > Sound**.
+  - **On** always decodes surround, also from plain stereo. **Off** plays the game in stereo.
 
 The source, and the emulators it uses, are in [VibeCast-plugin-retro](https://github.com/channelcat2/VibeCast-plugin-retro).
