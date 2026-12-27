@@ -2605,21 +2605,21 @@
       "id": "assistant",
       "versions": [
         {
-          "version": "0.17.0",
+          "version": "0.18.0",
           "api": 46,
-          "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.17.0/assistant-0.17.0.zip",
-          "sha256": "70be1f40194870c873724ed14199fb5a5988d83e7a860237d280945d240e07db",
-          "size": 21785639,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.18.0/assistant-0.18.0.zip",
+          "sha256": "9a5ee7789a677a0316f5fb39337ca022d535ee4c916514f5a1da76f31ef744cc",
+          "size": 21792208,
           "requires": {},
           "changes": [
-            "Popups, questions and scenes no longer need subtitles on",
-            "Games read all of the subtitles first, so that their rules fit what is really said",
-            "Rules you name yourself stay exactly as they are"
+            "Every rule of a drinking game now moves the count of the sips",
+            "Counts are right wherever you go in the video, because all moments are found at the beginning",
+            "Something new to count is counted from the beginning of the video"
           ],
           "small": {
-            "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.17.0/assistant-0.17.0-update.zip",
-            "sha256": "c1199dedce334acd0b2df47ffcc5da6c92ee8afcd3e43a66a57008e4ec3769be",
-            "size": 1325925,
+            "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.18.0/assistant-0.18.0-update.zip",
+            "sha256": "7337eccf212b27f13356a53b40f13685fbc64d25c1aae9bdbd28c4ae94bba455",
+            "size": 1332494,
             "parts": [
               {
                 "path": "Anthropic.dll",
@@ -2658,6 +2658,19 @@
               }
             ]
           }
+        },
+        {
+          "version": "0.17.0",
+          "api": 46,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.17.0/assistant-0.17.0.zip",
+          "sha256": "70be1f40194870c873724ed14199fb5a5988d83e7a860237d280945d240e07db",
+          "size": 21785639,
+          "requires": {},
+          "changes": [
+            "Popups, questions and scenes no longer need subtitles on",
+            "Games read all of the subtitles first, so that their rules fit what is really said",
+            "Rules you name yourself stay exactly as they are"
+          ]
         },
         {
           "version": "0.16.0",
