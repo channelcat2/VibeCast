@@ -99,7 +99,7 @@ internal sealed class PollCard
         return InHand.With switch
         {
             Hand.Mouse => "Click an answer to vote.",
-            Hand.Controller => _window.InGame ? "Press both sticks in to vote." : $"Hold {InHand.Name(Nav.Escape)} to vote.",
+            Hand.Controller => _window.InGame ? "Vote in the quick menu, under Party." : $"Hold {InHand.Name(Nav.Escape)} to vote.",
             Hand.Remote => InHand.Holds ? "Hold Input to vote." : "Hold Menu to vote.",
             _ => "Hold Esc to vote.",
         };

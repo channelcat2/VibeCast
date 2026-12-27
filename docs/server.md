@@ -200,7 +200,7 @@ The characters of everybody in the party sit small in the lower left corner and 
 
 ![Four characters watch a film, and one of them laughs](pictures/party-film.webp)
 
-To react, hold **Menu** on the remote (Input on a Chromecast remote) or Start on a controller. On a keyboard, hold Esc and press 1 to 4 for an emoji, 5 for all of them or 6 to aim and fire. In a game, press both sticks in. With the mouse, click your own character or the emoji at the right edge. A menu opens at your own character, with the emoji you sent last already chosen, so pressing OK sends it again. The line at the top says what you're about to send. The player controls are hidden while it is open:
+To react, hold **Menu** on the remote (Input on a Chromecast remote) or Start on a controller. On a keyboard, hold Esc and press 1 to 4 for an emoji, 5 for all of them or 6 to aim and fire. In a game, a controller has them in the quick menu, under **Party**. With the mouse, click your own character or the emoji at the right edge. A menu opens at your own character, with the emoji you sent last already chosen, so pressing OK sends it again. The line at the top says what you're about to send. The player controls are hidden while it is open:
 
 - **Who it's for**: the faces at the top. **Everyone** is chosen each time the menu opens. Choose a person instead, and what you send flies from your character to theirs, and theirs reacts. Everybody in the party sees it.
 - **Recent**: the ones you used last, in a row of their own.
@@ -278,7 +278,7 @@ Messages between two people are kept on the server. Those of a party are gone wh
 
 ## Play together
 
-As the host of a party, just start a retro game. Everybody in the party then sees and hears it at home and can play along, on any console. Without a party, invite somebody first, under **Party** in the quick menu on the home page, or press both sticks of a controller in during the game: once they join, the game is on for them too. They need the app Retro games, but not the game.
+As the host of a party, just start a retro game. Everybody in the party then sees and hears it at home and can play along, on any console. Without a party, invite somebody first, under **Party** in the quick menu, on the home page or during the game: once they join, the game is on for them too. They need the app Retro games, but not the game.
 
 - **The host's games**: while you are in somebody's party, Retro games shows what the host has, in the list and in the game room. When they open a game, you see in your game room how it goes into its console, and how it comes out again when they are done. The list goes straight into the game. **Show your own games**, in the menu of a game, brings yours back, and so does leaving the party. It needs version 1.26 of Retro games for the host and for you, and a server from version 0.1.104.
 - **Asking for a game**: choose one of the host's games, and it goes into the queue of the party. It starts on the host's PC when its turn comes, or when the host opens it.

@@ -1192,7 +1192,7 @@ public sealed partial class Together
     /// <summary>How to react without the menu, with what is in somebody's hand.</summary>
     private string Shortcut => InHand.With switch
     {
-        Core.Hand.Controller when _window.InGame => "press both sticks in", Core.Hand.Controller => $"hold {InHand.Name(Nav.Escape)}", Core.Hand.Remote => InHand.Holds ? "hold Input" : "hold Menu", _ => "hold Esc",
+        Core.Hand.Controller when _window.InGame => "open Party in the quick menu", Core.Hand.Controller => $"hold {InHand.Name(Nav.Escape)}", Core.Hand.Remote => InHand.Holds ? "hold Input" : "hold Menu", _ => "hold Esc",
     };
 
     private bool _new;
