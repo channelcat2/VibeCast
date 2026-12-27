@@ -2657,20 +2657,21 @@
       "id": "assistant",
       "versions": [
         {
-          "version": "0.19.0",
+          "version": "0.19.1",
           "api": 47,
-          "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.19.0/assistant-0.19.0.zip",
-          "sha256": "d7e25024aeba0f12f9c10d9ba55ab3e9601337abb54855f7e0974571e7be9e4d",
-          "size": 21793686,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.19.1/assistant-0.19.1.zip",
+          "sha256": "b0208484058025a95ee88b9c6a334949d4c928a67a3cfc8d918310704aac0a60",
+          "size": 21797324,
           "requires": {},
           "changes": [
-            "Popups have their own part of the quick menu, with a timeline, the rules, the counts and changes",
-            "The menu says what the assistant is doing while it makes a game"
+            "Asking for a drinking game for the film you are watching starts it right there, without asking which film",
+            "Choosing the film that is on, when the assistant asks, goes on with what you wanted",
+            "A short wish such as drinking game for Shrek is no longer looked up as a title"
           ],
           "small": {
-            "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.19.0/assistant-0.19.0-update.zip",
-            "sha256": "f925e65d31188c8ba1614958147b43e09432678183d9ad44071847a056e699a6",
-            "size": 1333972,
+            "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.19.1/assistant-0.19.1-update.zip",
+            "sha256": "9c37d0d24b84d5ce4817067dadc46ebd1e66ac6a6687a042a24a41ba17318173",
+            "size": 1337610,
             "parts": [
               {
                 "path": "Anthropic.dll",
@@ -2709,6 +2710,18 @@
               }
             ]
           }
+        },
+        {
+          "version": "0.19.0",
+          "api": 47,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.19.0/assistant-0.19.0.zip",
+          "sha256": "d7e25024aeba0f12f9c10d9ba55ab3e9601337abb54855f7e0974571e7be9e4d",
+          "size": 21793686,
+          "requires": {},
+          "changes": [
+            "Popups have their own part of the quick menu, with a timeline, the rules, the counts and changes",
+            "The menu says what the assistant is doing while it makes a game"
+          ]
         },
         {
           "version": "0.18.1",
