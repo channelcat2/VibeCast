@@ -264,6 +264,7 @@ public sealed partial class MainWindow : Window, IShell
         _playback.MayGoOn = () => !Together.HasNext;
         (_playback.Fixed, _playback.Refused, _playback.Asks) = (() => Together.Fixed, Together.Refused, Together.OfferNext);
         _web.Barred += Together.Refused;
+        _web.PausedHeld += Together.PauseHeld;
         _playback.Stays = Together.Keeps;
         _web.Stays += () => Together.Keeps();
         _playback.Follows = () => Together.HasNext;

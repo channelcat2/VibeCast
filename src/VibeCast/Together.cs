@@ -798,6 +798,7 @@ public sealed partial class Together
         if (_waitsSince == 0) _waitsSince = time;
         if (time - _waitsSince < SayWaitsMs || time - _newAt < 8000 || _waitsSaid == _waitsSince) return; // The card says it at the beginning.
         _waitsSaid = _waitsSince;
+        if (!_window.Playback.Active) _window.Web.Brief(0); // From here on a press means that it goes on.
         var all = who.Split(' ').Where(p => Party?.Members.Contains(p) == true).ToList();
         if (all.Count > 0) Tell(all[0], all is [var one] && one == Me ? "The party is waiting for you" : $"Waiting for {string.Join(", ", all.Where(p => p != Me).Select(Name))}", all.Exists(p => StateOf(p) == PartyIs.Ad) ? "It continues after the ad." : "It continues when the video has loaded.");
     }
@@ -1064,7 +1065,7 @@ public sealed partial class Together
     {
         _stood = paused;
         if (_window.Playback.Active) _window.Playback.Put(paused, stay ? null : at, quietly);
-        else _window.Web.Put(paused, stay ? null : at);
+        else _window.Web.Put(paused, stay ? null : at, paused && quietly && Environment.TickCount64 - _newAt >= 8000 ? SayWaitsMs + 400 : 0); // The next look may be a little late to say it.
     }
 
     /// <summary>Whether the party made the player here stand still. When it does something else, that was the person.</summary>
@@ -1318,6 +1319,7 @@ public sealed partial class Together
     /// <summary>The player here stands still only so that everybody stays together, and nothing has said that the party waits.</summary>
     internal bool HoldsBriefly => With && Party?.Now is { } on && (on.For is null ? !on.Paused : _waitsSince == 0 || _waitsSaid != _waitsSince && Environment.TickCount64 - _newAt >= 8000);
     /// <summary>Somebody here pressed pause during that, so now everybody stands still until somebody goes on.</summary>
+    internal void PauseHeld() { if (With && MayPause) PauseHeld(_here.Player.At); }
     internal void PauseHeld(long at) { if (Party?.Now is { } on) { _told = true; Ask(new(PartyDo.Sync, on.Item.Id, At: at, On: true)); } }
     internal void TogglePause() { if (MayPause && Party?.Now is { } on) Ask(new(PartyDo.Sync, on.Item.Id, At: on.Where(_clock.At(Environment.TickCount64)), On: !on.Paused)); }
     /// <summary>Said once more, everybody goes to the party's place.</summary>

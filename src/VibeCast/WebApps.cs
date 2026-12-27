@@ -73,6 +73,8 @@ public sealed partial class WebHost : Grid
     internal event Action<string, string, string>? Refused;
     /// <summary>Somebody tried to pause or move the film while <see cref="Fixed"/>.</summary>
     internal event Action? Barred;
+    /// <summary>Somebody pressed pause while the film stood still for a moment, only to stay with the others of a party.</summary>
+    internal event Action? PausedHeld;
     /// <summary>The buttons over a film came, went or moved.</summary>
     internal event Action? Fronts;
     private (string App, bool On, bool All, double[] Shapes)? _front;
@@ -1563,6 +1565,7 @@ public sealed partial class WebHost : Grid
                 break;
             case "back": GoBack(); break;
             case "barred": Barred?.Invoke(); break;
+            case "pauses": PausedHeld?.Invoke(); break;
             case "kept": Stays?.Invoke(); break;
             case "stay": EndDirect(); break; // From a title that was opened directly to a page of VibeCast's screen, which finds its own way back.
             case "start": EndDirect(); BackAtStart?.Invoke(); break; // The screen has nothing left to go back to.
@@ -1983,7 +1986,9 @@ public sealed partial class WebHost : Grid
 
     /// <summary>Brings the film to this place, running or paused.</summary>
     /// <param name="at">Null when it stays where it is.</param>
-    internal void Put(bool paused, long? at) => Run(PutScript(paused, at));
+    /// <param name="brief">For so many milliseconds it stands still only to stay with the others, and somebody who presses pause means that.</param>
+    internal void Put(bool paused, long? at, int brief = 0) { Brief(brief); Run(PutScript(paused, at)); }
+    internal void Brief(int ms) => Run($"window.__vibecast?.brief({ms})");
     /// <summary>The film runs a little faster or slower, by so many thousandths. The page goes back by itself when nobody says so any more.</summary>
     internal void Pace(int rate) => Run(PaceScript(rate));
 

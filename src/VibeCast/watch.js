@@ -619,7 +619,7 @@
       set(b.e, 'display', here.includes(b) ? '' : 'none');
       b.e.classList.toggle('on', mode === 'bar' && here[pick] === b);
     }
-    const paused = !!film()?.paused, p = button('play'), d = icons[paused ? 'play' : 'pause'];
+    const paused = !!film()?.paused && !window.__vibecast?.isBrief(), p = button('play'), d = icons[paused ? 'play' : 'pause'];
     if (p.e.firstChild.firstChild.getAttribute('d') !== d) p.e.firstChild.firstChild.setAttribute('d', d);
     p.label.textContent = paused ? 'Play' : 'Pause';
     volumeValue.textContent = window.__vibecastVolume || '';
@@ -767,7 +767,7 @@
     return true;
   }
   function togglePlay() {
-    if (window.__vibecast?.refuses()) return;
+    if (window.__vibecast?.refuses() || window.__vibecast?.pauses()) return;
     if (film()?.paused) player().playVideo(); else player().pauseVideo();
   }
 

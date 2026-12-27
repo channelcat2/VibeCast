@@ -570,7 +570,7 @@
   // ---- What the app may call ----
 
   // Somebody else decides about the party's film. VibeCast says so again and again while that is so, and a page that hears nothing any more is free.
-  let fixedUntil = 0, keptUntil = 0;
+  let fixedUntil = 0, keptUntil = 0, briefUntil = 0;
   const isFixed = () => Date.now() < fixedUntil;
   // Media keys can reach the browser past every page. It asks the page's own handlers, or pauses the film without any.
   const session = navigator.mediaSession, handlers = {}, setHandler = session?.setActionHandler?.bind(session);
@@ -601,8 +601,15 @@
     keeps() { if (!(Date.now() < keptUntil)) return false; send('kept'); return true; },
     /** True when the person here may not do that now. VibeCast then says so. */
     refuses() { if (!isFixed()) return false; send('barred'); return true; },
+    /** For so many milliseconds the film stands still only to keep a party together, and nothing has said so. */
+    brief(ms) { briefUntil = ms > 0 ? Date.now() + ms : 0; inFrames('brief', ms); },
+    /** Whoever watches does not take that for a pause. */
+    isBrief: () => Date.now() < briefUntil,
+    /** Somebody presses pause during that. The film stands still already, so VibeCast tells the party, which would let it go on otherwise. True when that was it. */
+    pauses() { if (!api.isBrief()) return false; api.brief(0); send('pauses'); return true; },
     /** @param sure It is the party that does it, or it was allowed already. */
     toggle(play, sure) {
+      if (sure !== true && api.isBrief()) { if (play === true) api.brief(0); else { if (!api.refuses()) api.pauses(); return; } }
       if (sure !== true && (taken('toggle', { play }) || api.refuses())) return;
       const v = player() || mainVideo();
       if (v) { if (play ?? v.paused) v.play().catch(() => {}); else v.pause(); }
@@ -706,7 +713,7 @@
   Object.defineProperty(window, '__vibecast', { value: Object.freeze(api) });
 
   // Players in a frame of another site cannot be called directly.
-  const words = ['toggle', 'pause', 'hold', 'release', 'typed', 'still', 'fixed'];
+  const words = ['toggle', 'pause', 'hold', 'release', 'typed', 'still', 'fixed', 'brief'];
   function inFrames(what, arg) { for (const f of document.querySelectorAll('iframe')) f.contentWindow?.postMessage({ vibecastCall: what, arg }, '*'); }
   if (!top) addEventListener('message', e => {
     if (e.source === window.parent && words.includes(e.data?.vibecastCall)) api[e.data.vibecastCall](e.data.arg, true);

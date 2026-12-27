@@ -165,6 +165,15 @@ internal sealed record Journey(string Name, params string[] Steps)
             Both = Together,
             Allowed = ["Netflix answered 404"],
         },
+        // The guest's film loads for a while, so the host's stands still for that. Pause, pressed just then, once made it go on.
+        new("party netflix held", Begin, "enter:CODE,Ana,cat,3", "expect:link~online=True me=Ana", "invite", @"expect:link~Bo\+", "party:invite,Bo", "expect:together~party=2", "partyon:netflix,81000001,Sample",
+            "expect:where~app=netflix", "wait:10000", "expect:js:document.querySelector('video')?.paused~js false", "expect:js:document.querySelector('video')?.paused~js true", "Select", "wait:9000", "expect:js:document.querySelector('video')?.paused~js true", "party:end", "wait:500", "quit")
+        {
+            Guest = [Begin, "file:HOST/code.txt", "enter:HOST/code.txt,Bo,fox,1", "expect:link~online=True me=Bo", "expect:together~calls=1", "party:join", "expect:together~party=2", "expect:where~app=netflix", "wait:14000",
+                "js:Object.defineProperty(document.querySelector('video'), 'readyState', { configurable: true, get: () => 1 }).tagName", "wait:5000",
+                "js:Object.defineProperty(document.querySelector('video'), 'readyState', { configurable: true, get: () => 4 }).tagName", "wait:2500", "expect:js:document.querySelector('video')?.paused~js true", "quit"],
+            Allowed = ["Netflix answered 404"],
+        },
         // As on 2026-12-26: a film without HDR on a screen that stays in HDR. Its white has to be 100 nits, which is 520 of 1023 there. The screen itself is only pretended.
         new("film light", Begin, "Down", "Select", "playing", "wait:1500", "expect:light~format 24, .*lit True", "light", "quit")
         {

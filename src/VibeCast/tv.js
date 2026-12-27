@@ -1853,9 +1853,11 @@ function vibecastScreen(service) {
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => { toast.classList.remove('in'); lower(); }, 2200);
   }
+  const looksPaused = () => !!isPaused() && !window.__vibecast?.isBrief();
   /** @param sure It is the party that does it. */
   function togglePlay(sure) {
     if (sure !== true && window.__vibecast?.refuses()) return;
+    if (sure !== true && window.__vibecast?.pauses()) { if (mode) tell(); return; }
     const l = ahead();
     if (l?.rests) { l.paused = false; swap(goal.url); return; }
     if (l) { l.paused = !l.paused; if (mode) tell(); return; }
@@ -1925,7 +1927,7 @@ function vibecastScreen(service) {
   /** The buttons, most used first and in the same order for every service: play, the service's own, start over, its page, description, details. */
   function build() {
     const late = b => b[0] === 'page' || b[0] === 'about', own = service.buttons(tools).filter(b => !service.ownBar || ours || late(b)), about = own.filter(late); // The others need the player.
-    const all = [['resume', () => isPaused() ? 'Play' : 'Pause', togglePlay, 'main solid'], ...own.filter(b => !late(b))];
+    const all = [['resume', () => looksPaused() ? 'Play' : 'Pause', togglePlay, 'main solid'], ...own.filter(b => !late(b))];
     if (window.__vibecastVolume) all.push(['volume', 'Volume', () => openVolume(buttons.find(b => b.id === 'volume').e), 'level']);
     if (canSeek() || service.restart || starting()) all.push(['restart', 'Start over', startOver]);
     all.push(...about, ['quality', 'Details', () => details()]);
@@ -1958,7 +1960,7 @@ function vibecastScreen(service) {
     if (by.textContent !== (a.by || '')) by.textContent = a.by || '';
     for (const b of buttons) if (typeof b.label === 'function') { const w = b.label(); if (b.tip.textContent !== w) b.tip.textContent = w; }
     for (const b of buttons) b.e.classList.toggle('waits', waits(b.id));
-    const p = buttons.find(b => b.id === 'resume')?.e.firstChild.firstChild, d = icons[isPaused() ? 'resume' : 'pause'];
+    const p = buttons.find(b => b.id === 'resume')?.e.firstChild.firstChild, d = icons[looksPaused() ? 'resume' : 'pause'];
     if (p && p.getAttribute('d') !== d) p.setAttribute('d', d);
     paintTime();
   }

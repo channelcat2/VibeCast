@@ -2739,6 +2739,15 @@ public class YouTubeGuestTests(HeadlessEdge edge) : AppProgressTestsShared(edge)
         await page.Evaluate("clearInterval(polls), __vibecast.fixed(false), 0");
         await page.Press("Enter", 13);
         await page.Wait("!sample.paused");
+
+        // Held for a moment to stay with the others: whoever presses it then means pause, and VibeCast hears of it. After that it goes on as ever.
+        await page.Evaluate("window.pauses = 0, chrome.webview.postMessage = m => { if (m.vibecast === 'pauses') pauses++; }, __vibecast.brief(60000), __vibecastTv.put(true), 0");
+        await page.Press("Enter", 13);
+        await page.Wait("pauses === 1");
+        Assert.Equal("true", await page.Evaluate("sample.paused"));
+        await page.Press("Enter", 13);
+        await page.Wait("!sample.paused");
+        Assert.Equal("1", await page.Evaluate("pauses"));
         Assert.Empty(page.Errors);
     }
 }
@@ -2799,6 +2808,20 @@ public class CrunchyrollGuestTests(HeadlessEdge edge) : CrunchyrollScreenTestsSh
         await page.Press(" ", 32);
         await page.Wait("film.paused");
         Assert.Equal($"{times}", await page.Evaluate("refused()"));
+
+        // Held for a moment to stay with the others: a key, and the button of a remote that only means pause. Play goes on.
+        await page.Evaluate("__vibecastTv.put(false), 0");
+        await page.Wait("!film.paused");
+        await page.Evaluate("window.pauses = () => (localStorage.told.match(/pauses/g) || []).length, __vibecast.brief(60000), __vibecastTv.put(true), 0");
+        await page.Wait("film.paused");
+        await page.Press(" ", 32);
+        await page.Wait("pauses() === 1");
+        await page.Evaluate("__vibecast.brief(60000), __vibecast.toggle(false), 0");
+        await page.Wait("pauses() === 2");
+        Assert.Equal("true", await page.Evaluate("film.paused"));
+        await page.Evaluate("__vibecast.brief(60000), __vibecast.toggle(true), 0");
+        await page.Wait("!film.paused");
+        Assert.Equal("2", await page.Evaluate("pauses()"));
         Assert.Empty(page.Errors);
     }
 
