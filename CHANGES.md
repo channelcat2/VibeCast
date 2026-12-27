@@ -3,7 +3,7 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
-- Controllers: pressing both sticks in no longer opens anything during a game, since games use that. The emojis are in the quick menu, under Party
+- Controllers: pressing both sticks in no longer opens anything during a game. Emojis are in the quick menu, under Party
 
 ## 0.1.310
 - Controllers: short presses are no longer lost while the PC is very busy
