@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.282
 - Airplanes: Learjets, Phenoms, Gulfstreams, Challengers, Globals and Hawkers each have their own shape and windows
 - Airplanes: Falcons show their third engine, the Learjet 35 its wing tip tanks and the Vision Jet its V tail
 - Airplanes: 40 more business jets are called by their full names
