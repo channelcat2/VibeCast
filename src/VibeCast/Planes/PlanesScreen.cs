@@ -221,6 +221,7 @@ internal sealed class PlanesScreen : Screen, IOutside
     {
         var slept = _idle;
         Wake();
+        key = RemoteGlyph.Meant(key);
         switch (key)
         {
             case Nav.Left or Nav.Rewind or Nav.Previous: StopTour(); Step(-1); return true;
@@ -780,8 +781,14 @@ internal sealed class PlanesScreen : Screen, IOutside
             _hints.Child = PadGlyph.Row(InHand.Pad, 28, [([PadButton.Left, PadButton.Right], "Flight"), ([PadButton.Up, PadButton.Down], all ? "Zoom" : "View"), ([PadButton.South], ok), ([PadButton.West], _tour ? "Stop tour" : "Tour"), ([PadButton.LeftTrigger, PadButton.RightTrigger], "Zoom")]);
             return;
         }
+        if (InHand.With == Hand.Remote)
+        {
+            var ok = _air.Place is null && all ? "Set location" : all ? "Follow" : _more ? "Fewer details" : "Details";
+            _hints.Child = RemoteGlyph.Row(28, [([Nav.Left, Nav.Right], "Flight"), ([Nav.Up, Nav.Down], all ? "Zoom" : "View"), ([Nav.Select], ok), ([Nav.PlayPause], _tour ? "Stop tour" : "Tour")]);
+            return;
+        }
         string[] words = InHand.With == Hand.Mouse ? ["Drag to look around", "Scroll to zoom", "Click an aircraft to follow it"]
-            : ["←  →  Flight", all ? "↑  ↓  Zoom" : "↑  ↓  View", $"{InHand.Name(Nav.Select) ?? "OK"}  {(_air.Place is null && all ? "Set location" : all ? "Follow" : _more ? "Fewer details" : "Details")}", InHand.With == Hand.Keyboard ? $"T  {(_tour ? "Stop tour" : "Tour")}" : _tour ? "Play/Pause  Stop tour" : "Play/Pause  Tour"];
+            : ["←  →  Flight", all ? "↑  ↓  Zoom" : "↑  ↓  View", $"{InHand.Name(Nav.Select) ?? "OK"}  {(_air.Place is null && all ? "Set location" : all ? "Follow" : _more ? "Fewer details" : "Details")}", $"T  {(_tour ? "Stop tour" : "Tour")}"];
         _hints.Child = PlaneLook.Word(string.Join("        ", words.Select(w => w.Trim())), 19, PlaneLook.Soft);
     }
 

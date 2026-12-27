@@ -3671,7 +3671,7 @@ public sealed partial class MainWindow : Window, IShell
     internal void Dispatch(Nav key)
     {
         if (Saver.Wake()) return;
-        if (!_fromPad && InHand.With == Hand.Controller) InHand.Take(Settings.RemoteLast ? Hand.Remote : Hand.Keyboard); // From somewhere that doesn't say what it is.
+        if (!_fromPad && InHand.With == Hand.Controller) InHand.Take(Settings.RemoteLast ? Hand.Remote : Hand.Keyboard, holds: Settings.RemoteHolds); // From somewhere that doesn't say what it is.
         _lastInput = Environment.TickCount64;
         MenuHold.Up(); // Pressed just before this one.
         if (_closing || OverGame.Moving) return;

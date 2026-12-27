@@ -47,9 +47,9 @@ The three claw machines grip as real ones do. The claw always closes firmly, but
 |---|---|---|---|---|
 | Move the claw | Arrows | Left stick | Arrows or W A S D | Point at the spot |
 | Drop | OK | A | Enter or Space | Click |
-| Side view | Play/Pause | X | V | Scroll |
+| Side view | Play/Pause, or hold OK on a remote without it | X | V | Scroll |
 
-The side view shows how far back the claw is, and so does its soft shadow, roughly. In Bridge Walk, Ring Pull and Tumble Tower, a second press stops the arm on its way down.
+The line at the bottom shows the buttons of what you hold. The side view shows how far back the claw is, and so does its soft shadow, roughly. In Bridge Walk, Ring Pull and Tumble Tower, a second press stops the arm on its way down.
 
 **Ask staff for help** in the menu puts the prizes back into place and makes the machine a little easier. The menu also turns the music and the sounds of the arcade off.
 

@@ -19,7 +19,7 @@ Left and Right choose how you want to find something, and the posters behind sho
 | **Surprise me** | One press, one title. Right gives another. |
 | **Play for it** | Card packs, crane machines and carnival games, and what you win is what you watch or play. It has its own card on the home page too. See [Play for it](#play-for-it). |
 
-OK on a title opens its page, which says where you can watch it. Play/Pause, P or X on a controller shows more like the title in focus in most of the ways, and **More like this** in the menu does so in all of them. The line at the bottom says what the buttons do.
+OK on a title opens its page, which says where you can watch it. Play/Pause, P or X on a controller, or OK held on a remote without Play/Pause, shows more like the title in focus in most of the ways, and **More like this** in the menu does so in all of them. The line at the bottom says what the buttons do.
 
 With the mouse, click a poster to go to it, click it again for its page, and turn the wheel to go closer or further away. On a controller, the triggers do that, and the right stick looks around.
 
@@ -34,7 +34,7 @@ The theme under **Settings > Apps > Series, film and game pages** applies here t
 **Mood** asks one short question at a time, such as whether you want something fun or thought-provoking, light or dark, calm or intense. Left and Right show what each answer finds, OK picks it, and **Either** skips the question. Back returns to the question before. Down goes to the posters at any time, so you can stop after one answer or go through all of them.
 
 - **See more** adds titles that fit. Going past the right end of the posters does the same.
-- **Randomize** shows another mix for the same mood. So does Play/Pause, P, or X on a controller.
+- **Randomize** shows another mix for the same mood. So does Play/Pause, P, or X on a controller. On a remote without Play/Pause, hold OK.
 - **Sliders** shows what your answers have set. Change anything by hand, and go back with **Step by step**.
 - **Start over** clears everything.
 
