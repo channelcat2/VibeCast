@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.287
 - Plex: the page of a series shows the quality of the season you picked, such as 4K, Dolby Vision and Dolby Atmos
 - Plex: Upgrade to 4K is right on the page of a film or series when Reelhound can look for one
 - Plex: Downloads and quality is also there while Reelhound isn't connected, with a way to connect it
