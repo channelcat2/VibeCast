@@ -1352,7 +1352,7 @@ public class NetflixScreenTests(HeadlessEdge edge) : NetflixScreenTestsShared(ed
     public async Task NetflixGoesFromAnEpisodeToItsSeries()
     {
         using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
-        await using var page = await OpenNetflixFilm("/browse", end.Token);
+        await using var page = await OpenNetflixFilm("/browse", end.Token, Player);
         await page.Until(d => d.GetProperty("open").GetBoolean() && Filled(d) >= 2, "the screen");
         // As if a row held an episode: the site's own router goes to it, and this screen stays below.
         await page.Evaluate("netflix.appContext.state.history.pushState('/watch/522')");
@@ -1375,7 +1375,7 @@ public class NetflixScreenTests(HeadlessEdge edge) : NetflixScreenTestsShared(ed
     public async Task NetflixGoesFromAFilmToItsPage()
     {
         using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
-        await using var page = await OpenNetflixFilm("/browse", end.Token);
+        await using var page = await OpenNetflixFilm("/browse", end.Token, Player);
         await page.Until(d => d.GetProperty("open").GetBoolean() && d.TryGetProperty("title", out var t) && t.GetString() == "Sample One", "the screen");
         await page.Press("Enter", 13);
         await page.Wait("location.pathname === '/watch/1'");
@@ -1391,7 +1391,7 @@ public class NetflixScreenTests(HeadlessEdge edge) : NetflixScreenTestsShared(ed
     public async Task NetflixGoesToTheSeriesAndBackToVibeCast()
     {
         using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
-        await using var page = await OpenNetflixFilm("/watch/522", end.Token);
+        await using var page = await OpenNetflixFilm("/watch/522", end.Token, Player);
         await page.Evaluate("window.__vibecastDirect = true");
         await Choose(page, "Go to series");
         await page.Until(d => IsOpen(d, "series") && d.GetProperty("title").GetString() == "Third", "the series at the episode that was on");
@@ -1428,7 +1428,7 @@ public class NetflixScreenTests(HeadlessEdge edge) : NetflixScreenTestsShared(ed
     public async Task AFilmThatIsHeldOffersItsPage()
     {
         using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
-        await using var page = await OpenNetflixFilm("/browse", end.Token);
+        await using var page = await OpenNetflixFilm("/browse", end.Token, Player);
         await page.Until(d => IsOpen(d, "home") && d.GetProperty("title").GetString() == "Sample One", "the screen");
         await Hold(page);
         Assert.Contains("film", await page.Evaluate("localStorage.told.match(/\"page\":\"\\w+\"/)[0]"));
@@ -1466,7 +1466,7 @@ public class NetflixScreenTests(HeadlessEdge edge) : NetflixScreenTestsShared(ed
     public async Task NetflixGoesToTheSeriesFromAPageOfItsOwn()
     {
         using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
-        await using var page = await OpenNetflixFilm("/watch/522", end.Token);
+        await using var page = await OpenNetflixFilm("/watch/522", end.Token, Player);
         await Choose(page, "Go to series");
         await page.Until(d => IsOpen(d, "series") && d.GetProperty("title").GetString() == "Third", "the series at the episode that was on");
         await page.Press("Backspace", 8);
