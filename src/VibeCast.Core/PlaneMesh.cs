@@ -31,6 +31,8 @@ public sealed class PlaneMesh
         private readonly HullShape _hull = new(a);
         private readonly List<(Vector3 At, float Wide, int Blades, bool Flat)> _blurs = [];
         private readonly List<Vector3> _tips = [];
+        /// <summary>The back corner of the right wing, where some have their white lamp.</summary>
+        private Vector3 _tipBack;
         private double _finFrom, _finY;
         private Vector3 _tail;
 
@@ -223,6 +225,7 @@ public sealed class PlaneMesh
                 }
                 if (a.End == WingEnd.Tank) Pod(V(tip.S - a.EndHigh * 0.38, tip.Y, side * tip.Z), (float)a.EndHigh, (float)(a.EndHigh * 0.065), (float)(a.EndHigh * 0.065), Stuff.Winglet);
                 _tips.Add(V(cuts[^1].S + cuts[^1].Chord * 0.2, a.End is WingEnd.Raked or WingEnd.Plain ? cuts[^1].Y : tip.Y, side * (a.End is WingEnd.Raked or WingEnd.Plain ? cuts[^1].Z : tip.Z)));
+                if (side > 0) _tipBack = V(tip.S + tip.Chord * 1.0, tip.Y, tip.Z - 0.05);
                 if (!_hull.Whole && a.Power is Power.Fans or Power.TailFans && a.WingY < 0.5 && a.Form != PlaneForm.Business)
                     foreach (var at in a.EngineAt2 > 0 ? new[] { 0.30, 0.47, 0.58, 0.70 } : [0.27, 0.46, 0.62])
                     {
@@ -659,6 +662,21 @@ public sealed class PlaneMesh
             return new() { Corners = [.. _corners], Triangles = [.. _all], Solid = solid, Numbers = Say() };
         }
 
+        /// <summary>A place on the fin: how high, where 1 is its top, and how far back.</summary>
+        private Vector3 Fin(double v, double u) => V(_finFrom + Math.Tan(a.FinSweep * Math.PI / 180) * a.FinHigh * v + (a.FinRoot + (a.FinTip - a.FinRoot) * v) * u, _finY + a.FinHigh * v, 0);
+
+        /// <summary>Where the white lamp is that shines to the back, and the one there that flashes. It is never in the opening of the small engine, but below it, on the fin, or on both ends of the wings, and then Z is not 0.</summary>
+        private (Vector3 Steady, Vector3? Flash) Rear()
+        {
+            if (a.Own is not null || a.Nose is NoseShape.Fighter or NoseShape.Sail) return (_tail, null);
+            if (_hull.Whole) return (a.Id is "SR22" ? _tipBack : Fin(0.55, 1.0), null);
+            var s = a.Length - 0.12; var below = V(s, _hull.Bottom(s) - 0.03, 0);
+            var narrow = a.Id is "B738" or "B739" or "B737" or "B736" or "B735" or "B734" or "B733" or "B732" or "B752" or "B753" or "B762" or "B763" or "B764" || a.Id.EndsWith('+') && a.Id[0] == 'B';
+            if (narrow) return (_tipBack, below);
+            // With the tailplane on top of the fin it is there, where nothing is behind it.
+            return a.StabUp > 0.8 && a.Power == Power.TailFans ? (Fin(0.99, 1.0), null) : (below, below);
+        }
+
         private Vector4[] Say()
         {
             var n = new Vector4[NumbersLong];
@@ -681,7 +699,10 @@ public sealed class PlaneMesh
             n[8] = F(a.Wide / 2, a.Span / 2, a.Bend * a.Span / 2, WingFlat);
             n[9] = F(a.WingAt, a.Root, a.Mid, a.Tip);
             for (var i = 0; i < 2 && i < _tips.Count; i++) n[10 + i] = new(_tips[i], 0);
-            n[12] = new(_tail, 0); n[13] = F(0, _hull.Top(a.Length * 0.44) + 0.1, a.Length / 2 - a.Length * 0.44, _hull.Bottom(a.Length * 0.44) - 0.05);
+            var (rear, flash) = Rear();
+            n[12] = new(rear, flash?.Y ?? 0); n[13] = F(flash?.X ?? 0, _hull.Top(a.Length * 0.44) + 0.1, a.Length / 2 - a.Length * 0.44, _hull.Bottom(a.Length * 0.44) - 0.05);
+            // Small ones have the red one on top of the fin.
+            if (_hull.Whole && a.Own is null && a.FinHigh > 0) { var top = Fin(1, 0.45); (n[13].Y, n[13].Z) = (top.Y + 0.05f, top.X); }
             n[14] = F(a.EngineAt, a.EngineAt2, a.EngineWide, a.EngineLong); n[15] = F(a.Blades, a.PropWide, (int)a.Power, a.Own is not null ? a.Engines : a.Mixed ? 1 : 0);
             for (var i = 0; i < panes.Length && i < 6; i++)
             {

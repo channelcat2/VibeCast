@@ -855,11 +855,11 @@ void name(inout Paint1 k, Livery y, float s, float w, float3 p, float px, float 
     }
     else if (y.word.w == 2)
     {
-        float size = high * 0.63; float2 q = float2((s - (from - 1.12 * size)) / size, (p.y - (mid - high * 0.30)) / size);
-        float d1 = max(quad(q, float2(0, 0), float2(0.25, 0.52), float2(0.80, 0.52), float2(0.40, 0)), length(q - float2(0.43, 0.29)) - 0.27 - 0.6 * saturate(0.25 - q.y)), d2 = quad(q, float2(0.62, 0.67), float2(0.86, 1), float2(1.18, 1), float2(0.99, 0.67));
-        // The white line of its head between the two.
-        k.c = lerp(k.c, 0.80, inside(max(max(length(q - float2(0.43, 0.29)) - 0.33, 0.46 - q.y), 0.16 - q.x) * size, px));
-        k.c = lerp(k.c, lerp(float3(0.42, 0.010, 0.020), float3(0.66, 0.035, 0.030), saturate(q.y * 1.6)), inside(d1 * size, px)); k.c = lerp(k.c, lerp(float3(0.010, 0.13, 0.42), float3(0.04, 0.36, 0.66), saturate(q.y * 3 - 2)), inside(d2 * size, px));
+        float size = high * 0.58; float2 q = float2((s - (from - 1.12 * size)) / size, (p.y - (mid - high * 0.30)) / size);
+        // Its red wing below and nearer to the nose, with a round corner, and its blue one above.
+        float d1 = min(quad(q, float2(-0.757, 0.14), float2(-0.10, 0.14), float2(0.207, 0.62), float2(-0.09, 0.85)), quad(q, float2(-0.20, 0.14), float2(0.03, 0.19), float2(0.14, 0.36), float2(0.14, 0.66)));
+        float d2 = quad(q, float2(0.506, 1.02), float2(0.915, 1.37), float2(0.463, 1.37), float2(0.096, 1.02));
+        k.c = lerp(k.c, lerp(float3(0.62, 0.030, 0.022), float3(0.44, 0.018, 0.018), saturate(q.y * 1.3)), inside(d1 * size, px)); k.c = lerp(k.c, lerp(float3(0.012, 0.075, 0.30), float3(0.030, 0.18, 0.55), saturate(q.y * 2.8 - 2.8)), inside(d2 * size, px));
     }
     if (x <= 0 || x >= 1 || v <= 0 || v >= 1) return;
     if (How.x > 0.5) word = Words.SampleBias(Clamp, float2(x, v * 0.75), -0.5).x;
@@ -1027,7 +1027,7 @@ Paint1 hullpaint(Bit b, Livery y, float px)
         else if (freight && form != 10 && form != 11) door = min(door, abs(box(float2(s - F[0].x * 0.245, p.y - fat * 0.28), big ? float2(1.85, 1.50) : float2(1.7, 1.05))));
         ink = max(ink, rule(door, 0.014, px) * step(F[0].y * 0.25, abs(p.z)) * 1.25);
         // Its number, near the tail.
-        if (How.x > 0.5 && !listed) { float2 h = float2(fat * 0.62, fat * 0.155), g = float2((s - F[7].z * 1.045) * (p.z < 0 ? 1 : -1) / h.x, -(p.y - fat * (F[2].z > 0 && F[2].w > F[7].z ? 0.36 : 0.60)) / h.y) * 0.5 + 0.5; if (all(g > 0) && all(g < 1) && abs(p.z) > 0.2) { float n = Words.SampleBias(Clamp, float2(g.x * 0.5, 0.78 + g.y * 0.2), -0.5).x; k.c = lerp(k.c, lum > 0.3 ? float3(0.05, 0.055, 0.07) : 0.8, n); } }
+        if (How.x > 0.5 && !listed) { float2 h = float2(fat * 0.62, fat * 0.155), g = float2((s - F[7].z * 1.045) * (p.z < 0 ? 1 : -1) / h.x, -(p.y - (y.tip.w > 0.5 ? F[1].w - fat * 0.30 : fat * (F[2].z > 0 && F[2].w > F[7].z ? 0.36 : 0.60))) / h.y) * 0.5 + 0.5; if (all(g > 0) && all(g < 1) && abs(p.z) > 0.2) { float n = Words.SampleBias(Clamp, float2(g.x * 0.5, 0.78 + g.y * 0.2), -0.5).x; k.c = lerp(k.c, lum > 0.3 ? float3(0.05, 0.055, 0.07) : 0.8, n); } }
         // The round front with the radar in it ends in a seam, and small plates behind it measure the air.
         ink = max(ink, rule(s - F[3].z * 0.42, 0.010, px));
         // Oil and dust that the wind drew along underneath.
@@ -1314,21 +1314,27 @@ float4 Paint(Bit b, uint samples : SV_Coverage) : SV_Target
     return float4(min(max(c, 0), 9) * shown1, shown1);
 }
 
-// ---- Its lamps: green at the right, red at the left, and white and red ones that flash ----
+// ---- Its lamps: green at the right, red at the left, white to the back, and white and red ones that flash ----
+// Say() in PlaneMesh.cs has where they are on each type.
 
 struct Beam { float4 at : SV_Position; float2 uv : TEXCOORD0; nointerpolation float3 ink : TEXCOORD1; nointerpolation float2 how : TEXCOORD2; };
 Beam Lamps(uint i : SV_VertexID, uint n : SV_InstanceID)
 {
     View e = camera(); Lamp l = lamp(); Beam b;
     float2 corners[6] = { float2(-1, -1), float2(1, -1), float2(-1, 1), float2(-1, 1), float2(1, -1), float2(1, 1) };
-    float3 p; float3 inks[7] = { float3(0.05, 1.0, 0.30), float3(1.0, 0.06, 0.04), float3(1, 1, 1), float3(1.0, 0.08, 0.05), float3(1.0, 0.08, 0.05), float3(1, 1, 1), float3(1, 1, 1) };
-    if (n < 2) p = F[10 + n].xyz; else if (n == 2) p = F[12].xyz; else if (n == 3) p = float3(F[13].z, F[13].y, 0); else if (n == 4) p = float3(F[13].z, F[13].w, 0); else p = F[5 + n].xyz - float3(0.15, 0, 0);
+    float3 p; float3 inks[9] = { float3(0.05, 1.0, 0.30), float3(1.0, 0.06, 0.04), float3(1, 1, 1), float3(1.0, 0.08, 0.05), float3(1.0, 0.08, 0.05), float3(1, 1, 1), float3(1, 1, 1), float3(1, 1, 1), float3(1, 1, 1) };
+    if (n < 2) p = F[10 + n].xyz; else if (n == 2) p = F[12].xyz; else if (n == 3) p = float3(F[13].z, F[13].y, 0); else if (n == 4) p = float3(F[13].z, F[13].w, 0); else if (n < 7) p = F[5 + n].xyz - float3(0.15, 0, 0); else if (n == 7) p = F[12].xyz * float3(1, 1, -1); else p = float3(F[13].x, F[12].w, 0);
     // The one that flashes twice is quicker than the red one.
     float beat = frac(Time.x / 1.25 + AZ.w), twice = beat < 0.05 || (beat > 0.12 && beat < 0.17) ? 1 : 0, slow = frac(Time.x / 1.1 + AZ.w * 3.1), red = exp(-pow((slow - 0.5) * 16, 2));
-    float on = n < 2 ? 1.0 : n == 2 ? 0.55 + 5 * twice : n < 5 ? red * 5 : twice * 9;
-    if (F[5].z > 0.5 && n >= 4) on = 0; 
+    float on = n < 2 ? 1.0 : n == 2 || n == 7 ? 0.50 : n < 5 ? red * 5 : twice * (n == 8 ? 5 : 9);
+    // The second one to the back is only there when they are at the ends of the wings.
+    if (F[5].z > 0.5 && n == 4 || n == 7 && F[12].z < 0.01 || n == 8 && F[13].x > -0.01) on = 0;
     float3 w = fromeye(e, p); float z = max(dot(w, e.f), 1e-4);
-    float px = z * Size.w / e.k, r = max(0.30 * At.w * (on > 3 ? 1.7 : 1), px * (on > 3 ? 4.5 : 2.6));
+    // The coloured ones shine ahead and to their own side, and the white ones to the back, so that others see which way it flies.
+    float3 to = -normalize(w); float ahead = dot(to, AX.xyz), side = dot(to, AZ.xyz) * (n == 0 ? 1 : -1);
+    if (n < 2) on *= smoothstep(-0.45, -0.25, ahead) * smoothstep(-0.12, 0.02, side);
+    else if (n == 2 || n >= 7) on *= smoothstep(-0.20, 0.45, -ahead);
+    float px = z * Size.w / e.k, r = max((n == 2 || n == 7 ? 0.17 : 0.26) * clamp(F[0].x / 32, 0.4, 1) * At.w * (on > 3 ? 1.7 : 1), px * (on > 3 ? 4.5 : 2.6));
     w += (e.r * corners[i].x + e.u * corners[i].y) * r - normalize(w) * 0.30 * At.w;
     float dark2 = 0.14 + 0.86 * saturate(l.night + smoothstep(8, -4, Sun.w) * 0.6);
     b.at = seenat(e, w, 0); if (on < 0.01 || AX.w < 0.01) b.at = float4(-9, -9, 0, 1); b.uv = corners[i]; b.ink = inks[n] * on * dark2 * AX.w * 2.0; b.how = float2(length(w), 0);

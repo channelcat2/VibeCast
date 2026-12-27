@@ -40,8 +40,10 @@ internal sealed record Livery(string Codes, string Title, uint Tail, Sign Sign =
     public float Split { get; init; } = 2;
     /// <summary>It carries freight and has no windows.</summary>
     public bool Freight { get; init; }
-    /// <summary>b for bold, m for half bold, l for light, i for leaning, s for letters with feet.</summary>
+    /// <summary>b for bold, m for half bold, l for light, i for leaning, s for letters with feet, t for wide ones.</summary>
     public string Font { get; init; } = "b";
+    /// <summary>Its number is below the windows, and not above them.</summary>
+    public bool Under { get; init; }
 }
 
 /// <summary>The name on the hull: how far it begins behind the first door, how high its middle is over that of the hull, or with 10 more over that of the windows, how high its capitals are, and how long it is.</summary>
@@ -61,8 +63,8 @@ internal static class Liveries
     public static readonly Livery[] All =
     [
         // ---- North America ----
-        new("AAL", "American", 0xB3202C, Sign.Bands, 0xF4F6F8, 0x14558F, 4.5f) { Body = 0xB3BCC3, Belly = 0xA9B2B9, Waist = -0.75f, Ink = 0x3E5262, Big = true, Engine = 0xB3BCC3, Tip = 0xB3BCC3, Place = new(1.1f, 10.02f, 0.67f, 4.35f, Emblem.Eagle), Font = "m" },
-        new("ENY,JIA,PDT", "American Eagle", 0xB3202C, Sign.Bands, 0xF4F6F8, 0x14558F, 4.5f) { Body = 0xB3BCC3, Belly = 0xA9B2B9, Waist = -0.75f, Ink = 0x3E5262, Engine = 0xB3BCC3, Tip = 0xB3BCC3, Place = new(0.65f, 9.76f, 0.5f, 3.7f, Emblem.Eagle), Font = "m" },
+        new("AAL", "American", 0xB3202C, Sign.Bands, 0xF4F6F8, 0x14558F, 4.5f) { Body = 0xB3BCC3, Belly = 0xA9B2B9, Waist = -0.75f, Ink = 0x3A4850, Big = true, Engine = 0xB3BCC3, Tip = 0xB3BCC3, Place = new(1.32f, 10.02f, 0.62f, 4.5f, Emblem.Eagle), Font = "t", Under = true },
+        new("ENY,JIA,PDT", "American Eagle", 0xB3202C, Sign.Bands, 0xF4F6F8, 0x14558F, 4.5f) { Body = 0xB3BCC3, Belly = 0xA9B2B9, Waist = -0.75f, Ink = 0x3A4850, Engine = 0xB3BCC3, Tip = 0xB3BCC3, Place = new(0.95f, 9.76f, 0.47f, 3.7f, Emblem.Eagle), Font = "t", Under = true },
         new("DAL", "DELTA", 0x0B2A5B, Sign.Peak, 0xE01933, 0x991933) { Belly = 0x0B2A5B, Waist = -0.72f, Engine = 0x0B2A5B, Ink = 0x0B2A5B, Tip = 0x0B2A5B, Big = true, Place = new(0.90f, 0.57f, 0.33f, 2.5f, Emblem.Triangle) },
         new("EDV", "DELTA", 0x0B2A5B, Sign.Peak, 0xE01933, 0x991933) { Belly = 0x0B2A5B, Waist = -0.72f, Engine = 0x0B2A5B, Ink = 0x0B2A5B, Place = new(0.95f, 0.60f, 0.38f, 1.9f, Emblem.Triangle) },
         new("UAL", "UNITED", 0x0033A0, Sign.Fade, 0x1565C8, 0x69B3E7) { Hull = Hull.Edge, Belly = 0xB8C4D2, Waist = -0.30f, Engine = 0x0033A0, Ink = 0x0033A0, Tip = 0x0033A0, Big = true, Place = new(0.88f, 0.45f, 0.58f, 5.2f) },
@@ -278,7 +280,7 @@ internal static class Liveries
     private static FormattedText Text(Livery l, string words)
     {
         var weight = l.Font.Contains('l') ? FontWeights.Light : l.Font.Contains('h') ? FontWeights.Black : l.Font.Contains('m') ? FontWeights.SemiBold : FontWeights.Bold;
-        var face = new Typeface(new FontFamily(l.Font.Contains('s') ? "Georgia" : "Segoe UI"), l.Font.Contains('i') ? FontStyles.Italic : FontStyles.Normal, weight, FontStretches.Normal);
+        var face = new Typeface(new FontFamily(l.Font.Contains('s') ? "Georgia" : l.Font.Contains('t') ? "Tahoma" : "Segoe UI"), l.Font.Contains('i') ? FontStyles.Italic : FontStyles.Normal, weight, FontStretches.Normal);
         return new(words, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, face, 38, Brushes.White, 1);
     }
     /// <summary>How high the capitals are in the picture of a name.</summary>
@@ -351,7 +353,7 @@ internal static class Liveries
             numbers[at + 3] = With(l.Tail2, l.K);
             numbers[at + 4] = With(l.Tail3, l.At);
             numbers[at + 5] = With(l.Engine ?? l.Body, aspect);
-            numbers[at + 6] = With(l.Tip ?? l.Tail, 0);
+            numbers[at + 6] = With(l.Tip ?? l.Tail, l.Under ? 1 : 0);
             numbers[at + 7] = With(l.Ink ?? l.Tail, aspect > 0 ? i : -1);
             numbers[at + 8] = aspect > 0 ? Where(l) : default;
             numbers[at + 9] = With(l.Ink2 ?? l.Ink ?? l.Tail, l.Split);

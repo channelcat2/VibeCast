@@ -3,6 +3,9 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Airplanes: American Airlines planes match photos more closely: the name, the eagle, the tail colors and the number
+- Airplanes: the white tail light no longer sits in the exhaust, and lights are small and shine only the way real ones do
+- Airplanes: about 40 more airlines have their names, engines and tails painted as on the real planes
 
 ## 0.1.282
 - Airplanes: Learjets, Phenoms, Gulfstreams, Challengers, Globals and Hawkers each have their own shape and windows
