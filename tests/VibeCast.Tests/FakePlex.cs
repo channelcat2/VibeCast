@@ -400,6 +400,8 @@ public sealed class FakePlex : IDisposable
 
     /// <summary>FAKE_HD=1 has most of the named films only in 1080p, and gives them numbers that something can download them by.</summary>
     private static readonly bool OnlyHd = Environment.GetEnvironmentVariable("FAKE_HD") == "1";
+    /// <summary>The first season of the series then, as people's old ones are: a few episodes better than the others.</summary>
+    private static object[] Low(int e) => [new { videoResolution = e < 9 ? "480" : "720", width = e < 9 ? 720 : 1280, height = e < 9 ? 404 : 720, bitrate = 1500, videoCodec = "h264", audioCodec = "aac", audioChannels = 2, Part = new[] { new { id = 1, key = "/library/parts/1/0/low.mkv" } } }];
     private static object[] Hd(int i) => [new { videoResolution = i % 3 == 0 ? "720" : "1080", width = 1920, height = 1080, bitrate = 8000, videoCodec = "h264", audioCodec = "aac", audioChannels = 2, Part = new[] { new { id = 1, key = "/library/parts/1/0/low.mkv", size = 4_000_000_000L + i * 900_000_000L } } }];
 
     /// <param name="files">So many more subtitles beside the film, from 20 on. 23 is the chosen one.</param>
@@ -479,7 +481,7 @@ public sealed class FakePlex : IDisposable
         art = "/library/metadata/5000/art/1", summary = "The crew follows the signal inland, and finds a station that was never on any map.",
         Image = Lettering(5000), Chapter = Chapters(60_000),
         Marker = new[] { new { type = "intro", startTimeOffset = 4_000, endTimeOffset = 20_000 }, new { type = "credits", startTimeOffset = 50_000, endTimeOffset = 60_000 } },
-        duration = _films is null ? 60_000 : 2_820_000, viewOffset = offset / 100, viewCount = _seen.TryGetValue(6000 + s * 100 + e, out var seen) ? seen ? 1 : 0 : s * 10 + e <= 21 ? 1 : 0, Media = Media(),
+        duration = _films is null ? 60_000 : 2_820_000, viewOffset = offset / 100, viewCount = _seen.TryGetValue(6000 + s * 100 + e, out var seen) ? seen ? 1 : 0 : s * 10 + e <= 21 ? 1 : 0, Media = OnlyHd && s == 1 ? Low(e) : Media(),
     };
 
     private static void Container(HttpListenerContext c, object o) => Json(c, new { MediaContainer = o });

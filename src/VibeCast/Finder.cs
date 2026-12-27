@@ -372,8 +372,7 @@ internal sealed class Finder(MainWindow window) : IGuide
         Pick Remember(PlexItem i, PlexMedia? m) => OfPlex(i, null) with { Quality = m is null ? "" : Height(m) switch { >= 2160 => "4K", >= 1080 => "1080p", >= 720 => "720p", > 0 => "SD", _ => "" }, Bytes = m?.Part?.Sum(p => p.Size) ?? 0 };
     }
 
-    /// <summary>As the quality is called, for a wide film has fewer lines than that.</summary>
-    private static int Height(PlexMedia m) => m.VideoResolution?.ToLowerInvariant() switch { "4k" => 2160, { } r when int.TryParse(r, out var n) => n, "sd" => 480, _ => m.Width >= 3000 ? 2160 : m.Height };
+    private static int Height(PlexMedia m) => OwnCopies.Lines(m);
 
     private static Task<(string, int)?> Number(bool series, int? id) => Task.FromResult<(string, int)?>(id is > 0 and var n ? (series ? "tv" : "movie", n) : null);
 

@@ -30,7 +30,7 @@ public sealed class FoundScreen : Screen
     private readonly TitleBackdrop _back;
     private readonly GlideColumn _page = new(50, 90);
     private readonly Lettering _title = new(Words, 128, 62);
-    private readonly TextBlock _tagline, _meta, _summary, _people, _state, _note, _whereNote;
+    private readonly TextBlock _tagline, _meta, _summary, _people, _state, _copies, _note, _whereNote;
     private readonly StackPanel _scores = new() { Orientation = Orientation.Horizontal };
     private readonly Grid _stateLine = new();
     private readonly FrameworkElement _whereHead, _criticsHead, _talkHead;
@@ -61,7 +61,7 @@ public sealed class FoundScreen : Screen
     public FoundScreen(IShell shell, string type, int id, string? plexId, PlexItem? from, bool samePlex, CatalogTitle? catalog = null, PlexItem? owned = null)
     {
         (_shell, _type, _id, _plexId, _samePlex, _catalog, _owned, _from) = (shell, type, id, plexId, samePlex, catalog, owned, from);
-        _plexKey = owned?.RatingKey;
+        _plexKey = owned?.RatingKey ?? (from is { Found: null, Type: "movie" or "show", RatingKey: { Length: > 0 } key } && key.All(char.IsAsciiDigit) ? key : null); // From a page of this Plex server.
         var theme = TitleTheme.Of(shell.Settings.TitleTheme).Id;
         _postered = theme == "poster";
         Children.Add(_back = new TitleBackdrop(_colours, theme));
@@ -80,7 +80,7 @@ public sealed class FoundScreen : Screen
         }
 
         (_tagline, _meta, _summary, _people) = (Line(25, _colours.Accent), Line(22, Showcase.Soft), Line(23, Ui.Text), Line(20, Showcase.Soft));
-        (_state, _note, _whereNote) = (Line(23, Ui.Text, true), Line(20, Showcase.Soft), Line(18, Ui.Dim));
+        (_state, _copies, _note, _whereNote) = (Line(23, Ui.Text, true), Line(21, Ui.Text), Line(20, Showcase.Soft), Line(18, Ui.Dim));
         _tagline.FontStyle = FontStyles.Italic;
         (_summary.MaxHeight, _summary.TextTrimming, _summary.LineHeight) = (128, TextTrimming.WordEllipsis, 32);
         _state.VerticalAlignment = VerticalAlignment.Center;
@@ -93,14 +93,14 @@ public sealed class FoundScreen : Screen
 
         foreach (var (what, gap) in new (FrameworkElement, double)[]
         {
-            (_title, 0), (_tagline, 14), (_meta, 12), (_scores, 18), (_summary, 18), (_people, 14), (_stateLine, 22), (_bar, 14), (_buttonBox, 22), (_note, 12),
+            (_title, 0), (_tagline, 14), (_meta, 12), (_scores, 18), (_summary, 18), (_people, 14), (_stateLine, 22), (_copies, 10), (_bar, 14), (_buttonBox, 22), (_note, 12),
             (_whereHead, 34), (_whereBox, 18), (_whereNote, 16), (_criticsHead, 44), (_critics, 18), (_talkHead, 40), (_talk, 18),
         })
         {
             what.Margin = new Thickness(Side, 0, Side, 0);
             _page.Add(what, gap);
         }
-        foreach (var e in new UIElement[] { _tagline, _meta, _scores, _summary, _people, _note, _whereNote, _stateLine, _critics, _talk }) e.Visibility = Visibility.Collapsed;
+        foreach (var e in new UIElement[] { _tagline, _meta, _scores, _summary, _people, _copies, _note, _whereNote, _stateLine, _critics, _talk }) e.Visibility = Visibility.Collapsed;
 
         _poster = new Border
         {
@@ -158,7 +158,7 @@ public sealed class FoundScreen : Screen
     {
         if (ActualWidth <= 0) return;
         var wide = Math.Min(Words, ActualWidth - 2 * Side - (_poster.Child is null && !_postered ? 0 : PosterWide + 130));
-        foreach (var t in new[] { _tagline, _meta, _summary, _people, _note, _whereNote }) t.MaxWidth = Math.Max(500, wide);
+        foreach (var t in new[] { _tagline, _meta, _summary, _people, _copies, _note, _whereNote }) t.MaxWidth = Math.Max(500, wide);
     }
 
     private static FoundTitle FromCatalog(CatalogTitle c) => new()
@@ -175,6 +175,7 @@ public sealed class FoundScreen : Screen
 
     public override void OnShown()
     {
+        (_said, _copiesAt) = (null, default);
         _scored = null; // Which ratings show may have been changed since.
         Load();
     }
@@ -500,6 +501,7 @@ public sealed class FoundScreen : Screen
         }
         _bar.Visibility = t.Progress is { Percent: { } } ? Visibility.Visible : Visibility.Collapsed;
         if (t.Progress?.Percent is { } done) Launcher.Move(_done, WidthProperty, Math.Max(8, 560 * done), 600);
+        if (plexKey is not null) _ = Copies(plexKey, t.Type == "tv", t.Progress is not null);
         var item = t.ToItem();
         if (item.Art is null && _catalog?.Backdrop is not null) item = _catalog.ToItem();
         if (_owned is null || _artShown is null) _ = Artwork(item);
@@ -516,15 +518,45 @@ public sealed class FoundScreen : Screen
         if (buttons.Count == 0 && _group == 0 && _where.Items.Count > 0) Into(1, false);
         else if (!_chosen && _group == 1 && buttons.Count > 0) Into(0, false); // The first buttons came after the services.
 
+        if (t.Progress is { Stage: not ("searching" or "pending") }) _said = null; // What came of it is there to see.
         if (!_asking)
-            Say(_note, options.Count > 0 ? "" : _shell.Downloads is null ? plexKey is null ? _shell.Plugins.Downloads is { } source ? $"Connect {source.Name} under Settings > Plugins > {source.Name} to download it." : "To download it, add a plugin for that under Settings > Plugins." : ""
-                : _id == 0 ? "" : t.State == "available" ? "No better version is available right now." : _note.Text);
+            Say(_note, _said is not null ? _said : _shell.Downloads is { } from && (t.State is "available" or "partial" || plexKey is not null && t.Options is not null) ? OwnCopies.Hint(_own, options, t.Progress, from.Name)
+                : options.Count > 0 ? "" : _shell.Downloads is null ? plexKey is null ? _shell.Plugins.Downloads is { } source ? $"Connect {source.Name} under Settings > Plugins > {source.Name} to download it." : "To download it, add a plugin for that under Settings > Plugins." : ""
+                : _id == 0 ? "" : _note.Text);
         // With such a plugin, follows a download closely, and anything else now and then. Plex's catalog is only asked once.
         if (_shell.Downloads is null || t.Options is null) return;
         _timer.Interval = TimeSpan.FromSeconds(t.Progress is not null || t.State == "requested" ? 5 : 30);
         _timer.Start();
     }
     private string? _sign;
+
+    // ---- The copies that are in Plex ----
+
+    private OwnCopies? _own;
+    private DateTime _copiesAt;
+    private bool _fetching;
+    /// <summary>What an option answered. It stays until the next one, or until the page is opened again.</summary>
+    private string? _said;
+
+    /// <summary>Says how good the copies are. Asked again now and then, and as soon as a download is through.</summary>
+    private async Task Copies(string key, bool series, bool fetching)
+    {
+        var done = _fetching && !fetching;
+        _fetching = fetching;
+        if (_shell.Server is not { } server || !done && DateTime.UtcNow - _copiesAt < TimeSpan.FromMinutes(2)) return;
+        _copiesAt = DateTime.UtcNow;
+        var own = await Quietly(async () =>
+        {
+            if (!series) return await server.GetItemAsync(key) is { } film ? OwnCopies.OfFilm(film) : null;
+            var episodes = await server.GetEpisodesAsync(key);
+            var asked = await Task.WhenAll(OwnCopies.ToAsk(episodes).Select(e => Quietly(() => server.GetItemAsync(e.RatingKey))));
+            return OwnCopies.OfSeries(episodes, [.. asked.OfType<PlexItem>()]);
+        });
+        if (_closed || own is null || own == _own) return;
+        _own = own;
+        Say(_copies, own.Words);
+        if (_painted is { } p) Paint(p.Title, p.Fetchable);
+    }
 
     private void OpenInPlex(FoundTitle t, string key)
     {
@@ -555,10 +587,10 @@ public sealed class FoundScreen : Screen
         Say(_note, "Requesting…");
         try
         {
-            Say(_note, await d.ActAsync(_type, _id, o.Id) ?? (o.Label.StartsWith("Upgrade") ? "Upgrading. The better version replaces the current one when the download finishes."
+            Say(_note, _said = await d.ActAsync(_type, _id, o.Id) ?? (o.Label.StartsWith("Upgrade") || o.Label.StartsWith("Look for") ? "Looking for a better version. It replaces the current one when the download finishes."
                 : "Requested. Progress is shown here, under Downloading, and in Discord."));
         }
-        catch (Exception e) when (Errors.IsNetwork(e)) { Say(_note, d.Why(e)); }
+        catch (Exception e) when (Errors.IsNetwork(e)) { Say(_note, _said = d.Why(e)); }
         _asking = false;
         if (!_closed) Load();
     }
@@ -617,5 +649,5 @@ public sealed class FoundScreen : Screen
     private double Reach() => (_group == 0 ? _buttons : _where).Items.Count == 0 ? 0 : Math.Clamp(_page.Of(Box).Bottom + 70 - ActualHeight, 0, _page.Furthest);
 
     /// <summary>For checks.</summary>
-    internal string Describe() => $"title page {TitleName}: group {_group}, buttons {_buttons.Index}/{_buttons.Items.Count}, where {_where.Index}/{_where.Items.Count}, scroll {_page.ScrollValue:0.0} to {_page.ScrollGoal:0} of {_page.Furthest:0}, moves {_back.Moves}, colours {_palette}";
+    internal string Describe() => $"title page {TitleName}: group {_group}, buttons {_buttons.Index}/{_buttons.Items.Count}, where {_where.Index}/{_where.Items.Count}, scroll {_page.ScrollValue:0.0} to {_page.ScrollGoal:0} of {_page.Furthest:0}, says \"{_state.Text}\" \"{_copies.Text}\" \"{_note.Text}\", moves {_back.Moves}, colours {_palette}";
 }
