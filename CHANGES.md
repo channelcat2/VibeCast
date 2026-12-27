@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.300
 - Films: the first film of an evening starts with a shorter halt, because its controls are made ready while the home page rests
 
 ## 0.1.299
