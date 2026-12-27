@@ -3,6 +3,7 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Airplanes: King Airs, the PC-12, TBM, Caravan, Cirrus, Baron, Bonanzas and Malibu each have their own shape and windows
 
 ## 0.1.285
 - Party: films from Plex and Cable TV wait for whoever is still loading, and then go on for everyone at the same moment
