@@ -185,23 +185,21 @@
       "id": "retro",
       "versions": [
         {
-          "version": "1.96.1",
+          "version": "1.96.2",
           "api": 42,
-          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.96.1/retro-1.96.1.zip",
-          "sha256": "a3dba4725b0759c33dd664fe2028ea44578b42e37d16240f140b08b6217d5eac",
-          "size": 164237607,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.96.2/retro-1.96.2.zip",
+          "sha256": "093c5b8ae1b40659040bad559df55b338528b805ce6599e0e8167f8859f95421",
+          "size": 164237614,
           "requires": {
             "filters": "1.2.2"
           },
           "changes": [
-            "Duke Nukem 3D: the music is no longer drowned out by shots and voices",
-            "DOS games: the sound card is easier to find, right in the menu of a game and in Game settings while you play",
-            "Duke Nukem 3D only offers the sound cards that work with it"
+            "The bar in the game room shows DOS once, with the games on floppy disks and on CDs together"
           ],
           "small": {
-            "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.96.1/retro-1.96.1-update.zip",
-            "sha256": "08acef048da61e32e09188750bec83227754a0070ebe454be5e97a1763618273",
-            "size": 20065457,
+            "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.96.2/retro-1.96.2-update.zip",
+            "sha256": "a0c8b779479db0d5b89b2cc250cd69f6f5d7764aa7baa1437ff4ddd45c1bd6a7",
+            "size": 20065464,
             "parts": [
               {
                 "path": "blastem_libretro.dll",
@@ -338,6 +336,21 @@
               }
             ]
           }
+        },
+        {
+          "version": "1.96.1",
+          "api": 42,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.96.1/retro-1.96.1.zip",
+          "sha256": "a3dba4725b0759c33dd664fe2028ea44578b42e37d16240f140b08b6217d5eac",
+          "size": 164237607,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "Duke Nukem 3D: the music is no longer drowned out by shots and voices",
+            "DOS games: the sound card is easier to find, right in the menu of a game and in Game settings while you play",
+            "Duke Nukem 3D only offers the sound cards that work with it"
+          ]
         },
         {
           "version": "1.96.0",
