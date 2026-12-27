@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.314
 - Parties: a skip counts while the film is held for a moment, instead of going back to where the party was
 - Assistant: it finds the subtitles of a film at Prime Video and others when a trailer came first
 
