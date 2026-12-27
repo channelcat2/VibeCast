@@ -99,6 +99,7 @@ public sealed partial class Together
         {
             foreach (var e in LastSent.Concat(Reaction.First).Distinct().Take(4)) does.Add(new(new($"Send {e}", () => Use(e), Then.Stay), SpotKind.Emoji) { Draw = () => Picture(e, 60), Key = e });
             does.Add(new(new("More emojis", () => OpenQuick(), Then.Close) { Icon = MenuIcons.Plus }, SpotKind.Emoji));
+            does.Add(new(new("Aim and fire", TakeAim, Then.Close), SpotKind.Emoji) { Draw = () => Picture(Shot.Aiming, 60), Key = Shot.Aiming });
         }
         does.Add(List(count == 1 ? "Invite" : "People", count == 1 ? MenuIcons.Plus : MenuIcons.People, count == 1 ? Asked : People) with { First = count == 1 && now.Count == 0 });
         if (count > 1) does.Add(List("Invite", MenuIcons.Plus, Asked));

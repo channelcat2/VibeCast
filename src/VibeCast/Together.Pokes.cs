@@ -222,7 +222,7 @@ public sealed partial class Together
     private bool Shows(string entry) => Done(entry) is not null && Others.Count > 0;
 
     /// <summary>What an entry shows, without whom it is for.</summary>
-    internal string SignOf(string entry) => Done(entry)?.Emoji ?? entry;
+    internal string SignOf(string entry) => entry == Shot.Aiming ? QuickSay.Target : Done(entry)?.Emoji ?? entry;
     internal string TitleOf(string entry) => Done(entry) is not { } done ? EmojiGroup.NameOf(entry) : done.Kind?.Name ?? EmojiGroup.NameOf(done.Emoji);
     /// <summary>Whom it is for, when that isn't everybody. An entry knows it itself.</summary>
     internal string PersonOf(string entry, string? to) => (Done(entry) is { } done && MayPoke(done.To) ? done.To : to) is { } who ? Name(who) : "";
@@ -230,6 +230,7 @@ public sealed partial class Together
     /// <summary>The thing, with the face of whom it goes to.</summary>
     internal FrameworkElement Picture(string entry, double size)
     {
+        if (entry == Shot.Aiming) return QuickSay.AimSign(size);
         if (Done(entry) is not { } done) return Emoji.Draw(entry, size, 3);
         var thing = Emoji.Draw(done.Emoji, size, 3);
         if (!MayPoke(done.To) || Who(done.To) is not { } who) return thing;

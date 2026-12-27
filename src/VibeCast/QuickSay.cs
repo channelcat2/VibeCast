@@ -322,7 +322,7 @@ public sealed class QuickSay
         Clear(_grid);
         List<Spot> all = _group < Doing ? [.. EmojiGroup.All[_group].Emojis.Select(e => One(e, EmojiGroup.NameOf(e), e, () => React(e)))] :
         [
-            One(Reaction.Gun, "Fire", Reaction.Gun, () => React(Reaction.Gun)), One("aim", "Aim", Target, _together.TakeAim), One("laser", "Laser pointer", "laser", _together.TakeLaser),
+            One(Reaction.Gun, "Fire", Reaction.Gun, () => React(Reaction.Gun)), One("aim", "Aim and fire", Shot.Aiming, _together.TakeAim), One("laser", "Laser pointer", "laser", _together.TakeLaser),
             .. _together.Others.Count == 0 ? [] : Pokes.All.Select(k => One(Do + k.Id, k.Name, k.Id, () => Touch(k))),
         ];
         foreach (var some in all.Chunk(Across)) Row(_grid, some, 0);
@@ -353,12 +353,23 @@ public sealed class QuickSay
             (line.Orientation, line.HorizontalAlignment, line.VerticalAlignment) = (Orientation.Horizontal, HorizontalAlignment.Center, VerticalAlignment.Center);
             return new LookBorder { Background = Soft, CornerRadius = new CornerRadius(16), Margin = new Thickness(3), Child = line };
         }
-        const double wide = Inner / 3;
+        // The gun to aim with is on every page, for among the actions few would look for it. The last one has a button's name beside its icon.
+        const double last = 98, wide = (Inner - last) / 3;
+        var aim = new LookBorder { Background = Soft, CornerRadius = new CornerRadius(16), Margin = new Thickness(3), Child = AimSign(38) };
         Row(_foot,
         [
-            Make("say", "Send a message", Button(Bubble, null), wide, Line, () => Go(View.Say), 18), Make("clothes", "Hats and outfits", Button(MenuIcons.Hat, null), wide, Line, () => Wardrobe(), 18),
-            Make("party", "Party", Button(MenuIcons.People, Shortcut()), wide, Line, _together.OpenPanel, 18),
+            Make("gun", "Aim and fire", aim, wide, Line, _together.TakeAim, 18), Make("say", "Send a message", Button(Bubble, null), wide, Line, () => Go(View.Say), 18), Make("clothes", "Hats and outfits", Button(MenuIcons.Hat, null), wide, Line, () => Wardrobe(), 18),
+            Make("party", "Party", Button(MenuIcons.People, Shortcut()), last, Line, _together.OpenPanel, 18),
         ], 6);
+    }
+
+    /// <summary>The gun in a crosshair, so that it isn't taken for the one that only fires into the air.</summary>
+    internal static FrameworkElement AimSign(double size)
+    {
+        var gun = Emoji.Draw(Reaction.Gun, size * 0.8, 3);
+        var cross = MenuIcons.Draw("M12 4.5A7.5 7.5 0 1 0 12 19.500A7.5 7.5 0 1 0 12 4.500M12 1V6M12 18V23M1 12H6M18 12H23", size, Ui.Text, 1.6);
+        foreach (var e in new FrameworkElement[] { gun, cross }) (e.HorizontalAlignment, e.VerticalAlignment) = (HorizontalAlignment.Center, VerticalAlignment.Center);
+        return new Grid { Width = size, Height = size, Children = { cross, gun }, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
     }
 
     /// <summary>The button that leads to the party menu from anywhere in here.</summary>

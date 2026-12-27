@@ -14,7 +14,7 @@ VibeCast names the buttons of what you used last. Pick up a controller and the h
 | Hold OK or Enter | More for this title. On the home page, move or hide the app or row | |
 | Esc, Back, Backspace | One step back. While typing, Backspace deletes | Hide the controls, then stop |
 | Menu, or hold Esc | The [quick menu](getting-started.md#the-quick-menu): apps, the party, what is on, search and settings | The quick menu, with **Pause**, subtitles and audio. The film goes on |
-| Hold Menu | In a party: [emojis and messages](server.md#reactions). On a keyboard, hold Esc and press 1 to 5 | The same |
+| Hold Menu | In a party: [emojis and messages](server.md#reactions). On a keyboard, hold Esc and press 1 to 6 | The same |
 | Channel or Page up/down | One screen | 5 minutes |
 | Rewind, Fast forward | | 1 minute |
 | Next, Previous | | Next or previous episode, or chapter of a film |
