@@ -218,11 +218,12 @@ public sealed partial class PlexServer(HttpClient http, string clientId, string 
         (await Get($"/library/metadata/{E(showKey)}/allLeaves", ct).ConfigureAwait(false)).Metadata ?? [];
 
     /// <summary>Every film and series of the libraries, with only what cable TV needs of them. Home movies are not among them, see <see cref="KnownTitles"/>. A library that can't be read is left out.</summary>
-    public async Task<(List<PlexItem> Films, List<PlexItem> Shows)> GetWholeLibraryAsync(CancellationToken ct = default)
+    /// <param name="unmatched">Also what Plex could not match in them. Only for finding what somebody asks for by its name, and never for showing something unasked.</param>
+    public async Task<(List<PlexItem> Films, List<PlexItem> Shows)> GetWholeLibraryAsync(CancellationToken ct = default, bool unmatched = false)
     {
         var libraries = (await GetLibrariesAsync(ct).ConfigureAwait(false)).Where(KnownTitles.Has).ToList();
         var all = await Task.WhenAll(libraries.Select(Whole)).ConfigureAwait(false);
-        List<PlexItem> Of(string type) => [.. all.Where((_, i) => libraries[i].Type == type).SelectMany(x => x).Where(KnownTitles.Is).DistinctBy(i => i.GuidUri)];
+        List<PlexItem> Of(string type) => [.. all.Where((_, i) => libraries[i].Type == type).SelectMany(x => x).Where(i => KnownTitles.Is(i) || unmatched && i.Unmatched).DistinctBy(i => i.GuidUri)];
         return (Of("movie"), Of("show"));
 
         async Task<List<PlexItem>> Whole(PlexDirectory l)

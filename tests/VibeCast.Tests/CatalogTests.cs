@@ -93,6 +93,20 @@ public class CatalogTests
     }
 
     [Fact]
+    public void AFileWithAWrongYearIsStillTheFilm()
+    {
+        CatalogTitle film = new() { Type = "movie", Title = "1408", Year = 2007 };
+        PlexItem copy = new() { RatingKey = "1", Type = "movie", Title = "1408", Year = 2019, GuidUri = "local://959" };
+        static bool Known(string type, string name, int year) => Atlas.Shipped.OfName(name, year, type == "show") >= 0;
+        Assert.Null(Catalog.InPlex(film, [copy]));
+        Assert.Equal("1", Catalog.Misdated(film, [copy], Known)?.RatingKey);
+        // Plex knows this one, so its year is right.
+        Assert.Null(Catalog.Misdated(film, [new() { RatingKey = "2", Type = "movie", Title = "1408", Year = 2019, GuidUri = "plex://movie/5d77" }], Known));
+        // A film of that name came out in the year of the file, so it is not the later one.
+        Assert.Null(Catalog.Misdated(new() { Type = "movie", Title = "Dune", Year = 2021 }, [new() { RatingKey = "3", Type = "movie", Title = "Dune", Year = 1984, GuidUri = "local://3" }], Known));
+    }
+
+    [Fact]
     public void DropsUnrelatedTitlesAfterTheBest()
     {
         var titles = Enumerable.Range(0, 6).Select(i => new CatalogTitle { Title = i == 5 ? "Fear and Loathing" : i == 4 ? "Dune Drifter" : "Something " + i }).ToList();

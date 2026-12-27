@@ -308,6 +308,7 @@ public class CableTests
         var (films, shows) = await server.GetWholeLibraryAsync();
         Assert.Equal(["A film"], films.Select(f => f.Title));
         Assert.Equal(["A series"], shows.Select(s => s.Title));
+        Assert.Equal(2, (await server.GetWholeLibraryAsync(unmatched: true)).Films.Count); // Only for somebody who says its name, and still nothing of the libraries of home movies.
         Assert.Equal(["One"], (await server.GetEpisodesForCableAsync("5")).Select(e => e.Title));
         Assert.Equal(["A film", "A series"], (await server.GetLatelyWatchedAsync(9)).Select(i => i.Title).Order()); // What Discover suggests from.
         Assert.DoesNotContain("/library/sections/2/all", net.Asked);

@@ -37,7 +37,7 @@ internal sealed class Finder(MainWindow window) : IGuide
         var plex = titles && window.Server is { } server ? Try(async () => (await server.SearchAsync(words, ct)).SelectMany(h => h.Metadata!).DistinctBy(i => i.RatingKey).ToList()) : null;
         var catalog = Wants(PickKind.Film, PickKind.Series) ? Try(() => window.Catalog.SearchAsync(words, ct)) : null;
         var videos = Wants(PickKind.Video) ? Try(() => VideoSearch.SearchAsync(words, ct)) : null;
-        var library = titles && window.Server is not null ? Library(ct) : null; // Read once and kept, so it is there for the next question.
+        var library = titles && window.Server is not null ? Everything(ct) : null; // Read once and kept, so it is there for the next question.
         var asked = new Task?[] { plex, catalog, videos }.OfType<Task>().ToList();
         await Task.WhenAll(asked);
         ct.ThrowIfCancellationRequested();
@@ -47,7 +47,7 @@ internal sealed class Finder(MainWindow window) : IGuide
         if (library is not null && !mine.Any(i => i.Type is "movie" or "show" && Catalog.Plain(i.Title) == Catalog.Plain(words)))
         {
             if (!library.IsCompleted) await Task.WhenAny(library, Task.Delay(1200, ct));
-            if (library.IsCompletedSuccessfully && library.Result.Where(i => Catalog.Plain(i.Title) == Catalog.Plain(words) || others.Any(t => Catalog.InPlex(t, [i]) is not null)).Where(i => mine.All(m => m.RatingKey != i.RatingKey)).ToList() is { Count: > 0 } missed)
+            if (library.IsCompletedSuccessfully && library.Result.Where(i => Catalog.Plain(i.Title) == Catalog.Plain(words) || others.Any(t => Same(t, i))).Where(i => mine.All(m => m.RatingKey != i.RatingKey)).ToList() is { Count: > 0 } missed)
             {
                 VlcEngine.Log($"finder: Plex's search {(plex?.Result is null ? "did not answer" : "left out")} {missed.Count} that the library has");
                 mine = [.. missed, .. mine];
@@ -57,8 +57,20 @@ internal sealed class Finder(MainWindow window) : IGuide
         var watch = new List<Pick>();
         var owned = mine.Where(i => i.Type is "movie" or "show").ToList();
         // What the catalogue knows about a title of Plex goes with it.
-        foreach (var i in owned) watch.Add(OfPlex(i, others.FirstOrDefault(t => Catalog.InPlex(t, [i]) is not null)));
-        foreach (var t in others.Where(t => Catalog.InPlex(t, owned) is null)) watch.Add(OfCatalog(t));
+        var paired = new HashSet<string>();
+        foreach (var i in owned)
+        {
+            var also = others.FirstOrDefault(t => Catalog.InPlex(t, [i]) is not null);
+            if (also is null && others.FirstOrDefault(t => Misdated(t, [i]) is not null) is { } meant)
+            {
+                VlcEngine.Log($"finder: a copy that Plex could not match has the year {i.Year}, and is taken for the one of {meant.Year}");
+                paired.Add(meant.Id);
+                watch.Add(OfPlex(i, meant) with { Year = meant.Year });
+            }
+            // A year that only its file has, and in which nothing of that name came out, is not told as if it were right.
+            else watch.Add(also is null && i is { Unmatched: true, Year: { } year } && !CameOut(i.Type, i.Title, year) ? OfPlex(i, null) with { Year = null } : OfPlex(i, also));
+        }
+        foreach (var t in others.Where(t => !paired.Contains(t.Id) && Catalog.InPlex(t, owned) is null)) watch.Add(OfCatalog(t));
         watch.AddRange(mine.Where(i => i.Type == "episode").Select(i => OfPlex(i, null)));
         if (kind is { } only) watch.RemoveAll(p => p.Kind != only);
         var clips = (videos?.Result ?? []).Select(OfWeb).ToList();
@@ -68,6 +80,8 @@ internal sealed class Finder(MainWindow window) : IGuide
         var part = Math.Max(2, most / 3);
         return [.. watch.Take(Math.Max(part, most - Math.Min(part, clips.Count) - Math.Min(part, games.Count))), .. games.Take(part), .. clips.Take(part)];
 
+        static bool Same(CatalogTitle t, PlexItem i) => Catalog.InPlex(t, [i]) is not null || Misdated(t, [i]) is not null;
+
         // One of them that is slow doesn't hold up what the others found.
         async Task<List<T>?> Try<T>(Func<Task<List<T>>> ask)
         {
@@ -75,6 +89,9 @@ internal sealed class Finder(MainWindow window) : IGuide
             catch (Exception e) when (!ct.IsCancellationRequested && (Errors.IsNetwork(e) || e is InvalidOperationException or TimeoutException)) { return null; }
         }
     }
+
+    private static PlexItem? Misdated(CatalogTitle t, IEnumerable<PlexItem> plex) => Catalog.Misdated(t, plex, CameOut);
+    private static bool CameOut(string type, string name, int year) => Atlas.Shipped.OfName(name, year, type == "show") >= 0;
 
     public async Task<IReadOnlyList<Pick>> Videos(VideoWish wish, CancellationToken ct = default) =>
         string.IsNullOrWhiteSpace(wish.Words) || wish.Most <= 0 ? [] : [.. (await VideoSearch.SearchAsync(wish, ct).WaitAsync(Patience, ct)).Take(wish.Most).Select(OfWeb)];
@@ -305,13 +322,13 @@ internal sealed class Finder(MainWindow window) : IGuide
             {
                 var one = await Task.WhenAny(asked).WaitAsync(TimeSpan.FromSeconds(4), ct);
                 asked.Remove(one);
-                if (one.IsCompletedSuccessfully && Catalog.InPlex(title, one.Result) is { } same) return OfPlex(same, null);
+                if (one.IsCompletedSuccessfully && (Catalog.InPlex(title, one.Result) ?? Misdated(title, one.Result)) is { } same) return OfPlex(same, null) with { Year = pick.Year ?? same.Year };
             }
         }
         catch (Exception e) when (!ct.IsCancellationRequested && (Errors.IsNetwork(e) || e is TimeoutException or InvalidOperationException)) { }
         return pick;
 
-        async Task<IEnumerable<PlexItem>> Whole() => await Library(ct);
+        async Task<IEnumerable<PlexItem>> Whole() => await Everything(ct);
         async Task<IEnumerable<PlexItem>> Sought() => (await server.SearchAsync(pick.Title, ct)).SelectMany(h => h.Metadata!);
     }
 
@@ -519,12 +536,14 @@ internal sealed class Finder(MainWindow window) : IGuide
     private List<Pick> Games(string words, int most) =>
         [.. AllGames().Select(g => (g.App, g.Game, Fits: GameWords.Fits(words, g.Game.Title, $"{g.Game.Detail} {g.Game.Genre}", g.Game.About))).Where(g => g.Fits > 0).OrderByDescending(g => g.Fits).ThenBy(g => g.Game.Title).Take(most).Select(g => OfGame(g.App, g.Game))];
 
-    private async Task<List<PlexItem>> Library(CancellationToken ct)
+    private async Task<List<PlexItem>> Library(CancellationToken ct) => [.. (await Everything(ct)).Where(KnownTitles.Is)];
+    /// <summary>With what Plex could not match, which only somebody who says its name is shown.</summary>
+    private async Task<List<PlexItem>> Everything(CancellationToken ct)
     {
         if (window.Server is not { } server) return [];
         if (_library is not { } l || l.Of != server || DateTime.UtcNow - l.Read > LibraryFresh || l.All.IsFaulted || l.All.IsCanceled)
         {
-            async Task<List<PlexItem>> Read() { var (films, shows) = await server.GetWholeLibraryAsync(CancellationToken.None); return [.. films, .. shows]; }
+            async Task<List<PlexItem>> Read() { var (films, shows) = await server.GetWholeLibraryAsync(CancellationToken.None, unmatched: true); return [.. films, .. shows]; }
             _library = l = (server, DateTime.UtcNow, Read());
         }
         // A large library may take longer the first time. It goes on being read, and is there for the next question.

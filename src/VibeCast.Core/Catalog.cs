@@ -351,6 +351,17 @@ public sealed class Catalog
         return same.FirstOrDefault(p => p.TmdbId is null || t.TmdbId is null ? Plain(p.Title) == name && (p.Year is null || t.Year is null || Math.Abs(p.Year.Value - t.Year.Value) <= 1) : false);
     }
 
+    /// <summary>
+    /// A copy with this name that Plex could not match, whose file has a wrong year. When something else of that name did come out in the year of the
+    /// file, the copy is that.
+    /// </summary>
+    /// <param name="exists">Whether something of this type is called so and came out in that year.</param>
+    public static PlexItem? Misdated(CatalogTitle t, IEnumerable<PlexItem> plex, Func<string, string, int, bool> exists)
+    {
+        var name = Plain(t.Title);
+        return plex.FirstOrDefault(p => p.Unmatched && p.Type == t.Type && p.Year is { } year && Plain(p.Title) == name && !exists(p.Type, p.Title, year));
+    }
+
     /// <summary>A name without case, accents or punctuation, so "Spider-Man: No Way Home" is "spidermannowayhome".</summary>
     public static string Plain(string s)
     {

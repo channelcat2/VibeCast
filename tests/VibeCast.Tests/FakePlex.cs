@@ -7,7 +7,7 @@ using System.Text.Json;
 namespace VibeCast.Tests;
 
 /// <summary>A film with a name of its own, for the pictures of the site. The last one in the list is the series.</summary>
-public sealed record Film(string Title, int Year, string[] Genres, string Tagline, string Summary, double Imdb, double Tomatoes, string Rated);
+public sealed record Film(string Title, int Year, string[] Genres, string Tagline, string Summary, double Imdb, double Tomatoes, string Rated, bool Unmatched = false);
 
 /// <summary>A small stand-in for Plex, so the client and the app can be tested without an account.</summary>
 public sealed class FakePlex : IDisposable
@@ -379,7 +379,7 @@ public sealed class FakePlex : IDisposable
         thumb = $"/library/metadata/{i}/thumb/1", originallyAvailableAt = $"{_films[i].Year}-{i % 12 + 1:00}-{i % 28 + 1:00}", art = $"/library/metadata/{i}/art/1", duration = 6_480_000 + i * 263_000 % 3_900_000, viewOffset = offset, contentRating = _films[i].Rated,
         Image = Lettering(i), Chapter = Chapters(60_000), Extras = Trailer(i),
         audienceRating = _films[i].Imdb, audienceRatingImage = "imdb://image.rating", rating = _films[i].Tomatoes, ratingImage = "rottentomatoes://image.rating.ripe",
-        Genre = _films[i].Genres.Select(g => new { tag = g }).ToArray(), Media = OnlyHd && i % 4 != 0 ? Hd(i) : Media(true), guid = $"plex://movie/{i}", Guid = OnlyHd ? new[] { new { id = $"tmdb://{9_000_000 + i}" } } : [],
+        Genre = _films[i].Genres.Select(g => new { tag = g }).ToArray(), Media = OnlyHd && i % 4 != 0 ? Hd(i) : Media(true), guid = _films[i].Unmatched ? $"local://{i}" : $"plex://movie/{i}", Guid = OnlyHd ? new[] { new { id = $"tmdb://{9_000_000 + i}" } } : [],
         Director = new[] { new { id = 500, tag = "Ines Moreau" } },
         Role = Cast(),
     };
