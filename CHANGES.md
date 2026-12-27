@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.302
 - Assistant: ask for popups while you watch, such as a drinking game, fun facts, or what differs from the book or another version
 - Popups can keep a count on the screen, bring effects and sounds such as confetti or a fanfare, and point at things in the picture
 - Say what you want different, such as fewer, only about the music, or that one was wrong, and the popups change as you watch on
