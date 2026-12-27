@@ -1275,8 +1275,14 @@
     };
     if (!id || !p || isLive()) return null;
     if (!spoken.has(id) && tracks().length && !subtitled()) {
+      const hide = new CSSStyleSheet();
+      hide.replaceSync('.ytp-caption-window-container { opacity: 0 !important }');
+      document.adoptedStyleSheets = [...document.adoptedStyleSheets, hide];
       p.toggleSubtitlesOn();
-      try { for (let i = 0; i < 40 && !spoken.has(id); i++) await new Promise(r => setTimeout(r, 100)); } finally { if (watched() === id && subtitled()) p.toggleSubtitles(); }
+      try { for (let i = 0; i < 40 && !spoken.has(id); i++) await new Promise(r => setTimeout(r, 100)); } finally {
+        if (watched() === id && subtitled()) p.toggleSubtitles();
+        setTimeout(() => { document.adoptedStyleSheets = document.adoptedStyleSheets.filter(s => s !== hide); }, 300);
+      }
     }
     return get();
   }

@@ -35,6 +35,10 @@
       }
       if (lines.length > 4000) lines.splice(0, lines.length - 4000);
     }, 400);
+    // Since when the film in front is there, so that it is told apart from the next one, which its player asks about early.
+    let known = '', since = 0;
+    setInterval(() => { const on = !document.hidden && now(), key = on && `${on.url} ${on.title}`; if (key && key !== known) { known = key; since = Date.now(); } }, 1000);
+    window.__vibecastSubtitles.since = () => since || null;
     /** What was said until now, as [seconds, words]. whole: from the beginning, and not only what was on the screen. */
     window.__vibecastSubtitles.said = () => {
       const all = window.__vibecastSaid?.(), on = now();

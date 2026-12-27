@@ -496,6 +496,10 @@ internal static class Dev
             case "helperon": w.Remotes.Helper.Pretend(true, arg == "restart"); break; // Only how it looks.
             case "nearby": w.Remotes.PretendNearby(arg); break;
             case "section": w.ShowSettings(arg); await Task.Delay(500); break;
+            case "script": // All that is said in what is on, and what was until now, as the assistant gets it.
+                var ((allOfIt, script), heardNow) = (await w.Guide.Script(), await w.Guide.Story());
+                Out($"script whole={allOfIt} {script.Count} lines, {(script.Count > 0 ? $"{script[0].At.TotalSeconds:0}s “{script[0].Text}” to {script[^1].At.TotalSeconds:0}s “{script[^1].Text}”" : "none")}, until now {heardNow.Lines.Count}{(heardNow.Whole ? " whole" : "")}");
+                break;
             case "popups": // popups:3,9 begins some that come so many seconds from now.
                 if (arg == "") { Out(w.Popups.Describe()); break; }
                 await Expect(w, "where~playing=True|app=(?!none)");

@@ -1694,7 +1694,11 @@ public sealed partial class WebHost : Grid
             if (Core is not { } core) return (false, []);
             var said = LinesOf(JsonSerializer.Deserialize<JsonElement>(await core.ExecuteScriptAsync("window.__vibecastSubtitles?.said?.() ?? null")));
             // The file has what was said before subtitles were on, too.
-            return !said.Whole && Passed(said.Lines) is { } all && said.Lines.Count > 0 ? (false, SubtitleLines.Until(all, said.Lines[^1].At + TimeSpan.FromSeconds(1))) : said;
+            if (said.Whole) return said;
+            if (Passed(said.Lines) is { } all && said.Lines.Count > 0) return (false, SubtitleLines.Until(all, said.Lines[^1].At + TimeSpan.FromSeconds(1)));
+            // Nobody waits long for that. The next question has it.
+            var quiet = Unshown();
+            return await Task.WhenAny(quiet, Task.Delay(2500)) == quiet && await quiet is { Count: > 0 } whole && await FilmNow() is { } film ? (true, SubtitleLines.Until(Moved(whole, said.Lines), TimeSpan.FromMilliseconds(film.Player.At))) : said;
         }
         catch (Exception e) when (e is InvalidOperationException or JsonException or System.Runtime.InteropServices.COMException or ObjectDisposedException) { return (false, []); }
     }
@@ -1728,7 +1732,8 @@ public sealed partial class WebHost : Grid
 
     /// <summary>What is said in all of the film in front, also later. Services that don't tell only know what was on the screen.</summary>
     internal async Task<(bool Whole, List<SubtitleLine> Lines)> AllSaid() =>
-        await AskLater("(async () => ({ whole: true, lines: await window.__vibecastTv?.script?.() ?? window.__vibecastScript?.() }))()", 10) is { } o && LinesOf(o) is { Whole: true, Lines.Count: > 0 } all ? all : await Seen();
+        await AskLater("(async () => ({ whole: true, lines: await window.__vibecastTv?.script?.() ?? await window.__vibecastScript?.() }))()", 10) is { } o && LinesOf(o) is { Whole: true, Lines.Count: > 0 } all ? all : await Seen() is var seen && seen.Whole ? seen
+            : await Unshown() is { Count: > 0 } quiet ? (true, Moved(quiet, seen.Lines)) : seen;
 
     private async Task<(bool Whole, List<SubtitleLine> Lines)> Seen()
     {
@@ -1756,23 +1761,139 @@ public sealed partial class WebHost : Grid
     {
         if (!Passes.Contains(app.Id)) return;
         var all = _passing[app.Id] = new();
+        var lists = _listed[app.Id] = [];
         core.WebResourceResponseReceived += async (_, e) =>
         {
             try
             {
-                if (e.Request.Method != "GET" || e.Response is not { StatusCode: 200 or 206, Headers: var headers }) return;
+                if (e.Response is not { StatusCode: 200 or 206, Headers: var headers }) return;
                 string? Header(string name) => headers.Contains(name) ? headers.GetHeader(name) : null;
                 var url = e.Request.Uri;
-                if (!PassingSubtitles.Perhaps(url, Header("Content-Type"), long.TryParse(Header("Content-Length"), out var size) ? size : -1)) return;
+                var (list, came) = (SubtitleLists.Perhaps(app.Id, url), DateTime.UtcNow);
+                if (!list && (e.Request.Method != "GET" || !PassingSubtitles.Perhaps(url, Header("Content-Type"), long.TryParse(Header("Content-Length"), out var size) ? size : -1))) return;
                 using var body = await e.Response.GetContentAsync(); // What the browser has already. It loads nothing.
                 if (body is null) return;
                 using var into = new MemoryStream();
                 await body.CopyToAsync(into);
                 var bytes = into.ToArray();
+                if (list)
+                {
+                    if (bytes.Length < 8_000_000 && await Task.Run(() => SubtitleLists.Read(app.Id, url, bytes)) is { Count: > 0 } has)
+                    {
+                        lists.Add((came, has));
+                        if (lists.Count > 8) lists.RemoveAt(0);
+                    }
+                    return;
+                }
                 if (await Task.Run(() => all.Add(url, bytes)) is > 0 and var lines) WebLog.Say(app.Name, $"subtitles came by, {lines} lines");
             }
             catch (Exception x) when (x is InvalidOperationException or IOException or ArgumentException or System.Runtime.InteropServices.COMException or ObjectDisposedException) { }
         };
+    }
+
+    // ---- Subtitles that aren't on ----
+
+    /// <summary>What the players were told about their films, which names the subtitles too, and when that was.</summary>
+    private readonly Dictionary<string, List<(DateTime Came, IReadOnlyList<SubtitleSource> All)>> _listed = [];
+    private (string Film, Task<List<SubtitleLine>?> Lines)? _unshown;
+    private readonly Queue<DateTime> _unshownAsked = [];
+
+    /// <summary>
+    /// All that is said in the film in front, from the subtitles that its service has for it, without showing them. They are asked for once for each
+    /// film, and only when somebody wants something that needs them. Empty when they can't be had.
+    /// </summary>
+    private async Task<List<SubtitleLine>> Unshown()
+    {
+        // During an ad the length is that of nothing.
+        if (App is not { } app || !Passes.Contains(app.Id) || await FilmNow() is not { Ended: false, Length: > 0, Player.Busy: false } film) return _unshown is { Lines.IsCompletedSuccessfully: true, Lines.Result: { } had } last && App is { } on && last.Film.StartsWith(on.Id + ":", StringComparison.Ordinal) && await FilmNow() is { } same && last.Film == Name(same) ? had : [];
+        var name = Name(film);
+        if (_unshown?.Film != name)
+        {
+            // Never many, whatever goes wrong.
+            while (_unshownAsked.TryPeek(out var first) && DateTime.UtcNow - first > TimeSpan.FromMinutes(15)) _unshownAsked.Dequeue();
+            if (_unshownAsked.Count >= 6) return [];
+            _unshown = (name, Ask(app, film));
+        }
+        var lines = await _unshown.Value.Lines;
+        // Null when there was nothing to ask for yet.
+        if (lines is null && _unshown?.Film == name) _unshown = null;
+        return lines ?? [];
+
+        static string Name(Film f) => $"{f.App}:{f.Key}/{f.Title}/{f.Detail}";
+
+        async Task<List<SubtitleLine>?> Ask(WebApp app, Film film)
+        {
+            var length = TimeSpan.FromMilliseconds(film.Length);
+            string[] languages = [CultureInfo.CurrentUICulture.Name, "en"];
+            if (app.Id == "netflix")
+            {
+                // Its player names the file of a language only once that is chosen, so that it is for a moment, out of sight.
+                if (_passing.GetValueOrDefault(app.Id) is not { } passing) return null;
+                var turn = passing.Turn;
+                if (await AskLater("window.__vibecastQuiet?.() ?? null", 15) is not { ValueKind: JsonValueKind.Object } o) return null;
+                _unshownAsked.Enqueue(DateTime.UtcNow);
+                var named = o.TryGetProperty("url", out var u) && u.ValueKind == JsonValueKind.String ? u.GetString() : null;
+                return Done(named is not null && await Get([named]) is { } file ? SubtitleLists.Join(file) : passing.Since(turn), "");
+            }
+            var since = await AskLater("window.__vibecastSubtitles?.since?.() ?? null", 5) is { ValueKind: JsonValueKind.Number } n ? DateTime.UnixEpoch.AddMilliseconds(n.GetDouble()) : DateTime.UtcNow;
+            // The player hears of the next episode while this one plays. The newest from before this one began is its own.
+            var lists = _listed.GetValueOrDefault(app.Id)?.ToList() ?? [];
+            var likely = lists.Where(l => l.Came <= since.AddSeconds(10)).Reverse().Concat(lists.Where(l => l.Came > since.AddSeconds(10))).Take(2).ToList();
+            if (likely.Count == 0) return null;
+            _unshownAsked.Enqueue(DateTime.UtcNow);
+            foreach (var (_, all) in likely)
+            {
+                if (SubtitleLists.Choose(all, languages) is not { } track) continue;
+                var files = track.Files;
+                if (track.Listed)
+                {
+                    if (await Get(files) is not [var list]) continue;
+                    (files, var lasts) = SubtitleLists.Pieces(track.Files[0], System.Text.Encoding.UTF8.GetString(list));
+                    if (lasts < length * 0.8 || lasts > length * 1.2 + TimeSpan.FromMinutes(1)) continue; // A trailer, or another film.
+                }
+                if (files.Count is 0 or > SubtitleLists.MostFiles) { WebLog.Say(app.Name, $"subtitles are off, and come in {files.Count} files"); continue; }
+                if (await Get(files) is { } bodies && Done(await Task.Run(() => SubtitleLists.Join(bodies)), track.Language) is { Count: > 0 } lines) return lines;
+            }
+            return Done([], "");
+
+            List<SubtitleLine> Done(List<SubtitleLine> lines, string language)
+            {
+                var fits = SubtitleLists.Fits(lines, length);
+                WebLog.Say(app.Name, $"subtitles were read without showing them: {lines.Count} lines{(language.Length > 0 ? $", {language}" : "")}{(fits || lines.Count == 0 ? "" : ", not of this film")}");
+                return fits ? lines : [];
+            }
+        }
+
+        // As its player would, from the page itself, one after the other.
+        async Task<IReadOnlyList<byte[]>?> Get(IReadOnlyList<string> files)
+        {
+            var got = await AskLater($$"""
+                (async () => {
+                  const all = [];
+                  for (const url of {{JsonSerializer.Serialize(files)}}) {
+                    const r = await fetch(url, { credentials: 'omit' });
+                    if (!r.ok) return null;
+                    const b = new Uint8Array(await r.arrayBuffer());
+                    if (b.length > 4e6) return null;
+                    let s = '';
+                    for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000));
+                    all.push(btoa(s));
+                  }
+                  return all;
+                })()
+                """, 40);
+            try { return got is { ValueKind: JsonValueKind.Array } all ? [.. all.EnumerateArray().Select(f => f.GetBytesFromBase64())] : null; }
+            catch (Exception e) when (e is FormatException or InvalidOperationException) { return null; }
+        }
+    }
+
+    /// <summary>The file may count from elsewhere. Lines that were on the screen tell from where.</summary>
+    private static List<SubtitleLine> Moved(List<SubtitleLine> all, List<SubtitleLine> seen)
+    {
+        if (seen.Count == 0) return all;
+        var one = new PassingSubtitles();
+        one.Add("https://own/", all);
+        return one.Fit(seen) ?? all;
     }
 
     /// <param name="corner">Where the film may go when it is left, in parts of the window.</param>

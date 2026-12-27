@@ -487,10 +487,25 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
   // ---- Subtitles drawn here ----
 
   const captions = vibecastCaptions({ film: () => held ? null : film(), clock: v => partsNow().some(p => !p.track && v.currentTime >= p.start && v.currentTime < p.end) ? -1 : timeOf(v) });
-  // For questions about the episode. Null while it has no subtitles of its own on.
-  window.__vibecastSaid = () => { const v = film(), at = v && !held ? timeOf(v) : -1, lines = at >= 0 ? captions.until(at) : []; return lines.length ? lines : null; };
+  // For questions about the episode, also while its subtitles are off. Those of the words are ready since it began. Null while there are none.
+  let quiet = { of: null, lines: [] };
+  async function readQuietly() {
+    const a = played, has = kindsOf(a), wanted = has.words || has.signs;
+    if (quiet.of !== a) quiet = { of: a, lines: [], wait: wanted ? captions.read(wanted).catch(e => { console.warn('VibeCast', e); return []; }) : [] };
+    const mine = quiet;
+    mine.lines = await mine.wait || [];
+    return mine.lines;
+  }
+  const words = () => kindNow() === 'words' && ownSubtitles(played);
+  window.__vibecastSaid = () => {
+    const v = film(), at = v && !held ? timeOf(v) : -1;
+    if (at < 0) return null;
+    if (!words()) readQuietly();
+    const lines = words() ? captions.until(at) : quiet.of === played ? quiet.lines.filter(l => l[0] <= at) : [];
+    return lines.length ? lines : null;
+  };
   // All of the episode, to find a scene in it.
-  window.__vibecastScript = () => film() && !held ? captions.all() : [];
+  window.__vibecastScript = async () => !film() || held ? [] : words() ? captions.all() : readQuietly();
   /** What this film has, in the language of the profile: { words, signs }, each a list of files, or null. */
   function kindsOf(a) {
     const { signs, words } = filesOf(a), own = subtitles && !/^(none|on)$/.test(subtitles) ? subtitles : prefs.language || navigator.language || 'en-US';

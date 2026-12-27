@@ -2001,6 +2001,16 @@ public class CrunchyrollLineTests(HeadlessEdge edge) : CrunchyrollScreenTestsSha
         Assert.Equal((1400 - intro).ToString(), await page.Evaluate("Math.round(__vibecastTv.now().length / 1000)"));
         // The log says how it went, without what is watched.
         await page.Wait("/subtitles: words, heard ja-JP, 1400 lines 0-1400; film \\d+.*episode 9/.test(localStorage.told)");
+        // What the assistant reads is by the time of the episode too, and it is there also while the subtitles are off.
+        const string read = "window.has = '', Promise.resolve(__vibecastScript()).then(all => { const now = __vibecastTv.now().at / 1000, said = __vibecastSaid()?.at(-1)[0]; window.has = `${all.length} ${all[5]} ${said <= now && said > now - 2}`; }), 0";
+        await page.Evaluate(read);
+        await page.Wait("window.has === '1400 5,E23EN 5 true'");
+        await NetflixScreenTestsShared.Choose(page, "Subtitles on");
+        await page.Wait("!document.querySelector('.vibecast-caption')?.textContent");
+        await page.Evaluate(read);
+        await page.Wait("window.has.startsWith('1400 5,E23EN 5')");
+        await page.Evaluate(read);
+        await page.Wait("window.has === '1400 5,E23EN 5 true'");
         Assert.Empty(page.Errors);
     }
 }

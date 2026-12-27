@@ -346,7 +346,10 @@ function vibecastCaptions({ film, clock = v => v.currentTime }) {
     }
     return known.get(url);
   };
+  const wordsOf = cues => cues.filter(c => !/\\p[1-9]/.test(c.text)).sort((a, b) => a.from - b.from).map(c => [c.from, c.text.replace(/\{[^}]*\}/g, '').replace(/\\[Nnh]/g, ' ')]);
   return {
+    /** All that is said in these files, without showing them, as [seconds, words]. */
+    async read(wanted) { return wordsOf((await Promise.all(wanted.map(read))).flatMap(f => f.cues)); },
     /** Gets files ready without showing them. */
     prepare(wanted) { for (const w of wanted) read(w).catch(() => {}); },
     /** Shows these files, [{ url, format }], from now on, in place of the ones before. None of them clears the picture. */
@@ -366,8 +369,7 @@ function vibecastCaptions({ film, clock = v => v.currentTime }) {
     /** For the log: how many lines there are, from when to when in seconds, and how late the latest came since this was last asked. */
     timing() { const worst = late; late = 0; return { files: files.map(f => `${f.cues.length} lines ${Math.round(f.cues.reduce((m, c) => Math.min(m, c.from), Infinity))}-${Math.round(f.cues.reduce((m, c) => Math.max(m, c.to), 0))}`), late: worst }; },
     /** What was said until this moment, as [seconds, words], without what is drawn or only fades in. */
-    until: at => files.flatMap(f => f.cues).filter(c => c.from <= at && !/\\p[1-9]/.test(c.text)).sort((a, b) => a.from - b.from)
-      .map(c => [c.from, c.text.replace(/\{[^}]*\}/g, '').replace(/\\[Nnh]/g, ' ')]),
+    until: at => wordsOf(files.flatMap(f => f.cues).filter(c => c.from <= at)),
     /** The same for all of it. */
     all() { return this.until(Infinity); },
     describe: () => ({ files: files.map(f => f.cues.length), at: shownAt, lines: [...on.values()].filter(Boolean).map(d => d.line.textContent), lifted }),

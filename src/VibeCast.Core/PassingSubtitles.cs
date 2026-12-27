@@ -35,9 +35,11 @@ public sealed partial class PassingSubtitles
     }
 
     /// <summary>Takes in what came from there. Says how many new lines that were, and 0 for anything that is no subtitle.</summary>
-    public int Add(string url, byte[] body)
+    public int Add(string url, byte[] body) => Add(url, Read(body));
+
+    /// <summary>The same for lines that were read already.</summary>
+    public int Add(string url, IReadOnlyList<SubtitleLine> lines)
     {
-        var lines = Read(body);
         if (lines.Count == 0) return 0;
         // The pieces of one track differ by their numbers only.
         var key = Uri.TryCreate(url, UriKind.Absolute, out var at) ? at.Host + (at.AbsolutePath.Length > 1 ? Digits().Replace(at.AbsolutePath, "#") : at.Query) : url;
@@ -82,6 +84,12 @@ public sealed partial class PassingSubtitles
             return [.. found.Track.Lines.Select(l => new SubtitleLine(l.Line.At + found.By, l.Line.Text)).Where(l => l.At >= TimeSpan.Zero).OrderBy(l => l.At)];
         }
     }
+
+    /// <summary>How much came by until now, for <see cref="Since"/>.</summary>
+    public long Turn { get { lock (_lock) return _turn; } }
+
+    /// <summary>The track that something came for since then, when it is only one. By its own clock.</summary>
+    public List<SubtitleLine> Since(long turn) { lock (_lock) return _tracks.Values.Where(t => t.Used > turn).ToList() is [var one] ? [.. one.Lines.Select(l => l.Line).OrderBy(l => l.At)] : []; }
 
     public void Clear() { lock (_lock) _tracks.Clear(); }
 

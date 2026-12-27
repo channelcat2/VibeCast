@@ -133,6 +133,13 @@ internal sealed record Journey(string Name, params string[] Steps)
             "popup:Game|🍺|Somebody says a name|Take a sip.", "wait:900", "shot:game1.png", "wait:900", "shot:game2.png", "popup:Difference|📖|The letter|He reads it alone in the kitchen.|His uncle tears it up before he can read it.|In the film|In the series", "wait:1200", "shot:difference.png",
             "popup:Rules|🎲|Drinking game|🧙 Somebody casts a spell: one sip/🦉 An owl: two sips/🏆 Points for a house: cheers", "wait:1200", "shot:rules.png", "popup:Moment|🎉||", "wait:1000", "shot:moment.png",
             "put:5", "popups:200,2", "expect:popups~open=True Game .*Popup 2", "popups", "Back", Home, "expect:popups~at=away .*open=False", "quit"),
+        // What the assistant reads before it writes popups: all that is said, while the subtitles of the services are off. Each file is asked for once, and Netflix's own choice stays.
+        new("subtitles off", [Begin, .. new[] { ("netflix", "https://www.netflix.com/watch/81000001"), ("hulu", "https://www.hulu.com/watch/one"), ("prime", "https://www.primevideo.com/detail/ONE"), ("max", "https://play.hbomax.com/video/watch/one"), ("disney", "https://www.disneyplus.com/play/one") }
+            .SelectMany(a => new[] { $"choose:{a.Item1}", $"expect:where~app={a.Item1}", "expect:js:document.readyState === 'complete' && !!window.__vibecastTv~js true", $"js:location.href = '{a.Item2}'", $"expect:script~whole=True 36 lines, 2s “Line 2” to 3502s “Line 3502”, until now 1 whole", "script",
+                $"expect:js:performance.getEntriesByType('resource').filter(e => /subs/.test(e.name)).length~js {(a.Item1 is "max" or "disney" ? 2 : 1)}\\b", "js:window.chosen?.join()", "home", Home }), "quit"])
+        {
+            Check = t => { if (!t.Said.Contains("off,en,off")) throw new InvalidOperationException("Netflix's subtitles were not chosen for a moment and put back."); }, Allowed = ["Netflix answered 404"],
+        },
         // Tallies, places and effects of popups. Those of others in a party come the same way.
         new("fanfare", Begin, "Down", "expect:where~area=Rows", "Select", "playing", "expect:state~state=Playing", "tally:Sips,🍺,3", "tally:Spells,🪄,12", "expect:popups~counts=Sips=3, Spells=12", "wait:600", "tally:Sips,🍺,4", "wait:150", "shot:tally.png",
             "popup:Fact|🦉|Look there|This owl was in three films.||||0.8|0.4", "effect:circle,0.8,0.4", "wait:900", "shot:place.png", "popup:Game|🍺|Take a sip|Somebody says a name.||||0.2|0.5", "effect:confetti", "wait:900", "shot:confetti.png", "Escape", "expect:popups~counts=none", "Escape", "expect:popups~counts=Sips=4",

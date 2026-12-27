@@ -393,6 +393,50 @@ if (window === window.top && location.hostname === 'www.netflix.com' && !window.
   }
   const subtitles = choice('Subtitles', 'getTimedTextTrackList', 'getTimedTextTrack', 'setTimedTextTrack', 'There are no subtitles here.');
   const sound = choice('Audio', 'getAudioTrackList', 'getAudioTrack', 'setAudioTrack', 'There is only one audio track.');
+  /** The files of subtitles that the player knows of, by the ids of their tracks. Where they are changes, what they look like doesn't. */
+  function textFiles() {
+    const files = new Map(), seen = new WeakSet();
+    try {
+      const app = window.netflix.appContext.state.playerApp, id = app.getAPI().videoPlayer.getAllPlayerSessionIds().filter(i => i.startsWith('watch')).at(-1);
+      const next = [[app.getState?.()?.videoPlayer?.cadmiumPlayerRepository?.playersById?.[id], 0]];
+      while (next.length && next.length < 200000) {
+        const [o, deep] = next.pop();
+        if (!o || typeof o !== 'object' || deep > 20 || seen.has(o) || o instanceof ArrayBuffer || ArrayBuffer.isView(o) || o instanceof Node) continue;
+        seen.add(o);
+        try { if (o.type === 'timedtext' && typeof o.trackId === 'string' && typeof o.urls?.[0]?.url === 'string' && !files.has(o.trackId)) files.set(o.trackId, o.urls[0].url); } catch { /* Not to be asked. */ }
+        for (const key of Object.keys(o)) { let v; try { v = o[key]; } catch { continue; } if (v && typeof v === 'object') next.push([v, deep + 1]); }
+      }
+    } catch (x) { console.warn('VibeCast', x); }
+    return files;
+  }
+  /**
+   * For the assistant: where all subtitles of this film are, also while they are off: { url }. The player only learns that for a language that is
+   * chosen. So one is, for a moment and out of sight, and then what was chosen before. Null when there is no player or nothing to choose.
+   */
+  window.__vibecastQuiet = async () => {
+    const p = player(), before = p?.getTimedTextTrack?.(), wait = ms => new Promise(r => setTimeout(r, ms));
+    const all = (p?.getTimedTextTrackList?.() || []).filter(t => t.bcp47 && !t.isNoneTrack && !t.isForcedNarrative && !t.isImageBased);
+    if (!all.length || !before) return null;
+    const short = l => (l || '').split('-')[0].toLowerCase(), heard = p.getAudioTrack?.()?.bcp47;
+    // What is heard is what counts, with its sounds. Then the language of the person.
+    const said = [heard, navigator.language, 'en'].map(l => all.filter(t => short(t.bcp47) === short(l)).sort((a, b) => /CLOSED|ASSISTIVE/.test(b.rawTrackType) - /CLOSED|ASSISTIVE/.test(a.rawTrackType))[0]).find(Boolean) || all[0];
+    const wanted = all.find(t => t.trackId === before.trackId) || said;
+    let url = textFiles().get(wanted.trackId);
+    if (url || wanted.trackId === before.trackId) return { url };
+    const hide = new CSSStyleSheet();
+    hide.replaceSync('.player-timedtext, .image-based-timed-text { opacity: 0 !important }');
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, hide];
+    try {
+      await p.setTimedTextTrack(wanted);
+      for (let i = 0; i < 40 && !url && p === player(); i++) { await wait(150); url = textFiles().get(wanted.trackId); }
+    } finally {
+      // Unless somebody chose another one meanwhile.
+      if (p.getTimedTextTrack?.()?.trackId === wanted.trackId) await p.setTimedTextTrack(before);
+      await wait(300);
+      document.adoptedStyleSheets = document.adoptedStyleSheets.filter(s => s !== hide);
+    }
+    return { url };
+  };
   async function about({ openPanel }) {
     openPanel('About', 'Loading…');
     try {
