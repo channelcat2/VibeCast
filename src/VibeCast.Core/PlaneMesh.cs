@@ -34,6 +34,8 @@ public sealed class PlaneMesh
         /// <summary>The back corner of the right wing, where some have their white lamp.</summary>
         private Vector3 _tipBack;
         private double _finFrom, _finY;
+        /// <summary>How high the middle of the engine is that goes through the fin.</summary>
+        private double TailEngine => _hull.Top(a.Length * 0.5) + a.EngineWide * 0.59;
         private Vector3 _tail;
 
         private int Many(int n, int least = 3) => Math.Max(least, (int)Math.Round(n * fine));
@@ -289,6 +291,8 @@ public sealed class PlaneMesh
             }
             if (a.Strakes.Length == 4) foreach (var side in new[] { 1, -1 }) One(a.Strakes, -0.7, side, 0.05);
             if (a.Keel.Length == 4) One(a.Keel, -Math.PI / 2, 1, 0);
+            if (a.Canard is [var at, var wide, var deep, var high]) foreach (var side in new[] { 1, -1 })
+                Wing([.. new[] { 0, 0.5, 0.97, 1 }.Select(v => new Cut(at + 0.12 * v, high - 0.03 * v, wide / 2 * v, deep * (1 - 0.30 * v) * (v == 1 ? 0.86 : 1), 0, 0.12, v))], side, Stuff.Plain, 0);
         }
 
         // ---- Round things ----
@@ -381,9 +385,10 @@ public sealed class PlaneMesh
             }
         }
 
-        private void Propeller(Vector3 at, double wide, int blades, double hub)
+        private void Propeller(Vector3 at, double wide, int blades, double hub, bool push = false)
         {
-            Turned(at + Vector3.UnitX * (float)(hub * 1.7), -Vector3.UnitX, [(0, 0), (hub * 0.08, hub * 0.22), (hub * 0.5, hub * 0.62), (hub * 1.1, hub * 0.90), (hub * 1.75, hub)], Stuff.Metal, 28);
+            var ahead = push ? -Vector3.UnitX : Vector3.UnitX;
+            Turned(at + ahead * (float)(hub * 1.7), -ahead, [(0, 0), (hub * 0.08, hub * 0.22), (hub * 0.5, hub * 0.62), (hub * 1.1, hub * 0.90), (hub * 1.75, hub)], Stuff.Metal, 28);
             _blurs.Add((at, (float)wide / 2, blades, false));
         }
 
@@ -418,10 +423,11 @@ public sealed class PlaneMesh
                             var (rows, around) = (Many(28, 10), Many(32, 12));
                             Sheet(rows, around + 1, (i, j) =>
                             {
-                                var u = i / (double)(rows - 1); var f = u < 0.40 ? 0.50 + 0.50 * Math.Pow(Math.Sin(Math.PI / 2 * u / 0.40), 0.75) : 1 - 0.93 * Math.Pow((u - 0.40) / 0.60, 2.0);
+                                var u = i / (double)(rows - 1); if (a.Push) u = 1 - u; var f = u < 0.40 ? 0.50 + 0.50 * Math.Pow(Math.Sin(Math.PI / 2 * u / 0.40), 0.75) : 1 - 0.93 * Math.Pow((u - 0.40) / 0.60, 2.0);
                                 var (sn, cs) = Math.SinCos(j * Math.Tau / around); var chin = cs < 0 ? 1 + 0.45 * Math.Exp(-Math.Pow((u - 0.10) / 0.14, 2)) : 1;
-                                return V(from + l * u, y + below + r * 1.12 * f * cs * chin + (a.WingY > 0.5 ? r * 0.55 * u * u : 0), side * (z + r * 0.90 * f * sn));
+                                return V(from + l * (a.Push ? 1 - u : u), y + below + r * 1.12 * f * cs * chin + (a.WingY > 0.5 ? r * 0.55 * u * u : 0), side * (z + r * 0.90 * f * sn));
                             }, (i, j) => (new(i / (float)(rows - 1), j / (float)around), 0.9f), Stuff.Nacelle, (i, j, p) => new(0, p.Y - (float)(y + below), p.Z - side * (float)z), true);
+                            if (a.Push) { Propeller(V(from + l + 0.05, y + below, side * z), a.PropWide, a.Blades, hub, true); continue; }
                             Turned(V(from + 0.02, y + below - r * 0.60, side * z), -Vector3.UnitX, [(0, r * 0.26), (0.10, r * 0.22), (0.3, 0)], Stuff.Dark, 20);
                             Propeller(V(from - 0.05, y + below, side * z), a.PropWide, a.Blades, hub);
                             Rod(V(from + l * 0.32, y + below - r * 0.4, side * (z + r * 0.75)), V(from + l * 0.44, y + below - r * 0.55, side * (z + r * 1.02)), (float)r * 0.17f, (float)r * 0.17f, Stuff.Hot);
@@ -459,11 +465,10 @@ public sealed class PlaneMesh
                     }, (i, j) => (new(i / (float)(rows - 1), j / (float)around), 0), Stuff.Plain, (_, _, p) => new(0, p.Y - (float)y, p.Z), true);
                     Turned(V(from, y, 0), -Vector3.UnitX, [(0, r * 0.90), (-0.02 * r, r * 0.87), (0.02 * r, r * 0.82), (0.5, r * 0.74), (0.9, 0)], Stuff.Inlet, 40, 0, null, true);
                 }
-                else if (a.Form == PlaneForm.Wide)
+                else if (a.FinEngine)
                 {
                     // The one that goes through the fin.
-                    var r = a.EngineWide / 2; var from = _finFrom - a.EngineLong * 0.10; var y = _finY + r * 1.0;
-                    Engine(V(from, y, 0), a.EngineWide * 0.98, a.FinRoot * 1.28, 1, false, default, 0);
+                    Engine(V(_finFrom - 0.4, TailEngine, 0), a.EngineWide, a.FinRoot * 1.75, 1, false, default, 0);
                 }
                 else
                 {
@@ -617,14 +622,15 @@ public sealed class PlaneMesh
             void Wheel(double s, double y, double z, double r)
             {
                 Turned(V(s, y, z - r * 0.32), Vector3.UnitZ, [(0, r * 0.5), (0.02 * r, r * 0.86), (0.22 * r, r), (0.42 * r, r), (0.62 * r, r * 0.86), (0.64 * r, r * 0.5)], Stuff.Tyre, 28);
-                Pod(V(s - r * 1.75, y + r * 0.34, z), (float)(r * 4.6), (float)(r * 0.62), (float)(r * 0.86), Stuff.Plain);
+                if (!a.Bare) Pod(V(s - r * 1.75, y + r * 0.34, z), (float)(r * 4.6), (float)(r * 0.62), (float)(r * 0.86), Stuff.Plain);
             }
             var r1 = a.High * 0.155; var low = -a.High / 2 - a.High * 0.42;
             foreach (var side in new[] { 1, -1 })
             {
-                var s = a.WingAt + a.Root * (a.WingY > 0 ? 0.78 : 0.52); var z = side * a.Wide * (a.WingY > 0 ? 1.12 : 1.30);
+                var s = a.WingAt + a.Root * (a.TailWheel ? 0.02 : a.WingY > 0 ? 0.78 : 0.52); var z = side * a.Wide * (a.WingY > 0 ? 1.12 : 1.30);
                 Wheel(s, low, z, r1); Rod(V(s, a.WingY > 0 ? -a.High * 0.44 : a.WingY * a.High / 2, side * a.Wide * (a.WingY > 0 ? 0.42 : 1.30)), V(s, low + r1 * 0.3, z), 0.022f, 0.06f, Stuff.Plain);
             }
+            if (a.TailWheel) { var back = a.Length * 0.965; var y = _hull.Bottom(back) - r1 * 0.9; Turned(V(back + 0.12, y, -r1 * 0.12), Vector3.UnitZ, [(0, r1 * 0.2), (0, r1 * 0.42), (r1 * 0.24, r1 * 0.42), (r1 * 0.24, r1 * 0.2)], Stuff.Tyre, 20); Rod(V(back - 0.1, _hull.Bottom(back - 0.1) + 0.03, 0), V(back + 0.12, y, 0), 0.02f, 0.03f, Stuff.Metal); return; }
             var nose = a.Length * 0.115; Wheel(nose, low, 0, r1 * 0.9); Rod(V(nose, -a.High * 0.35, 0), V(nose, low + r1 * 0.4, 0), 0.035f, 0.045f, Stuff.Plain);
         }
 
@@ -707,8 +713,9 @@ public sealed class PlaneMesh
             for (var i = 0; i < panes.Length && i < 6; i++)
             {
                 var p = panes[i]; var k = p.Around ? Math.PI / 180 : 1;
-                n[16 + i * 2] = F(p.A0 * k, p.Y0, p.A1 * k, p.Y1); n[17 + i * 2] = F(p.A2 * k, p.Y2, p.A3 * k, p.Y3); n[28 + i] = F(p.Around ? 1 : 0, 0, p.Step, p.More);
+                n[16 + i * 2] = F(p.A0 * k, p.Y0, p.A1 * k, p.Y1); n[17 + i * 2] = F(p.A2 * k, p.Y2, p.A3 * k, p.Y3); n[28 + i] = F(p.Around ? 1 : p.Oval ? 0.25 : 0, 0, p.Step, p.More);
             }
+            n[29].Y = a.FinEngine ? (float)TailEngine : 0;
             // The longest a name may be: up to the propellers, when those are beside the windows.
             n[28].Y = (float)(a.Nacelle == "" ? a.Length * 0.47 : Math.Max(2.4, a.WingAt + double.Parse(a.Nacelle.Split(' ')[0], System.Globalization.CultureInfo.InvariantCulture) - Math.Abs(a.Doors.FirstOrDefault()) - 1.6));
             return n;

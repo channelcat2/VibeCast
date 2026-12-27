@@ -46,6 +46,8 @@ internal sealed record Livery(string Codes, string Title, uint Tail, Sign Sign =
     public bool Under { get; init; }
     /// <summary>Its engines are painted like its hull, with the colour of the belly below and a line over it.</summary>
     public bool TwoTone { get; init; }
+    /// <summary>On those with an engine in the fin its name is on that engine, which has the colour of the fin, and not on the fin.</summary>
+    public bool TailEngine { get; init; }
 }
 
 /// <summary>The name on the hull: how far it begins behind the first door, how high its middle is over that of the hull, or with 10 more over that of the windows, how high its capitals are, and how long it is.</summary>
@@ -180,7 +182,7 @@ internal static class Liveries
         new("ANZ", "AIR NEW ZEALAND", 0x111315, Sign.Feather, 0xF7F7F7, 0xF7F7F7) { Hull = Hull.Sweep, At = -0.38f, Ink = 0x111315, Engine = 0xF7F8F9, Tip = 0x111315 },
 
         // ---- Freight ----
-        new("FDX", "FedEx", 0x4D148C, Sign.Lines, 0xFF6200, 0xF4F6F8, 0.02f) { Ink = 0x4D148C, Engine = 0xF7F8F9, Tip = 0x4D148C, Big = true, Freight = true, Place = new(0.85f, 0.10f, 1.0f, 3.4f), Ink2 = 0xFF6200, Split = 0.595f },
+        new("FDX", "FedEx", 0x4D148C, Sign.Lines, 0xFF6200, 0xF4F6F8, 0.02f) { Ink = 0x4D148C, Engine = 0xF7F8F9, Tip = 0x4D148C, Big = true, Freight = true, Place = new(0.85f, 0.10f, 1.0f, 3.4f), Ink2 = 0xFF6200, Split = 0.595f, TailEngine = true },
         new("UPS", "Worldwide Services", 0x3B1D10, Sign.Disc, 0xFFB500, 0xFFB500, 0.20f) { Tail2 = 0xFFB500, Ink = 0x3B1D10, Engine = 0xF7F8F9, Big = true, Freight = true, Place = new(0.90f, 0.35f, 0.35f, 3.9f) },
         new("BCS,DHK,DHX", "DHL", 0xFFCC00, Sign.Bands, 0xD40511, 0xFFCC00, 1.7f) { Body = 0xFFCC00, Belly = 0xFFCC00, Ink = 0xD40511, Engine = 0xFFCC00, Tip = 0xD40511, Big = true, Freight = true, Font = "bi" },
         new("CLX", "cargolux", 0xF7F8F9, Sign.Peak, 0xD5152E, 0x4BA3DB) { Tail2 = 0xD5152E, Ink = 0x23262B, Engine = 0xF7F8F9, Big = true, Freight = true, Place = new(0.5f, 0.15f, 0.75f, 4.3f) },
@@ -355,7 +357,7 @@ internal static class Liveries
             numbers[at + 3] = With(l.Tail2, l.K);
             numbers[at + 4] = With(l.Tail3, l.At);
             numbers[at + 5] = With(l.Engine ?? l.Body, aspect);
-            numbers[at + 6] = With(l.Tip ?? l.Tail, (l.Under ? 1 : 0) + (l.TwoTone ? 2 : 0));
+            numbers[at + 6] = With(l.Tip ?? l.Tail, (l.Under ? 1 : 0) + (l.TwoTone ? 2 : 0) + (l.TailEngine ? 4 : 0));
             numbers[at + 7] = With(l.Ink ?? l.Tail, aspect > 0 ? i : -1);
             numbers[at + 8] = aspect > 0 ? Where(l) : default;
             numbers[at + 9] = With(l.Ink2 ?? l.Ink ?? l.Tail, l.Split);

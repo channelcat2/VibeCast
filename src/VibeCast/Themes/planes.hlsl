@@ -903,6 +903,7 @@ float2 lookout(float3 p, float s, float px)
         float step1 = F[28 + i].z, s1 = step1 > 0 ? s - step1 * clamp(round((s - (a.x + a.z) * 0.5) / step1), 0, F[28 + i].w) : s; // A row of the same ones.
         float2 q = float2(round1 ? turned * wide : s1, p.y), m = float2(round1 ? wide : 1, 1);
         float soft1 = small > 0.5 ? 0.05 : 0.07, d = quad(q, a.xy * m, a.zw * m, b.xy * m, b.zw * m) + soft1 * 0.4;
+        if (!round1 && F[28 + i].x > 0.1) { float2 half1 = float2(a.z - a.x, b.y - a.y) * 0.5; d = (length((q - (a.xy + b.xy) * 0.5) / half1) - 1) * min(half1.x, half1.y) + soft1 * 0.4; }
         // Right above the eye all directions are the same, and there the roof begins, unless all of it is glass.
         if (round1 && small > 0.5 && b.y < F[0].z * 1.1) d = max(d, 0.40 - length(float2(p.z, eye - s)));
         if (round1 && a.x < 0 && b.y >= F[0].z * 1.1) d = max(d, s - eye - 0.95);
@@ -1144,16 +1145,18 @@ void finpaint(inout Paint1 k, inout float ink, Bit b, Livery y, float px)
     // ---- The fin ----
     k.rough = 0.20; float M = F[0].x * 0.5, s = M - p.x;
     float line1 = (s - F[6].x - F[7].x * (p.y - F[6].y)) , wide = lerp(F[6].w, F[7].y, saturate(v)), at1 = line1 / wide; // Without what runs forward at its foot.
-    k.c = sign1(y, saturate(at1), v, px / max(F[6].z, 0.5));
+    // With an engine in the fin, what is painted there is above that engine.
+    float over = F[29].y > 0 ? saturate((F[29].y + F[14].z * 0.5 - F[6].y) / F[6].z) : 0, rise = (v - over) / (1 - over);
+    k.c = sign1(y, saturate(at1), max(rise, 0), px / max(F[6].z * (1 - over), 0.5));
     if (y.tail.w > 99)
     {
         // Drawn for a fin that leans back by 40 degrees, in parts of its height. The right side is seen in a mirror.
         // The stripes of American fill each fin from its front to its back, so theirs is as wide as each type's. It was drawn for an A320.
-        float line2 = y.word.w == 2 && at1 > 0 ? at1 * lerp(0.878, 0.309, saturate(v)) : line1 / F[6].z;
-        float2 g = float2(line2 + 0.8391 * v, v), at2 = float2(clamp((g.x + 0.12) / 1.75, 0.004, 0.996) * 0.5 + (p.z > 0 ? 0.5 : 0), (1 - (g.y + 0.12) / 1.22) * 0.7929); at2.y = min(at2.y, 0.788);
+        float line2 = y.word.w == 2 && at1 > 0 ? at1 * lerp(0.878, 0.309, saturate(v)) : line1 / (F[6].z * (1 - over));
+        float2 g = float2(line2 + 0.8391 * rise, max(rise, -0.05)), at2 = float2(clamp((g.x + 0.12) / 1.75, 0.004, 0.996) * 0.5 + (p.z > 0 ? 0.5 : 0), (1 - (g.y + 0.12) / 1.22) * 0.7929); at2.y = min(at2.y, 0.788);
         k.c = 0.88 * (How.w > 0.5 ? Art.SampleBias(Clamp, at2, -0.5).rgb : Tails.SampleBias(Clamp, float3(at2, y.tail.w - 100), -0.5).rgb);
     }
-    if (form == 3) k.c = y.tail.rgb;
+    if (form == 3 || (F[29].y > 0 && y.tip.w > 3.5)) k.c = y.tail.rgb;
     float lum = dot(k.c, 0.333), rud = small ? 0.62 : 0.70;
     ink = max(rule((at1 - rud) * wide, 0.012, px), rule((v - 0.52) * F[6].z, 0.010, px) * step(rud, at1) * (small ? 0 : 1)) * step(0.02, v); ink = max(ink, rule((v - 0.965) * F[6].z, 0.010, px) * 0.7);
     if (!small) { float edge = inside((at1 - 0.045) * wide, px) * step(max(0.10, F[44].w), v); k.c = lerp(k.c, 0.62, edge * 0.9); k.metal = edge * 0.8; }
@@ -1173,12 +1176,20 @@ void enginepaint(inout Paint1 k, inout float ink, Bit b, Livery y, float px)
     int form = (int)(F[5].w + 0.5); bool small = F[5].z > 0.5;
     // ---- An engine ----
     k.c = y.engine.rgb; k.rough = 0.20; float x = b.t.x, reach1 = F[14].w, a = b.t.y; bool props = F[15].z == 2;
-    if (y.tip.w > 1.5) { float low1 = (abs(a - 0.5) - 0.20) * PI * F[14].z; k.c = lerp(lerp(k.c, y.tail2.rgb, inside(low1 - 0.09, px)), y.belly.rgb, inside(low1, px)); }
+    if (fmod(y.tip.w, 4) > 1.5) { float low1 = (abs(a - 0.5) - 0.20) * PI * F[14].z; k.c = lerp(lerp(k.c, y.tail2.rgb, inside(low1 - 0.09, px)), y.belly.rgb, inside(low1, px)); }
     if (form == 9 && F[2].z == 0 && F[2].w > 0 && How.x > 0.5)
     {
         // Business jets have their number here, on the side that faces out.
         float half1 = min(0.26 * reach1, F[14].z * 0.78); float2 g = float2((x - 0.52) * reach1 * (p.z < 0 ? 1 : -1) / half1, (a - (p.z < 0 ? 0.25 : 0.75)) * (p.z < 0 ? 1 : -1) * PI * F[14].z / (half1 * 0.25)) * 0.5 + 0.5;
         if (all(g > 0) && all(g < 1)) { float n = Words.SampleBias(Clamp, float2(g.x * 0.5, 0.78 + g.y * 0.2), -0.5).x; k.c = lerp(k.c, dot(k.c, 0.333) > 0.2 ? float3(0.05, 0.055, 0.07) : 0.8, n); }
+    }
+    if (F[29].y > 0 && y.tip.w > 3.5 && abs(p.z) < F[14].z * 0.7 && p.y > F[29].y - F[14].z)
+    {
+        // The engine in the fin has its colour behind the front edge of it, with the name in white.
+        float s = F[0].x * 0.5 - p.x, part = 0.43, high = F[0].z * y.word.z * part, len = high * y.engine.w, from = F[6].x + 3.6, left1 = p.z < 0 ? 1 : 0;
+        k.c = lerp(k.c, y.tail.rgb, inside(F[6].x + F[7].x * (p.y - F[6].y) - s, px));
+        float2 g = float2(left1 > 0.5 ? (s - from) / len : (from + len - s) / len, 0.5 - (p.y - F[29].y - (y.word.y - 0.10) * F[0].z * part) / high);
+        if (all(g > 0) && all(g < 1)) k.c = lerp(k.c, g.x < y.ink2.w ? 0.86 : y.ink2.rgb, saturate(Names.SampleLevel(Clamp, float2(g.x * y.engine.w * 48 / 1024, (y.ink.w + clamp(g.y, 0.02, 0.98)) / 192), max(0, log2(px / high * 48))) * 1.6 - 0.3));
     }
     if (props) { ink = max(rule((x - 0.34) * reach1, 0.008, px), rule((x - 0.62) * reach1, 0.008, px)); float soot = smoothstep(0.35, 0.9, x) * noise(float2(x * 3, a * 40)); k.c *= 1 - 0.45 * soot; }
     else

@@ -3,7 +3,8 @@ namespace VibeCast.Core;
 /// <summary>A pane of the windows in front, by its four corners.</summary>
 /// <param name="Around">The corners are given by how far one turns from straight ahead to see them, in degrees, as from a point in the middle between the pilots.
 /// Otherwise by how far they are from the nose. The second number is how high, both in metres.</param>
-public readonly record struct Pane(bool Around, double A0, double Y0, double A1, double Y1, double A2, double Y2, double A3, double Y3, double Step = 0, int More = 0);
+/// <param name="Oval">It is round, and as large as those corners say.</param>
+public readonly record struct Pane(bool Around, double A0, double Y0, double A1, double Y1, double A2, double Y2, double A3, double Y3, double Step = 0, int More = 0, bool Oval = false);
 
 /// <summary>The lines of a hull as measured in photos from the side and in drawings, in metres from the middle of the round part.</summary>
 /// <param name="Up">Its upper line at the nose, as pairs of how far from the nose and how high. Then the lower one, and how wide half of it is.</param>
@@ -118,7 +119,7 @@ public sealed class HullShape
         Panes = a.Glass == "" ? Look(a, _h) : [.. Copter.Read(a.Glass).Select(r =>
         {
             var p = r.Of; var x = r.Kind == "T" ? 1 : a.Length;
-            return new Pane(r.Kind == "T", p[0] * x, p[1] * _h, p[2] * x, p[3] * _h, p[4] * x, p[5] * _h, p[6] * x, p[7] * _h, p.Length > 9 ? p[8] * x : 0, p.Length > 9 ? (int)p[9] - 1 : 0);
+            return new Pane(r.Kind == "T", p[0] * x, p[1] * _h, p[2] * x, p[3] * _h, p[4] * x, p[5] * _h, p[6] * x, p[7] * _h, p.Length > 9 ? p[8] * x : 0, p.Length > 9 ? (int)p[9] - 1 : 0, r.Kind == "O");
         })];
     }
 
