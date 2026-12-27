@@ -48,12 +48,12 @@ internal sealed class Sites(string pages) : IAsyncDisposable
         """;
 
     /// <summary>
-    /// The same film at other services, whose players were told where its subtitles are. None of them is on. The next episode is asked about too, and a trailer came before.
+    /// The same film at other services, whose players were told where its subtitles are. None of them is on. The next episode is asked about too, and a trailer came before. At Prime Video that is all there is for a while.
     /// </summary>
     private static readonly Dictionary<string, (string Path, string Tag, string Asks)> Films = new()
     {
         ["hulu"] = ("/watch/", "div", "fetch('https://play.hulu.com/v6/playlist', { method: 'POST', body: '{}' })"),
-        ["prime"] = ("/detail/", "div id=dv-web-player", "fetch('https://atv-ps.primevideo.com/cdp/catalog/GetVodPlaybackResources?titleId=trailer', { method: 'POST', body: '{}' }).then(() => fetch('https://atv-ps.primevideo.com/cdp/catalog/GetVodPlaybackResources?titleId=film', { method: 'POST', body: '{}' }))"),
+        ["prime"] = ("/detail/", "div id=dv-web-player", "fetch('https://atv-ps.primevideo.com/cdp/catalog/GetVodPlaybackResources?titleId=trailer', { method: 'POST', body: '{}' }).then(() => setTimeout(() => fetch('https://atv-ps.primevideo.com/cdp/catalog/GetVodPlaybackResources?titleId=film', { method: 'POST', body: '{}' }), 2500))"),
         ["max"] = ("/video/watch/", "div", "fetch('https://cdn.hbomaxcdn.com/film/all.mpd')"),
         ["disney"] = ("/play/", "disney-web-player", "fetch('https://cdn.dssedge.com/film/all.m3u8')"),
     };

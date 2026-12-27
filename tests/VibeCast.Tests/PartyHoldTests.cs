@@ -181,6 +181,39 @@ public sealed class PartyHoldTests
         Assert.True(a.Runs && b.Runs);
     }
 
+    /// <summary>
+    /// As on 2026-12-27: the host's film stood still for a moment until the other was there, and whoever skipped just then was taken back, or stood still until
+    /// the party had come that far.
+    /// </summary>
+    [Theory]
+    [InlineData(31_000, false)]
+    [InlineData(31_000, true)]
+    [InlineData(10_000, false)]
+    [InlineData(10_000, true)]
+    [InlineData(-30_000, false)]
+    [InlineData(-30_000, true)]
+    public void A_skip_counts_while_the_film_is_held_for_a_moment(double by, bool stays)
+    {
+        for (var later = 0; later <= 800; later += 50)
+        {
+            var (a, b) = (new Pc("a", 3), new Pc("b", 3));
+            var e = new Evening(true, a, b);
+            e.Run(60_000);
+            a.At += 1200;
+            for (var i = 0; i < 40 && !a.Paused; i++) e.Run(50);
+            Assert.True(a.Paused);
+            e.Run(later);
+            if (!a.Paused) break;
+            var to = a.At + by;
+            a.Go(to);
+            a.Paused = stays;
+            e.Run(12_000);
+            Assert.True(a.At >= to && a.At <= to + 12_500, $"{later} ms later: at {a.At}, and it went to {to}");
+            Assert.InRange(e.Between, 0, 1000);
+            Assert.True(a.Runs && b.Runs, $"{later} ms later");
+        }
+    }
+
     [Fact]
     public void A_pause_stays_one_and_costs_no_loading()
     {

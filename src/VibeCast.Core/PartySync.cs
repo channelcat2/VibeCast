@@ -154,6 +154,12 @@ public sealed class PartySync(long slack = 700)
         }
         if (_waits)
         {
+            // Whoever goes somewhere else meanwhile takes the others along, and the film goes on there. Held, it stays so until the party has caught up with that.
+            if (may && known && (went || Jumped(here.At - lastAt, clock - lastTime)) && !Logo(here.At - lastAt))
+            {
+                _waits = here.Paused;
+                return Tell(party, here with { Paused = false }, clock);
+            }
             if (here.Paused ? goal < here.At - (help.Waits ? 300 : 100) : clock < _quiet) return default;
             _waits = _wasBusy = false;
             if (here.Paused) { (_quiet, _known) = (clock + Settle, false); return new(SyncDo.Play, here.At, Stay: true); }
@@ -202,7 +208,7 @@ public sealed class PartySync(long slack = 700)
     /// <summary>Stands still where it is until the others are there.</summary>
     private SyncStep Wait(PlayerNow here, long clock)
     {
-        (_waits, _quiet, _known, _paces) = (true, clock + Settle, false, false);
+        (_waits, _quiet, _paces) = (true, clock + Settle, false); // It stays where it is, so if it is somewhere else at the next look, that was the person.
         return here.Paused ? default : new(SyncDo.Pause, here.At, true, true);
     }
 

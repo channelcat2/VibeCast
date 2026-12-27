@@ -145,7 +145,7 @@ internal sealed record Journey(string Name, params string[] Steps)
         // What the assistant reads before it writes popups: all that is said, while the subtitles of the services are off. Each file is asked for once, and Netflix's own choice stays.
         new("subtitles off", [Begin, .. new[] { ("netflix", "https://www.netflix.com/watch/81000001"), ("hulu", "https://www.hulu.com/watch/one"), ("prime", "https://www.primevideo.com/detail/ONE"), ("max", "https://play.hbomax.com/video/watch/one"), ("disney", "https://www.disneyplus.com/play/one") }
             .SelectMany(a => new[] { $"choose:{a.Item1}", $"expect:where~app={a.Item1}", "expect:js:document.readyState === 'complete' && !!window.__vibecastTv~js true", $"js:location.href = '{a.Item2}'", $"expect:script~whole=True 36 lines, 2s “Line 2” to 3502s “Line 3502”, until now 1 whole", "script",
-                $"expect:js:performance.getEntriesByType('resource').filter(e => /subs/.test(e.name)).length~js {(a.Item1 is "max" or "disney" ? 2 : 1)}\\b", "js:window.chosen?.join()", "home", Home }), "quit"])
+                $"expect:js:performance.getEntriesByType('resource').filter(e => /subs/.test(e.name)).length~js {(a.Item1 is "max" or "disney" or "prime" ? 2 : 1)}\\b", "js:window.chosen?.join()", "home", Home }), "quit"])
         {
             Check = t => { if (!t.Said.Contains("off,en,off")) throw new InvalidOperationException("Netflix's subtitles were not chosen for a moment and put back."); }, Allowed = ["Netflix answered 404", "Failed to fetch"], // Its home page is left while it still loads.
         },

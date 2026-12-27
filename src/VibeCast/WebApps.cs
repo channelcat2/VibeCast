@@ -1800,6 +1800,8 @@ public sealed partial class WebHost : Grid
     private readonly Dictionary<string, List<(DateTime Came, IReadOnlyList<SubtitleSource> All)>> _listed = [];
     private (string Film, Task<List<SubtitleLine>?> Lines)? _unshown;
     private readonly Queue<DateTime> _unshownAsked = [];
+    /// <summary>The newest list that was there when they were last asked for.</summary>
+    private DateTime _unshownFrom;
 
     /// <summary>
     /// All that is said in the film in front, from the subtitles that its service has for it, without showing them. They are asked for once for each
@@ -1820,6 +1822,12 @@ public sealed partial class WebHost : Grid
         var lines = await _unshown.Value.Lines;
         // Null when there was nothing to ask for yet.
         if (lines is null && _unshown?.Film == name) _unshown = null;
+        // There was only the list of a trailer, and that of the film has come since.
+        if (lines is { Count: 0 } && _unshown?.Film == name && App == app && _listed.GetValueOrDefault(app.Id) is [.., var newest] && newest.Came > _unshownFrom)
+        {
+            _unshown = null;
+            return await Unshown();
+        }
         return lines ?? [];
 
         static string Name(Film f) => $"{f.App}:{f.Key}/{f.Title}/{f.Detail}";
@@ -1841,6 +1849,7 @@ public sealed partial class WebHost : Grid
             var since = await AskLater("window.__vibecastSubtitles?.since?.() ?? null", 5) is { ValueKind: JsonValueKind.Number } n ? DateTime.UnixEpoch.AddMilliseconds(n.GetDouble()) : DateTime.UtcNow;
             // The player hears of the next episode while this one plays. The newest from before this one began is its own.
             var lists = _listed.GetValueOrDefault(app.Id)?.ToList() ?? [];
+            _unshownFrom = lists.Count > 0 ? lists[^1].Came : default;
             var likely = lists.Where(l => l.Came <= since.AddSeconds(10)).Reverse().Concat(lists.Where(l => l.Came > since.AddSeconds(10))).Take(2).ToList();
             if (likely.Count == 0) return null;
             _unshownAsked.Enqueue(DateTime.UtcNow);
