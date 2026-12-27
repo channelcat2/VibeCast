@@ -1919,7 +1919,7 @@ function vibecastScreen(service) {
 
   /** The buttons, most used first and in the same order for every service: play, the service's own, start over, its page, description, details. */
   function build() {
-    const own = service.buttons(tools), late = b => b[0] === 'page' || b[0] === 'about', about = own.filter(late);
+    const late = b => b[0] === 'page' || b[0] === 'about', own = service.buttons(tools).filter(b => !service.ownBar || ours || late(b)), about = own.filter(late); // The others need the player.
     const all = [['resume', () => isPaused() ? 'Play' : 'Pause', togglePlay, 'main solid'], ...own.filter(b => !late(b))];
     if (window.__vibecastVolume) all.push(['volume', 'Volume', () => openVolume(buttons.find(b => b.id === 'volume').e), 'level']);
     if (canSeek() || service.restart || starting()) all.push(['restart', 'Start over', startOver]);
@@ -2202,7 +2202,7 @@ function vibecastScreen(service) {
 
   /** True when the key was for the bar or the panel. Everything else stays with the player. */
   function watchKey(e) {
-    if (!e.isTrusted || e.ctrlKey || e.altKey || e.metaKey || !(arrows.test(e.key) || (ours && e.key === ' ')) || (service.ownBar && !ours)) return false;
+    if (!e.isTrusted || e.ctrlKey || e.altKey || e.metaKey || !(arrows.test(e.key) || (ours && e.key === ' ')) || (service.ownBar && !ours && !mode)) return false;
     if (load) load.unasked = false;
     const along = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0, across = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0;
     if (mode === 'panel') {
@@ -2292,6 +2292,8 @@ function vibecastScreen(service) {
   Object.defineProperty(window, '__vibecastTv', { value: Object.freeze({
     get open() { return open; },
     get covering() { return covering; },
+    /** The site's own controls were wanted, as this bar can't control its player, and it has none. So that no press is lost, this bar comes after all. */
+    standIn() { if (service.ownBar && !ours && !mode && filmOn() && !barred()) { pick = 0; showWatch('bar'); } },
     /** The page shows something of its own that somebody has to see, and no film will come. */
     get stuck() { return !!site || !!service.refused?.() || (!!service.covers && failed); },
     /** The film is still on its way, and only its picture would be seen. */

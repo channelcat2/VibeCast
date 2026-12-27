@@ -436,7 +436,7 @@
     const c = candidates().filter(c => c.r.top >= 0 && c.r.bottom <= innerHeight);
     const b = c.find(c => c.e.matches(skipButton))
       || c.filter(c => c.e.tagName === 'BUTTON' || c.e.getAttribute('role') === 'button').sort((a, b) => Math.round((b.r.bottom - a.r.bottom) / 30) || a.r.left - b.r.left)[0];
-    if (b) focus(b.e); else if (tries > 0) setTimeout(firstControl, 80, tries - 1);
+    if (b) focus(b.e); else if (tries > 0) setTimeout(firstControl, 80, tries - 1); else { closeControls(); window.__vibecastTv?.standIn?.(); }
   }
   function closeControls() { controlsUntil = 0; deepActive()?.blur?.(); follow(200); }
 
@@ -472,6 +472,7 @@
       if ((key === 'ArrowLeft' || key === 'ArrowRight') && api.refuses()) { stop(e); return; }
       if ((key === 'ArrowLeft' || key === 'ArrowRight') && active && active !== document.body && !active.contains(v)) active.blur();
       wake();
+      if (window.__vibecastTv?.standIn && !e.repeat) setTimeout(() => { if (!candidates().some(c => c.e.tagName === 'BUTTON')) window.__vibecastTv.standIn(); }, 700);
       return;
     }
     if (v) openControls();
