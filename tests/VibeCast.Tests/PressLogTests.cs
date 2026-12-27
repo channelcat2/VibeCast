@@ -6,6 +6,20 @@ namespace VibeCast.Tests;
 public class PressLogTests
 {
     [Fact]
+    public void Presses_that_waited_and_came_all_at_once_are_told_once()
+    {
+        var log = new PressLog();
+        log.Connected(0);
+        log.Came("the helper", 1000);
+        Assert.Null(log.Came("the helper", 1150)); // A quick thumb.
+        Assert.Null(log.Came("the helper", 1300));
+        Assert.Null(log.Came("the helper", 13300));
+        Assert.Null(log.Came("the helper", 13310));
+        Assert.Equal("3 or more presses came at once, by way of the helper, after 12.0 s without", log.Came("the helper", 13320));
+        Assert.Null(log.Came("the helper", 13330));
+    }
+
+    [Fact]
     public void A_remote_is_in_use_for_a_while_after_a_press_and_not_when_it_goes_to_sleep()
     {
         var log = new PressLog();
