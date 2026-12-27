@@ -3,6 +3,7 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Netflix: the controller and the remote also bring up buttons over a film when VibeCast can't control Netflix's player
 
 ## 0.1.287
 - Plex: the page of a series shows the quality of the season you picked, such as 4K, Dolby Vision and Dolby Atmos
