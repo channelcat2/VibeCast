@@ -11,7 +11,7 @@ namespace VibeCast;
 /// <summary>What an airline paints on the tail. The numbers are those of sign1 in planes.hlsl.</summary>
 internal enum Sign { Plain, Bands, Disc, Ring, Peak, Lines, Flag, Dots, Cross, Star, Fade, Feather, Fields, Stripes, Rays }
 /// <summary>What it paints on the hull besides: the colour of the tail that runs down, lines, rings or a nose of another colour.</summary>
-internal enum Hull { Plain, Sweep, Edge, Lines, Colours, Rings, Nose, Wave }
+internal enum Hull { Plain, Sweep, Edge, Lines, Colours, Rings, Nose, Wave, Front }
 
 /// <summary>
 /// How airlines paint their aircraft: their colours, where these are, and their name in plain letters.
@@ -44,12 +44,14 @@ internal sealed record Livery(string Codes, string Title, uint Tail, Sign Sign =
     public string Font { get; init; } = "b";
     /// <summary>Its number is below the windows, and not above them.</summary>
     public bool Under { get; init; }
+    /// <summary>Its engines are painted like its hull, with the colour of the belly below and a line over it.</summary>
+    public bool TwoTone { get; init; }
 }
 
 /// <summary>The name on the hull: how far it begins behind the first door, how high its middle is over that of the hull, or with 10 more over that of the windows, how high its capitals are, and how long it is.</summary>
 internal sealed record NamePlace(float Gap, float Middle, float Capitals, float Length = 0, Emblem Emblem = Emblem.None);
 /// <summary>What stands beside the name: the red triangle of Delta, or the eagle of American, which always is on the side of the nose.</summary>
-internal enum Emblem { None, Triangle, Eagle }
+internal enum Emblem { None, Triangle, Eagle, Harp, Latam, Bird }
 
 internal static class Liveries
 {
@@ -91,8 +93,8 @@ internal static class Liveries
 
         // ---- Central and South America ----
         new("CMP", "CopaAirlines", 0x0B3C8C, Sign.Ring, 0xD9B46A, 0xF4F6F8, 0.19f) { Hull = Hull.Edge, Belly = 0xB8C4D2, Waist = -0.35f, Ink = 0x0B3C8C, Engine = 0xF4F6F8, Place = new(0.5f, 0.6f, 0.4f, 3.35f) },
-        new("AVA", "avianca", 0xDA1A21, Sign.Feather, 0xF7F7F7, 0xF4A7A9) { Ink = 0xDA1A21, Engine = 0xDA1A21, Big = true },
-        new("LAN,TAM,LPE", "LATAM", 0x1B0088, Sign.Lines, 0xED1650, 0xF4F6F8, 0.16f) { Ink = 0x1B0088, Engine = 0xF4F6F8, Tip = 0xED1650, Big = true },
+        new("AVA", "avianca", 0xDA1A21, Sign.Feather, 0xF7F7F7, 0xF4A7A9) { Ink = 0xDA1A21, Engine = 0xDA1A21, Place = new(1.30f, 10.02f, 0.76f, 2.9f, Emblem.Bird) },
+        new("LAN,TAM,LPE", "LATAM", 0x1B0088, Sign.Lines, 0xED1650, 0xF4F6F8, 0.16f) { Ink = 0x1B0088, Engine = 0xF4F6F8, Tip = 0x1B0088, Place = new(0.95f, 10.30f, 0.36f, 2.1f, Emblem.Latam) },
         new("GLO", "GOL", 0xFF6A13, Sign.Ring, 0xF7F7F7, 0xF7F7F7, 0.20f) { Ink = 0xF25A14, Engine = 0xF25A14, Tip = 0xF25A14, Big = true },
         new("AZU", "Azul", 0x0B2A6B, Sign.Fields, 0x17479E, 0x3FA9DC, 7) { Belly = 0x0B2A6B, Waist = -0.45f, Ink = 0x0B2A6B, Engine = 0x0B2A6B, Big = true },
         new("ARG", "Aerolíneas Argentinas", 0x7FB9E3, Sign.Feather, 0x14406F, 0xF4F6F8) { Ink = 0x0A4DA0, Engine = 0xF7F8F9, Tip = 0x2F95EE },
@@ -100,10 +102,10 @@ internal static class Liveries
         // ---- Europe ----
         new("BAW,SHT,CFE", "BRITISH AIRWAYS", 0xC8202F, Sign.Flag, 0xF4F6F8, 0x14255B) { Belly = 0x14255B, Waist = -0.28f, Ink = 0x14255B, Engine = 0x14255B, Place = new(0.40f, 0.02f, 0.36f, 3.4f), Font = "s" },
         new("VIR", "virgin atlantic", 0xC1001F, Sign.Lines, 0xE3242B, 0x8C0018, 0.20f) { Body = 0xEDEFF1, Ink = 0x5B2A6E, Engine = 0xC1001F, Tip = 0xC1001F, Big = true, Place = new(0.50f, 0.35f, 0.85f, 4.5f), Font = "l" },
-        new("EZY,EJU,EZS", "easyJet", 0xFF6600) { Hull = Hull.Sweep, At = -0.36f, Ink = 0xFF6600, Engine = 0xF4F6F8, Tip = 0xFF6600, Big = true },
+        new("EZY,EJU,EZS", "easyJet", 0xFF6600) { Hull = Hull.Front, Ink = 0xF7F8FA, Engine = 0xFF6600, Tip = 0xFF6600, Font = "bs", Place = new(0.22f, 10.31f, 0.42f, 2.63f) },
         new("EXS", "Jet2.com", 0xD0021B, Sign.Lines, 0xF4F6F8, 0xB9C2CA, 0.10f) { Body = 0xF6F7F8, Belly = 0xF6F7F8, Ink = 0xE8432E, Engine = 0x2A73DE, Tip = 0xFB9527, Big = true, Font = "bi", Place = new(0.5f, 0.3f, 0.7f, 3.6f) },
         new("TOM", "TUI", 0x0E2A66, Sign.Ring, 0xD40E14, 0xD40E14, 0.20f) { Hull = Hull.Wave, At = -0.45f, Tail2 = 0xF4F8FA, Body = 0x70CBF4, Belly = 0xF4F8FA, Waist = -0.45f, Ink = 0xD40E14, Engine = 0xF4F6F8, Big = true, Place = new(0.8f, 0.25f, 0.85f, 1.7f), Font = "h" },
-        new("RYR,RUK", "RYANAIR", 0x073590, Sign.Feather, 0xF1C933, 0xF1C933) { Belly = 0x073590, Waist = -0.52f, Ink = 0x073590, Engine = 0xF4F6F8, Tip = 0xF1C933, Big = true },
+        new("RYR,RUK", "RYANAIR", 0x0B2A6E, Sign.Feather, 0xF1C933, 0xF1C933) { Hull = Hull.Edge, Tail2 = 0xF2BC1B, Belly = 0x0B2A6E, Waist = -0.36f, Ink = 0x0D3480, Engine = 0xF4F6F8, Tip = 0x0B2A6E, TwoTone = true, Place = new(0.94f, 10.09f, 0.72f, 6.4f, Emblem.Harp) },
         new("WZZ,WMT,WUK", "W!ZZ", 0xE0108E, Sign.Lines, 0xD1007C, 0xF09BC8, 0.20f) { Ink = 0xE0168E, Engine = 0xE0108E, Tip = 0xE0108E, Big = true, Hull = Hull.Sweep, At = 0.0f, Tail2 = 0xE0108E, Tail3 = 0xE0108E, Place = new(0.9f, 0.15f, 0.9f, 2.9f) },
         new("AFR", "AIRFRANCE /", 0xF7F8F9, Sign.Stripes, 0x0B1B4D, 0xD5152E, 3.2f) { Ink = 0x0B1B4D, Engine = 0xF7F8F9, Tip = 0x0B1B4D, Big = true, Place = new(0.7f, 0.55f, 0.45f, 4.4f), Ink2 = 0xD5152E, Split = 0.93f },
         new("KLM,KLC", "KLM", 0xF7F8F9, Sign.Lines, 0x00A1DE, 0x003D7C, 0.02f) { Body = 0x18A0DC, Hull = Hull.Edge, Tail2 = 0x0B2C6B, Belly = 0xE4E8EC, Waist = -0.26f, Ink = 0xFFFFFF, Engine = 0x18A0DC, Tip = 0x18A0DC, Place = new(2.65f, 0.63f, 0.27f, 0.95f) },
@@ -353,7 +355,7 @@ internal static class Liveries
             numbers[at + 3] = With(l.Tail2, l.K);
             numbers[at + 4] = With(l.Tail3, l.At);
             numbers[at + 5] = With(l.Engine ?? l.Body, aspect);
-            numbers[at + 6] = With(l.Tip ?? l.Tail, l.Under ? 1 : 0);
+            numbers[at + 6] = With(l.Tip ?? l.Tail, (l.Under ? 1 : 0) + (l.TwoTone ? 2 : 0));
             numbers[at + 7] = With(l.Ink ?? l.Tail, aspect > 0 ? i : -1);
             numbers[at + 8] = aspect > 0 ? Where(l) : default;
             numbers[at + 9] = With(l.Ink2 ?? l.Ink ?? l.Tail, l.Split);

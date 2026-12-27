@@ -99,7 +99,7 @@ internal static partial class PlaneSkins
         ["MAS"] = e => Malaysia(e),
         ["VOI"] = e => { var n = new Random(4); e.All(0x2B2B33); uint[] c = [0xA3238E, 0x74C045, 0x00A5D9, 0xE5007E, 0xF2C230]; for (var y = 80; y < 1150; y += 74) for (var x = 100; x < 1400; x += 74) if (n.NextDouble() < 0.62) e.Fill(c[n.Next(c.Length)], FormattableString.Invariant($"M {x},{y} h 62 v 62 h -62 Z")); },
         ["AXM"] = e => e.All(0xE2231A).Text("Air", 0xF7F8FA, 850, 620, 210, "Segoe Script", true, -12).Text("Asia", 0xF7F8FA, 800, 820, 210, "Segoe Script", true, -12),
-        ["EZY"] = e => e.All(0xFF6600).Text("easyJet", 0xF7F8FA, 800, 830, 150, "Georgia"),
+        ["EZY"] = e => e.All(0xFF6600).Text("easyJet", 0xF7F8FA, 760, 600, 300, "Georgia", false, -52, FontWeights.Black),
         ["FIN"] = e => e.All(0xF7F8F9).In(0, 0, 1, l => l.Fill(0x0B1560, e.Right ? "M 1080,1040 L 790,430 H 510 L 580,540 H 715 L 765,650 H 615 L 680,760 H 818 L 950,1040 Z" : "M 610,1040 L 900,430 H 1180 L 1110,540 H 975 L 925,650 H 1075 L 1010,760 H 872 L 740,1040 Z")),
         ["AMX"] = e => Eagle(e),
     };
@@ -329,13 +329,13 @@ internal static partial class PlaneSkins
         e.Line(0xF4F6F8, 50, "M 700,280 C 800,420 860,560 890,740").Line(0xC8202F, 20, "M 712,280 C 812,420 872,560 902,740");
     }
 
-    private static void Harp(Easel e) => e.All(0x073590).In(820, 700, 1.05, l =>
+    private static void Harp(Easel e) => e.All(0x0B2A6E).In(820, 760, 0.86, l =>
     {
         // A harp whose pillar is a woman with a wing.
-        l.Fill(0xF1C933, "M -210,-215 C -160,-260 -90,-240 -80,-180 C -30,-150 90,-130 200,-215 C 235,-235 250,-200 225,-170 C 130,-70 10,-80 -76,-112 C -86,20 -40,160 60,262 C 80,290 40,300 15,280 C -130,150 -170,-20 -160,-150 C -190,-150 -215,-180 -210,-215 Z");
-        l.Fill(0xF1C933, "M 200,-180 C 210,0 170,150 62,262 L 28,240 C 130,130 170,0 172,-160 Z");
-        for (var i = 0; i < 7; i++) l.Line(0xF1C933, 7, FormattableString.Invariant($"M {-46 + i * 33},{-96 + Math.Abs(i - 3) * -4} L {-42 + i * 29},{52 + i * 24 - (i > 3 ? (i - 3) * 38 : 0)}"));
-        l.Disc(0xF1C933, -150, -250, 30);
+        l.Fill(0xF2BC1B, "M -210,-215 C -160,-260 -90,-240 -80,-180 C -30,-150 90,-130 200,-215 C 235,-235 250,-200 225,-170 C 130,-70 10,-80 -76,-112 C -86,20 -40,160 60,262 C 80,290 40,300 15,280 C -130,150 -170,-20 -160,-150 C -190,-150 -215,-180 -210,-215 Z");
+        l.Fill(0xF2BC1B, "M 200,-180 C 210,0 170,150 62,262 L 28,240 C 130,130 170,0 172,-160 Z");
+        for (var i = 0; i < 7; i++) l.Line(0xF2BC1B, 7, FormattableString.Invariant($"M {-46 + i * 33},{-96 + Math.Abs(i - 3) * -4} L {-42 + i * 29},{52 + i * 24 - (i > 3 ? (i - 3) * 38 : 0)}"));
+        l.Disc(0xF2BC1B, -150, -250, 30);
     });
 
     private static void Emirates(Easel e) => e.All(0xF7F8FA)

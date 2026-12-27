@@ -98,9 +98,10 @@ public sealed class HullShape
         {
             var rows = hull.All.Split(',').Select(r => r.Split(' ').Select(Of).ToArray()).ToList();
             // With its engines on the wings it has a round nose instead of a propeller.
-            if (a.Nose == NoseShape.Low && a.Power == Power.Props) rows = [[0.002, -0.10, -0.12, 0.02], [0.008, 0.02, -0.26, 0.20], [0.028, 0.12, -0.42, 0.42], [0.075, 0.24, -0.60, 0.70], .. rows.Skip(2)];
+            if (a.Body != "") rows = a.Body.Split(',').Select(r => r.Split(' ').Select(Of).ToArray()).ToList();
+            else if (a.Nose == NoseShape.Low && a.Power == Power.Props) rows = [[0.002, -0.10, -0.12, 0.02], [0.008, 0.02, -0.26, 0.20], [0.028, 0.12, -0.42, 0.42], [0.075, 0.24, -0.60, 0.70], .. rows.Skip(2)];
             (_up, _down, _side) = (new(rows.Select(r => (r[0], r[1])).ToList()), new(rows.Select(r => (r[0], r[2])).ToList()), new(rows.Select(r => (r[0], r[3])).ToList()));
-            (_scale, From, Eye) = (1 / a.Length, rows[0][0] * a.Length, hull.Eye * a.Length);
+            (_scale, From, Eye) = (1 / a.Length, rows[0][0] * a.Length, (a.Eye > 0 ? a.Eye : hull.Eye) * a.Length);
         }
         else if (a.Lines is { } l)
         {
@@ -114,7 +115,11 @@ public sealed class HullShape
             var n = Noses[a.Nose];
             (_up, _down, _scale, Eye) = (new(Read(n.Up)), new(Read(n.Down)), n.Long / a.NoseLong, n.Eye * a.NoseLong / n.Long);
         }
-        Panes = Look(a, _h);
+        Panes = a.Glass == "" ? Look(a, _h) : [.. Copter.Read(a.Glass).Select(r =>
+        {
+            var p = r.Of; var x = r.Kind == "T" ? 1 : a.Length;
+            return new Pane(r.Kind == "T", p[0] * x, p[1] * _h, p[2] * x, p[3] * _h, p[4] * x, p[5] * _h, p[6] * x, p[7] * _h, p.Length > 9 ? p[8] * x : 0, p.Length > 9 ? (int)p[9] - 1 : 0);
+        })];
     }
 
     private double Tail(double s) => Math.Clamp((s - (_a.Length - _a.TailLong)) / _a.TailLong, 0, 1);

@@ -861,6 +861,24 @@ void name(inout Paint1 k, Livery y, float s, float w, float3 p, float px, float 
         float d2 = quad(q, float2(0.506, 1.02), float2(0.915, 1.37), float2(0.463, 1.37), float2(0.096, 1.02));
         k.c = lerp(k.c, lerp(float3(0.62, 0.030, 0.022), float3(0.44, 0.018, 0.018), saturate(q.y * 1.3)), inside(d1 * size, px)); k.c = lerp(k.c, lerp(float3(0.012, 0.075, 0.30), float3(0.030, 0.18, 0.55), saturate(q.y * 2.8 - 2.8)), inside(d2 * size, px));
     }
+    else if (y.word.w > 2)
+    {
+        // The harp of Ryanair, the sign of LATAM, which looks the same on both sides, and the bird of Avianca.
+        int sign1 = (int)(y.word.w + 0.5); float size = unit * (sign1 == 3 ? 0.80 : sign1 == 4 ? 0.74 : 0.80); float2 q = float2((s - (from - (sign1 == 5 ? 1.25 : 1.02) * size)) / size, (p.y - (mid - size * (sign1 == 4 ? 0.62 : 0.5))) / size);
+        if (sign1 == 3)
+        {
+            float d = min(quad(q, float2(0.02, 0.62), float2(0.90, 0.84), float2(0.86, 0.98), float2(0.06, 0.82)), min(quad(q, float2(0.22, 0.32), float2(0.32, 0.40), float2(0.17, 0.72), float2(0.02, 0.72)), quad(q, float2(0.80, 0.0), float2(0.84, 0.08), float2(0.32, 0.42), float2(0.20, 0.32))));
+            [unroll] for (int i = 0; i < 4; i++) d = min(d, quad(q, float2(0.42 + i * 0.12, 0.34 - i * 0.07), float2(0.46 + i * 0.12, 0.31 - i * 0.07), float2(0.45 + i * 0.12, 0.75), float2(0.41 + i * 0.12, 0.75)));
+            k.c = lerp(k.c, y.ink.rgb, inside(d * size, px));
+        }
+        else if (sign1 == 4)
+        {
+            if (left1 < 0.5) q.x = 0.76 - q.x;
+            k.c = lerp(k.c, y.tail2.rgb, inside(quad(q, float2(0.02, 0.72), float2(0.76, 0.82), float2(0.56, 1.0), float2(0.02, 0.92)) * size, px));
+            k.c = lerp(k.c, y.ink.rgb, inside(min(quad(q, float2(0.30, 0.42), float2(0.70, 0.48), float2(0.76, 0.74), float2(0.08, 0.63)), quad(q, float2(0.36, 0.02), float2(0.44, 0.08), float2(0.47, 0.26), float2(0.32, 0.26))) * size, px));
+        }
+        else k.c = lerp(k.c, y.ink.rgb, inside(min(quad(q, float2(0.0, 0.0), float2(0.38, 0.06), float2(0.86, 0.36), float2(0.62, 0.40)), quad(q, float2(0.52, 0.47), float2(0.72, 0.42), float2(0.90, 0.66), float2(0.66, 1.0))) * size, px));
+    }
     if (x <= 0 || x >= 1 || v <= 0 || v >= 1) return;
     if (How.x > 0.5) word = Words.SampleBias(Clamp, float2(x, v * 0.75), -0.5).x;
     else
@@ -877,7 +895,7 @@ float2 lookout(float3 p, float s, float px)
 {
     float2 r = 0; int n = (int)(F[3].w + 0.5); float small = F[5].z;
     float eye = F[3].z, turned = atan2(abs(p.z), eye - s), wide = max(length(float2(p.z, eye - s)), 0.3);
-    if (s > F[0].x * 0.62) return 0;
+    if (s > F[0].x * (small > 0.5 ? 0.8 : 0.62)) return 0;
     [loop] for (int i = 0; i < n; i++)
     {
         float4 a = F[16 + i * 2], b = F[17 + i * 2]; bool round1 = F[28 + i].x > 0.5;
@@ -956,6 +974,13 @@ Paint1 hullpaint(Bit b, Livery y, float px)
         else if (how == 3) { k.c = lerp(k.c, own, inside(abs(w + 0.08) - 0.10, e * 1.4)); k.c = lerp(k.c, y.tail2.rgb, inside(abs(w + 0.25) - 0.045, e * 1.4)); }
         else if (how == 5) k.c = lerp(k.c, own, inside(abs(frac(q * 5.5) - 0.5) - 0.25, ex * 5.5));
         else if (how == 6) k.c = lerp(k.c, y.tail3.rgb, inside(at1 + 0.08 * w * w - q, ex * 1.5));
+        else if (how == 8)
+        {
+            // From over the cockpit along the windows, and down in a point behind the wing.
+            float f = s / F[0].x, over = f < 0.29 ? 2 : f < 0.47 ? lerp(1.0, 0.08, pow((f - 0.29) / 0.18, 1.25)) : lerp(0.08, -0.74, (f - 0.47) / 0.193);
+            float under = f < 0.105 ? lerp(0.68, 0.42, (f - 0.06) / 0.045) : f < 0.36 ? lerp(0.42, -0.14, pow(saturate((f - 0.105) / 0.255), 0.8)) : f < 0.504 ? lerp(-0.14, -0.36, (f - 0.36) / 0.144) : lerp(-0.36, -0.77, (f - 0.504) / 0.159);
+            k.c = lerp(k.c, own, inside(max(w - over, under - w), e * 1.4) * inside(max(0.055 - f, f - 0.663), ex));
+        }
     }
     if (y.tail.w > 99 && !copter && !small)
     {
@@ -985,7 +1010,7 @@ Paint1 hullpaint(Bit b, Livery y, float px)
     // ---- Windows ----
     float2 eyes = fairing ? 0 : lookout(p, s, px);
     bool rows = !freight && F[2].y > F[2].x && !fairing && !small && form != 10 && form != 11;
-    bool listed = form == 9 && F[2].z == 0 && F[2].w > 0;
+    bool listed = F[2].z == 0 && F[2].w > 0;
     if (rows && abs(p.z) > F[0].y * 0.5)
     {
         float n = (s - F[2].x) / F[1].x, i = floor(n); float2 hw = F[1].yz; float r = min(hw.x, hw.y) * (hw.x > 0.3 ? 0.98 : 0.72);
@@ -1027,7 +1052,7 @@ Paint1 hullpaint(Bit b, Livery y, float px)
         else if (freight && form != 10 && form != 11) door = min(door, abs(box(float2(s - F[0].x * 0.245, p.y - fat * 0.28), big ? float2(1.85, 1.50) : float2(1.7, 1.05))));
         ink = max(ink, rule(door, 0.014, px) * step(F[0].y * 0.25, abs(p.z)) * 1.25);
         // Its number, near the tail.
-        if (How.x > 0.5 && !listed) { float2 h = float2(fat * 0.62, fat * 0.155), g = float2((s - F[7].z * 1.045) * (p.z < 0 ? 1 : -1) / h.x, -(p.y - (y.tip.w > 0.5 ? F[1].w - fat * 0.30 : fat * (F[2].z > 0 && F[2].w > F[7].z ? 0.36 : 0.60))) / h.y) * 0.5 + 0.5; if (all(g > 0) && all(g < 1) && abs(p.z) > 0.2) { float n = Words.SampleBias(Clamp, float2(g.x * 0.5, 0.78 + g.y * 0.2), -0.5).x; k.c = lerp(k.c, lum > 0.3 ? float3(0.05, 0.055, 0.07) : 0.8, n); } }
+        if (How.x > 0.5 && !(listed && form == 9)) { float2 h = float2(fat * 0.62, fat * 0.155), g = float2((s - (listed ? F[2].y + h.x + 0.1 : F[7].z * 1.045)) * (p.z < 0 ? 1 : -1) / h.x, -(p.y - (listed ? -0.10 * fat : fmod(y.tip.w, 2) > 0.5 ? F[1].w - fat * 0.30 : fat * (F[2].z > 0 && F[2].w > F[7].z ? 0.36 : 0.60))) / h.y) * 0.5 + 0.5; if (all(g > 0) && all(g < 1) && abs(p.z) > 0.2) { float n = Words.SampleBias(Clamp, float2(g.x * 0.5, 0.78 + g.y * 0.2), -0.5).x; k.c = lerp(k.c, lum > 0.3 ? float3(0.05, 0.055, 0.07) : 0.8, n); } }
         // The round front with the radar in it ends in a seam, and small plates behind it measure the air.
         ink = max(ink, rule(s - F[3].z * 0.42, 0.010, px));
         // Oil and dust that the wind drew along underneath.
@@ -1148,6 +1173,7 @@ void enginepaint(inout Paint1 k, inout float ink, Bit b, Livery y, float px)
     int form = (int)(F[5].w + 0.5); bool small = F[5].z > 0.5;
     // ---- An engine ----
     k.c = y.engine.rgb; k.rough = 0.20; float x = b.t.x, reach1 = F[14].w, a = b.t.y; bool props = F[15].z == 2;
+    if (y.tip.w > 1.5) { float low1 = (abs(a - 0.5) - 0.20) * PI * F[14].z; k.c = lerp(lerp(k.c, y.tail2.rgb, inside(low1 - 0.09, px)), y.belly.rgb, inside(low1, px)); }
     if (form == 9 && F[2].z == 0 && F[2].w > 0 && How.x > 0.5)
     {
         // Business jets have their number here, on the side that faces out.

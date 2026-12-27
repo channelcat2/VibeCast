@@ -691,7 +691,7 @@ public sealed class PlaneMesh
             n[3] = F(a.Own is not null ? door is null ? _hull.Eye : (door[0] + door[2] + door[4] + door[6]) / 4 + 0.05 : a.Nose == NoseShape.Jumbo ? 2.45 : 2.7, a.Id is "A359" or "A35K" or "A339" or "A338" ? 1 : 0, _hull.Eye, panes.Length);
             if (a.Row != "") n[3].X = a.Bits(1); // Which windows each side has, instead of an upper row.
             for (var i = 0; i < 6; i++) { var d = i < a.Doors.Length ? a.Doors[i] : 0; if (i < 4) n[4][i] = (float)d; else n[5][i - 4] = (float)d; }
-            if (_hull.Whole) { var at = a.Length * (a.Own is null ? 0.70 : 0.645); var (up, low) = (_hull.Top(at), _hull.Bottom(at)); n[44] = F(at, (up + low) / 2, Math.Min((up - low) * 0.32, a.Own is null ? 0.15 : 0.24)); } // Its registration.
+            if (_hull.Whole) { var at = a.Length * (a.Own is null ? 0.70 : 0.645); foreach (var p in panes) if (a.Body != "" && !p.Around) at = Math.Max(at, Math.Max(p.A1, p.A2) + p.Step * p.More + 0.66); var (up, low) = (_hull.Top(at), _hull.Bottom(at)); n[44] = F(at, (up + low) / 2, Math.Min((up - low) * 0.32, a.Own is null ? 0.15 : 0.24)); } // Its registration.
             if (a.Ridge > 0) n[44].W = (float)(a.RidgeHigh / a.FinHigh); // Only above it the front edge of the fin is metal.
             n[5].Z = _hull.Whole ? 1 : 0; n[5].W = (int)a.Form;
             n[6] = F(_finFrom, _finY, a.FinHigh, a.FinRoot);

@@ -145,6 +145,7 @@ internal static partial class PlaneSkins
         ["CLX"] = e => e.Way(0xD0122C, "-1400,1060 | -1530,1140 | -514,1185 437,1275 1400,1290 | 1500,1060").Way(0x1E5FAE, "-1460,1187 | -514,1232 437,1320 1400,1340 | 1400,1400 437,1372 -514,1284 | -1400,1240"),
         ["ITY"] = e => e.Way(0x0A5A3C, "766,1060 740,1760 | 830,1760 848,1060").Way(0xF4F6F8, "848,1060 830,1760 | 920,1760 936,1060").Way(0xC4161E, "936,1060 920,1760 | 1000,1760 1020,1060"),
         ["DAL"] = e => DeltaSide(e), ["EDV"] = e => DeltaSide(e),
+        ["EZY"] = e => e.Side(1455, 1612, 0, l => l.Way(0xFF6600, "573,1445 382,1599 360,1620 | 868,1620 | 898,1445")),
         ["AAL"] = e => AmericanSide(e), ["ENY"] = e => AmericanSide(e),
         ["AAY"] = e => e.Side(255, 446, 0, l => l
             .Way(0xF4F6F8, "110,230 200,345 235,400 250,470 | 1100,470 | 1100,230").Way(0xFBC21B, "145,230 232,345 262,400 278,470 | 1100,470 | 1100,230")
@@ -159,10 +160,10 @@ internal static partial class PlaneSkins
     };
 
     private static void DeltaSide(Easel e) => e.Side(222, 381, 0, l => l.Way(0xFAFBFC, "470,340 420,372 330,400 | 1100,400 | 1100,340"));
-    /// <summary>The two lowest of its red stripes run on over the hull, one right below the fin and one below the windows, on white that ends in the same slanted line. Measured on an A320, a 737 and a 787.</summary>
-    private static void AmericanSide(Easel e) => e.Side(225, 388, 0, l => l.Way(0xEEF1F3, "592,205 | 566,257 | 530,290 | 498,324 | 1100,324 | 1100,205")
-        .Within("M 586,223 L 565,259 H 1100 V 205 H 597 Z", m => m.Fade(0, 225, 0, 259, (0, 0xDA2A20), (0.55, 0xC4211A), (1, 0xD8281F)))
-        .Within("M 533,287 L 509,314 H 1100 V 287 Z", m => m.Fade(0, 287, 0, 314, (0, 0xCE261D), (0.5, 0xB81F18), (1, 0xD0271E))));
+    /// <summary>The two lowest of its red stripes run on over the hull, one right below the fin and one below the windows, on white that ends in the same slanted line. Behind the wings of the tail they end. Measured on an A320, a 737 and a 787.</summary>
+    private static void AmericanSide(Easel e) => e.Side(225, 388, 0, l => l.Way(0xEEF1F3, "592,205 | 566,257 | 530,290 | 498,324 | 842,324 | 884,205")
+        .Within("M 586,223 L 565,259 L 865,259 L 884,205 H 597 Z", m => m.Fade(0, 225, 0, 259, (0, 0xDA2A20), (0.55, 0xC4211A), (1, 0xD8281F)))
+        .Within("M 533,287 L 509,317 L 845,317 L 855,287 Z", m => m.Fade(0, 287, 0, 317, (0, 0xCE261D), (0.5, 0xB81F18), (1, 0xD0271E))));
 
     private static void Southwest(Easel e) => e.All(0xE01E26).Fin(690, l => l
         .Way(0xFFCB08, "-60,900 | -60,0 | 870,0 | 835,37 650,225 525,370 400,500 280,620 235,690 130,800")
