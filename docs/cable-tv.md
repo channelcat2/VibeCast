@@ -50,7 +50,7 @@ Commercials are off at first. Turn them on where you choose the provider, or in 
 
 They fit the channel, its time and those who watch it. Nickelodeon of the 90s has commercials that were on Nickelodeon in the 90s. On Everything Cable they are from the decade of the film or series. Film channels show trailers, and only between two films.
 
-VibeCast plays recordings that people have put on YouTube, in YouTube's own player and without signing in. This needs an internet connection, and YouTube may show ads of its own. VibeCast looks for them only shortly before a break, a few times a day at most, and remembers what it found. If YouTube refuses, it leaves it alone for a day. It picks them by their titles, so now and then one may not fit. When none can be played, you see the card of the channel until the program goes on. Breaks inside a program are at the start of a chapter when the video has chapters.
+VibeCast plays recordings that people have put on YouTube, in YouTube's own player and without signing in. This needs an internet connection, and YouTube may show ads of its own. VibeCast looks for them only shortly before a break, a few times a day at most, and remembers what it found. If YouTube refuses, it leaves it alone for a day. It picks them by their titles, so now and then one may not fit. The commercials load ahead of time, so a break begins and ends without a pause, and they are about as loud as the program. When none are ready, the program simply goes on, and between two programs you see the card of the channel. Breaks inside a program are at the start of a chapter when the video has chapters.
 
 ## The guide
 
@@ -66,7 +66,7 @@ What is on now is at the left, and what comes later is to the right. The title i
 
 ![A channel with its banner](pictures/cable-channel.webp)
 
-Films play in full quality, with HDR and surround sound, as they do from Plex.
+Films play in full quality, with HDR and surround sound, as they do from Plex. The screen keeps its refresh rate on every channel, also with **Match refresh rate** on, because it would go black for a moment at each change.
 
 - **Up** and **Down**, or the channel buttons of a remote, change the channel.
 - **0 to 9** go to a channel by its number.

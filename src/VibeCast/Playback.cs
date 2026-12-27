@@ -209,7 +209,7 @@ public sealed class Playback
             var e = new VlcEngine(_settings);
             e.Player.Playing += (_, _) => On(() => OnPlaying(e));
             e.Player.TimeChanged += (_, _) => { if (!_pictured) On(() => _ = OnPicture()); };
-            e.Player.Paused += (_, _) => On(() => { _paused = true; Report("paused"); ShowBar(); });
+            e.Player.Paused += (_, _) => On(() => { if (_early) { Lies(e); return; } _paused = true; Report("paused"); ShowBar(); });
             e.Player.EndReached += (_, _) => On(() => _ = OnEnd());
             e.Player.EncounteredError += (_, _) => On(() => _ = Fail("VLC couldn't play this file."));
             e.Player.Buffering += (_, b) => On(() => { _buffering = b.Cache < 100; UpdateBar(); });
@@ -235,7 +235,7 @@ public sealed class Playback
     {
         var run = ++_run;
         air ??= Tv?.Resumes(item);
-        (_air, Waits, _began) = (air, false, Environment.TickCount64);
+        (_air, Waits, _early, _began) = (air, false, false, Environment.TickCount64);
         Tv?.Opens(air);
         if (air is not null) (fromStart, at) = (true, null); // Places kept in Plex mean nothing here.
         _server = server;
@@ -291,12 +291,13 @@ public sealed class Playback
             {
                 Waits = true;
                 if (air.Resumes(DateTime.UtcNow) - DateTime.UtcNow > TimeSpan.FromSeconds(1)) Tv?.Rests();
-                while (air.Resumes(DateTime.UtcNow) - DateTime.UtcNow is { Ticks: > 0 } left)
+                while (air.Resumes(DateTime.UtcNow) - DateTime.UtcNow - (Tv?.Ahead ?? default) is { Ticks: > 0 } left)
                 {
                     await Task.Delay(left < TimeSpan.FromMilliseconds(500) ? left : TimeSpan.FromMilliseconds(500));
                     if (run != _run) return;
                 }
                 Waits = false;
+                _early = Tv?.Ahead > TimeSpan.Zero && air.Resumes(DateTime.UtcNow) > DateTime.UtcNow;
                 Tv?.Begins(full, air);
             }
             using var media = new Media(engine.Lib, new Uri(server.FileUrl(choice.Part.Key)));
@@ -305,6 +306,7 @@ public sealed class Playback
                 Hold(into);
                 media.AddOption(string.Create(System.Globalization.CultureInfo.InvariantCulture, $":start-time={into / 1000.0:0.###}"));
             }
+            if (_early) media.AddOption(":start-paused");
             if (begins > 0)
                 media.AddOption(string.Create(System.Globalization.CultureInfo.InvariantCulture, $":start-time={begins / 1000.0:0.###}"));
             // Follow the tracks chosen in Plex. 999 matches no track, which stops VLC turning subtitles on by itself. This number goes before
@@ -358,6 +360,16 @@ public sealed class Playback
         p.SetPause(on);
     }
     private int? _hushed;
+    /// <summary>It opens under the commercials before it, and stands still on its first picture until they are over.</summary>
+    private bool _early;
+    private void Lies(VlcEngine e)
+    {
+        _early = false;
+        _started = _paused = true;
+        if (_settings.AudioDelayMs != 0) e.Player.SetAudioDelay(_settings.AudioDelayMs * 1000L);
+        if (Tv?.Holds() != true) { _paused = false; e.Player.SetPause(false); }
+        _ = OnPicture();
+    }
     /// <summary>The same for a film that has gone into the corner.</summary>
     internal void GoOnSmall()
     {
@@ -804,10 +816,10 @@ public sealed class Playback
         else if (_settings.AutoHdr) await _window.Hdr.On(device);
         if (run != _run) return; // Stopped meanwhile, which has put the display back.
         var hdr = clock.ElapsedMilliseconds;
-        // In a window the rest of the desktop is in use too, so its refresh rate is left alone.
+        // In a window the rest of the desktop is in use too, so its refresh rate is left alone. A channel goes from one film to the next, and a screen that goes black each time would be worse.
         await _rate;
         if (run != _run) return;
-        if (_settings.MatchRefreshRate && _window.Fullscreen && choice.Video is { FrameRate: > 0 } v && await Task.Run(() => Displays.MatchRefreshRate(device, v.FrameRate)))
+        if (_settings.MatchRefreshRate && !OnAir && _window.Fullscreen && choice.Video is { FrameRate: > 0 } v && await Task.Run(() => Displays.MatchRefreshRate(device, v.FrameRate)))
         {
             _refreshChanged = true;
             await Task.Delay(800);
@@ -1631,7 +1643,7 @@ public sealed class Playback
         _hideAt = Environment.TickCount64 + HideAfterMs;
         UpdateBar();
         if (Bare || Quiet || Behind || TracksOpen || !Active || _leaving || _window.Over?.IsOpen == true || _window.Escape.Quick) return;
-        if (OnAir) { if (_bar.Open) HideBar(); Tv!.ShowBanner(); return; }
+        if (OnAir) { if (_bar.Open) HideBar(); Tv!.Shows(); return; }
         var (open, there) = (_bar.Open, _bar.IsVisible);
         PlaceBar();
         if (!open) Arrive(there);

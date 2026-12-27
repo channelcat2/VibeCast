@@ -276,6 +276,27 @@ public sealed class OwnVolume
         await Task.WhenAny(_work, Task.Delay(500));
     }
 
+    /// <summary>How loud VibeCast itself and the browsers in it are at this moment, from 0 to 1 at their loudest, as Windows' mixer has it.</summary>
+    /// <param name="told">On a thread of its own.</param>
+    internal void Hear(int browsers, Action<double, double> told)
+    {
+        if (Pretended) return;
+        Do(() =>
+        {
+            if (_ended) return;
+            if (_kin.At != browsers || Environment.TickCount64 - _kin.When > 5000) _kin = (browsers, Environment.TickCount64, Parents());
+            var (own, web) = (0f, 0f);
+            Each((_, session) =>
+            {
+                if (session.GetProcessId(out var id) < 0 || id != Environment.ProcessId && id != browsers && !(_kin.All.TryGetValue(id, out var p) && p.Parent == browsers)) return;
+                ((IMeter)session).GetPeakValue(out var peak);
+                if (id == Environment.ProcessId) own = Math.Max(own, peak); else web = Math.Max(web, peak);
+            });
+            told(own, web);
+        });
+    }
+    private (int At, long When, Dictionary<int, (int Parent, string Name)> All) _kin = (0, 0, []);
+
 #if DEBUG
     /// <summary>Every sound of this PC, for checks: whose it is and how loud.</summary>
     internal async Task<string> Describe()
@@ -391,6 +412,8 @@ public sealed class OwnVolume
         void RegisterAudioSessionNotification(); void UnregisterAudioSessionNotification(); void GetSessionIdentifier(); void GetSessionInstanceIdentifier();
         [PreserveSig] int GetProcessId(out int id);
     }
+    [ComImport, Guid("C02216F6-8C67-4B5B-9D00-D008E73E0064"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IMeter { void GetPeakValue(out float peak); }
     [ComImport, Guid("87CE5498-68D6-44E5-9215-6DA47EF883D8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     private interface ISound
     {

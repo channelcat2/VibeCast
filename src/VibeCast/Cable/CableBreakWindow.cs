@@ -11,64 +11,97 @@ using VibeCast.Core;
 namespace VibeCast;
 
 /// <summary>
-/// Plays the commercials of a channel over the film, in YouTube's own embedded player. It lies right under the veil, which stays until something plays.
-/// The browser stays for the next break, and goes when the channel does.
+/// Plays the commercials of a channel over the film, in YouTube's own embedded player. A piece is loaded ahead and plays beside every screen, without a sound,
+/// until it runs evenly and nothing of the player's own is on it. Only then it can be shown, so nobody ever sees it load. The browser stays for the next break.
 /// </summary>
 internal sealed class CableBreakWindow(MainWindow main, Func<Window> under)
 {
     private const string Site = "https://vibecast-breaks.example/";
     /// <summary>A piece that does not play after this time never will.</summary>
-    private const int PatienceMs = 12_000;
+    private const int PatienceMs = 20_000;
 
     private Window? _box;
     private WebView2? _view;
     private Task<bool>? _ready;
-    private CableSpot? _spot, _loaded;
-    private int _turn;
+    private CableSpot? _spot;
+    private int _turn, _level = 70;
+    private long _asked;
 
-    /// <summary>The one that plays now, with the moment when it really began.</summary>
-    public event Action<CableSpot>? Playing;
+    /// <summary>It could be shown now. Its start says when it really began, and may come once more when that has changed.</summary>
+    public event Action<CableSpot>? Rolls;
     public event Action<CableSpot, bool>? Failed; // And whether the player said so.
+    /// <summary>The one on the screen has nothing to show for the moment (true), or goes on.</summary>
+    public event Action<bool>? Halts;
+    /// <summary>The piece that is ready or on the screen.</summary>
     public CableSpot? Now { get; private set; }
+    /// <summary>It is on the screen.</summary>
+    public bool Seen { get; private set; }
     public Window? Window => _box;
+    internal int? Process => _view?.CoreWebView2 is { } core ? (int)core.BrowserProcessId : null;
 
-    /// <summary>Loads one ahead, unseen and silent, so that the break begins without waiting for it.</summary>
-    public async void Prepare(CableSpot spot)
+    /// <summary>Starts the browser with a page of VibeCast's own, so that the first commercials don't have to wait for that. Nobody else is asked for anything.</summary>
+    public async void Warm()
     {
-        if (_spot is not null) return;
-        var turn = ++_turn;
-        _loaded = spot;
-        Show(true);
-        if (!await (_ready ??= Begin())) { _ready = null; return; }
-        if (turn == _turn) Post(spot, true, true);
+        if (_ready is not null) return;
+        Place(true);
+        if (!await (_ready = Begin())) _ready = null;
     }
 
-    private void Post(CableSpot spot, bool free, bool wait) =>
-        _view?.CoreWebView2?.PostWebMessageAsJson(JsonSerializer.Serialize(new { video = spot.Video, from = spot.From, start = spot.Start, end = spot.End, free, wait }));
-
+    /// <summary>Loads one, unseen and silent.</summary>
     /// <param name="free">It may begin when it is there. Without that it goes to where it is for the others.</param>
-    public async void Play(CableSpot spot, bool free)
+    public async void Load(CableSpot spot, bool free)
     {
         var turn = ++_turn;
-        (_spot, Now, _loaded) = (spot, null, null);
-        Show();
+        (_spot, Now, Seen, _asked) = (spot, null, false, Environment.TickCount64);
+        InputLog.Note(FormattableString.Invariant($"Commercials {spot.Video} from {spot.From} s: asked for"));
+        Place(true);
         if (!await (_ready ??= Begin())) { _ready = null; if (turn == _turn) Fail(spot); return; }
-        if (turn != _turn || _view?.CoreWebView2 is null) return;
-        Post(spot, free, false);
+        if (turn != _turn || _view?.CoreWebView2 is not { } core) return;
+        core.IsMuted = true; // Whatever the player begins with.
+        core.PostWebMessageAsJson(JsonSerializer.Serialize(new { video = spot.Video, from = spot.From, start = spot.Start, end = spot.End, free }));
         await Task.Delay(PatienceMs);
         if (turn == _turn && Now is null) Fail(spot);
     }
 
+    /// <summary>Onto the screen with it. Only when it rolls.</summary>
+    /// <param name="end">When it is over, in Unix milliseconds. Its sound is gone by then.</param>
+    /// <param name="level">How loud, up to 100.</param>
+    /// <param name="start">When it began for the others, if that is known better by now.</param>
+    public CableSpot? Show(long end, int level, long? start = null)
+    {
+        if (Now is not { } spot || _view?.CoreWebView2 is not { } core) return null;
+        (_spot, Now, Seen, _level) = (spot = spot with { Start = start ?? spot.Start, End = end }, spot, true, level);
+        Place(false);
+#if DEBUG
+        core.IsMuted = Dev.Size is not null && !OwnVolume.WithWeb; // Scripted checks stay silent.
+#else
+        core.IsMuted = false;
+#endif
+        core.PostWebMessageAsJson(JsonSerializer.Serialize(new { show = end, level, start = spot.Start }));
+        return spot;
+    }
+
+    /// <summary>Louder or softer, while it plays.</summary>
+    public void Turn(int level)
+    {
+        if (!Seen || level == _level) return;
+        _level = level;
+        Post(JsonSerializer.Serialize(new { level }));
+    }
+
     private void Fail(CableSpot spot, bool said = false) { InputLog.Note($"Commercials {spot.Video} do not play"); Failed?.Invoke(spot, said); }
+    private void Post(string json) { try { _view?.CoreWebView2?.PostWebMessageAsJson(json); } catch (Exception e) when (e is InvalidOperationException or COMException or ObjectDisposedException) { } }
 
     /// <summary>Silent and gone. The browser waits for the next break.</summary>
-    public void Stop()
+    /// <param name="ms">So long its place stays black.</param>
+    public async void Stop(int ms = 0)
     {
-        if (_spot is null && _loaded is null) return;
-        _turn++;
-        (_spot, Now, _loaded) = (null, null, null);
-        try { _view?.CoreWebView2?.PostWebMessageAsJson("{}"); } catch (Exception e) when (e is InvalidOperationException or COMException or ObjectDisposedException) { }
-        _box?.Hide();
+        if (_spot is null) return;
+        var (turn, seen) = (++_turn, Seen);
+        (_spot, Now, Seen) = (null, null, false);
+        Post("{}");
+        if (ms > 0 && seen) await Task.Delay(ms);
+        if (turn == _turn) _box?.Hide();
     }
 
     public void Close()
@@ -81,10 +114,10 @@ internal sealed class CableBreakWindow(MainWindow main, Func<Window> under)
         (_view, _box) = (null, null);
     }
 
-    public void Reposition() { if (_box is { IsVisible: true }) Show(_spot is null); }
+    public void Reposition() { if (_box is { IsVisible: true }) Place(!Seen); }
 
     /// <param name="away">Beside every screen, for one that is only being loaded.</param>
-    private void Show(bool away = false)
+    private void Place(bool away)
     {
         if (_box is null)
         {
@@ -95,6 +128,7 @@ internal sealed class CableBreakWindow(MainWindow main, Func<Window> under)
                 var h = new WindowInteropHelper((Window)o!).Handle;
                 SetWindowLongPtrW(h, -20, GetWindowLongPtrW(h, -20) | 0x08000000 | 0x80); // Never takes the keyboard.
                 EnableWindow(h, false); // Nor the mouse.
+                HwndSource.FromHwnd(h)!.AddHook(Point);
             };
         }
         var (at, size) = (main.PointAt(0, 0), main.ViewSize);
@@ -108,7 +142,7 @@ internal sealed class CableBreakWindow(MainWindow main, Func<Window> under)
     /// <summary>For checks.</summary>
     internal async Task<bool> Shoot(string file)
     {
-        if (Now is null || _view?.CoreWebView2 is not { } core) return false;
+        if (!Seen || _view?.CoreWebView2 is not { } core) return false;
         using var f = File.Create(file);
         await core.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, f);
         return true;
@@ -151,15 +185,30 @@ internal sealed class CableBreakWindow(MainWindow main, Func<Window> under)
         using var doc = JsonDocument.Parse(json);
         var m = doc.RootElement;
         if (m.TryGetProperty("ready", out _)) { there.TrySetResult(true); return; }
-        if (_spot is not { } spot)
+        if (_spot is not { } spot) return;
+        bool Of(string what) => m.TryGetProperty(what, out var v) && v.GetString() == spot.Video;
+        if (Of("failed")) { _turn++; Fail(spot, true); }
+        else if (Of("halts")) Halts?.Invoke(true);
+        else if (Of("goes")) Halts?.Invoke(false);
+        else if (Of("rolls") && !Seen && m.TryGetProperty("start", out var start))
         {
-            if (_loaded is { } next && m.TryGetProperty("failed", out var none) && none.GetString() == next.Video) { _loaded = null; Fail(next, true); }
-            return;
+            if (Now is null) InputLog.Note($"Commercials {spot.Video}: ready after {Environment.TickCount64 - _asked} ms");
+            Rolls?.Invoke(Now = spot with { Start = start.GetInt64() });
         }
-        if (m.TryGetProperty("failed", out var bad) && bad.GetString() == spot.Video) { _turn++; Fail(spot, true); }
-        else if (m.TryGetProperty("playing", out var on) && on.GetString() == spot.Video && m.TryGetProperty("start", out var start)) Playing?.Invoke(Now = spot with { Start = start.GetInt64() });
     }
 
+    /// <summary>A window that takes no clicks gets the arrow of Windows whatever its page wants, also when it only appeared under a pointer that lies still.</summary>
+    private static nint Point(nint window, int message, nint w, nint l, ref bool handled)
+    {
+        if (message != 0x20) return 0;
+        Pointer.Moved();
+        SetCursor(Pointer.Hidden ? 0 : LoadCursorW(0, 32512));
+        handled = true;
+        return 1;
+    }
+
+    [DllImport("user32")] private static extern nint SetCursor(nint cursor);
+    [DllImport("user32")] private static extern nint LoadCursorW(nint module, nint name);
     [DllImport("user32")] private static extern bool SetWindowPos(nint hwnd, nint after, int x, int y, int w, int h, uint flags);
     [DllImport("user32")] private static extern nint GetWindowLongPtrW(nint hwnd, int index);
     [DllImport("user32")] private static extern nint SetWindowLongPtrW(nint hwnd, int index, nint value);

@@ -90,6 +90,7 @@ internal sealed class CableScreen : Screen
         if (_all.Visibility != Visibility.Visible) Ui.Animate(_all, OpacityProperty, 1, 260, 0);
         _all.Visibility = _choice is null ? Visibility.Visible : Visibility.Collapsed;
         Tick();
+        Tv.Warm();
     }
 
     /// <summary>The page where one chooses the provider.</summary>
@@ -159,6 +160,7 @@ internal sealed class CableScreen : Screen
         _tick.Stop();
         _number.Stop();
         _window.Preview.Stop();
+        Tv.Cool();
     }
 
     private void Tick()
@@ -262,6 +264,7 @@ internal sealed class CableScreen : Screen
 
     public override bool OnNav(Nav key)
     {
+        Tv.Stirs();
         if (_message is not null) return _message.OnNav(key);
         if (_choice is not null)
         {

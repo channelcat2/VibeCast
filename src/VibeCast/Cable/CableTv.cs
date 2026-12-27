@@ -40,14 +40,20 @@ internal sealed class CableTv
         _besideTick.Tick += (_, _) => Beside();
         _watch.Tick += (_, _) => Watch();
         _breaks = new(window, () => _veil.Window);
-        _breaks.Playing += Plays;
-        _breaks.Failed += (spot, said) =>
+        _breaks.Rolls += Rolls;
+        _breaks.Failed += Fails;
+        _breaks.Halts += on =>
         {
-            _ads.Bad(spot.Video, said);
-            _next = null;
-            if (said && _break is { } b && Player.Air is not null && !_again) { _again = true; Commercials(b); } // One more, and then the card stays.
+            if (!_breaks.Seen) return;
+            if (on) Cover(false); else _veil.Vanish(VeilMs);
         };
-        window.Playback.PictureReady += () => { if (window.Playback.OnAir) _veil.Vanish(260); };
+        _cool.Tick += (_, _) => { _cool.Stop(); if (!Player.Active) _breaks.Close(); };
+        window.Playback.PictureReady += () =>
+        {
+            if (!window.Playback.OnAir || _breaks.Seen || _stands) return;
+            _veil.Vanish(260);
+            Arrived("the program");
+        };
     }
 
     private Playback Player => _window.Playback;
@@ -86,14 +92,55 @@ internal sealed class CableTv
         if (Party.InOne && !Party.IsHost) { Party.RefusedChannel(); return; }
         Take(channel);
         _settle.Stop();
+        Chosen(channel, "from the guide");
         _ = Go(++_turn);
     }
+
+    private long _chosen;
+    private void Chosen(CableChannel channel, string how)
+    {
+        _chosen = Environment.TickCount64;
+        InputLog.Note($"Channel {channel.Number} {channel.Name}: chosen {how}");
+    }
+    /// <summary>For input.log: how long it took from the press to the first picture.</summary>
+    private void Arrived(string what)
+    {
+        if (_chosen == 0) return;
+        InputLog.Note($"Channel {Channel?.Number} {Channel?.Name}: {what} after {Environment.TickCount64 - _chosen} ms");
+        _chosen = 0;
+    }
+
+    /// <summary>The guide is open, so a channel may be next. What the first one needs is made now, while nobody waits for it.</summary>
+    public async void Warm()
+    {
+        _cool.Stop();
+        if (_warming || Player.Active) return;
+        _warming = true;
+        if (_window.Settings.CableBreaks != CableBreaks.Off) _breaks.Warm();
+        foreach (var make in new Action[] { _banner.Warm, _veil.Warm })
+        {
+            // It holds the page up for a moment, so not while somebody moves in the guide.
+            do await Task.Delay(200); while (Environment.TickCount64 - _stirred < 700 && _window.Page is CableScreen);
+            await _window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+            if (Player.Active || _window.Page is not CableScreen) break;
+            make();
+        }
+        _warming = false;
+    }
+    private bool _warming;
+    private long _stirred;
+    /// <summary>Somebody moves in the guide.</summary>
+    public void Stirs() => _stirred = Environment.TickCount64;
+
+    /// <summary>The guide is gone. The browser goes too, unless somebody comes back soon.</summary>
+    public void Cool() { if (!Player.Active) { _cool.Stop(); _cool.Start(); } }
+    private readonly DispatcherTimer _cool = new() { Interval = TimeSpan.FromSeconds(45) };
 
     private void Take(CableChannel channel)
     {
         EndBreak(false);
-        (_next, _readied) = (null, default);
-        _breaks.Stop();
+        Drop();
+        _even.Anew();
         if (Channel is { } was && was.Id != channel.Id) _last = was;
         (Channel, On, _wrong, _ahead) = (channel, null, null, 0);
         if (_window.Settings.CableChannel == channel.Id) return;
@@ -116,11 +163,24 @@ internal sealed class CableTv
         }
         catch (Exception e) when (Errors.IsNetwork(e)) { if (turn == _turn) Failed("Can't reach the server."); return; }
         if (turn != _turn) return;
-        EndBreak(false);
+        if (over is null || on is null) EndBreak(false); // After a programme they go on until the next one begins.
         if (on is null) { Failed("Nothing is on this channel."); return; }
         (On, _wrong) = (on, null);
+        // The channel has a break. Its commercials are asked for before the film, and the channel shows its sign as soon as its picture fills the screen.
+        var rests = on.Resumes(DateTime.UtcNow);
+        if (rests - DateTime.UtcNow > TimeSpan.FromSeconds(1))
+        {
+            if (_reel is null) Fetch(on, Now, rests);
+            if (!Player.Active) CoverSoon(turn);
+        }
         if (Player.Active) { Say(); await Player.GoOnWith(on.Item, air: on); }
         else _window.PlayNow(on.Item, on);
+    }
+
+    private async void CoverSoon(int turn)
+    {
+        await Task.Delay(Zoom.GrowMs);
+        if (turn == _turn && Player.Active && !_breaks.Seen) Cover();
     }
 
     /// <summary>What is on now, or what comes next when that is almost over.</summary>
@@ -147,6 +207,7 @@ internal sealed class CableTv
         if (!_settle.IsEnabled) _blank = Player.Blank();
         _turn++;
         Take(channel);
+        Chosen(channel, "on the channel before");
         _settle.Stop();
         _settle.Start();
         Cover();
@@ -192,7 +253,7 @@ internal sealed class CableTv
         _party = PartyPlaces.PlexKey(item, _window.PlexId) ?? "";
         if (!aside)
         {
-            EndBreak(false);
+            if (!Under) { EndBreak(false); if (_reel is { At: Now }) Drop(); }
             var at = air.At(DateTime.UtcNow);
             _over.Clear();
             _over.UnionWith(air.Breaks.Where(b => b.At <= at + 500).Select(b => b.At));
@@ -204,25 +265,34 @@ internal sealed class CableTv
     /// <summary>The programme is over.</summary>
     public void Ended()
     {
-        Cover();
+        if (On is { } on && _reel is { } reel && reel.Start == on.Start && reel.At == on.Item.Duration && on.Next - DateTime.UtcNow > Shortest) Begin(new(on.Next, false, reel.At));
+        if (!_breaks.Seen) Cover();
         _ = Go(++_turn, On);
     }
 
     /// <summary>Nothing plays for a while: a break, here or on the channel of the host.</summary>
-    public void Rests() => Cover();
+    public void Rests() { if (!_breaks.Seen) Cover(); }
+
+    /// <summary>The next programme may open under the commercials or the sign of the channel, so that it is there when they end. What goes to the receiver undecoded would silence them, and a party hears of a film as soon as it opens.</summary>
+    public TimeSpan Ahead => _break is { Inside: false } && !Player.SendsSound && !Party.InOne ? TimeSpan.FromMilliseconds(2600) : default;
+    /// <summary>It lies under the commercials, with its first picture, and stands still until they are over.</summary>
+    private bool Under => _break is { Inside: false } b && DateTime.UtcNow < b.Until && !Party.InOne;
+    /// <summary>It has its first picture and stands still. False when it should go on at once.</summary>
+    public bool Holds() => _stands = Under;
+    private bool _stands;
 
     /// <summary>This can't be played here. The channel stays, and goes on with what comes next.</summary>
     public void Failed(string why)
     {
         if (!Player.Active) { Leave(); _window.SayWrong(why); return; }
         _wrong = why;
-        Cover();
+        if (!_breaks.Seen) Cover();
     }
 
     /// <summary>What the party is told: which channel this is, and which film belongs to it. Null while no channel is on.</summary>
     public Browsing? Said => Player.Air is null && _beside is null || Channel is not { } channel ? null : new(AppId)
     {
-        Name = CableScreen.Card.Name, Place = $"{channel.Number}", Item = _party.Length > 0 ? _party : null, Title = channel.Name, Break = _said, Detail = On is { } on ? (Player.Waits ? "Up next: " : "") + Named(on.Item) : null,
+        Name = CableScreen.Card.Name, Place = $"{channel.Number}", Item = _party.Length > 0 ? _party : null, Title = channel.Name, Break = _said, Soon = _soon, Detail = On is { } on ? (Player.Waits ? "Up next: " : "") + Named(on.Item) : null,
     };
 
     /// <summary>The host of the party has what is on here from a channel.</summary>
@@ -252,11 +322,24 @@ internal sealed class CableTv
     private sealed record Rest(DateTime Until, bool Inside, long At);
 
     private readonly CableBreakWindow _breaks;
-    /// <summary>The commercials of the next break, loaded ahead, and which break that is.</summary>
-    private CableSpot? _next;
-    private (DateTime Start, long At) _readied;
-    /// <summary>This break had one that did not play.</summary>
-    private bool _again;
+    /// <summary>Commercials for one break: which programme and place it belongs to, or <see cref="Now"/> for the one that is on.</summary>
+    private sealed class Reel(DateTime start, long at, DateTime until)
+    {
+        public DateTime Start => start;
+        public long At => at;
+        public DateTime Until => until;
+        public long Since { get; } = Environment.TickCount64;
+        /// <summary>There are none, or none that play.</summary>
+        public bool None { get; set; }
+        /// <summary>The second try. There is no third.</summary>
+        public bool Again { get; init; }
+    }
+    private const long Now = -1;
+    private Reel? _reel;
+    /// <summary>Less is not worth it, and one that comes late may delay a break by so much while the programme goes on.</summary>
+    private static readonly TimeSpan Shortest = TimeSpan.FromSeconds(8), Grace = TimeSpan.FromSeconds(15);
+    private const int AheadMs = 20_000, KeepMs = 60_000;
+    private readonly Evenness _even = new();
     private static Func<VideoWish, Task<List<WebPlace>>>? Search()
     {
 #if DEBUG
@@ -270,7 +353,7 @@ internal sealed class CableTv
     private readonly DispatcherTimer _watch = new(DispatcherPriority.Normal) { Interval = TimeSpan.FromMilliseconds(200) };
     private readonly HashSet<long> _over = []; // The breaks of the programme that have been.
     private Rest? _break;
-    private string? _said, _heard;
+    private string? _said, _soon, _heard;
     private bool _still;
     private const int VeilMs = 240;
 
@@ -292,128 +375,195 @@ internal sealed class CableTv
         var now = DateTime.UtcNow;
         if (_break is { } on)
         {
-            var left = on.Until - now;
-            if (left < TimeSpan.FromMilliseconds(1300) && !_veil.Open) Cover(false); // The channel says that it goes on.
-            if (left.Ticks <= 0 && on.Inside) EndBreak(true);
+            Even(false);
+            if (on.Until > now) return;
+            if (on.Inside || _stands || Player.Pictured) EndBreak(true);
+            else if (_breaks.Seen) { Cover(); EndBreak(false); } // The next one is not there yet.
             return;
         }
         if (_guide is not { Breaks: not CableBreaks.Off } || _settle.IsEnabled) return;
         if (Player.Waits)
         {
-            if (air.Resumes(now) is var until && until - now > TimeSpan.FromSeconds(3)) Begin(new(until, false, 0));
+            if (air.Resumes(now) is var until && until - now > TimeSpan.FromSeconds(3)) Begin(new(until, false, Now));
             return;
         }
+        if (_reel is { } old && Player.Paused && Environment.TickCount64 - old.Since > KeepMs) Drop(); // It would play to nobody for hours.
         if (!Player.Started || Player.Paused) return;
+        Even(true);
         var at = Player.Time.At;
         LookAhead(air, at, now);
         if (air.Breaks.FirstOrDefault(b => !_over.Contains(b.At) && at >= b.At) is not { Length: > 0 } next) return;
+        var mine = _reel is { } r && r.Start == air.Start && r.At == next.At ? r : null;
+        var passed = at > next.At + (long)Grace.TotalMilliseconds; // Also after a jump.
+        // Until they are ready the programme goes on, and without any there is no break.
+        if (_breaks.Now is null && mine is { None: false } && !passed) return;
         _over.Add(next.At);
-        if (at > next.At + 5000) return; // Passed over, as after a jump.
-        // Whoever is behind gets a whole one. The others go on with the channel.
-        var over = Behind.TotalSeconds < 20 ? air.When(next.At) : now.AddMilliseconds(next.Length);
-        if (over - now > TimeSpan.FromSeconds(3)) Begin(new(over, true, next.At));
+        // Whoever is with the channel goes on with it. The others get a whole one.
+        var due = air.When(at);
+        var over = Math.Abs((due - now).TotalMilliseconds - next.Length) < 20_000 ? due : now.AddMilliseconds(next.Length);
+        if (mine is not null && !passed && _breaks.Now is not null && over - now > Shortest) { Begin(new(over, true, next.At)); return; }
+        InputLog.Note($"Channel {Channel?.Number}: no commercials are ready, so the program goes on");
+        if (mine is not null) Drop();
     }
 
-    /// <summary>Looks for the commercials of the next break shortly before it, inside the programme or after it.</summary>
-    private async void LookAhead(Airing air, long at, DateTime now)
+    /// <summary>Loads the commercials of the next break shortly before it, inside the programme or after it.</summary>
+    private void LookAhead(Airing air, long at, DateTime now)
     {
         var next = air.Breaks.FirstOrDefault(b => !_over.Contains(b.At) && b.At > at);
         var (from, length) = next is { Length: > 0 } ? (next.At, next.Length) : (air.Item.Duration, (long)(air.Next - air.End).TotalMilliseconds);
-        if (from - at is <= 0 or > 20_000 || length < 15_000 || _readied == (air.Start, from) || Channel is not { } channel) return;
-        _readied = (air.Start, from);
-        _next = null;
-        var begins = now.AddMilliseconds(from - at);
-        var spot = await _ads.Pick(CableAds.WishOf(channel, air.Item, DateTime.Now), begins, begins.AddMilliseconds(length));
-        if (spot is null || _break is not null || Channel != channel || _readied != (air.Start, from)) return;
-        _next = spot;
-        _breaks.Prepare(spot);
+        if (from - at is <= 0 or > AheadMs || length < 15_000 || _reel is { } r && r.Start == air.Start && r.At == from) return;
+        if (_reel is not null && air.Breaks.Any(b => b.At == _reel.At && !_over.Contains(b.At))) return; // That one is late, but still to come.
+        Fetch(air, from, now.AddMilliseconds(from - at + length));
     }
 
-    private async void Begin(Rest rest)
+    /// <summary>Finds a piece for a break and has it loaded, unseen. It is shown when it is ready and the break is there, whatever comes last.</summary>
+    private async void Fetch(Airing of, long at, DateTime until, bool again = false)
     {
-        (_break, _again) = (rest, false);
-        Cover(false);
-        if (rest.Inside)
-        {
-            await Task.Delay(VeilMs);
-            if (_break != rest) return;
-            Player.Interrupt(true);
-            Party.SeeNow();
-        }
-        Commercials(rest);
+        if (Channel is not { } channel || _guide is not { Breaks: not CableBreaks.Off }) return;
+        _soon = null;
+        var reel = _reel = new(of.Start, at, until) { Again = again };
+        if (until - DateTime.UtcNow < Shortest + Shortest) { reel.None = true; return; }
+        var spot = await _ads.Pick(CableAds.WishOf(channel, of.Item, DateTime.Now), DateTime.UtcNow, until + Grace);
+        if (_reel != reel) return;
+        if (spot is null) { reel.None = true; InputLog.Note($"No commercials for {channel.Name}"); return; }
+        _breaks.Load(spot, true);
     }
 
-    /// <summary>Finds a piece for what is left of the break and plays it. Until then, and when there is none, the channel shows its card.</summary>
-    private async void Commercials(Rest rest)
+    /// <summary>Those that were loaded are not wanted any more.</summary>
+    /// <param name="ms">So long it stays black in their place, until something else is there.</param>
+    private void Drop(int ms = 0)
     {
-        if (Channel is not { } channel || rest.Until - DateTime.UtcNow < TimeSpan.FromSeconds(12)) return;
-        var (spot, now) = (_next, DateTimeOffset.UtcNow);
-        _next = null;
-        if (spot is not null) spot = spot with { Start = now.ToUnixTimeMilliseconds(), End = new DateTimeOffset(rest.Until).ToUnixTimeMilliseconds() };
-        else spot = await _ads.Pick(CableAds.WishOf(channel, On?.Item, DateTime.Now), DateTime.UtcNow, rest.Until);
-        if (_break != rest) return;
-        if (spot is null) { InputLog.Note($"No commercials for {channel.Name}"); return; }
-        _breaks.Play(spot, true);
+        (_reel, _soon) = (null, null);
+        _breaks.Stop(ms);
     }
 
-    /// <summary>There they are, so the card goes.</summary>
-    private void Plays(CableSpot spot)
+    private void Fails(CableSpot spot, bool said)
     {
+        _ads.Bad(spot.Video, said);
+        if (Player.Air is null || _reel is not { } reel) return; // At the host's, who has another one soon.
+        if (_breaks.Seen) Cover(false);
+        if (On is { } on && said && !reel.Again) Fetch(on, reel.At, reel.Until, true); else reel.None = true;
+    }
+
+    private void Rolls(CableSpot spot)
+    {
+        if (Player.Air is null) { if (_heard is not null) Follows(); return; }
+        if (_reel is null) { _breaks.Stop(); return; }
         _ads.Good();
-        if (!Resting) { _breaks.Stop(); return; }
-        if (_break is not null)
-        {
-            _said = (spot with { Start = Party.ClockOf(DateTimeOffset.FromUnixTimeMilliseconds(spot.Start).UtcDateTime), End = Party.ClockOf(DateTimeOffset.FromUnixTimeMilliseconds(spot.End).UtcDateTime) }).ToString();
-            Party.SeeNow();
-        }
+        _soon = ForParty(spot);
+        if (_break is { } rest) Cut(rest); else if (Party.InOne) Party.SeeNow();
+    }
+
+    private string ForParty(CableSpot spot) =>
+        (spot with { Start = Party.ClockOf(DateTimeOffset.FromUnixTimeMilliseconds(spot.Start).UtcDateTime), End = Party.ClockOf(DateTimeOffset.FromUnixTimeMilliseconds(spot.End).UtcDateTime) }).ToString();
+
+    private void Begin(Rest rest)
+    {
+        _break = rest;
+        if (_reel is null && On is { } on) Fetch(on, Now, rest.Until);
+        if (_breaks.Now is not null) Cut(rest); // Otherwise the sign of the channel stays until they roll.
+    }
+
+    /// <summary>From the programme, or from the sign of the channel, straight into the commercials.</summary>
+    private void Cut(Rest rest)
+    {
+        if (_breaks.Seen || rest.Until - DateTime.UtcNow < Shortest || _breaks.Show(new DateTimeOffset(rest.Until).ToUnixTimeMilliseconds(), _even.Level) is not { } spot) return;
+        if (rest.Inside) Player.Interrupt(true);
+        _even.Begins();
+        _cut = Environment.TickCount64;
+        (_said, _soon) = (ForParty(spot), null);
         _banner.Hide(200);
         _veil.Vanish(VeilMs);
+        Party.SeeNow();
+        InputLog.Note($"Commercials {spot.Video}: on the screen {(rest.Inside ? "in" : "before")} {On?.Item.DisplayTitle}, for {(rest.Until - DateTime.UtcNow).TotalSeconds:0} s, volume {_even.Level}");
+        Arrived("commercials");
     }
+    private long _cut;
 
     /// <summary>The break is over, or somebody went elsewhere.</summary>
     /// <param name="on">The programme goes on.</param>
     private void EndBreak(bool on)
     {
         if (_break is not { } rest) return;
+        var seen = _breaks.Seen;
         (_break, _said) = (null, null);
-        _breaks.Stop();
-        if (on && rest.Inside)
+        var stood = _stands;
+        _stands = false;
+        if (on)
         {
-            Player.Interrupt(false);
-            _veil.Vanish(VeilMs);
+            Player.Interrupt(false); // First the picture under them moves, then they are gone.
+            if (!seen) { _veil.Vanish(VeilMs); Arrived("the program"); }
         }
+        Drop(on ? 0 : 300);
+        if (seen) InputLog.Note($"Commercials: over after {(Environment.TickCount64 - _cut) / 1000.0:0.0} s, {(on ? "and the program goes on" : "and something else comes")}, {(DateTime.UtcNow - rest.Until).TotalMilliseconds:0} ms after their time");
+        if (on && stood) ShowBanner();
         if (Player.Air is not null) Party.SeeNow();
+    }
+
+    private int _beat;
+    /// <summary>Listens to how loud it is, some times a second, and makes the commercials about as loud as the programme.</summary>
+    private void Even(bool programme)
+    {
+        if (Player.SendsSound || programme && ++_beat % 3 != 0 || !programme && (!_breaks.Seen || Environment.TickCount64 - _cut < 1600)) return;
+        _window.OwnVolume.Hear(_breaks.Process ?? 0, (own, web) => _window.Dispatcher.BeginInvoke(() =>
+        {
+            if (programme) { if (_break is null) _even.Programme(own); return; }
+            if (_break is null || !_breaks.Seen) return;
+            _even.Break(web);
+            _breaks.Turn(_even.Level);
+        }));
     }
 
     /// <summary>The same for those who follow a host: they get the piece that the host has, at the same moment.</summary>
     private void Hear()
     {
-        var now = Party.InOne && !Party.IsHost && FromHost && Party.HostSees is { App: AppId, Break: { } b } ? b : null;
+        var sees = Party.InOne && !Party.IsHost && FromHost && Party.HostSees is { App: AppId } h ? h : null;
+        var now = sees?.Break;
         if (now is not null && CableSpot.Parse(now) is { } there && Party.HereAt(there.End) < DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 1200) now = null;
-        if (now == _heard) return;
+        if (now == _heard && (now is not null || sees?.Soon == _soon)) return;
         var before = _heard;
         _heard = now;
-        if (now is not null && CableSpot.Parse(now) is { } spot)
+        if (now is not null && Here(now) is { } spot)
         {
-            Cover(false);
             _still = Player.Started;
+            _spot = spot;
+            if (_coming != spot.Video) Come(spot);
+            if (_breaks.Now is not null) { Follows(); if (_still) Player.Interrupt(true); return; }
+            Cover(false);
             if (_still) Player.Interrupt(true);
-            _breaks.Play(spot with { Start = Party.HereAt(spot.Start), End = Party.HereAt(spot.End) }, false);
             return;
         }
-        if (before is null) return;
-        _ = Back();
+        if (before is not null) { _ = Back(); return; }
+        // The host has the next ones already, so they are loaded here too.
+        _soon = sees?.Soon;
+        if (Here(_soon) is { } next) { if (_coming != next.Video) Come(next); }
+        else { _coming = null; _breaks.Stop(); }
+    }
+    private CableSpot? _spot;
+    private string? _coming;
+
+    private CableSpot? Here(string? said) => CableSpot.Parse(said) is { } s ? s with { Start = Party.HereAt(s.Start), End = Party.HereAt(s.End) } : null;
+    private void Come(CableSpot spot) { _coming = spot.Video; _breaks.Load(spot, false); }
+
+    /// <summary>They are ready here too, and the host has them on.</summary>
+    private void Follows()
+    {
+        if (_spot is not { } spot || _breaks.Seen || _breaks.Show(spot.End, _even.Level, spot.Start) is null) return;
+        _banner.Hide(200);
+        _veil.Vanish(VeilMs);
+        InputLog.Note($"Commercials {spot.Video}: on the screen, as at the host's");
     }
 
     private async Task Back()
     {
-        if (!_veil.Open) { Cover(false); await Task.Delay(VeilMs); }
+        // They stay until the film goes on when that of the host does, which the party tells the player. The next programme takes the sign of the channel away.
+        var seen = _breaks.Seen;
+        if (!_still || !seen) { Cover(false); if (seen) await Task.Delay(VeilMs); }
+        if (_still) for (var i = 0; i < 80 && Player.Active && Player.Paused && _heard is null; i++) await Task.Delay(50);
         if (_heard is not null) return;
+        if (_still) { _still = false; Player.Interrupt(false); _veil.Vanish(VeilMs); }
+        (_soon, _coming, _spot) = (null, null, null);
         _breaks.Stop();
-        if (!_still) return; // The next programme takes the card away.
-        // The film goes on when that of the host does, which the party tells the player.
-        for (var i = 0; i < 40 && Player.Active && Player.Paused && _heard is null; i++) await Task.Delay(100);
-        if (_heard is null && _still) { _still = false; Player.Interrupt(false); _veil.Vanish(VeilMs); }
     }
 
     // ---- The host is elsewhere ----
@@ -526,6 +676,9 @@ internal sealed class CableTv
         ShowBanner();
     }
 
+    /// <summary>The player would show its controls. Not over commercials, unless somebody asks for them.</summary>
+    public void Shows() { if (!_breaks.Seen) ShowBanner(); }
+
     public void ShowBanner()
     {
         _hideAt = Environment.TickCount64 + (_ahead > 0 ? 9000 : 5000);
@@ -543,8 +696,9 @@ internal sealed class CableTv
         _turn++;
         var inside = _break is { Inside: true };
         EndBreak(false);
-        (_heard, _still) = (null, false);
-        _breaks.Close();
+        (_heard, _still, _coming, _spot, _chosen) = (null, false, null, null, 0);
+        Drop();
+        if (_window.Page is not CableScreen) _breaks.Close(); // In the guide the next channel may be soon.
         _watch.Stop();
         if (corner is not null && Party.InOne && Party.IsHost)
         {
@@ -607,12 +761,13 @@ internal sealed class CableTv
         var rest = _break;
         var state = _wrong ?? (rest is not null && ahead == 0 ? $"Commercials   ·   {Ui.Time((long)Math.Max(0, (rest.Until - now).TotalMilliseconds) + 999)}" : ahead > 0 || starts.Length > 0 ? starts : Player.Paused ? "Paused" : Behind.TotalSeconds > 15 ? $"{Ui.Duration((long)Behind.TotalMilliseconds)} behind live" : "");
         _banner.Say(new($"{channel.Number}", channel.Name, on?.Item, on, next, ahead > 0 ? "Later on this channel" : null, state, Player.Paused) { Icon = CableIcons.Of(channel) });
+        var ident = ahead == 0 && (rest is not null || starts.Length > 0 || on is not null && !Player.Started && on.Resumes(now) > now) && _wrong is null;
         var back = rest is null ? starts : (rest.Until - now).TotalSeconds < 3 ? rest.Inside ? "And now, back to the program" : "Coming up now" : rest.Inside ? "We'll be right back" : starts.Length > 0 ? starts : "In a moment";
-        if (ahead == 0) _veil.Say($"{channel.Number}", channel.Name, on?.Item, _wrong ?? back, _wrong is null ? "" : "The next program starts at " + on?.Next.ToLocalTime().ToString("t"), _window, channel.Color);
+        if (ahead == 0) _veil.Say($"{channel.Number}", channel.Name, on?.Item, _wrong ?? back, _wrong is null ? "" : "The next program starts at " + on?.Next.ToLocalTime().ToString("t"), _window, channel.Color, ident ? CableIcons.Of(channel) : null);
     }
 
     internal IEnumerable<System.Windows.Window> Windows => [_veil.Window, .. _banner.Windows];
 
     internal Task<bool> Shoot(string file) => _breaks.Shoot(file);
-    internal string Describe() => $"cable channel={Channel?.Number} {Channel?.Name} on={On?.Item.DisplayTitle} at={(On is { } on ? Ui.Time(on.At(DateTime.UtcNow)) : "")} air={Player.Air is not null} host={FromHost} waits={Player.Waits} behind={Behind.TotalSeconds:0} veil={_veil.Open} break={(_break is { } b ? $"{(b.Inside ? "inside" : "between")} {(b.Until - DateTime.UtcNow).TotalSeconds:0}s" : "")} breaks={string.Join(",", On?.Breaks.Select(x => $"{x.At / 1000}+{x.Length / 1000}") ?? [])} ad={_breaks.Now} said={_said} heard={_heard} wrong={_wrong} {_banner.Describe()}";
+    internal string Describe() => $"cable channel={Channel?.Number} {Channel?.Name} on={On?.Item.DisplayTitle} at={(On is { } on ? Ui.Time(on.At(DateTime.UtcNow)) : "")} air={Player.Air is not null} host={FromHost} waits={Player.Waits} behind={Behind.TotalSeconds:0} veil={_veil.Open} break={(_break is { } b ? $"{(b.Inside ? "inside" : "between")} {(b.Until - DateTime.UtcNow).TotalSeconds:0}s" : "")} breaks={string.Join(",", On?.Breaks.Select(x => $"{x.At / 1000}+{x.Length / 1000}") ?? [])} ad={_breaks.Now} seen={_breaks.Seen} reel={(_reel is { } l ? $"{l.At} none={l.None}" : "")} said={_said} soon={_soon} heard={_heard} wrong={_wrong} {_banner.Describe()}";
 }

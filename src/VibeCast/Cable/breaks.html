@@ -1,31 +1,27 @@
 <!doctype html>
 <meta charset="utf-8">
 <meta name="referrer" content="strict-origin-when-cross-origin">
-<style>html, body, iframe { margin: 0; width: 100%; height: 100%; border: 0; background: #000; overflow: hidden; display: block }</style>
+<style>html, body, iframe { margin: 0; width: 100%; height: 100%; border: 0; background: #000; overflow: hidden; display: block; cursor: none }</style>
 <script>
   // VibeCast's own page around YouTube's embedded player, which plays the commercials of a channel of cable TV.
-  // It uses the no-cookie player. VibeCast says which video, from where, and between which moments, and hears whether it plays.
+  // It uses the no-cookie player. A piece is loaded ahead and plays unseen and silent, until the player's own start screen, name and signs are gone.
+  // Then the page says that it rolls, and VibeCast decides when it is shown.
   const site = 'https://www.youtube-nocookie.com';
-  let f, spot, state, put = 0, volume = -1, told, there;
+  const CleanMs = 3600; // So long the player shows its name over a video that begins.
+  let f, spot, state, put = 0, volume = -1, level = 70, since = 0, first = 0, rolls = false, seen = false, still = 0, held = false;
   const say = o => chrome.webview.postMessage(o);
   const ask = (func, ...args) => f?.contentWindow?.postMessage(JSON.stringify({ event: 'command', func, args, id: 1, channel: 'widget' }), site);
   const due = () => spot.from + (Date.now() - spot.start) / 1000;
 
-  function stop() { f?.remove(); f = spot = state = there = undefined; volume = -1; }
+  function stop() { f?.remove(); f = spot = state = undefined; volume = -1; since = still = 0; rolls = seen = held = false; }
 
-  function play(s) {
-    // It was loaded ahead of the break, so it only has to begin.
-    if (f && spot.wait && !s.wait && spot.video === s.video && spot.from === s.from) {
-      [spot, put, told] = [s, 0, false];
-      if (there) ask('playVideo');
-      return;
-    }
+  function load(s) {
     stop();
-    [spot, put, told] = [s, 0, false];
+    [spot, put] = [s, 0];
     f = document.createElement('iframe');
     f.allow = 'autoplay; encrypted-media';
     f.referrerPolicy = 'strict-origin-when-cross-origin';
-    f.src = `${site}/embed/${s.video}?autoplay=${s.wait ? 0 : 1}&controls=0&disablekb=1&fs=0&playsinline=1&rel=0&iv_load_policy=3&enablejsapi=1&start=${Math.max(0, Math.round(s.wait ? s.from : due()))}&origin=${encodeURIComponent(location.origin)}`;
+    f.src = `${site}/embed/${s.video}?autoplay=1&controls=0&disablekb=1&fs=0&playsinline=1&rel=0&iv_load_policy=3&enablejsapi=1&start=${Math.max(0, Math.round(s.free ? s.from : due()))}&origin=${encodeURIComponent(location.origin)}`;
     f.onload = () => {
       f.contentWindow.postMessage('{"event":"listening","id":1,"channel":"widget"}', site);
       for (const e of ['onError', 'onStateChange']) ask('addEventListener', e);
@@ -37,44 +33,71 @@
     if (!f || e.source !== f.contentWindow || e.origin !== site) return;
     let m;
     try { m = JSON.parse(e.data); } catch { return; }
-    if (m.event === 'onReady' || m.event === 'initialDelivery') {
-      if (!there && !spot.wait && state !== 1) ask('playVideo'); // The break came before it was loaded.
-      there = true;
-    }
+    if ((m.event === 'onReady' || m.event === 'initialDelivery') && state !== 1) ask('playVideo');
     if (m.event === 'onError') { say({ failed: spot.video, code: m.info }); return; }
-    if (m.event === 'onStateChange') state = m.info;
+    if (m.event === 'onStateChange') turn(m.info);
     if (m.info && typeof m.info === 'object') {
-      if (m.info.playerState !== undefined) state = m.info.playerState;
+      if (m.info.playerState !== undefined) turn(m.info.playerState);
       if (m.info.currentTime !== undefined && state === 1) at(m.info.currentTime);
     }
   });
 
+  function turn(to) {
+    if (to === state) return;
+    state = to;
+    if (to !== 1) since = 0;
+  }
+
   function at(time) {
-    // One that was loaded ahead may first say 0, before it is where it should begin. Taken as the truth, everybody else would be in the wrong place.
-    if (!told && spot.free && Math.abs(time - spot.from) > 20) {
+    // It may first say 0, before it is where it should begin. Taken as the truth, everybody else would be in the wrong place.
+    if (!rolls && spot.free && Math.abs(time - spot.from) > 20) {
       if (Date.now() - put > 2000) { put = Date.now(); ask('seekTo', spot.from, true); }
       return;
     }
-    if (!told) {
-      told = true;
+    if (!since) {
+      [since, first] = [Date.now(), time];
       ask('unloadModule', 'captions'); // They come by themselves while the sound is low.
-      // Whoever chose the piece may let it begin when it does. The others go to where that is.
+      if (volume < 0) ask('setVolume', volume = 0);
+    }
+    if (!rolls) {
+      const off = time - due();
+      if (!spot.free && Math.abs(off) > 1.2 && Date.now() - put > 4000) { put = Date.now(); ask('seekTo', due() + 0.5, true); return; }
+      // Whoever chose the piece lets it begin when it does. The others go to where that is.
       if (spot.free) spot.start = Date.now() - (time - spot.from) * 1000;
-      say({ playing: spot.video, start: Math.round(spot.start) });
+      if (Date.now() - since < CleanMs || time - first < CleanMs / 1400) return;
+      rolls = true;
+      say({ rolls: spot.video, start: Math.round(spot.start) });
+      return;
     }
     const off = time - due();
-    if (Math.abs(off) > 1.2 && Date.now() - put > 4000 && put >= 0) { put = Date.now(); ask('seekTo', due() + 0.3, true); }
+    // Loaded ahead, it may fall behind without anybody noticing. Then the others get to know the right place.
+    if (!seen && spot.free) { if (Math.abs(off) > 0.7) { spot.start = Date.now() - (time - spot.from) * 1000; say({ rolls: spot.video, start: Math.round(spot.start) }); } }
+    else if (Math.abs(off) > 1.2 && Date.now() - put > 4000) { put = Date.now(); ask('seekTo', due() + 0.3, true); }
   }
 
   // The sound comes and goes softly, because a piece may begin or end in the middle of a commercial.
   setInterval(() => {
-    if (!spot || state !== 1) return;
-    const left = spot.end - Date.now(), now = Math.round(Math.min(100, volume < 0 ? 0 : volume + 12, Math.max(0, left / 12)));
+    if (!spot) return;
+    if (rolls && seen) {
+      // It stands still in front of everybody. The channel covers it, rather than the player's own signs.
+      if (state === 1) { still = 0; if (held && since && Date.now() - since > 700) { held = false; say({ goes: spot.video }); } }
+      else if (!still) still = Date.now();
+      else if (!held && Date.now() - still > 900) { held = true; say({ halts: spot.video }); }
+    }
+    if (state === 2) ask('playVideo');
+    if (state !== 1 || !seen) return;
+    const left = spot.end - Date.now(), now = Math.round(Math.min(level, volume + 12, Math.max(0, left / 400 * level)));
     if (now !== volume) ask('setVolume', volume = now);
-    if (left < -500) stop();
-  }, 80);
+    if (left < -1500) stop();
+  }, 40);
 
-  chrome.webview.addEventListener('message', e => e.data?.video ? play(e.data) : stop());
+  chrome.webview.addEventListener('message', e => {
+    const m = e.data;
+    if (m.video) load(m);
+    else if (m.show && spot) { [spot.end, seen] = [m.show, true]; level = m.level ?? level; spot.start = m.start ?? spot.start; }
+    else if (m.level && spot) level = m.level;
+    else if (!m.show && !m.level) stop();
+  });
   say({ ready: true });
 </script>
 <body></body>

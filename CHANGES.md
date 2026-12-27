@@ -3,6 +3,9 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Cable TV: commercials load ahead of time. You go straight from the program into them and back, and never see YouTube load
+- Cable TV: channels open at once with their own card, and the screen no longer goes black to change its refresh rate
+- Cable TV: commercials are about as loud as the program, and the mouse pointer stays hidden over them
 
 ## 0.1.276
 - YouTube: when a video ends, large recommendations and Replay come up in the middle, over its blurred last picture

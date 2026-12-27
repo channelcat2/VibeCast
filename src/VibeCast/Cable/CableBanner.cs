@@ -65,6 +65,9 @@ internal sealed class CableBanner
 
     public bool Open => _box.Open;
 
+    /// <summary>Made before it is needed. It takes a moment the first time.</summary>
+    public void Warm() => CableVeil.Make(_box, new(_window.Frame.Width - 2 * Side * _window.UiScale, High * _window.UiScale), _window.UiScale);
+
     public IEnumerable<Window> Windows => [_box, _typed];
 
     public void Show(int after)
@@ -144,9 +147,13 @@ internal sealed class CableVeil
 {
     private readonly MainWindow _window;
     private readonly OverlayWindow _box;
+    private readonly Grid _all;
     private readonly Image _art = new() { Stretch = Stretch.UniformToFill, Opacity = 0 };
     private readonly TextBlock _number = Ui.Label("", 30, Ui.Accent, true), _title = Ui.Label("", 64, bold: true, maxWidth: 1100), _state = Ui.Label("", 30, Showcase.Soft, maxWidth: 1100), _more = Ui.Label("", 24, Ui.Dim, maxWidth: 1100);
     private readonly StackPanel _stripes = new();
+    private readonly System.Windows.Shapes.Path _sort = MenuIcons.Draw(CableIcons.Tv, 74, Brushes.White, 1.6);
+    private readonly Border _sign;
+    private readonly TranslateTransform _come = new();
     private Color _color;
     private string? _shown;
 
@@ -156,13 +163,30 @@ internal sealed class CableVeil
         var shade = new LinearGradientBrush(Color.FromArgb(0xE8, 8, 9, 12), Color.FromArgb(0x50, 8, 9, 12), 0);
         shade.Freeze();
         for (var i = 0; i < 3; i++) _stripes.Children.Add(new Border { Width = 150 - i * 44, Height = 9, CornerRadius = new CornerRadius(4.5), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 7) });
-        var words = Ui.Stack(_stripes.Margin(0, 0, 0, 20), _number, _title.Margin(0, 6, 0, 12), _state, _more.Margin(0, 6, 0, 0));
+        // The sign of the channel stands there while it has nothing else to show, as stations had one.
+        _sign = new Border { Width = 132, Height = 132, CornerRadius = new CornerRadius(30), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 34), Child = _sort, Visibility = Visibility.Collapsed };
+        (_sort.HorizontalAlignment, _sort.VerticalAlignment, _stripes.RenderTransform) = (HorizontalAlignment.Center, VerticalAlignment.Center, _come);
+        var words = Ui.Stack(_sign, _stripes.Margin(0, 0, 0, 20), _number, _title.Margin(0, 6, 0, 12), _state, _more.Margin(0, 6, 0, 0));
         (words.HorizontalAlignment, words.VerticalAlignment) = (HorizontalAlignment.Left, VerticalAlignment.Top);
-        _box = new OverlayWindow(window, new Grid { Background = Brushes.Black, ClipToBounds = true, Children = { _art, new System.Windows.Shapes.Rectangle { Fill = shade }, words.Margin(110, 190, 0, 0) } });
+        _all = new Grid { Background = Brushes.Black, ClipToBounds = true, Children = { _art, new System.Windows.Shapes.Rectangle { Fill = shade }, words.Margin(110, 190, 0, 0) } };
+        // As large as the screen, which holds the page up for half a second unless Windows puts it together.
+        _box = new OverlayWindow(window, _all, glass: true);
     }
 
     public bool Open => _box.Open;
     public Window Window => _box;
+
+    /// <summary>Made before it is needed. It takes a moment the first time.</summary>
+    public void Warm() => Make(_box, _window.ViewSize, _window.UiScale);
+
+    /// <summary>Shown once, beside every screen and in the size it will have. Only that takes the time, and not again after it.</summary>
+    internal static async void Make(OverlayWindow box, Size size, double scale)
+    {
+        if (box.IsVisible || new System.Windows.Interop.WindowInteropHelper(box).Handle != 0) return;
+        box.ShowAt(new Point(-32000, 0), size.Width, size.Height, scale);
+        await Task.Delay(60);
+        if (box.Left < -30000) box.Hide();
+    }
     public void Show() => Place();
     public void Hide() { _box.Hide(); Clear(); }
     public void Vanish(int ms) => _box.Vanish(ms);
@@ -171,26 +195,29 @@ internal sealed class CableVeil
 
     private void Place()
     {
-        if (!_box.IsVisible) Clear();
+        if (!_box.IsVisible) { Clear(); Ui.Animate(_all, UIElement.OpacityProperty, 1, 220, 0); Ui.Animate(_come, TranslateTransform.XProperty, 0, 520, -90); }
         var view = _window.ViewSize;
         _box.ShowAt(_window.PointAt(0, 0), view.Width, view.Height, _window.UiScale);
         _window.Escape.Raise();
     }
 
-    public async void Say(string number, string name, PlexItem? item, string state, string more, MainWindow window, uint? color)
+    public async void Say(string number, string name, PlexItem? item, string state, string more, MainWindow window, uint? color, string? sign = null)
     {
         if (!Open) return;
-        _number.Text = $"{number}   {name}";
+        _sign.Visibility = sign is null ? Visibility.Collapsed : Visibility.Visible;
+        if (sign is not null) _sort.Data = Geometry.Parse(sign);
+        _number.Text = sign is null ? $"{number}   {name}" : $"Channel {number}";
         var main = color is { } c ? Color.FromRgb((byte)(c >> 16), (byte)(c >> 8), (byte)c) : ((SolidColorBrush)Ui.Accent).Color;
         if (main != _color)
         {
             _color = main;
             // Three stripes, each paler, as the cards of stations had them.
             for (var i = 0; i < _stripes.Children.Count; i++) ((Border)_stripes.Children[i]).Background = new SolidColorBrush(main) { Opacity = 1 - i * 0.32 };
+            _sign.Background = new LinearGradientBrush(main, Color.FromRgb((byte)(main.R * 0.55), (byte)(main.G * 0.55), (byte)(main.B * 0.55)), 60);
             _number.Foreground = new SolidColorBrush(Color.FromRgb((byte)(main.R + (255 - main.R) * 0.4), (byte)(main.G + (255 - main.G) * 0.4), (byte)(main.B + (255 - main.B) * 0.4)));
         }
-        _title.Text = item?.DisplayTitle ?? "";
-        (_state.Text, _more.Text) = (state, more);
+        _title.Text = sign is null ? item?.DisplayTitle ?? "" : name;
+        (_state.Text, _more.Text) = sign is null || item is null ? (state, more) : (item.DisplayTitle, state);
         var art = item?.Art ?? item?.Thumb;
         if (art == _shown) return;
         _shown = art;
