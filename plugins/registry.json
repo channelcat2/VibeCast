@@ -2605,19 +2605,21 @@
       "id": "assistant",
       "versions": [
         {
-          "version": "0.16.0",
+          "version": "0.17.0",
           "api": 46,
-          "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.16.0/assistant-0.16.0.zip",
-          "sha256": "65976b2357c06ddb4e295fdf0bf6ab08930ba8c4bfe232c390530bc6e2a4206c",
-          "size": 21781628,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.17.0/assistant-0.17.0.zip",
+          "sha256": "70be1f40194870c873724ed14199fb5a5988d83e7a860237d280945d240e07db",
+          "size": 21785639,
           "requires": {},
           "changes": [
-            "Popups while you watch: drinking games, facts and differences, with running counts, effects and sounds. Needs VibeCast 0.1.302"
+            "Popups, questions and scenes no longer need subtitles on",
+            "Games read all of the subtitles first, so that their rules fit what is really said",
+            "Rules you name yourself stay exactly as they are"
           ],
           "small": {
-            "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.16.0/assistant-0.16.0-update.zip",
-            "sha256": "f4da4224086719470a97162eb782c247a8a546e8fd436d70fe40ecc23f17e43e",
-            "size": 1321914,
+            "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.17.0/assistant-0.17.0-update.zip",
+            "sha256": "c1199dedce334acd0b2df47ffcc5da6c92ee8afcd3e43a66a57008e4ec3769be",
+            "size": 1325925,
             "parts": [
               {
                 "path": "Anthropic.dll",
@@ -2656,6 +2658,17 @@
               }
             ]
           }
+        },
+        {
+          "version": "0.16.0",
+          "api": 46,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.16.0/assistant-0.16.0.zip",
+          "sha256": "65976b2357c06ddb4e295fdf0bf6ab08930ba8c4bfe232c390530bc6e2a4206c",
+          "size": 21781628,
+          "requires": {},
+          "changes": [
+            "Popups while you watch: drinking games, facts and differences, with running counts, effects and sounds. Needs VibeCast 0.1.302"
+          ]
         },
         {
           "version": "0.15.3",
