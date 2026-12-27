@@ -2592,19 +2592,21 @@
       "id": "assistant",
       "versions": [
         {
-          "version": "0.15.1",
+          "version": "0.15.2",
           "api": 45,
-          "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.15.1/assistant-0.15.1.zip",
-          "sha256": "f66e98e88be49b78b87033236c849c4294bc8c8a8dd23593ea065cd3e59bc5f6",
-          "size": 21723147,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.15.2/assistant-0.15.2.zip",
+          "sha256": "f36ccc574dcda18a3e9d25f97cc524f054671e574c4523843ec7aa6c7f2c3aeb",
+          "size": 21736007,
           "requires": {},
           "changes": [
-            "Ask for a scene of a film you have in Plex, and it plays from there instead of stopping at its page"
+            "Scenes with little talking are found better, by the sounds that subtitles describe and by where nobody speaks",
+            "Says when it is not sure that it found the right scene",
+            "Say wrong scene, and it goes to the next place it could be"
           ],
           "small": {
-            "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.15.1/assistant-0.15.1-update.zip",
-            "sha256": "ba565da5faf57d3f7871f7b1a081318f87d3025d4be9bffec0158d92d23f3e2f",
-            "size": 1263433,
+            "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.15.2/assistant-0.15.2-update.zip",
+            "sha256": "48b7c15306d8dc5ec7a634b54d0f917cdd744d42235b1589efd2ed4444530d6c",
+            "size": 1276293,
             "parts": [
               {
                 "path": "Anthropic.dll",
@@ -2643,6 +2645,17 @@
               }
             ]
           }
+        },
+        {
+          "version": "0.15.1",
+          "api": 45,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.15.1/assistant-0.15.1.zip",
+          "sha256": "f66e98e88be49b78b87033236c849c4294bc8c8a8dd23593ea065cd3e59bc5f6",
+          "size": 21723147,
+          "requires": {},
+          "changes": [
+            "Ask for a scene of a film you have in Plex, and it plays from there instead of stopping at its page"
+          ]
         },
         {
           "version": "0.15.0",
