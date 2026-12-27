@@ -4,7 +4,7 @@ The app shows this list when a new version is ready, after an update, and under 
 
 ## Next
 - Party: films from Plex and Cable TV wait for whoever is still loading, and then go on for everyone at the same moment
-- Party: when somebody falls a little behind, the others wait for a moment instead of that person's film jumping ahead and loading again
+- Party: when somebody falls a little behind, the others wait a moment, and nobody's film jumps ahead and loads again
 - Party: a note says who the party is waiting for, and the player's controls stay hidden while it does
 - Party: the card about updates no longer lies over a film that the party opens
 - Claw machines: hold OK for the side view on the Chromecast remote, which has no Play/Pause button
