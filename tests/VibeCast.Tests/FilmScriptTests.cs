@@ -31,7 +31,17 @@ public class FilmScriptTests
     public async Task OnlyTheForeignPartsMakeWayForAllLines()
     {
         var some = Sub("English");
-        Assert.Equal((900, "English, English SDH"), await Read(some, Hour, (some, 40), (Sub("English SDH"), 900), (Sub("French"), 1000)));
+        Assert.Equal((900, "English, English Full"), await Read(some, Hour, (some, 40), (Sub("English Full"), 900), (Sub("French"), 1000)));
+    }
+
+    [Fact]
+    public async Task ThoseThatDescribeSoundsComeFirst()
+    {
+        var on = Sub("English (SRT)");
+        Assert.Equal((900, "English (SDH SRT)"), await Read(on, Hour, (on, 800), (Sub("French (SDH SRT)"), 1000), (Sub("English (SDH SRT)"), 900)));
+        Assert.Equal((900, "English (SDH SRT)"), await Read(null, Hour, (on, 800), (Sub("English (SDH SRT)"), 900)));
+        Assert.Equal((800, "English (SRT)"), await Read(on, Hour, (on, 800), (Sub("French (SDH SRT)"), 1000))); // Never in another language.
+        Assert.Equal((800, "English (SDH SRT), English (SRT)"), await Read(on, Hour, (on, 800), (Sub("English (SDH SRT)"), 0)));
     }
 
     [Fact]

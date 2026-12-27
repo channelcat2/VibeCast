@@ -1,10 +1,15 @@
 namespace VibeCast.Core;
 
 /// <summary>What is said in all of a film, from the subtitles beside it or inside of it. It needs only the server, so it also works for one that isn't open.</summary>
-public static class FilmScript
+public static partial class FilmScript
 {
     /// <summary>Those that are text, which can be read.</summary>
     public static bool Readable(PlexStream s) => s.IsExternal ? s.Codec is "srt" or "subrip" or "ass" or "ssa" or "vtt" or "webvtt" : s is { Index: not null, Codec: "srt" or "subrip" or "ass" or "ssa" };
+
+    /// <summary>Made for people who can't hear it, with "(BELL TOLLING)" beside what is said.</summary>
+    internal static bool Sounds(PlexStream s) => Impaired().IsMatch($"{s.Label} {s.Title}");
+    [System.Text.RegularExpressions.GeneratedRegex(@"\b(?:SDH|CC|HI)\b|hearing", System.Text.RegularExpressions.RegexOptions.CultureInvariant)] private static partial System.Text.RegularExpressions.Regex Impaired();
+    private static string Spoken(PlexStream s) => s.Language ?? s.Label.Split(' ', '(')[0];
 
     /// <summary>In a whole film there are more lines than this in each minute. Fewer are only the foreign parts, or what is written on signs.</summary>
     private const double Few = 2;
@@ -20,7 +25,8 @@ public static class FilmScript
     }
 
     /// <summary>
-    /// Reads the ones that are on, or those in <paramref name="language"/>. Ones that can't be read or have only a few lines make way for the next.
+    /// Reads the ones that are on, or those in <paramref name="language"/>. In the same language, those that describe sounds too come first, for many a
+    /// scene has no words. Ones that can't be read or have only a few lines make way for the next.
     /// </summary>
     /// <param name="duration">Of the film, in milliseconds. 0 when it is not known.</param>
     /// <returns>The lines, and whether these are all of them. Empty when there are none that are text.</returns>
@@ -28,6 +34,8 @@ public static class FilmScript
     {
         var left = subtitles.Where(Readable).ToList();
         var next = chosen is not null && left.Contains(chosen) ? chosen : null;
+        var speaks = next is null ? language : Spoken(next);
+        if (next is null || !Sounds(next)) next = left.Find(s => Sounds(s) && Spoken(s).Equals(speaks, StringComparison.OrdinalIgnoreCase)) ?? next;
         (bool Whole, List<SubtitleLine> Lines) best = (false, []);
         while (left.Count > 0)
         {

@@ -288,6 +288,8 @@ public sealed class PlexStream
     public string? Title { get; set; }
     public string? DisplayTitle { get; set; }
     public string? ExtendedDisplayTitle { get; set; }
+    /// <summary>By its own name, such as "English".</summary>
+    public string? Language { get; set; }
     public bool Selected { get; set; }
     public int Channels { get; set; }
     public double FrameRate { get; set; }
