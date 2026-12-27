@@ -498,6 +498,9 @@ internal sealed class OptionsPage : Screen
             Switch(picture, MenuIcons.Sun, "Automatic HDR", "Turns Windows HDR on for HDR films and off again afterwards. "
                 + (Displays.GetHdr(display.Device).Supported ? "This display supports HDR." : "This display doesn't support HDR, so HDR films are converted to SDR."),
                 () => s.AutoHdr, v => s.AutoHdr = v) with { Of = [Plex] },
+            Switch(picture, MenuIcons.Sun, "Original brightness for SDR films", "While the screen is in HDR, Plex films without HDR play as bright as they were made to be, close to their HDR version. "
+                + "When off, their brightness follows Windows' SDR content brightness setting, which often makes them too bright. Applies from the next film.",
+                () => s.FilmLight, v => s.FilmLight = v) with { Of = [Plex] },
             Switch(picture, MenuIcons.Sun, "HDR in YouTube and Netflix", "Turns Windows HDR on while YouTube or Netflix is open, because they only offer HDR films when it is already on. "
                 + "The whole screen changes to HDR, so menus and ordinary videos can look a little different.", () => s.StreamingHdr, v => s.StreamingHdr = v) with { Of = ["youtube", "netflix"] },
             Switch(picture, MenuIcons.Film, "Match refresh rate", $"Switches the screen to a rate that shows each film frame evenly. It is at {Displays.CurrentHz(display.Device)} Hz now. "

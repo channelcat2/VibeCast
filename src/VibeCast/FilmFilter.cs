@@ -27,6 +27,9 @@ internal sealed unsafe class FilmFilter
     /// <summary>The film has HDR. On a screen that shows HDR, VLC then draws with the PQ curve.</summary>
     public volatile bool HdrFilm;
 
+    /// <summary>VLC draws a film without HDR for a screen in HDR, with its white at <see cref="FilmLight.WhiteNits"/>.</summary>
+    public volatile bool Lit;
+
     private long _ownSize;
     /// <summary>The size of the film's own picture, as far as it is shown. VLC has it enlarged for the screen by the time a filter gets it.</summary>
     public (int Width, int Height) Made { get => ((int)(Interlocked.Read(ref _ownSize) >> 32), (int)Interlocked.Read(ref _ownSize)); set => Interlocked.Exchange(ref _ownSize, (long)value.Width << 32 | (uint)value.Height); }
@@ -38,7 +41,7 @@ internal sealed unsafe class FilmFilter
     /// <summary>Pictures that a filter drew, for checks.</summary>
     public long Drawn { get; private set; }
 
-    public string Describe() => $"{Drawn} pictures, {_made.Width}x{_made.Height}, format {_made.Format}, {(HdrFilm && _hdrScreen ? "PQ" : "SDR")}, peak {_peak}";
+    public string Describe() => $"{Drawn} pictures, {_made.Width}x{_made.Height}, format {_made.Format}, {(Lit ? "SDR in PQ" : HdrFilm && _hdrScreen ? "PQ" : "SDR")}, peak {_peak}";
 
     public void Use(VideoFilter? filter, IReadOnlyDictionary<string, double>? values)
     {
@@ -137,12 +140,14 @@ internal sealed unsafe class FilmFilter
             for (var x = 0; x < n; x++)
             {
                 var p = row[x * 4];
-                _light[x] = d.Format == 24 ? (byte)(Math.Max(p & 1023, Math.Max(p >> 10 & 1023, p >> 20 & 1023)) >> 2)
+                _light[x] = d.Format == 24 && Math.Max(p & 1023, Math.Max(p >> 10 & 1023, p >> 20 & 1023)) is var most ? Lit ? Plain[most] : (byte)(most >> 2)
                     : (byte)Math.Max(p & 255, Math.Max(p >> 8 & 255, p >> 16 & 255));
             }
             return BlackBars.Reaches(_light);
         }
     }
+
+    private static readonly byte[] Plain = [.. Enumerable.Range(0, 1024).Select(FilmLight.Plain)];
 
     private void DropRows()
     {
@@ -203,13 +208,18 @@ internal sealed unsafe class FilmFilter
     private SwapChainDesc _made;
     private IFilterPass? _pass;
     private VideoFilter? _passOf;
+    private PlainFilm? _plain;
     private float _peak;
     private bool _hdrScreen;
 
     private void Picture(nint chain)
     {
         var wanted = _wanted;
+#if DEBUG
+        if (wanted is null && _reached is null && _probe is null) return;
+#else
         if (wanted is null && _reached is null) return;
+#endif
         SwapChainDesc d;
         if (((delegate* unmanaged[Stdcall]<nint, SwapChainDesc*, int>)(*(nint**)chain)[12])(chain, &d) < 0 || !IsChild(_window, d.Window)) return;
         lock (_lock)
@@ -224,16 +234,56 @@ internal sealed unsafe class FilmFilter
                     VlcEngine.Log($"the edges of the film can't be watched: {e.Message}");
                 }
             }
-            if (wanted is null) return;
-            try { Draw(chain, d, wanted); }
-            catch (Exception e)
+            if (wanted is not null)
             {
-                _wanted = null;
-                Drop();
-                _failed(wanted.Filter, e);
+                try { Draw(chain, d, wanted); }
+                catch (Exception e)
+                {
+                    _wanted = null;
+                    Drop();
+                    _failed(wanted.Filter, e);
+                }
             }
+#if DEBUG
+            if (_probe is { } probe) { _probe = null; probe.TrySetResult(Probed(chain, d)); }
+#endif
         }
     }
+
+#if DEBUG
+    private volatile TaskCompletionSource<string>? _probe;
+
+    /// <summary>What goes to the screen, for checks: 16 points along the middle of the next picture, in the numbers of the picture itself.</summary>
+    public Task<string> Probe()
+    {
+        if (s_present is null) Install();
+        var probe = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _probe = probe;
+        return probe.Task;
+    }
+
+    private static string Probed(nint chain, SwapChainDesc d)
+    {
+        Marshal.AddRef(chain);
+        using var c = new Vortice.DXGI.IDXGISwapChain(chain);
+        using var buffer = c.GetBuffer<Vortice.Direct3D11.ID3D11Texture2D>(0);
+        using var device = buffer.Device;
+        using var context = device.ImmediateContext;
+        using var row = device.CreateTexture2D(new Vortice.Direct3D11.Texture2DDescription(buffer.Description.Format, d.Width, 1, 1, 1, Vortice.Direct3D11.BindFlags.None, Vortice.Direct3D11.ResourceUsage.Staging, Vortice.Direct3D11.CpuAccessFlags.Read));
+        var y = (int)d.Height / 2;
+        context.CopySubresourceRegion(row, 0, 0, 0, 0, buffer, 0, new Vortice.Mathematics.Box(0, y, 0, (int)d.Width, y + 1, 1));
+        var map = context.Map(row, 0, Vortice.Direct3D11.MapMode.Read);
+        try
+        {
+            return $"format {d.Format}, {d.Width}x{d.Height}: " + string.Join(' ', Enumerable.Range(0, 16).Select(i =>
+            {
+                var p = ((uint*)map.DataPointer)[(int)((i + 0.5) * d.Width / 16)];
+                return d.Format == 24 ? $"{p & 1023},{p >> 10 & 1023},{p >> 20 & 1023}" : $"{p & 255},{p >> 8 & 255},{p >> 16 & 255}";
+            }));
+        }
+        finally { context.Unmap(row, 0); }
+    }
+#endif
 
     private void Draw(nint chain, SwapChainDesc d, Wanted wanted)
     {
@@ -258,14 +308,15 @@ internal sealed unsafe class FilmFilter
             try
             {
                 ((delegate* unmanaged[Stdcall]<nint, nint, nint, void>)(*(nint**)_context)[47])(_context, _copy, buffer);
-                var hdr = HdrFilm && _hdrScreen && d.Format == 24; // R10G10B10A2, which VLC takes for PQ.
-                var colour = hdr ? FrameColour.Pq : FrameColour.Sdr;
+                var (lit, hdr) = (Lit && d.Format == 24, HdrFilm && _hdrScreen && d.Format == 24); // R10G10B10A2, which VLC takes for PQ.
+                // Filters treat a film with HDR in another way. So one without gets its own colours back first, and goes to the screen as HDR afterwards.
+                var plain = lit ? (_plain ??= new(_device)).Make(_context, _view, (int)d.Width, (int)d.Height) : _view;
                 var frame = new FilterFrame
                 {
                     // VLC's own window is as large as the picture, without the black bars beside it.
-                    Context = _context, Source = _view, SourceWidth = (int)d.Width, SourceHeight = (int)d.Height, SourceW = d.Width, SourceH = d.Height,
+                    Context = _context, Source = plain, SourceWidth = (int)d.Width, SourceHeight = (int)d.Height, SourceW = d.Width, SourceH = d.Height,
                     Target = target, TargetWidth = (int)d.Width, TargetHeight = (int)d.Height, W = d.Width, H = d.Height,
-                    From = colour, To = colour, WhiteNits = 203, PeakNits = _peak, Time = _clock.Elapsed.TotalSeconds, Number = Drawn,
+                    From = hdr ? FrameColour.Pq : FrameColour.Sdr, To = hdr || lit ? FrameColour.Pq : FrameColour.Sdr, WhiteNits = lit ? FilmLight.WhiteNits : 203, PeakNits = _peak, Time = _clock.Elapsed.TotalSeconds, Number = Drawn,
                     MadeWidth = Made.Width, MadeHeight = Made.Height,
                 };
                 _pass!.Draw(frame, wanted.Values);
@@ -342,6 +393,8 @@ internal sealed unsafe class FilmFilter
         try { _pass?.Dispose(); }
         catch (Exception e) { PluginManager.Log(_passOf?.Id ?? "filter", $"did not end well: {e.Message}"); }
         (_pass, _passOf) = (null, null);
+        _plain?.Dispose();
+        _plain = null;
         Release(ref _view);
         Release(ref _copy);
         Release(ref _state);

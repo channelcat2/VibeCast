@@ -13,13 +13,13 @@ namespace VibeCast;
 /// <summary>
 /// Debug builds only. Drives the real app from a script, without taking the keyboard, and records what it shows.
 /// VIBECAST_WINDOW=1280x720, VIBECAST_SCRIPT="wait:2000;Down;Select;shot:detail.png;state;quit".
-/// VIBECAST_HDR=700,1 stands in for a screen that takes 700 ms to switch HDR and ignores the first request to turn it off.
+/// VIBECAST_HDR=700,1 stands in for a screen that takes 700 ms to switch HDR and ignores the first request to turn it off. VIBECAST_HDR=on for one that is always in HDR.
 /// </summary>
 internal static class Dev
 {
     /// <summary>A Debug build never switches the real screen, which somebody is usually looking at. Only VIBECAST_HDR=real does.</summary>
     public static readonly FakeHdr? Hdr = Environment.GetEnvironmentVariable("VIBECAST_HDR") is not { Length: > 0 } hdr ? new FakeHdr(300, 0)
-        : hdr == "real" ? null : hdr.Split(',') is var a ? new FakeHdr(int.Parse(a[0]), a.Length > 1 ? int.Parse(a[1]) : 0) : null;
+        : hdr == "real" ? null : hdr == "on" ? new FakeHdr(300, 0) { On = true } : hdr.Split(',') is var a ? new FakeHdr(int.Parse(a[0]), a.Length > 1 ? int.Parse(a[1]) : 0) : null;
 
     /// <summary>The same for the Atmos setting of the sound output: VIBECAST_ATMOS=300.</summary>
     public static readonly FakeHdr? Atmos = Environment.GetEnvironmentVariable("VIBECAST_ATMOS") is { } ms ? new FakeHdr(int.Parse(ms), 0) : null;
@@ -902,6 +902,9 @@ internal static class Dev
                         await Task.Delay(300);
                         break;
                     }
+                    case "light": // What VLC sends to the screen: 16 points along the middle of the film.
+                        Out($"light {await w.Playback.Light()}");
+                        break;
                     case "filter": // filter:crt,trinitron
                         w.SetFilter(new() { Filter = arg.Split(',')[0] is { Length: > 0 } chosen ? chosen : null, Preset = arg.Split(',').ElementAtOrDefault(1) });
                         Out($"filtered {w.Playback.Filtered}");

@@ -326,6 +326,7 @@ public sealed class Playback
             UseFilter();
             UseSound(true);
             UseSubtitles();
+            VlcLight.Use(engine.Player.NativeReference, _lit);
             engine.Player.Hwnd = _host.Handle;
 #if DEBUG
             Dev.Note("film opens");
@@ -640,6 +641,9 @@ public sealed class Playback
     private FilmFilter? _filter;
     /// <summary>For checks.</summary>
     internal string? Filtered => _filter?.Describe();
+#if DEBUG
+    internal async Task<string> Light() => _filter is null ? "no film" : await Task.WhenAny(_filter.Probe(), Task.Delay(3000).ContinueWith(_ => "no picture came")).Unwrap() + $", lit {_lit}";
+#endif
 
     /// <summary>Some filters work on the film's own pixels, and not on those of the screen.</summary>
     private void TellSize()
@@ -660,6 +664,7 @@ public sealed class Playback
         var choice = _settings.VideoFilters.Find(Watched).Choice;
         var filter = _window.Plugins.Filters.FirstOrDefault(f => f.Id == choice.Filter);
         _filter.HdrFilm = _choice?.Hdr is HdrKind.Hdr10 or HdrKind.Hlg or HdrKind.DolbyVision;
+        _filter.Lit = _lit;
         try { _filter.Use(filter, filter?.Values(choice)); }
         catch (Exception e) { _window.FilterFailed(filter!, e); }
     }
@@ -801,6 +806,8 @@ public sealed class Playback
     internal bool Behind { get; set; }
     private const int BehindMs = 6000;
 
+    private bool _lit; // This film has no HDR, but goes to the screen as HDR. See FilmLight.
+
     private async Task PrepareDisplay(MediaChoice choice)
     {
         var device = _displayDevice = _window.Display.Device;
@@ -826,7 +833,11 @@ public sealed class Playback
             _refreshChanged = true;
             await Task.Delay(800);
         }
-        InputLog.Note(FormattableString.Invariant($"A film begins: {choice.Hdr}, {choice.Media.Width}x{choice.Media.Height}, {choice.Video?.FrameRate:0.###} pictures a second, the screen went from {before} to {Displays.CurrentHz(device)} Hz. In ms: Atmos {sound}, speakers {speakers - sound}, HDR {hdr - speakers}, refresh rate {clock.ElapsedMilliseconds - hdr}"));
+        // Asked at the very end, because the switches before may have changed it.
+        var (on, white) = await Task.Run(() => Displays.GetHdr(device).On ? (true, Displays.White(device)) : (false, 0));
+        if (run != _run) return;
+        _lit = on && _settings.FilmLight && choice.Hdr == HdrKind.Sdr && FilmLight.Knows(choice.Video?.ColorTrc);
+        InputLog.Note(FormattableString.Invariant($"A film begins: {choice.Hdr}, {(on ? $"the screen is in HDR, Windows shows white at {white:0} nits{(_lit ? $", this film at {FilmLight.WhiteNits}" : "")}" : "the screen is not in HDR")}, {choice.Media.Width}x{choice.Media.Height}, {choice.Video?.FrameRate:0.###} pictures a second, the screen went from {before} to {Displays.CurrentHz(device)} Hz. In ms: Atmos {sound}, speakers {speakers - sound}, HDR {hdr - speakers}, refresh rate {clock.ElapsedMilliseconds - hdr}"));
     }
 
     private void OnPlaying(VlcEngine e)
@@ -1970,7 +1981,7 @@ public sealed class Playback
             HdrKind.Hdr10 => "HDR10",
             HdrKind.Hlg => "HLG",
             HdrKind.DolbyVision or HdrKind.DolbyVisionOnly => "Dolby Vision" + (v?.DoviProfile is { } profile ? $", profile {profile}" : ""),
-            _ => "SDR",
+            _ => _lit ? "SDR, at its own brightness on an HDR screen" : "SDR",
         };
         var audio = c.CurrentAudio;
         var sound = AudioChoices().FirstOrDefault(t => t.Current)?.Label ?? audio?.ExtendedDisplayTitle ?? audio?.DisplayTitle ?? "None";

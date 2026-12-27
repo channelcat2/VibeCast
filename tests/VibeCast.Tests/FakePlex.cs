@@ -405,13 +405,16 @@ public sealed class FakePlex : IDisposable
     private static object[] Hd(int i) => [new { videoResolution = i % 3 == 0 ? "720" : "1080", width = 1920, height = 1080, bitrate = 8000, videoCodec = "h264", audioCodec = "aac", audioChannels = 2, Part = new[] { new { id = 1, key = "/library/parts/1/0/low.mkv", size = 4_000_000_000L + i * 900_000_000L } } }];
 
     /// <param name="files">So many more subtitles beside the film, from 20 on. 23 is the chosen one.</param>
+    /// <summary>FAKE_SDR=1 for films without HDR.</summary>
+    private static bool Plain => Environment.GetEnvironmentVariable("FAKE_SDR") == "1";
+
     private static object[] Media(bool english = false, int files = 0) =>
     [
         new { videoResolution = "1080", width = 1920, height = 1080, bitrate = 8000, videoCodec = "h264", audioCodec = "aac", audioChannels = 2,
             Part = new[] { new { id = 1, key = "/library/parts/1/0/low.mkv" } } },
         new { videoResolution = "4k", width = 3840, height = 2160, bitrate = "60000", videoCodec = "hevc", audioCodec = "truehd", audioChannels = 8,
             Part = new[] { new { id = 2, key = "/library/parts/2/0/file.mkv", indexes = "sd", Stream = (object[])[
-                new { id = 10, streamType = 1, index = 0, codec = "hevc", colorTrc = "smpte2084", DOVIPresent = "1", DOVIProfile = Environment.GetEnvironmentVariable("FAKE_DV5") == "1" ? 5 : 8, frameRate = 23.976, selected = true },
+                new { id = 10, streamType = 1, index = 0, codec = "hevc", colorTrc = Plain ? "bt709" : "smpte2084", DOVIPresent = Plain ? "0" : "1", DOVIProfile = Environment.GetEnvironmentVariable("FAKE_DV5") == "1" ? 5 : 8, frameRate = 23.976, selected = true },
                 new { id = 11, streamType = 2, index = 1, codec = "truehd", channels = 8, displayTitle = "English (TRUEHD 7.1)", extendedDisplayTitle = "TrueHD Atmos 7.1 (English)", selected = english },
                 new { id = 12, streamType = 2, index = 2, codec = "ac3", channels = 6, displayTitle = "French (AC3 5.1)", selected = !english },
                 new { id = 13, streamType = 3, index = 3, codec = "srt", displayTitle = "English (SRT)" },

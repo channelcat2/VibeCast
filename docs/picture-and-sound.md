@@ -7,6 +7,7 @@ description: Get HDR, Dolby Atmos and smooth motion from your TV and receiver.
 
 **Settings > Picture > Automatic HDR** is on from the start. It turns Windows HDR on for HDR films, and off again afterwards.
 
+- Films without HDR keep their own brightness when the screen stays in HDR. Windows would show them as bright as its **SDR content brightness** slider says, which is often far too bright. **Settings > Picture > Original brightness for SDR films** turns this off.
 - HDR10 and HLG play as they are.
 - Dolby Vision plays its HDR10 layer.
 - Dolby Vision profile 5 has no such layer and shows wrong colours. The film's page warns you about it.

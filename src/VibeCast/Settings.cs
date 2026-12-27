@@ -74,6 +74,8 @@ public sealed class Settings
     /// <summary>Answers that were written for polls, a line for each poll, the last one first.</summary>
     [Personal] public List<string> RecentAnswers { get; set; } = [];
     public bool AutoHdr { get; set; } = true;
+    /// <summary>Films without HDR keep the light they were made with while the screen is in HDR. See <see cref="Core.FilmLight"/>.</summary>
+    public bool FilmLight { get; set; } = true;
     /// <summary>Keep Windows HDR on while YouTube or Netflix is open. Websites only offer HDR when it already is.</summary>
     public bool StreamingHdr { get; set; }
     /// <summary>Switch Windows to Atmos while Netflix is open. See <see cref="SpatialSound"/>.</summary>
