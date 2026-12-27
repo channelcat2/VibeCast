@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.301
 - Plex: films and series whose file starts with a dubbed version, such as Italian, play in the language of your Windows
 - Plex: the audio language you choose for an episode is used for the whole series
 
