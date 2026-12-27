@@ -185,21 +185,21 @@
       "id": "retro",
       "versions": [
         {
-          "version": "1.96.5",
+          "version": "1.96.6",
           "api": 42,
-          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.96.5/retro-1.96.5.zip",
-          "sha256": "56a055d42b9d89c0e39d4422dc63352e19716a11aa4b320deae37d7d3d2bcba3",
-          "size": 164244254,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.96.6/retro-1.96.6.zip",
+          "sha256": "593147a4ad1ff3a902eadbedbbbeb76ace1e138a8a428685e810cad61037f930",
+          "size": 164245105,
           "requires": {
             "filters": "1.2.2"
           },
           "changes": [
-            "Nintendo 64: no more thin or dotted lines between pieces of the ground, as in Super Mario 64"
+            "Triggers: how far you press them now counts on GameCube, Dreamcast, Xbox and some Wii games. In Super Mario Sunshine, a light press on R sprays while you walk"
           ],
           "small": {
-            "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.96.5/retro-1.96.5-update.zip",
-            "sha256": "ff3be9c6377913ca64e6ef0a751db1daa672ff5b8746c27f17f3a88611d67275",
-            "size": 20065496,
+            "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.96.6/retro-1.96.6-update.zip",
+            "sha256": "52d6a9c523653c22e4077ccd4175231925d81223bd8365093d12f76e886c43fa",
+            "size": 20066347,
             "parts": [
               {
                 "path": "blastem_libretro.dll",
@@ -336,6 +336,19 @@
               }
             ]
           }
+        },
+        {
+          "version": "1.96.5",
+          "api": 42,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.96.5/retro-1.96.5.zip",
+          "sha256": "56a055d42b9d89c0e39d4422dc63352e19716a11aa4b320deae37d7d3d2bcba3",
+          "size": 164244254,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "Nintendo 64: no more thin or dotted lines between pieces of the ground, as in Super Mario 64"
+          ]
         },
         {
           "version": "1.96.4",
