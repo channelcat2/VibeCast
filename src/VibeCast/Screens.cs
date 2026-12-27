@@ -31,9 +31,9 @@ public interface IShell
     /// <summary>The settings, at one of their sections.</summary>
     void ShowSettings(string section);
     Updates Updates { get; }
-    /// <summary>Restarts into the update that is ready. Asks first about plugins that have one too.</summary>
+    /// <summary>Updates VibeCast and its plugins in one go, and restarts once.</summary>
     void RestartToUpdate();
-    /// <summary>Looks for updates of VibeCast and of its plugins, because the person asked.</summary>
+    /// <summary>Looks for updates of VibeCast and of its plugins, and shows them.</summary>
     void LookForUpdate();
     /// <summary>Closes VibeCast and opens it again.</summary>
     void Restart();

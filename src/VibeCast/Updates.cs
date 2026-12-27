@@ -38,8 +38,6 @@ public sealed class Updates
 
     /// <summary>Raised on the interface thread when <see cref="Status"/> changes.</summary>
     public event Action? Changed;
-    /// <summary>An update that the person asked for has begun to arrive.</summary>
-    public event Action? Started;
 
     /// <param name="busy">True while something is playing, when a download could disturb it.</param>
     public Updates(Settings settings, Func<bool> busy)
@@ -97,6 +95,19 @@ public sealed class Updates
 
     public static string Version { get; } = typeof(Updates).Assembly.GetName().Version!.ToString(3);
     internal bool Busy => _state is State.Checking or State.Downloading;
+    /// <summary>It is not known yet whether there is something new.</summary>
+    internal bool Checking => _state is State.Checking;
+    /// <summary>Why the last look or download failed, or null.</summary>
+    internal string? Trouble => _state is State.Failed ? _error : null;
+    /// <summary>The version that is arriving or waits for the restart, with what it brings.</summary>
+    internal News Coming
+    {
+        get
+        {
+            var version = _state is State.Downloading && System.Version.TryParse(_coming, out var coming) ? coming : _ready is null ? null : Number(_ready);
+            return new(VibeCast.News.Own, MenuIcons.Logo, Version, version?.ToString(), version is null ? [] : Since(version));
+        }
+    }
     public bool Ready => _ready is not null;
     /// <summary>What the waiting update brings, from every version since this one. It travels with the update.</summary>
     public List<VersionChanges> ReadyChanges => _ready is null ? [] : Since(Number(_ready));
@@ -137,22 +148,14 @@ public sealed class Updates
 #endif
         ;
 
-    /// <summary>For the line of the home page's menu: how far it is, the version that is known to be out, or nothing.</summary>
-    /// <param name="asked">The person pressed that line since the menu came up, and is told also when there is nothing new.</param>
-    public string Brief(bool asked) => _state is State.Downloading ? _now.Text
-        : _state is State.Checking && asked ? "Checking…"
-        : asked && _state is State.Failed ? _error
-        : Newest is { } n ? $"Version {n}"
-        : asked && _state is State.UpToDate ? "Up to date" : "";
-
     /// <summary>How much of fetching an update is done, from 0 to 1. Null while none is being fetched.</summary>
     public double? Share => _state is State.Downloading ? _now.Share : null;
 
     public string Help => _manager is null
         ? "This copy of VibeCast wasn't installed with the installer, so it can't update automatically."
         : _state is State.Downloading ? $"Version {_coming} is being downloaded and prepared. You can keep using VibeCast in the meantime."
-        : Ready ? "The update is ready. Press OK to restart and install it now, or it's installed when you exit."
-        : "Press OK to check for updates.";
+        : Ready ? "The update is ready. Press OK to install it now, or it's installed when you exit."
+        : "Press OK to check for updates of VibeCast and your plugins.";
 
     /// <summary>Asks what is out, without fetching it. For the list of changes, in every copy of VibeCast.</summary>
     public async void LookUp()
@@ -180,7 +183,7 @@ public sealed class Updates
         public void Log(VelopackLogLevel logLevel, string? message, Exception? exception) { }
     }
 
-    /// <param name="asked">The person pressed for it, so <see cref="Started"/> tells when something arrives.</param>
+    /// <param name="asked">The person pressed for it, so they are told what went wrong.</param>
     /// <returns>Done when it is known that there is nothing, or when the update is here.</returns>
     public async Task Check(bool asked = false)
     {
@@ -192,7 +195,6 @@ public sealed class Updates
         {
             if (!asked) return;
             _asked = true;
-            if (_state is State.Downloading) Started?.Invoke();
             return;
         }
         _asked = asked;
@@ -209,7 +211,6 @@ public sealed class Updates
                 _progress = _source.Watch(found);
                 _now = _progress.Read();
                 Set(State.Downloading);
-                if (_asked) Started?.Invoke();
                 _look.Start();
                 try { await _manager.DownloadUpdatesAsync(found); }
                 finally { _look.Stop(); }

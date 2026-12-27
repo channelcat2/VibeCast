@@ -17,7 +17,9 @@ internal static class Curtain
     public static bool JustUpdated => Open is not null;
 
     /// <summary>Covers the area, in screen pixels. Returns the arguments for the new version once the screen is up, or null if it did not come.</summary>
-    public static async Task<string[]?> Show(Rect area, bool front, string version)
+    /// <param name="version">The new version of VibeCast. Empty when only plugins are updated.</param>
+    /// <param name="plugins">The plugins that go in, in words. Empty when there are none.</param>
+    public static async Task<string[]?> Show(Rect area, bool front, string version, string plugins = "")
     {
         try
         {
@@ -33,7 +35,7 @@ internal static class Curtain
             using var p = Process.Start(new ProcessStartInfo(file,
             [
                 id, $"{(int)area.X}", $"{(int)area.Y}", $"{(int)area.Width}", $"{(int)area.Height}", front ? "1" : "0",
-                $"{Environment.ProcessId}", root, version,
+                $"{Environment.ProcessId}", root, version, plugins,
             ]) { UseShellExecute = false, WorkingDirectory = folder });
             return await Task.Run(() => ready.WaitOne(5000)) ? [Argument, id] : null;
         }

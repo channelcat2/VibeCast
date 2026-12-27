@@ -16,7 +16,7 @@ namespace VibeCast.Updating;
 /// <summary>
 /// What is on the screen while an update goes in. It opens over VibeCast before that closes, and leaves once the new
 /// version has drawn its window. Runs as a copy outside the install folder, which is replaced underneath it.
-/// Arguments: id, x, y, width, height, front (1 or 0), id of the closing process, install folder, new version.
+/// Arguments: id, x, y, width, height, front (1 or 0), id of the closing process, install folder, new version (empty when only plugins are updated), plugins that go in.
 /// </summary>
 internal static class Program
 {
@@ -25,13 +25,13 @@ internal static class Program
     {
         if (a.Length < 9) return;
         Application.EnableVisualStyles();
-        Application.Run(new Curtain(a[0], new Rectangle(int.Parse(a[1]), int.Parse(a[2]), int.Parse(a[3]), int.Parse(a[4])), a[5] == "1", int.Parse(a[6]), a[7], a[8]));
+        Application.Run(new Curtain(a[0], new Rectangle(int.Parse(a[1]), int.Parse(a[2]), int.Parse(a[3]), int.Parse(a[4])), a[5] == "1", int.Parse(a[6]), a[7], a[8], a.Length > 9 ? a[9] : ""));
     }
 }
 
 internal sealed class Curtain : Form
 {
-    private readonly string _id, _folder, _version;
+    private readonly string _id, _folder, _version, _plugins;
     private readonly Rectangle _area;
     private readonly bool _front;
     private readonly Process? _old;
@@ -44,9 +44,9 @@ internal sealed class Curtain : Form
     private double _opened = -1, _sayingSince;
     private Bitmap? _back;
 
-    public Curtain(string id, Rectangle area, bool front, int old, string folder, string version)
+    public Curtain(string id, Rectangle area, bool front, int old, string folder, string version, string plugins)
     {
-        (_id, _area, _front, _folder, _version) = (id, area, front, folder, version);
+        (_id, _area, _front, _folder, _version, _plugins) = (id, area, front, folder, version, plugins);
         _ready = new EventWaitHandle(false, EventResetMode.ManualReset, "VibeCast.Ready." + id);
         _shown = new EventWaitHandle(false, EventResetMode.ManualReset, "VibeCast.Shown." + id);
         try { _old = Process.GetProcessById(old); } catch (ArgumentException) { /* Closed already. */ }
@@ -130,7 +130,8 @@ internal sealed class Curtain : Form
         {
             if (_old is { HasExited: false }) return;
             _closedAt = now;
-            Say($"Installing version {_version}");
+            if (_version == "") { _installed = true; Say("Starting VibeCast"); } // The plugins are in their place already.
+            else Say($"Installing version {_version}{(_plugins == "" ? "" : " and " + _plugins)}");
         }
         if (!_installed)
         {
@@ -233,7 +234,7 @@ internal sealed class Curtain : Form
             g.DrawArc(thin, 12 - radius, 20 - radius, radius * 2, radius * 2, 248, 44);
         }
         g.Restore(state);
-        Write(g, "Updating VibeCast", 46, FontStyle.Bold, Color.FromArgb(0xF2, 0xF3, 0xF5), 510);
+        Write(g, _version != "" ? "Updating VibeCast" : $"Updating {_plugins}", 46, FontStyle.Bold, Color.FromArgb(0xF2, 0xF3, 0xF5), 510);
         Write(g, _text, 25, FontStyle.Regular, Color.FromArgb((int)(255 * Math.Min(1, (now - _sayingSince) / 0.4)), 0xB4, 0xB9, 0xC3), 694);
     }
 

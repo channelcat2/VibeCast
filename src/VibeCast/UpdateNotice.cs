@@ -113,22 +113,19 @@ internal sealed class UpdateNotice : Grid
     }
 
     /// <summary>A new version is ready.</summary>
-    /// <param name="news">What it brings, with the plugins that go in along with it, or could.</param>
-    /// <param name="plugins">Says that about the plugins. Empty when there are none.</param>
-    /// <param name="both">Updates the plugins as well. Null when there is nothing to choose.</param>
-    public void Offer(string version, IReadOnlyList<News> news, string plugins = "", Action? both = null)
+    /// <param name="news">What it brings, with the plugins that go in along with it.</param>
+    public void Offer(IReadOnlyList<News> news)
     {
         if (IsOpen) return;
-        Fill("Update available", $"Version {version} is ready to install. VibeCast restarts automatically in about ten seconds.{(plugins == "" ? "" : "\n" + plugins)}", news,
-            both is null ? [("Update now", () => { Leave(true); _update(); })] : [("Update all", () => { Close(); both(); }), ("VibeCast only", () => { Leave(true); _update(); })], ("Later", Close));
+        Fill(news.Count == 1 ? "Update available" : $"{news.Count} updates available", $"VibeCast restarts once to install {(news.Count == 1 ? "it" : "everything")}. That takes about ten seconds.", news, [(news.Count == 1 ? "Update now" : "Update all", _update)], ("Later", Close));
         Open();
     }
 
     /// <summary>New versions of plugins are here, and take over with a restart.</summary>
-    public void OfferPlugins(IReadOnlyList<News> news, Action restart)
+    public void OfferPlugins(IReadOnlyList<News> news)
     {
         if (IsOpen) return;
-        Fill(news.Count == 1 ? "Plugin update available" : "Plugin updates available", "VibeCast needs to restart and reopens automatically.", news, [("Restart now", () => { Leave(true); restart(); })], ("Later", Close));
+        Fill(news.Count == 1 ? "Plugin update available" : "Plugin updates available", "VibeCast needs to restart and reopens automatically.", news, [(news.Count == 1 ? "Update now" : "Update all", _update)], ("Later", Close));
         Open();
     }
 
@@ -165,7 +162,7 @@ internal sealed class UpdateNotice : Grid
         if (news.Count > MostNamed) _words.Children.Add(Ui.Label($"And {news.Count - MostNamed} more plugins", 21, Theming.Dim).Margin(0, 10, 0, 4));
         _buttons.Clear();
         foreach (var f in first) _buttons.Add(f.Label, f.Do);
-        if (news.Any(n => n.Versions.Count > 0)) _buttons.Add(first.Length > 1 ? "Changes" : "See all changes", () => { _enough.Stop(); _all(news); });
+        if (news.Any(n => n.Versions.Count > 0)) _buttons.Add("See all changes", () => { _enough.Stop(); _all(news); });
         if (last is { } l) _buttons.Add(l.Label, l.Do);
         _words.Children.Add(_buttons.Margin(0, 20, 0, 0));
         foreach (UIElement w in _words.Children) w.RenderTransform = new TranslateTransform();
@@ -213,24 +210,13 @@ internal sealed class UpdateNotice : Grid
     }
 
     /// <summary>Slides away. The update stays ready, and goes in when VibeCast closes.</summary>
-    public void Close() => Leave(false);
-
-    private async void Leave(bool updating)
+    public async void Close()
     {
         if (!IsOpen) return;
         IsOpen = false;
         _enough.Stop();
         IsHitTestVisible = false;
         var turn = ++_turn;
-        if (updating)
-        {
-            // Everything sinks into the dark the update screen starts from. That screen covers this one, so it stays.
-            Move(_scrim, OpacityProperty, 1, 320);
-            Move(_card, OpacityProperty, 0, 260);
-            Move(_size, ScaleTransform.ScaleXProperty, 1.06, 300);
-            Move(_size, ScaleTransform.ScaleYProperty, 1.06, 300);
-            return;
-        }
         Move(_scrim, OpacityProperty, 0, 260);
         Move(_card, OpacityProperty, 0, 260, 60);
         Move(_slide, TranslateTransform.XProperty, CardWidth + Edge, 320, ease: In);

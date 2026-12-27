@@ -251,7 +251,7 @@ public sealed partial class MainWindow : Window, IShell
         _upkeep.Begin();
         _escape = new PopupMenu(this);
         Theming.Over = () => _playback.Active || InGame || _web.App is not null || _escape.Abroad;
-        _escape.Gone += () => { _upkeep.MenuGone(); _playback.MakeRoom(false); };
+        _escape.Gone += () => _playback.MakeRoom(false);
         Updates.Changed += () => _escape.Refresh();
         _keyboard = new OnScreenKeyboard(this, _web);
         _keyboard.Closed += _web.FocusPage;

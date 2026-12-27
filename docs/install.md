@@ -28,15 +28,13 @@ For watching and playing together, shared games and saves, [set up a VibeCast se
 
 ## Updates
 
-VibeCast looks for a new version shortly after it starts and every 6 hours, and downloads it while nothing is playing. A card then lists what is new and offers **Update now** or **Later**. After **Later**, the update goes in when you exit.
+VibeCast looks for a new version shortly after it starts and every 6 hours, and downloads it while nothing is playing. Your plugins are looked for too, and a card then lists everything that is new and offers **Update all** or **Later**. After **Later**, the updates go in when you exit.
 
-**Update VibeCast**, under **Settings** in the [quick menu](getting-started.md#the-quick-menu), does it all with one press: it looks for a new version, shows how far the download is, and restarts into it. It shows the number of a new version that is already known, and says **Up to date** when there is none. Close the menu before the download is done and VibeCast does not restart. The card offers the update then. In a party you come back to it after the restart, and a host stays the host. The others watch on meanwhile.
+**Update VibeCast**, under **Settings** in the [quick menu](getting-started.md#the-quick-menu), updates VibeCast and all your plugins with one press. It opens a page that looks for new versions, downloads all of them, and restarts once. Each update has a line with how far it is, and what it brings stands beside it: go up to a line to read about it, and right to scroll. **Cancel** or Back stops the restart. What is downloaded stays, and the card offers it later. A film you had on pauses meanwhile, and goes on when you cancel. In a party you come back to it after the restart, and a host stays the host. The others watch on meanwhile.
 
-Plugins are looked for every hour. They take over when VibeCast restarts, which a card and VibeCast's menu offer.
+A plugin that needs the new VibeCast is downloaded along with it, and takes over once that runs. When one of the updates can't be downloaded, you can try again or install the others.
 
-When your plugins have an update that is not here yet, updating VibeCast asks about them too. Everything that is new since your versions stands beside the question, plugin by plugin. **Update all** fetches them first and restarts once for everything. **VibeCast only** leaves the plugins as they are. A plugin that needs the new VibeCast is fetched along with it, and takes over once that runs.
-
-Under **Settings > VibeCast** you can reach your [server](server.md), look for an update of VibeCast and your plugins, read what changed, or turn automatic updates off. When you start an update there, VibeCast shows everything it brings while it downloads. **What's new** also lists newer versions that you do not have yet, and has a tab for each of your plugins. After an update, a card shows what VibeCast and your plugins got.
+Under **Settings > VibeCast** you can reach your [server](server.md), read what changed, or turn automatic updates off. **Version** there opens the same page, which shows what there is before you choose **Update all**. **What's new** also lists newer versions that you do not have yet, and has a tab for each of your plugins. After an update, a card shows what VibeCast and your plugins got.
 
 ## Remove it
 

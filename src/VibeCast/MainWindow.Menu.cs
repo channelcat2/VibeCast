@@ -38,7 +38,6 @@ public sealed partial class MainWindow
             OpenBar(() => { if (!Typing) _web.FocusPage(); }, () => _web.App is { } a ? WebSection(a) : null, section);
             return;
         }
-        _upkeep.MenuOpens();
         if (_atHome && Settings.AutoUpdate && Updates.Possible) Updates.LookUp(); // So that the line about updates knows the newest version.
         OpenBar(() => { }, PageSection, section);
     }
@@ -142,14 +141,13 @@ public sealed partial class MainWindow
         }
     }
 
-    /// <summary>The newest version, wherever one is. In a game only once it is there, as fetching it would end the game.</summary>
+    /// <summary>All updates, wherever one is. In a game only once something is there.</summary>
     private IEnumerable<MenuItem> UpdateItems
     {
         get
         {
-            if (Updates.Possible && !InGame && !OverGame.Open)
-                yield return new("Update VibeCast", _upkeep.UpdateFromMenu, Then.Stay) { Icon = MenuIcons.Update, Value = () => Updates.Brief(_upkeep.Asked) is { Length: > 0 } brief ? brief : Updates.Version, Progress = () => Updates.Share, Help = Upkeep.UpdateHelp + (Together.Party is null ? "" : " You come back to the party.") };
-            else if (Updates.Ready) yield return new("Restart to update", _upkeep.RestartToUpdate, Then.Open) { Icon = MenuIcons.Update, Value = () => Updates.ReadyVersion ?? "", Help = "Takes about ten seconds. VibeCast reopens automatically." };
+            if (!_upkeep.Possible || (InGame || OverGame.Open) && !Updates.Ready && Plugins.Waiting.Count == 0) yield break;
+            yield return new("Update VibeCast", _upkeep.UpdateFromMenu, Then.Open) { Icon = MenuIcons.Update, Value = () => _upkeep.Brief is { Length: > 0 } brief ? brief : Updates.Version, Progress = () => Updates.Share, Help = Upkeep.UpdateHelp + (Together.Party is null ? "" : " You come back to the party.") };
         }
     }
 
@@ -160,7 +158,6 @@ public sealed partial class MainWindow
     {
         get
         {
-            if (!Updates.Ready && Plugins.Waiting.Count > 0) yield return new("Restart to update plugins", Restart, Then.Leave) { Icon = MenuIcons.Update, Help = $"{string.Join(", ", Plugins.Waiting.Select(m => $"{m.Name} {m.Version}"))} will be installed. VibeCast reopens automatically." };
             yield return new("Exit VibeCast", Close, Then.Leave) { Icon = MenuIcons.Exit };
         }
     }

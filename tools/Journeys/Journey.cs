@@ -83,6 +83,44 @@ internal sealed record Journey(string Name, params string[] Steps)
             },
         };
 
+    /// <summary>
+    /// Updates of invented plugins, which are nothing but a manifest: an old version is there, and a list on the disk has a new one. One of them only runs in a VibeCast
+    /// that is newer still, and has to come along with that.
+    /// </summary>
+    /// <param name="damaged">This one's download is not what the list says.</param>
+    private static Journey Updating(string name, string? damaged, params string[] steps) => new(name, [Begin, .. steps, "quit"])
+    {
+        More = { ["VIBECAST_PLUGINS"] = @"DATA\list.json" },
+        Allowed = ["InvalidDataException"],
+        Prepare = data =>
+        {
+            var all = new[]
+            {
+                (Id: "games", Name: "Old games", Icon: "M6 8H18A4 4 0 0 1 22 12V14A4 4 0 0 1 15 16H9A4 4 0 0 1 2 14V12A4 4 0 0 1 6 8M7 10.5V14.5M5 12.5H9", Api: 1, Old: "1.4.0", New: "1.6.0"),
+                (Id: "colours", Name: "Colours", Icon: "M12 3A9 9 0 1 0 12 21A9 9 0 1 0 12 3M12 3V21", Api: 1, Old: "2.0.0", New: "2.0.1"),
+                (Id: "helper", Name: "Helper", Icon: "M4 5H20V16H11L6 20V16H4Z", Api: 999, Old: "0.9.0", New: "1.0.0"),
+            };
+            string Manifest(string id, string title, string icon, int api, string version) => System.Text.Json.JsonSerializer.Serialize(new { id, name = title, description = "Invented", version, api, assembly = "None.dll", requires = new { }, icon });
+            object Release(string id, string title, string icon, int api, string version)
+            {
+                var file = Path.Combine(data, $"{id}-{version}.zip");
+                using (var zip = System.IO.Compression.ZipFile.Open(file, System.IO.Compression.ZipArchiveMode.Create))
+                    foreach (var (path, text) in new[] { ("plugin.json", Manifest(id, title, icon, api, version)), ("None.dll", version) })
+                        using (var to = new StreamWriter(zip.CreateEntry(path).Open())) to.Write(text);
+                var whole = File.ReadAllBytes(file);
+                return new { version, api, url = file, sha256 = id == damaged ? new string('0', 64) : Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(whole)), size = whole.Length, requires = new { }, changes = new[] { $"The first thing that {version} brings, in a line that is long enough to need a second one", "Another one", "And a third" } };
+            }
+            foreach (var p in all)
+            {
+                var folder = Directory.CreateDirectory(Path.Combine(data, "plugins", p.Id, p.Old)).FullName;
+                File.WriteAllText(Path.Combine(folder, "plugin.json"), Manifest(p.Id, p.Name, p.Icon, 1, p.Old));
+                File.WriteAllText(Path.Combine(folder, "None.dll"), p.Old);
+            }
+            File.WriteAllText(Path.Combine(data, @"plugins\plugins.json"), System.Text.Json.JsonSerializer.Serialize(new { plugins = all.ToDictionary(p => p.Id, p => new { version = p.Old, enabled = false, dependency = false }), coming = new { } }));
+            File.WriteAllText(Path.Combine(data, "list.json"), System.Text.Json.JsonSerializer.Serialize(new { plugins = all.Select(p => new { id = p.Id, name = p.Name, description = "Invented", repo = "https://github.com/nobody/nothing", icon = p.Icon, versions = new[] { Release(p.Id, p.Name, p.Icon, p.Api, p.New) } }) }));
+        },
+    };
+
     public static readonly Journey[] All =
     [
         new("films", Begin, "Down", "expect:where~area=Rows", "Select", "playing", "expect:where~playing=True paused=False", "expect:state~state=Playing", "wait:700",
@@ -139,6 +177,18 @@ internal sealed record Journey(string Name, params string[] Steps)
         },
         new("updates", Begin, "tell", "expect:noticed~open True", "Back", "expect:noticed~open False", "changes", "expect:changed~open True", "Down", "Back", "expect:changed~open False",
             "ready:9.9.9", "expect:noticed~open True", "Back", "expect:noticed~open False", "Escape", "expect:where~menu=True", "Escape", "expect:where~menu=False", "restart", @"expect:noticed~restarted for VibeCast 9\.9\.9", "quit"),
+        // One press for VibeCast and every plugin, and one restart.
+        Updating("updates together", null, "finds:9.0.0", "restart", "expect:updating~Going: .*VibeCast .* 9\\.0\\.0", @"expect:updating~(Ready|Leaving): .*Colours .* Ready, Helper .* 1\.0\.0 Ready, Old games 1\.4\.0 .* 1\.6\.0 Ready",
+            @"expect:updating~restarted for VibeCast 9\.0\.0", @"expect:plugins~coming helper 1\.0\.0. plugins .*games 1\.6\.0"),
+        // Looking first: the lines, what they bring, and back. Then cancelled in the middle, and nothing restarts.
+        Updating("updates looked at", null, "finds:9.0.0", "lookup", "expect:updating~Offer: 4 updates available .*buttons Update all/Later at Buttons", "Up", "expect:updating~at Lines 3", "Up", "Up", "Up", "expect:updating~at Lines 0", "Right", "expect:updating~at Notes",
+            "Back", "expect:updating~at Lines", "Back", "expect:updating~at Buttons", "Select", "expect:updating~Going", "Back", "expect:updating~closed, restarted for nothing", "wait:1500", "expect:updating~closed, restarted for nothing"),
+        // Without a new VibeCast, a plugin that needs one stays as it is.
+        Updating("updates of plugins", null, "finds:none", "restart", @"expect:updating~(Ready|Leaving): .*\[Colours .* Ready, Old games .* Ready\]", "expect:updating~restarted for plugins", "lid:off", "lookup", "expect:updating~Nothing: Everything is up to date", "Select", "expect:updating~closed"),
+        Updating("updates damaged", "colours", "finds:9.0.0", "restart", "expect:updating~Failed: Some updates .*Install the 3 that are ready/Later", "Right", "Select", @"expect:updating~restarted for VibeCast 9\.0\.0"),
+        // From the menu over a film. The film waits under the page, and plays on when the update is cancelled.
+        Updating("updates over a film", null, "Down", "Select", "playing", "finds:9.0.0", "Escape", "expect:where~menu=True", "restart", "expect:updating~Going", "expect:where~paused=True menu=False", "Back", "expect:updating~closed, restarted for nothing", "expect:where~playing=True paused=False menu=False"),
+        Updating("updates offline", null, "finds:failed", "lookup", "expect:updating~Offer: 2 updates available", "Back", "expect:updating~closed", "Escape", "expect:where~menu=True", "Escape", "expect:where~menu=False"),
         new("arcade", Begin, "arcade:open", "expect:where~page=ArcadeScreen", "wait:2000", "Left", "Back", Home, "quit"),
         .. Sites.All.Select(s => s.App).Chunk(3).Select((some, i) => new Journey($"apps {string.Join(' ', some)}", ["plug:045E,0B12", Begin, .. some.SelectMany(App), "quit"]) { Allowed = ["Disconnection error", "Netflix answered 404"] }),
         new("controller", "plug:045E,0B12", Begin, "expect:where~area=Apps", "button:12,60", "expect:where~area=Rows", "button:11,60", "expect:where~area=Apps", "button:0,60", "expect:where~page=HomeScreen", "button:1,60", Home,
