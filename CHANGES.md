@@ -3,6 +3,7 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Updates: "Preparing" takes a second or two instead of about ten, starting with the update after this one
 
 ## 0.1.296
 - Parties: the host's film no longer jumps to catch up; the others follow it, slightly faster or slower for a moment

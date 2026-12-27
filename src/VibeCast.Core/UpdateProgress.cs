@@ -4,16 +4,16 @@ namespace VibeCast.Core;
 
 /// <summary>
 /// How far an update has come, read from the files it writes. Usually only the changes are downloaded, and the new version is then
-/// put together from them and the installed one, which takes longer than the download. The updater says nothing while it does that,
-/// but the package it writes grows evenly. If it fails, the whole version is downloaded instead.
+/// put together from them and the installed one, which takes a moment, or long when the updater has to pack everything again. The updater says nothing while it does that,
+/// but the package it writes grows. If it fails, the whole version is downloaded instead.
 /// </summary>
 /// <param name="fullSize">The size of the whole new version.</param>
 /// <param name="changesSize">The size of all the downloads that hold only changes, or 0 when there are none.</param>
 /// <param name="length">The size of a file now, or 0 when it is not there.</param>
 public sealed class UpdateProgress(long fullSize, long changesSize, Func<string, long> length)
 {
-    /// <summary>The part of the bar that fetching the changes gets. It is short beside putting the new version together.</summary>
-    private const double Fetching = 0.15, Checking = 0.97, Most = 0.99;
+    /// <summary>The part of the bar that fetching the changes gets. Putting the new version together takes about as long.</summary>
+    private const double Fetching = 0.5, Checking = 0.97, Most = 0.99;
 
     private readonly object _lock = new(); // The downloads report from other threads.
     private readonly Dictionary<string, (long Size, bool Done)> _changes = [];

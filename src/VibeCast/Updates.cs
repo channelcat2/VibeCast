@@ -7,6 +7,8 @@ using Velopack.Locators;
 using Velopack.Logging;
 using Velopack.Sources;
 using VibeCast.Core;
+using ZstdSharp;
+using ZstdSharp.Unsafe;
 
 namespace VibeCast;
 
@@ -72,7 +74,7 @@ public sealed class Updates
         var source = new Watched(Environment.GetEnvironmentVariable("VIBECAST_UPDATES") is not { Length: > 0 } other ? new GithubSource(Repository, null, false)
             : other.StartsWith("http", StringComparison.OrdinalIgnoreCase) ? new SimpleWebSource(other) : new SimpleFileSource(new DirectoryInfo(other)));
         if (!VelopackLocator.IsCurrentSet) return (null, source);
-        var manager = new UpdateManager(source);
+        var manager = new Quick(source);
         return (manager.IsInstalled ? manager : null, source);
     }
 
@@ -278,6 +280,50 @@ public sealed class Updates
     {
         _state = s;
         Changed?.Invoke();
+    }
+
+    /// <summary>Puts a new version together in a fraction of the time, see <see cref="QuickPackage"/>. Anything unexpected goes the updater's own way.</summary>
+    private sealed class Quick(IUpdateSource source) : UpdateManager(source)
+    {
+        protected override async Task DownloadAndApplyDeltaUpdates(UpdateInfo updates, string targetFile, Action<int> progress, CancellationToken cancelToken)
+        {
+            // What goes wrong here makes the updater fetch the whole version, as ever.
+            var changes = updates.DeltasToTarget.OrderBy(d => d.Version).ToList();
+            await Task.WhenAll(changes.Select(async c =>
+            {
+                await Source.DownloadReleaseEntry(Log, c, Here(c), _ => { }, cancelToken);
+                await VerifyPackageChecksumAsync(c);
+            }));
+            try
+            {
+                var old = Here(updates.BaseRelease!);
+                var files = changes.Select(c => Here(c)).ToList();
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                await Task.Run(() => QuickPackage.Build(old, files, targetFile, Apply), cancelToken);
+                Log.Log(VelopackLogLevel.Information, $"Put together from {files.Count} changes in {clock.ElapsedMilliseconds} ms.", null);
+                progress(100);
+            }
+            catch (Exception e) when (!cancelToken.IsCancellationRequested)
+            {
+                Log.Log(VelopackLogLevel.Warning, "The quick way failed, so the updater does all of it.", e);
+                await base.DownloadAndApplyDeltaUpdates(updates, targetFile, progress, cancelToken);
+            }
+        }
+
+        private string Here(VelopackAsset package) => Path.Combine(Locator.PackagesDir!, package.FileName);
+
+        /// <summary>The differences are made as with "zstd --patch-from": the old file is what the new one refers to.</summary>
+        private static byte[] Apply(byte[] old, byte[] difference)
+        {
+            var size = Decompressor.GetDecompressedSize(difference);
+            if (size > int.MaxValue) throw new InvalidDataException("The difference is damaged."); // Also when it does not say.
+            var made = new byte[size];
+            using var reader = new Decompressor();
+            reader.SetParameter(ZSTD_dParameter.ZSTD_d_windowLogMax, 31);
+            reader.LoadDictionary(old);
+            if (reader.Unwrap(difference, made, 0) != made.Length) throw new InvalidDataException("The difference is damaged.");
+            return made;
+        }
     }
 
     /// <summary>Passes everything on to the real source, and notes which files are being written, so their progress can be seen.</summary>

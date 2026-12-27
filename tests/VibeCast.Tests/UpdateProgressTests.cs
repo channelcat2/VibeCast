@@ -20,7 +20,7 @@ public class UpdateProgressTests
         p.Finished("a");
         p.Finished("b");
         var last = p.Read();
-        Assert.Equal(("Preparing, 15%", 0.15), last);
+        Assert.Equal(("Preparing, 50%", 0.5), last);
         for (long size = 19_000_000; size <= 171_000_000; size += 19_000_000)
         {
             _files["new"] = size;
