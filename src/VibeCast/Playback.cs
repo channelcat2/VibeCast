@@ -645,6 +645,8 @@ public sealed class Playback
     /// <summary>For checks.</summary>
     internal string? Filtered => _filter?.Describe();
 #if DEBUG
+    /// <summary>VLC goes over to another output by itself, as when the chosen one was away for a moment.</summary>
+    internal async Task LoseOutput() => (await Engine()).Player.SetOutputDevice("{0.0.0.00000000}.{00000000-0000-0000-0000-000000000000}");
     internal async Task<string> Light() => _filter is null ? "no film" : await Task.WhenAny(_filter.Probe(), Task.Delay(3000).ContinueWith(_ => "no picture came")).Unwrap() + $", lit {_lit}";
 #endif
 
@@ -1685,6 +1687,14 @@ public sealed class Playback
 
     /// <summary>With room for the pictures over the timeline, when there are any.</summary>
     private double FullBar => _choice?.Part.HasPictures == true ? MostBar : BarHeight;
+
+    /// <summary>Shows the window of the controls once, far off the screen, while nobody waits for it. The first time takes three times as long as all others.</summary>
+    internal void WarmBar()
+    {
+        if (Active || _bar.IsVisible) return;
+        _bar.ShowAt(new Point(-32000, 0), _window.ViewSize.Width, MostBar * _window.UiScale, _window.UiScale);
+        _bar.Vanish(100); // On its way out at once, so nothing takes it for open.
+    }
 
     private void PlaceBar()
     {

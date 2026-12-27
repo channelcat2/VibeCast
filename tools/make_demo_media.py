@@ -1,4 +1,4 @@
-"""Makes artwork and a short HDR-tagged film for the stand-in Plex server. Needs Pillow.
+"""Makes artwork and two short films, one of them tagged as HDR, for the stand-in Plex server. Needs Pillow.
 
 The film is written by hand as Matroska (JPEG frames, two silent PCM tracks, one subtitle track), so no encoder is needed.
 """
@@ -103,3 +103,4 @@ if __name__ == "__main__":
         (out / f"poster{i}.jpg").write_bytes(jpeg(picture(420, 630, i)))
         (out / f"wide{i}.jpg").write_bytes(jpeg(picture(1920, 1080, i)))
     film(out / "film.mkv")
+    film(out / "film-sdr.mkv", seconds=30, pq=False)

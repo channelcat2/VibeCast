@@ -34,6 +34,9 @@ public sealed partial class MainWindow
         do await Task.Delay(300);
         while (!_closing && (_opening.Arriving || _playback.Active || _web.Active || InGame || _home.Covering || _home.Moving || _escape.IsOpen || Carded || Environment.TickCount64 - _lastInput < 700));
         if (!_closing) await Dispatcher.BeginInvoke(() => _escape.Warm(() => Sections(PageSection()), Sample), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+        await Task.Delay(1500);
+        while (!_closing && (_playback.Active || _web.Active || InGame || _home.Covering || _home.Moving || _escape.IsOpen || Carded || Environment.TickCount64 - _lastInput < 700)) await Task.Delay(300);
+        if (!_closing) await Dispatcher.BeginInvoke(_playback.WarmBar, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
     }
 
     /// <summary>A bar as over a film, with nothing real on it, to draw one while none is needed.</summary>

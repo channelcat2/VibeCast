@@ -1473,7 +1473,7 @@ public sealed partial class Together
 
 #if DEBUG
     internal void StartNext() { if (Party is { Queue: [var first, ..] }) Start(first); }
-    internal string Trace() => $"goal={(_clock.Known ? Party?.Now?.Where(_clock.At(Environment.TickCount64)) : null)} stops={Party?.Now?.Paused} note={_note.Said}";
+    internal string Trace() => $"web={(_here.App is null or "plex" ? "none" : $"{_here.Player.At} {(_here.Player.Paused ? "paused" : "runs")}")} goal={(_clock.Known ? Party?.Now?.Where(_clock.At(Environment.TickCount64)) : null)} stops={Party?.Now?.Paused} note={_note.Said}";
 
     internal string Describe() => $"together there={There} party={(Party is { } p ? $"{p.Members.Count} host={Name(p.Host)} queue={p.Queue.Count} now={p.Now?.Item.Title} paused={p.Now?.Paused}" : "none")} calls={Calls.Count} with={With} aside={_watch.Aside} "
         + $"here={_here.App}:{_here.Key} at={_here.Player.At} goal={(_clock.Known ? Party?.Now?.Where(_clock.At(Environment.TickCount64)) : null)} {Aim.Describe()} {Shots.Describe()} {Toys.Describe()} talk={Talk.IsOpen} note={_note.Said} {Quick.Describe()} touch={Touch.IsOpen} over={Touch.Over} {Faces.Describe()} {_across.Describe()} {Corner.Describe()} browsing={_watch.Browsing} states={string.Join(",", Party?.Members.Select(m => $"{Name(m)}={StateOf(m)}/{SayOf(m)}") ?? [])} party={Shown} {Card.Describe()} {Polls.Describe()} {Tab.Describe()} {FollowState}";

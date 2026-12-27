@@ -109,6 +109,10 @@ internal static class Dev
                 await Expect(w, arg);
                 break;
             case "wait": await Task.Delay(int.Parse(arg)); break;
+            case "file": // file:C:/there/code.txt waits until another copy has written that, for at most a minute.
+                for (var waits = Stopwatch.StartNew(); !File.Exists(arg) || new FileInfo(arg).Length == 0; await Task.Delay(50))
+                    if (waits.Elapsed.TotalSeconds > 60) throw new TimeoutException($"EXPECTED {arg}, and it never came.");
+                break;
             case "shot": if (w.Page is FairScreen games) { await games.Still(true); Shot(w, arg); await games.Still(false); } else Shot(w, arg); break;
             case "draw":
                 // draw:x.png lets WPF paint its own page once more, with everything where it is now. On the unseen desktop shot: shows moved things in old places.
@@ -922,6 +926,15 @@ internal static class Dev
                 await Task.Delay(300);
                 break;
             }
+            case "output" when arg == "lost": await w.Playback.LoseOutput(); Out("output lost"); break;
+            case "output": // output:usual chooses the device that Windows uses anyway, by its name. output:gone one that isn't there.
+                w.Settings.AudioDevice = arg == "usual" ? SpatialSound.Output()?.Split('#').FirstOrDefault(part => part.StartsWith('{')) : "{0.0.0.00000000}.{00000000-0000-0000-0000-000000000000}";
+                Out($"output {arg}: {w.Settings.AudioDevice ?? "none"}");
+                break;
+            case "soundlog": // How the sound of the last film went out, and how many films there were.
+                var sounds = File.ReadAllLines(Path.Combine(Settings.Folder, "input.log")).Where(l => l.Contains("Sound of the film")).ToList();
+                Out($"film {sounds.Count}: {sounds.LastOrDefault()}");
+                break;
             case "light": // What VLC sends to the screen: 16 points along the middle of the film.
                 Out($"light {await w.Playback.Light()}");
                 break;

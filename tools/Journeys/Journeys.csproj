@@ -7,6 +7,8 @@
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <Compile Include="..\..\tests\VibeCast.Tests\FakePlex.cs" />
+    <!-- The server of a party, started as a program of its own. -->
+    <ProjectReference Include="..\..\src\VibeCast.Server\VibeCast.Server.csproj" />
     <!-- Only for "profile": who kept the page busy. -->
     <PackageReference Include="Microsoft.Diagnostics.NETCore.Client" Version="0.2.510501" />
     <PackageReference Include="Microsoft.Diagnostics.Tracing.TraceEvent" Version="3.1.21" />

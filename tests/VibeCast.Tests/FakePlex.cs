@@ -70,6 +70,7 @@ public sealed class FakePlex : IDisposable
 
     private void Handle(HttpListenerContext c)
     {
+        t_sdr = Sdr;
         var path = c.Request.Url!.AbsolutePath;
         var q = c.Request.QueryString;
         Requests.Enqueue($"{c.Request.HttpMethod} {c.Request.Url.PathAndQuery}");
@@ -405,8 +406,10 @@ public sealed class FakePlex : IDisposable
     private static object[] Hd(int i) => [new { videoResolution = i % 3 == 0 ? "720" : "1080", width = 1920, height = 1080, bitrate = 8000, videoCodec = "h264", audioCodec = "aac", audioChannels = 2, Part = new[] { new { id = 1, key = "/library/parts/1/0/low.mkv", size = 4_000_000_000L + i * 900_000_000L } } }];
 
     /// <param name="files">So many more subtitles beside the film, from 20 on. 23 is the chosen one.</param>
-    /// <summary>FAKE_SDR=1 for films without HDR.</summary>
-    private static bool Plain => Environment.GetEnvironmentVariable("FAKE_SDR") == "1";
+    /// <summary>Its films have no HDR. FAKE_SDR=1 does that too.</summary>
+    public bool Sdr { get; init; } = Environment.GetEnvironmentVariable("FAKE_SDR") == "1";
+    [ThreadStatic] private static bool t_sdr; // Of the one that answers now.
+    private static bool Plain => t_sdr;
 
     private static object[] Media(bool english = false, int files = 0) =>
     [

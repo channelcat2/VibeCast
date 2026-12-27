@@ -6,8 +6,16 @@ internal sealed record Journey(string Name, params string[] Steps)
 {
     public Dictionary<string, object?> Settings { get; init; } = [];
     public Dictionary<string, string> More { get; init; } = [];
+    /// <summary>The films of Plex have no HDR.</summary>
+    public bool Sdr { get; init; }
     public Action<string>? Prepare { get; init; }
     public Action<Trip>? Check { get; init; }
+    /// <summary>
+    /// The steps of a second copy, on what is another PC to VibeCast. Then there is a VibeCast server too. In the steps of both, HOST is the data folder of the first copy and
+    /// CODE the file with the server's setup code.
+    /// </summary>
+    public string[]? Guest { get; init; }
+    public Action<Trip, Trip>? Both { get; init; }
     /// <summary>Complaints in a log that only mean that the invented sites cannot answer everything.</summary>
     public string[] Allowed { get; init; } = [];
     public bool Allows(string line) => Allowed.Any(line.Contains);
@@ -40,6 +48,22 @@ internal sealed record Journey(string Name, params string[] Steps)
         return [.. all.Count == 0 ? [] : new[] { One("plugins", all, open, []) }, .. all.Where(p => p.Id == "filters").Select(p => One("filters", [p], filters, new() { ["VIBECAST_SOFTWARE"] = "1" }))];
     }
 
+    /// <summary>What Michael saw on 2026-12-26: the host's film leapt back whenever the guest had been slower. And they have to be in step, playing and paused.</summary>
+    private static void Together(Trip host, Trip guest)
+    {
+        // A film of the PC says its place at once, and an app's page as often as it is asked.
+        var web = host.Said.Contains(" runs goal=");
+        List<(DateTime When, long At, bool Paused)> Places(Trip t) => [.. System.Text.RegularExpressions.Regex.Matches(t.Said, web ? @"trace (\d\d:\d\d:\d\d\.\d+) .*web=(\d+) (\w+)" : @"trace (\d\d:\d\d:\d\d\.\d+) at=(\d+) .*?paused=(\w+)")
+            .Select(m => (DateTime.ParseExact(m.Groups[1].Value, "HH:mm:ss.fff", null), long.Parse(m.Groups[2].Value), m.Groups[3].Value is "True" or "paused"))];
+        var (h, g) = (Places(host), Places(guest));
+        foreach (var (a, b) in h.Zip(h.Skip(1))) if (b.At < a.At - 300) throw new InvalidOperationException($"The host's film went back from {a.At} to {b.At} ms.");
+        // The skip, or the logo, needs a moment, and after that they are together.
+        var apart = g.Where(x => x.At > (web ? 5_000 : 38_000)).Select(x => Math.Abs(x.At - h.MinBy(y => (y.When - x.When).Duration()).At)).ToList();
+        if (apart.Count < 10) throw new InvalidOperationException("The guest did not come along.");
+        if (apart.Order().ElementAt(apart.Count / 2) > (web ? 1500 : 700)) throw new InvalidOperationException($"Host and guest were {apart.Order().ElementAt(apart.Count / 2)} ms apart.");
+        if (!web && (!g[^1].Paused || Math.Abs(g[^1].At - h[^1].At) > 700)) throw new InvalidOperationException($"The host paused at {h[^1].At} ms, and the guest was at {g[^1].At}, {(g[^1].Paused ? "paused" : "playing")}.");
+    }
+
     private static Journey One(string name, List<(string Id, string Version)> all, string[] open, Dictionary<string, string> more) =>
         new(name, [Begin, .. all.Select(p => $"expect:plugins~{p.Id} {p.Version.Replace(".", "\\.")} runs"), .. open, "quit"])
         {
@@ -69,6 +93,38 @@ internal sealed record Journey(string Name, params string[] Steps)
             "home", Home, "changes", "wait:400", "Back", Home, "quit"]),
         new("own pages", [Begin, .. new[] { "planes", "cable", "discover" }.SelectMany(p => new[] { $"plugin:open,{p}", "expect:where~sheet=(?!none)|page=(?!none)", "wait:1500", "Right", "Down", "Escape", "expect:where~menu=True", "Escape", "expect:where~menu=False", "home", Home }), "quit"]) { Settings = { ["Place"] = new { Name = "Harbour City", Latitude = 45, Longitude = -120 } } },
         .. Plugins(),
+        // Two at once. The guest comes in when the film runs already, the host skips and pauses, and the host's own film is never moved by the party.
+        new("party", Begin, "enter:CODE,Ana,cat,3", "expect:link~online=True me=Ana", "invite", @"expect:link~Bo\+", "party:invite,Bo", "expect:together~party=2", "partyfilm:20", "partynext", "playing", "trace:16000",
+            "expect:where~playing=True paused=False", "wait:5000", "put:35", "wait:8000", "Select", "expect:where~paused=True", "wait:3000", "party:end", "wait:500", "quit")
+        {
+            Guest = [Begin, "file:HOST/code.txt", "enter:HOST/code.txt,Bo,fox,1", "expect:link~online=True me=Bo", "expect:together~calls=1", "party:join", "expect:together~party=2", "expect:where~playing=True", "playing", "trace:16000", "wait:16000", "quit"],
+            Both = Together,
+        },
+        // As on 2026-12-26 with Netflix: the guest gets a longer logo. The host's film may wait, but never goes back.
+        new("party netflix", Begin, "enter:CODE,Ana,cat,3", "expect:link~online=True me=Ana", "invite", @"expect:link~Bo\+", "party:invite,Bo", "expect:together~party=2", "partyon:netflix,81000001,Sample",
+            "expect:where~app=netflix", "trace:22000", "wait:22000", "party:end", "wait:500", "quit")
+        {
+            Guest = [Begin, "file:HOST/code.txt", "enter:HOST/code.txt,Bo,fox,1", "expect:link~online=True me=Bo", "expect:together~calls=1", "party:join", "expect:together~party=2", "expect:where~app=netflix", "trace:22000", "wait:22000", "quit"],
+            Both = Together,
+            Allowed = ["Netflix answered 404"],
+        },
+        // As on 2026-12-26: a film without HDR on a screen that stays in HDR. Its white has to be 100 nits, which is 520 of 1023 there. The screen itself is only pretended.
+        new("film light", Begin, "Down", "Select", "playing", "wait:1500", "expect:light~format 24, .*lit True", "light", "quit")
+        {
+            Sdr = true, More = { ["VIBECAST_HDR"] = "on" },
+            Check = t =>
+            {
+                var said = t.Said.Split('\n').Last(l => l.StartsWith("light format"));
+                var most = System.Text.RegularExpressions.Regex.Matches(said, @"(\d+),(\d+),(\d+)").Max(m => m.Groups.Cast<System.Text.RegularExpressions.Group>().Skip(1).Max(g => int.Parse(g.Value)));
+                if (most is < 300 or > 540) throw new InvalidOperationException($"The brightest point of a film without HDR is {most} of 1023, and white is 520. {said}");
+            },
+        },
+        // VLC loses the chosen output while one episode plays. The next one follows without a stop, and has to go to the chosen one again. The tracks are silence, so nobody hears it.
+        new("sound output", "output:usual", Begin, "watch:6102,600", "expect:soundlog~film 1: .*on the chosen device.*It plays", "output:lost", "next",
+            "expect:soundlog~film 2: .*on the chosen device.*It plays", "quit")
+        {
+            More = { ["VIBECAST_SILENT"] = "0" },
+        },
         new("updates", Begin, "tell", "expect:noticed~open True", "Back", "expect:noticed~open False", "changes", "expect:changed~open True", "Down", "Back", "expect:changed~open False",
             "ready:9.9.9", "expect:noticed~open True", "Back", "expect:noticed~open False", "Escape", "expect:where~menu=True", "Escape", "expect:where~menu=False", "restart", @"expect:noticed~restarted for VibeCast 9\.9\.9", "quit"),
         new("arcade", Begin, "arcade:open", "expect:where~page=ArcadeScreen", "wait:2000", "Left", "Back", Home, "quit"),

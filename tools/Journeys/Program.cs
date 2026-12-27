@@ -28,6 +28,7 @@ Directory.CreateDirectory(folder);
 
 var media = new Media(root);
 using var plex = new FakePlex(movies: 60, media: media.Film, image: media.Picture);
+using var sdr = new FakePlex(movies: 60, media: media.Sdr, image: media.Picture) { Sdr = true };
 await using var sites = new Sites(Path.Combine(root, @"tests\VibeCast.Tests\Pages"));
 await sites.Start();
 // Whoever uses the PC goes first. What is started here gets the same.
@@ -73,9 +74,33 @@ return failed > 0 ? 1 : 0;
 
 async Task<(List<string>, List<(int, string)>)> Go(Journey j)
 {
-    var data = Path.Combine(folder, j.Name.Replace(' ', '-'));
+    var data = Folder(j.Name);
+    if (j.Guest is null)
+    {
+        var (wrong, stalls, trip) = await Copy(j, data, j.Steps, []);
+        try { j.Check?.Invoke(trip); } catch (Exception e) { wrong.Add(e.Message); }
+        return (wrong, stalls);
+    }
+    using var server = await Server.Start(Folder(j.Name + " server"));
+    string[] For(string[] steps) => [.. steps.Select(s => s.Replace("HOST", data.Replace('\\', '/')).Replace("CODE", server.Code.Replace('\\', '/')))];
+    var guest = Folder(j.Name + " guest");
+    var link = new Dictionary<string, string> { ["VIBECAST_LINK"] = server.Address };
+    var both = await Task.WhenAll(Copy(j, data, For(j.Steps), link), Copy(j, guest, For(j.Guest), new(link) { ["VIBECAST_BROWSER"] = sites.Guest }));
+    var all = both[0].Wrong.Select(w => "host: " + w).Concat(both[1].Wrong.Select(w => "guest: " + w)).ToList();
+    if (all.Count == 0) try { j.Both?.Invoke(both[0].Trip, both[1].Trip); } catch (Exception e) { all.Add(e.Message); }
+    return (all, [.. both[0].Stalls, .. both[1].Stalls]);
+}
+
+string Folder(string name)
+{
+    var data = Path.Combine(folder, name.Replace(' ', '-'));
     if (Directory.Exists(data)) Directory.Delete(data, true);
     Directory.CreateDirectory(data);
+    return data;
+}
+
+async Task<(List<string> Wrong, List<(int, string)> Stalls, Trip Trip)> Copy(Journey j, string data, string[] steps, Dictionary<string, string> more)
+{
     // As somebody who has used it for a while: no card about news, no look for updates, no sounds.
     var settings = new Dictionary<string, object?> { ["Sounds"] = false, ["AutoUpdate"] = false, ["LastVersion"] = "999.0.0" };
     foreach (var (k, v) in j.Settings) settings[k] = v;
@@ -84,13 +109,13 @@ async Task<(List<string>, List<(int, string)>)> Go(Journey j)
     var start = new ProcessStartInfo(exe) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
     foreach (var (k, v) in new Dictionary<string, string>
     {
-        ["VIBECAST_WINDOW"] = "1280x720", ["VIBECAST_DATA"] = data, ["VIBECAST_SCRIPT"] = string.Join(';', j.Steps), ["VIBECAST_SERVER"] = plex.Url, ["VIBECAST_SILENT"] = "1",
+        ["VIBECAST_WINDOW"] = "1280x720", ["VIBECAST_DATA"] = data, ["VIBECAST_SCRIPT"] = string.Join(';', steps), ["VIBECAST_SERVER"] = j.Sdr ? sdr.Url : plex.Url, ["VIBECAST_SILENT"] = "1",
         ["DOTNET_DISABLE_GUI_ERRORS"] = "1", // A box about a missing .NET would open in front of whoever uses the PC.
         ["VIBECAST_BROWSER"] = sites.Browser, ["VIBECAST_NOW"] = "2026-06-20T16:30",
         // What the app itself asks goes to a proxy that is not there. Only this PC is reached without one.
         ["HTTP_PROXY"] = "http://127.0.0.1:9", ["HTTPS_PROXY"] = "http://127.0.0.1:9", ["NO_PROXY"] = "127.0.0.1,localhost",
-    }.Concat(j.More)) start.Environment[k] = v;
-    foreach (var no in new[] { "VIBECAST_DESKTOP", "VIBECAST_HDR", "VIBECAST_WRITE", "VIBECAST_LINK" }) if (!j.More.ContainsKey(no)) start.Environment.Remove(no);
+    }.Concat(j.More).Concat(more)) start.Environment[k] = v;
+    foreach (var no in new[] { "VIBECAST_DESKTOP", "VIBECAST_HDR", "VIBECAST_WRITE", "VIBECAST_LINK" }) if (!j.More.ContainsKey(no) && !more.ContainsKey(no)) start.Environment.Remove(no);
 
     var wrong = new List<string>();
     using var app = Process.Start(start)!;
@@ -112,8 +137,7 @@ async Task<(List<string>, List<(int, string)>)> Go(Journey j)
     wrong.AddRange(Read(data, "web.log").Split('\n').Where(l => (l.Contains("NO TV LAYOUT") || l.Contains("trouble:")) && !j.Allows(l)).Select(l => "web.log: " + l.Trim()));
     wrong.AddRange(Read(data, "plugins.log").Split('\n').Where(l => l.Contains("Exception") && !j.Allows(l)).Select(l => "plugins.log: " + l.Trim()));
     var stalls = Regex.Matches(input, @"The page stood still for (\d+) ms: (.*)").Select(m => (int.Parse(m.Groups[1].Value), m.Groups[2].Value.Trim())).Where(s => !s.Item2.Contains("VibeCast.Dev")).ToList();
-    try { j.Check?.Invoke(new(data, dev, input)); } catch (Exception e) { wrong.Add(e.Message); }
-    return (wrong, stalls);
+    return (wrong, stalls, new(data, dev, input));
 }
 
 static string Read(string folder, string name) => Path.Combine(folder, name) is var f && File.Exists(f) ? File.ReadAllText(f) : "";
