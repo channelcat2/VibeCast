@@ -449,10 +449,9 @@ public sealed record Airframe
             Nacelle = "-2.526 1.36 .02 .5,-1.405 1.55 -.1 .58,-.04 1.66 -.1 .62,1.812 1.68 -.08 .62,3.372 1.6 -.05 .6,4.25 1.38 0 .52,4.64 .95 .1 .42,5.196 .64 .34 .12", Hub = 0.90,
             Pitch = 0.56, PaneWide = 0.27, PaneHigh = 0.34, PaneFrom = 5.78, PaneTo = 20.85, Doors = [4.7, 21.6], PaneY = 0.60,
         };
-        Add("DH8D", dash); Add("DH8C", dash with { Length = 25.7, Span = 27.4, WingAt = 10.6, EngineAt = 3.94, Nacelle = "-1.9 1.32 .05 .46,-1 1.5 -.05 .54,.1 1.6 -.05 .57,1.6 1.6 -.02 .57,2.8 1.45 .05 .52,3.6 1.05 .2 .38,4.1 .72 .42 .1", Blades = 4, PropWide = 3.96, PaneTo = 13.7, Doors = [4.7, 14.5] }); Add("DH8A,DH8B", dash with { Length = 22.25, Span = 25.9, WingAt = 8.7, EngineAt = 3.94, Nacelle = "-1.9 1.32 .05 .46,-1 1.5 -.05 .54,.1 1.6 -.05 .57,1.6 1.6 -.02 .57,2.8 1.45 .05 .52,3.6 1.05 .2 .38,4.1 .72 .42 .1", Blades = 4, PropWide = 3.96, PaneTo = 10.4, Doors = [4.7, 11.2] });
+        Add("DH8D", dash); Add("DH8C", dash with { Length = 25.7, Span = 27.4, WingAt = 10.6, EngineAt = 3.94, Nacelle = "-1.9 1.32 .05 .46,-1 1.5 -.05 .54,.1 1.6 -.05 .57,1.6 1.6 -.02 .57,2.8 1.45 .05 .52,3.6 1.05 .2 .38,4.1 .72 .42 .1", Blades = 4, PropWide = 3.96, PaneTo = 17.5, Doors = [4.7, 18.6] }); Add("DH8A,DH8B", dash with { Length = 22.25, Span = 25.9, WingAt = 8.7, EngineAt = 3.94, Nacelle = "-1.9 1.32 .05 .46,-1 1.5 -.05 .54,.1 1.6 -.05 .57,1.6 1.6 -.02 .57,2.8 1.45 .05 .52,3.6 1.05 .2 .38,4.1 .72 .42 .1", Blades = 4, PropWide = 3.96, PaneTo = 14.1, Doors = [4.7, 15.2] });
         var saab = prop with { Length = 19.7, Wide = 2.31, High = 2.31, NoseLong = 3.8, TailLong = 6.4, TailTip = 0.5, Span = 21.4, WingAt = 7.6, Root = 2.9, Mid = 2.3, Tip = 1.1, Sweep = 5, Rise = 7, WingY = -0.72, FinHigh = 4.4, FinRoot = 3.4, FinTip = 1.5, StabSpan = 9.3, StabUp = 0, EngineAt = 3.36, EngineWide = 0.95, EngineLong = 4.0, EngineAhead = 0.60, Blades = 4, PropWide = 3.35, PaneFrom = 4.8, PaneTo = 13.6, Doors = [3.8], PaneY = 0.3 };
-        Add("SF34,SB20", saab); Add("E120", saab with { Length = 20, Span = 19.8, FinHigh = 3.8, StabUp = 1, StabSpan = 6.9, PropWide = 3.2, PaneTo = 13.4 }); Add("B190", saab with { Length = 17.6, Wide = 1.6, High = 1.7, Span = 17.7, WingAt = 6.6, StabUp = 1, StabSpan = 5.6, FinHigh = 2.9, EngineAt = 2.6, EngineWide = 0.75, EngineLong = 3.4, PropWide = 2.78, PaneTo = 11.8, NoseLong = 3.4, TailLong = 5.6 });
-        Add("SW4", saab with { Length = 18.1, Wide = 1.68, High = 1.68, Span = 17.4, WingAt = 7.8, StabUp = 0.3, FinHigh = 3.1, EngineAt = 2.3, EngineWide = 0.7, PropWide = 2.7, PaneTo = 13 }); Add("JS41", saab with { Length = 19.25, Wide = 1.98, High = 1.98, Span = 18.4, StabUp = 0.35, PropWide = 2.9, Blades = 5 });
+        Add("JS41", saab with { Length = 19.25, Wide = 1.98, High = 1.98, Span = 18.4, StabUp = 0.35, PropWide = 2.9, Blades = 5 });
         Add("F50,F27", prop with { Length = 25.25, Wide = 2.7, High = 2.7, NoseLong = 4.6, Span = 29, WingAt = 9.8, Root = 3.4, Mid = 3.1, Tip = 1.4, Rise = 2.5, FinHigh = 5.2, FinRoot = 4.6, StabSpan = 9.75, StabUp = 0, EngineAt = 3.5, EngineLong = 5.2, PropWide = 3.66, PaneTo = 18.4, Doors = [4.6, 19.6] });
         Add("D328", atr with { Length = 21.2, Wide = 2.18, High = 2.18, Span = 21, WingAt = 8.4, Root = 2.4, Mid = 2.1, Tip = 1.1, FinHigh = 4, EngineAt = 3.3, EngineLong = 3.8, PropWide = 3.6, PaneTo = 14.6, Doors = [4] }); Add("J328", all["D328"] with { Form = PlaneForm.Regional, Power = Power.Fans, EngineAhead = 0.8, EngineWide = 1.1, EngineLong = 2.6 });
 
@@ -1092,6 +1091,43 @@ public sealed record Airframe
             StabSpan = 5.61, StabRoot = 1.5, StabTip = 0.8, StabSweep = 33.77, StabUp = 1, StabAt = 0.78, StabY = 2.5, StabRise = 0,
             Pitch = 0.5, PaneWide = 0.39, PaneHigh = 0.46, PaneY = 0.59, PaneFrom = 3.84, PaneTo = 8.84, Doors = [7.83], Row = "1111111001 1111111001",
         });
+        Add("B190", king with
+        {
+            Oval = true, Length = 17.62, Wide = 1.5, High = 2.16, TailLong = 6,
+            Lines = new("0 -.61,.3 -.35,.93 -.1,2.06 .18,2.69 .53,2.94 .74,3.44 .95,4.3 1.08", "0 -.61,.3 -.85,.93 -.99,2.8 -1.06,4.3 -1.08", "0 0,.06 .065,.2 .18,.5 .318,1 .458,1.5 .56,2 .64,2.5 .71,3 .75,3.6 .75,4.2 .75",
+                "0 .33,1.6 .82,2.6 1.04,3.3 1.08", "0 .05,1.3 -.25,3.2 -.72,5.4 -1.08", "0 .074,.3 .131,1 .259,2 .406,3 .526,4 .631,5 .7,6 .75", 3.75, "2 .36 29 .24 25 .62 2 .7,38 .18 79 .26 67 .54 34 .58"),
+            Span = 17.64, WingAt = 5.9, Root = 2.4, Mid = 2.1, Tip = 0.95, Sweep = 3, Rise = 6, WingY = -0.86, End = WingEnd.Sharklet, EndHigh = 0.75, PropWide = 2.78,
+            FinHigh = 2.15, FinRoot = 2.1, FinTip = 1.35, FinSweep = 36, FinBack = 0,
+            StabSpan = 5.63, StabRoot = 1.5, StabTip = 0.9, StabSweep = 22, StabUp = 1, StabAt = 0.5, StabY = 2.65, StabRise = 0,
+            Pitch = 0.73, PaneWide = 0.31, PaneHigh = 0.46, PaneY = 0.21, PaneFrom = 4.8, PaneTo = 10.64, Doors = [4.3], Row = "11111111 11111111",
+        });
+        Add("SF34", saab with
+        {
+            Length = 19.73, TailLong = 7,
+            Lines = new("0 -.61,.42 -.22,.91 .12,1.5 .45,1.88 .77,2.43 1.06,2.85 1.14,3.4 1.155", "0 -.61,.12 -.84,.42 -1.01,.9 -1.1,2.1 -1.155", "0 0,.05 .2,.2 .42,.5 .66,1 .88,1.5 1,2 1.08,3 1.155,4.2 1.155",
+                "0 .33,.55 .5,1.8 .8,3.9 1.09,5.5 1.155", "0 .15,.6 -.05,1.8 -.39,3.6 -.78,5.5 -1.1,6.7 -1.155", "0 .12,.6 .25,1.8 .5,3.6 .85,5.5 1.1,6.7 1.155", 3.1, "2 .38 40 .35 36 .7 2 .76,46 .33 84 .25 76 .68 43 .7"),
+            WingAt = 8.1, FinHigh = 3.6, FinRoot = 3.1, FinTip = 1.2, FinSweep = 37.4, FinBack = 0.7, Ridge = 3.6, RidgeHigh = 0.8, StabSpan = 9.25, StabRise = 14,
+            Pitch = 0.614, PaneFrom = 5.09, PaneTo = 13.07, Doors = [4.4], PaneY = 0.32,
+        });
+        Add("E120", saab with
+        {
+            Length = 20.07, Wide = 2.28, High = 2.28, TailLong = 6.4,
+            Lines = new("0 -.96,.7 -.56,1.46 -.2,2.2 .11,2.7 .43,3.3 .87,3.86 1.04,4.75 1.14", "0 -.96,.25 -1.1,.7 -1.14,4.2 -1.14", "0 0,.06 .15,.3 .35,.7 .55,1.5 .82,2.3 1,3.2 1.12,4.2 1.14",
+                "0 .72,1 .9,2.2 1.08,3 1.14", "0 .3,1.4 -.14,3 -.58,4.5 -1.02,6.3 -1.14", "0 .08,1.4 .35,3 .75,4.5 1.03,6.3 1.14", 3.75, "2 .22 40 .2 36 .72 2 .78,46 .2 84 .18 76 .66 43 .7"),
+            Span = 19.78, WingAt = 8.3, Root = 2.8, EngineAt = 3.29, PropWide = 3.2, FinHigh = 2.75, FinRoot = 3.28, FinTip = 1.75, FinSweep = 40.6, FinBack = 0, Ridge = 3, RidgeHigh = 0.76,
+            StabSpan = 6.94, StabRoot = 1.8, StabTip = 0.9, StabSweep = 20, StabUp = 1, StabAt = 0.4, StabY = 3.75, StabRise = 0,
+            Pitch = 0.81, PaneFrom = 4.27, PaneTo = 13.18, Doors = [4.4], PaneY = 0.33,
+        });
+        Add("SW4", saab with
+        {
+            Length = 18.09, Wide = 1.68, High = 1.7, TailLong = 5,
+            Lines = new("0 -.29,.35 0,.8 .16,1.87 .31,2.7 .38,3.2 .71,3.66 .84,4.2 .85", "0 -.29,.24 -.5,.8 -.66,1.9 -.78,3.5 -.85", "0 0,.06 .1,.24 .25,.8 .44,1.9 .63,2.8 .76,3.6 .84,4.2 .84",
+                "0 .2,1.6 .6,3 .8,4.2 .85", "0 -.1,.5 -.12,1.6 -.4,3.2 -.82,4 -.85", "0 .06,.5 .15,1.6 .42,3.2 .73,4.4 .84", 3.75, "2 .42 40 .38 36 .68 2 .74,46 .36 84 .34 76 .62 43 .66"),
+            Span = 17.37, WingAt = 7.5, Root = 2.6, Mid = 1.95, Tip = 1, EngineAt = 2.3, EngineWide = 0.7, PropWide = 2.69, FinHigh = 2.2, FinRoot = 1.85, FinTip = 0.74, FinSweep = 37, FinBack = 0, Ridge = 2.4, RidgeHigh = 0.45,
+            StabSpan = 4.64, StabRoot = 1.5, StabTip = 0.75, StabSweep = 20, StabUp = 0.2, StabAt = 0.9, StabY = 0.95, StabRise = 0,
+            Pitch = 0.707, PaneFrom = 5.07, PaneTo = 11.43, Doors = [4.5], PaneY = 0.39,
+        });
+        Add("SB20", all["SF34"] with { Length = 27.28, Span = 24.76, WingAt = 11.7, PaneTo = 20.44, Blades = 6, PropWide = 3.81, EngineAt = 4.1, StabSpan = 10.36 });
         Add("BE9L,BE9T,BE10", king with
         {
             Oval = true, Length = 10.83, Wide = 1.37, High = 1.87,
