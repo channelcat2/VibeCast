@@ -51,9 +51,9 @@ public sealed class Updates
         if (_ready is not null) _state = State.Ready;
         _timer.Tick += (_, _) =>
         {
-            // Soon after the start, then every few hours. While something plays, look again shortly.
+            // Soon after the start, then every quarter of an hour, which GitHub allows for several PCs in one house. While something plays, look again shortly.
             if (_settings.AutoUpdate && _busy()) { _timer.Interval = TimeSpan.FromSeconds(30); return; }
-            _timer.Interval = TimeSpan.FromHours(6);
+            _timer.Interval = TimeSpan.FromMinutes(15);
             if (_settings.AutoUpdate) _ = Check();
         };
         _timer.Start();

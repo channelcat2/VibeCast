@@ -1,6 +1,8 @@
 # Only one release at a time on this PC, and only one full run of tests: two at once take longer than one after the other, and fail for want of time.
 # A turn ends with the PowerShell that has it, however that ends. Whoever has it already may take it again.
 $script:turns = @{}
+# Whoever uses the PC goes first, often with VibeCast itself. What is started from here gets the same.
+try { [Diagnostics.Process]::GetCurrentProcess().PriorityClass = 'BelowNormal' } catch { }
 # Something that takes a while, such as the tests, while this script goes on with what does not need its result. What it says is shown by Complete-Beside.
 function Start-Beside([string]$Name, [string]$Program, [string]$Given) {
     $out = [IO.Path]::GetTempFileName()
@@ -43,3 +45,9 @@ function Enter-Turn([string]$Name, [int]$Minutes = 25) {
 function Exit-Turn([string]$Name) {
     if ($script:turns[$Name]) { $script:turns[$Name].ReleaseMutex(); $script:turns[$Name].Dispose(); $script:turns.Remove($Name) }
 }
+
+# What passed all tests, by its files and the .NET that tested it, so that a release that failed later does not repeat them. Shared by all worktrees.
+function Get-TestedState([string]$Dir) { "$(git -C $Dir rev-parse 'HEAD^{tree}') $(dotnet --version)" }
+function Get-TestedList([string]$Dir) { Join-Path (git -C $Dir rev-parse --path-format=absolute --git-common-dir) 'vibecast-tested.txt' }
+function Test-Tested([string]$Dir, [string]$What) { $f = Get-TestedList $Dir; (Test-Path $f) -and [IO.File]::ReadAllLines($f) -contains $What }
+function Add-Tested([string]$Dir, [string]$What) { [IO.File]::AppendAllText((Get-TestedList $Dir), "$What`n") }

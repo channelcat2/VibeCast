@@ -134,18 +134,29 @@ public class CranePrizeTests
     }
 }
 
-/// <summary>The grip for whoever plays for something to watch, the bridge of a real arcade, and how the claw hangs.</summary>
-public class CraneGripTests
+/// <summary>The grip for whoever plays for something to watch. Each machine in a class of its own, so that they run beside each other: they only compute, and Sweets takes longest.</summary>
+public abstract class CraneEasyGripTests(CraneKind kind)
 {
-    [Theory, MemberData(nameof(CraneTests.Kinds), MemberType = typeof(CraneTests))]
-    public void The_easy_grip_wins_nearly_always_and_often_several(CraneKind kind)
+    [Fact]
+    public void The_easy_grip_wins_nearly_always_and_often_several()
     {
         var r = CraneBot.Play(kind, 8, 0.2f, kind == CraneKind.Takoyaki ? 0.008f : 0.03f, 1, false, CraneTests.Films(24), new(CraneGrip.Easy));
         Assert.True(r.Wins >= 5, $"{r.Wins} of 8");
         Assert.True(r.Prizes > r.Wins, $"{r.Prizes} prizes");
         Assert.Equal((0, 0), (r.Escaped, r.Stuck));
     }
-
+}
+public class CraneEasyClassicTests() : CraneEasyGripTests(CraneKind.Classic);
+public class CraneEasyCapsulesTests() : CraneEasyGripTests(CraneKind.Capsules);
+public class CraneEasyJumboTests() : CraneEasyGripTests(CraneKind.Jumbo);
+public class CraneEasyBridgeTests() : CraneEasyGripTests(CraneKind.Bridge);
+public class CraneEasyRingsTests() : CraneEasyGripTests(CraneKind.Rings);
+public class CraneEasyTowerTests() : CraneEasyGripTests(CraneKind.Tower);
+public class CraneEasyTakoyakiTests() : CraneEasyGripTests(CraneKind.Takoyaki);
+public class CraneEasySweetsTests() : CraneEasyGripTests(CraneKind.Sweets);
+/// <summary>The bridge of a real arcade, and how the claw hangs.</summary>
+public class CraneGripTests
+{
     [Fact]
     public void A_real_bridge_gives_nothing_for_the_middle_and_the_box_for_its_ends()
     {

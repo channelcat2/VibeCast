@@ -1,0 +1,20 @@
+<!--
+  Everything that a release tests, built in one go: what does not depend on each other at the same time, and what several need only once.
+  dotnet build tools/build.proj -p:Version=0.2.0
+  All get the same version. With another one for some of them, two would write the same files at once.
+-->
+<Project DefaultTargets="Build">
+  <ItemGroup>
+    <Tested Include="$(MSBuildThisFileDirectory)..\tests\VibeCast.Tests\VibeCast.Tests.csproj" AdditionalProperties="Configuration=Release" />
+    <Tested Include="$(MSBuildThisFileDirectory)Journeys\Journeys.csproj" AdditionalProperties="Configuration=Release" />
+    <!-- What the journeys start: a Debug build, because only that knows the steps of Dev.cs. -->
+    <Tested Include="$(MSBuildThisFileDirectory)..\src\VibeCast\VibeCast.csproj" AdditionalProperties="Configuration=Debug" />
+  </ItemGroup>
+  <Target Name="Restore">
+    <!-- One after the other: they write the same files for what they share. -->
+    <MSBuild Projects="@(Tested)" Targets="Restore" Properties="Restoring=true" />
+  </Target>
+  <Target Name="Build">
+    <MSBuild Projects="@(Tested)" BuildInParallel="true" />
+  </Target>
+</Project>

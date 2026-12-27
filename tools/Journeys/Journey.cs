@@ -18,6 +18,8 @@ internal sealed record Journey(string Name, params string[] Steps)
     public Action<Trip, Trip>? Both { get; init; }
     /// <summary>Complaints in a log that only mean that the invented sites cannot answer everything.</summary>
     public string[] Allowed { get; init; } = [];
+    /// <summary>Roughly how long it takes, in ms: what it waits for at least, and something for every other step.</summary>
+    public int About => Steps.Sum(s => s.StartsWith("wait:") ? int.Parse(s[5..]) : 250) + (Guest is null ? 0 : 15_000);
     public bool Allows(string line) => Allowed.Any(line.Contains);
 
     private const string Home = "expect:where~home=True playing=False .*menu=False .*page=none", Begin = "expect:where~arriving=False .*rows=Continue watching";

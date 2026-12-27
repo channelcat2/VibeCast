@@ -30,10 +30,11 @@ if ($Plugin) {
     if (-not $Changes -and -not $DryRun) { throw 'Say what is new with -Changes.' }
 }
 
-# The release before may still be changing files here.
-Enter-Turn 'Release'
+# The release before may still be changing files here. A plugin does not wait for one of VibeCast: plugin.ps1 brings this folder to the newest main when it needs it.
+$name = ((git -C $from remote get-url origin) -replace '\.git$', '') -replace '^.*/', ''
+Enter-Turn $(if ($Plugin) { "Release.$name" } else { 'Release' })
 if ((git -C $app rev-parse --abbrev-ref HEAD) -ne 'main') { throw "$app is not on main." }
-if (git -C $app status --porcelain) { throw "$app has changes that are not committed." }
+if (-not $Plugin -and (git -C $app status --porcelain)) { throw "$app has changes that are not committed." }
 Invoke-Git $from fetch --quiet --tags origin
 if ($Plugin -and (git -C $from ls-remote --tags origin "v$Version")) { throw "$Version is out already." }
 
@@ -99,7 +100,6 @@ if ($made) {
     Invoke-Git $dir commit --quiet -m 'Shaders of the merged source'
 }
 if ($DryRun) { & "$PSScriptRoot\plugin.ps1" $dir -DryRun; return }
-Invoke-Git $app merge --quiet --ff-only origin/main
 & "$PSScriptRoot\plugin.ps1" $dir @Changes
 
 $id = ($new | ConvertFrom-Json).name

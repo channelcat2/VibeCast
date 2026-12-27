@@ -52,7 +52,7 @@ public sealed class PluginManager
         _timer.Tick += async (_, _) =>
         {
             if (_window.Undisturbed) { _timer.Interval = TimeSpan.FromMinutes(1); return; }
-            _timer.Interval = TimeSpan.FromHours(1);
+            _timer.Interval = TimeSpan.FromMinutes(15);
             await Refresh();
             if (_window.Settings.AutoUpdate) await UpdateAll();
             await BringDownloads();

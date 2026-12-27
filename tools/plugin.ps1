@@ -20,23 +20,23 @@ $repo = (git -C $dir remote get-url origin) -replace '\.git$', ''
 if ($repo -notmatch "^https://github\.com/$owner/([^/]+)$") { throw "$dir does not come from a repository of $owner." }
 $name = $Matches[1]
 . "$PSScriptRoot\turn.ps1"
-Enter-Turn 'Release'
+. "$PSScriptRoot\upload.ps1"
+Enter-Turn "Release.$name" # VibeCast and other plugins can be on their way at the same time. Tests still take turns, and so does what changes main, see below.
 $m = [IO.File]::ReadAllText("$dir\plugin.json") | ConvertFrom-Json
 $version = $m.version
 $tag = "v$version"
 
 if ($Changes -match '"') { throw 'No double quotes in the lines that say what is new: they would be torn apart on the way.' }
 if (-not $DryRun) {
-    # The list goes to main by itself, so nothing else may go along.
-    git -C $here fetch --quiet origin main
-    if ($LASTEXITCODE -ne 0) { throw 'GitHub cannot be reached.' }
+    # The list goes to main by itself, so nothing else may go along. Looked at again before that, as a release of VibeCast may be changing this folder now.
     if (git -C $here status --porcelain -- plugins/registry.json) { throw "registry.json in $here has changes that are not committed." }
-    if ((git -C $here rev-parse HEAD) -ne (git -C $here rev-parse origin/main)) { throw "$here is not on the newest main. Bring it there first." }
+    $token = Get-SignIn
 }
 if (git -C $dir status --porcelain) { throw "$name has changes that are not committed." }
 dotnet build "$dir\src" -c Release --nologo -v q
 if ($LASTEXITCODE -ne 0) { throw 'The build failed. Nothing was published.' }
 $tests = $null
+$draft = $null
 try {
 if (Test-Path "$dir\tests") {
     # They need the same files, so they are built before anything is packed. This does not change what was built above.
@@ -141,11 +141,8 @@ if ($large) {
 $smallFile = "$dir\build\small.json"
 [IO.File]::WriteAllText($smallFile, $(if ($small) { $small | ConvertTo-Json -Depth 5 } else { 'null' }))
 
-if ($tests) { Complete-Beside $tests 'Nothing was published.' }
-}
-finally { Stop-Beside $tests }
-
 if ($DryRun) {
+    if ($tests) { Complete-Beside $tests 'Nothing was published.' }
     # The same list as it will be, but with the files on this PC.
     Copy-Item "$here\plugins\registry.json" "$dir\build\registry.json" -Force
     $local = [IO.File]::ReadAllText($smallFile)
@@ -157,44 +154,24 @@ if ($DryRun) {
     return
 }
 
-# Asked for here and handed on in memory, never printed.
-$token = $env:GITHUB_TOKEN
-if (-not $token) {
-    $answer = "protocol=https`nhost=github.com`n" | git credential fill
-    $token = ($answer | Where-Object { $_ -like 'password=*' }) -replace '^password=', ''
-    if (-not $token) { throw 'No GitHub sign-in found. Push to a repository once, or set GITHUB_TOKEN.' }
-}
-[Net.ServicePointManager]::SecurityProtocol = 'Tls12'
-$head = @{ Authorization = "Bearer $token"; Accept = 'application/vnd.github+json'; 'User-Agent' = 'VibeCast-plugin-tool' }
-$api = "https://api.github.com/repos/$owner/$name"
+# The files go up while the tests still run, as a draft that nobody else can see. An update needs the small package and what is new. The whole package is
+# for new installs and may arrive later: until then VibeCast puts a new install together from the parts.
+$draft = New-Draft $token "$owner/$name" $tag "$($m.name) $version" (($Changes | ForEach-Object { "- $_" }) -join "`n")
+$whole = Start-Upload $draft 'Send the whole package' @(@{ name = "$($m.id)-$version.zip"; file = $file })
+$first = if ($small) { Start-Upload $draft 'Send the update' (@($new) + @{ name = (Split-Path $less -Leaf); file = $less }) } else { $whole }
+if ($tests) { Complete-Beside $tests 'Nothing was published.' }
+Complete-Beside $first 'Nothing was published.'
 
+# One at a time from here. A release of VibeCast that began before is out first, as this version may need it.
+Enter-Turn 'Public'
+git -C $here fetch --quiet origin main
+if ($LASTEXITCODE -ne 0) { throw 'GitHub cannot be reached. Nothing was published.' }
+git -C $here merge --quiet --ff-only origin/main
+if ($LASTEXITCODE -ne 0 -or (git -C $here rev-parse HEAD) -ne (git -C $here rev-parse origin/main)) { throw "$here is not on the newest main. Bring it there first. Nothing was published." }
+if (git -C $here status --porcelain -- plugins/registry.json) { throw "registry.json in $here has changes that are not committed. Nothing was published." }
 git -C $dir push --quiet origin HEAD:refs/heads/main
 if ($LASTEXITCODE -ne 0) { throw "The push to $repo failed. Nothing was published." }
-$commit = git -C $dir rev-parse HEAD
-$body = @{ tag_name = $tag; target_commitish = $commit; name = "$($m.name) $version"; body = (($Changes | ForEach-Object { "- $_" }) -join "`n"); draft = $true } | ConvertTo-Json
-$release = Invoke-RestMethod "$api/releases" -Method Post -Headers $head -Body ([Text.Encoding]::UTF8.GetBytes($body)) -ContentType 'application/json'
-# Puts files at the release and makes sure that GitHub holds exactly them. What people get is what was tested here.
-function Send-Files($Files) {
-    foreach ($s in $Files) {
-        $want = (Get-FileHash $s.file -Algorithm SHA256).Hash
-        for ($i = 1; ; $i++) {
-            try {
-                # A try before may have left a part of it.
-                (Invoke-RestMethod "$api/releases/$($release.id)" -Headers $head).assets | Where-Object name -eq $s.name | ForEach-Object { [void](Invoke-RestMethod "$api/releases/assets/$($_.id)" -Method Delete -Headers $head) }
-                $a = Invoke-RestMethod "https://uploads.github.com/repos/$owner/$name/releases/$($release.id)/assets?name=$($s.name)" -Method Post -Headers $head -InFile $s.file -ContentType 'application/octet-stream'
-                # GitHub says the checksum of what it holds.
-                if ($a.digest -ne "sha256:$want") { throw "$($s.name) on GitHub is not the file that was built." }
-                break
-            }
-            catch { if ($i -ge 3) { throw }; Write-Host "$($s.name) did not arrive, once more: $($_.Exception.Message)" -ForegroundColor Yellow; Start-Sleep 5 }
-        }
-    }
-}
-$whole = @{ name = "$($m.id)-$version.zip"; file = $file }
-# A draft until the files are there, so that nobody ever sees a release without them. An update needs the small package and what is new, so those go
-# first. The whole package, for new installs, follows when the version is in the list. Until then VibeCast puts a new install together from the parts.
-if ($small) { Send-Files ($new + @{ name = (Split-Path $less -Leaf); file = $less }) } else { Send-Files @($whole) }
-[void](Invoke-RestMethod "$api/releases/$($release.id)" -Method Patch -Headers $head -Body '{"draft":false}' -ContentType 'application/json')
+Publish-Draft $draft (git -C $dir rev-parse HEAD) $true
 
 python -X utf8 "$PSScriptRoot\register.py" "$here\plugins\registry.json" "$dir\plugin.json" $repo $url $hash $size $smallFile @Changes
 if ($LASTEXITCODE -ne 0) { throw 'registry.json was not changed.' }
@@ -208,10 +185,12 @@ for ($i = 0; ; $i++) {
     git -C $here rebase --quiet origin/main
     if ($LASTEXITCODE -ne 0) { git -C $here rebase --abort; Write-Host "registry.json was changed elsewhere meanwhile. Bring it together in $here and push main." -ForegroundColor Red; $unlisted = $true; break }
 }
+Exit-Turn 'Public'
 if ($small) {
     if (-not $unlisted) { Write-Host "Updates to $version are out. The whole package follows." -ForegroundColor Green }
-    try { Send-Files @($whole) }
-    catch { throw "The whole package is missing at $repo/releases/tag/$tag, and older VibeCasts can't add the plugin. Upload exactly this file there: $file ($($_.Exception.Message))" }
+    Complete-Beside $whole "The whole package is missing at $repo/releases/tag/$tag, and older VibeCasts can't add the plugin. Upload exactly this file there: $file"
 }
 if ($unlisted) { throw "$version is not in the list yet, see above." }
 Write-Host "$repo/releases/tag/$tag is out, and in the list." -ForegroundColor Green
+}
+finally { Stop-Beside $tests; Close-Draft $draft }

@@ -2518,9 +2518,11 @@ internal static class SeenKeeper
 }
 
 /// <summary>What was watched on Netflix, for VibeCast's suggestions and its assistant.</summary>
-public class NetflixSeenTests(HeadlessEdge edge) : IClassFixture<HeadlessEdge>
+public abstract class NetflixSeenTestsShared(HeadlessEdge edge)
 {
-    private async Task<SamplePage> Open(string answer, CancellationToken end)
+    protected readonly HeadlessEdge edge = edge;
+
+    protected async Task<SamplePage> Open(string answer, CancellationToken end)
     {
         var page = await edge.Open("netflix", end);
         await page.AddScript(SeenKeeper.Script + """
@@ -2539,23 +2541,26 @@ public class NetflixSeenTests(HeadlessEdge edge) : IClassFixture<HeadlessEdge>
     }
 
     /// <summary>Opens Netflix again, as if the last time was this many hours ago.</summary>
-    private static async Task Later(SamplePage page, int hours, string more = "")
+    protected static async Task Later(SamplePage page, int hours, string more = "")
     {
         await page.Evaluate($"(() => {{ const p = JSON.parse(localStorage.getItem('app')); for (const k of ['tried', 'asked', 'rest']) p[k] = Math.max(0, p[k] - {hours} * 3600000); {more} localStorage.setItem('app', JSON.stringify(p)); return true; }})()");
         await page.Go("https://www.netflix.com/browse?later" + hours);
         await page.Wait($"location.search === '?later{hours}' && document.readyState === 'complete' && !!window.__vibecastTv");
     }
 
-    private static async Task<string> Parts(SamplePage page) => (await page.Evaluate("parts.join(',')")).Trim('"');
-    private static string Noted(string words) => $"window.told?.some(m => m.what === '{words}')";
+    protected static async Task<string> Parts(SamplePage page) => (await page.Evaluate("parts.join(',')")).Trim('"');
+    protected static string Noted(string words) => $"window.told?.some(m => m.what === '{words}')";
 
     /// <summary>220 films, one for each hour.</summary>
-    private const string Films = """
+    protected const string Films = """
               const all = 220, entry = n => ({ movieID: 1000 + n, title: 'Film ' + n, date: 1797760800000 - n * 3600000 });
               const answer = new Response(JSON.stringify({ jsonGraph: { aui: { viewingActivity: { value: { vhSize: all, viewedItems: Array.from({ length: Math.max(0, Math.min(50, all - at * 50)) }, (_, i) => entry(at * 50 + i)) } } } } }));
               return new Promise(r => setTimeout(r, window.slowly || 0, answer));
             """;
+}
 
+public class NetflixSeenTests(HeadlessEdge edge) : NetflixSeenTestsShared(edge), IClassFixture<HeadlessEdge>
+{
     [Fact]
     public async Task EachSeriesComesOnceWithItsLatestEpisode()
     {
@@ -2570,7 +2575,10 @@ public class NetflixSeenTests(HeadlessEdge edge) : IClassFixture<HeadlessEdge>
         Assert.Equal("""{"guid":"SAMPLE"}""", JsonSerializer.Deserialize<string>(await page.Evaluate("whose[0]")));
         Assert.Empty(page.Errors);
     }
+}
 
+public class NetflixSeenAgainTests(HeadlessEdge edge) : NetflixSeenTestsShared(edge), IClassFixture<HeadlessEdge>
+{
     [Fact]
     public async Task AllIsReadOnceWithPausesAndThenOnlyWhatIsNew()
     {
@@ -2593,7 +2601,10 @@ public class NetflixSeenTests(HeadlessEdge edge) : IClassFixture<HeadlessEdge>
         Assert.Equal("0,1,2", await Parts(page));
         Assert.Empty(page.Errors);
     }
+}
 
+public class NetflixSeenStoppedTests(HeadlessEdge edge) : NetflixSeenTestsShared(edge), IClassFixture<HeadlessEdge>
+{
     [Fact]
     public async Task ItGoesOnWhereItStopped()
     {
@@ -2605,7 +2616,10 @@ public class NetflixSeenTests(HeadlessEdge edge) : IClassFixture<HeadlessEdge>
         Assert.Equal("3,4", await Parts(page));
         Assert.Equal("\"0 220\"", await page.Evaluate("(p => p.next + ' ' + p.read)(JSON.parse(localStorage.getItem('app')))"));
     }
+}
 
+public class NetflixRefusalTests(HeadlessEdge edge) : NetflixSeenTestsShared(edge), IClassFixture<HeadlessEdge>
+{
     [Fact]
     public async Task AfterARefusalItRestsLongerEachTime()
     {
@@ -2621,7 +2635,10 @@ public class NetflixSeenTests(HeadlessEdge edge) : IClassFixture<HeadlessEdge>
         await page.Wait(Noted("watched: Netflix answered 403, 0 read in 0 parts"));
         Assert.Equal("true", await page.Evaluate("JSON.parse(localStorage.getItem('app')).rest > Date.now() + 143 * 3600000"));
     }
+}
 
+public class NetflixSlowTests(HeadlessEdge edge) : NetflixSeenTestsShared(edge), IClassFixture<HeadlessEdge>
+{
     [Fact]
     public async Task ASlowAnswerCountsAndThenItRests()
     {
@@ -2641,7 +2658,10 @@ public class NetflixSeenTests(HeadlessEdge edge) : IClassFixture<HeadlessEdge>
         await page.Wait("location.search === '?again' && " + Noted("watched: Netflix refused something else, 0 read in 0 parts"));
         Assert.Equal("", await Parts(page));
     }
+}
 
+public class NetflixRowsRefusedTests(HeadlessEdge edge) : NetflixSeenTestsShared(edge), IClassFixture<HeadlessEdge>
+{
     [Fact]
     public async Task ARefusalOfTheRowsStopsFurtherQuestions()
     {

@@ -28,7 +28,7 @@ For watching and playing together, shared games and saves, [set up a VibeCast se
 
 ## Updates
 
-VibeCast looks for a new version shortly after it starts and every 6 hours, and downloads it while nothing is playing. A card then lists what is new and offers **Update now** or **Later**. After **Later**, the update goes in when you exit.
+VibeCast looks for a new version shortly after it starts and every 15 minutes, and downloads it while nothing is playing. A card then lists what is new and offers **Update now** or **Later**. After **Later**, the update goes in when you exit.
 
 **Update VibeCast**, under **Settings** in the [quick menu](getting-started.md#the-quick-menu), does it all with one press: it looks for a new version, shows how far the download is, and restarts into it. It shows the number of a new version that is already known, and says **Up to date** when there is none. Close the menu before the download is done and VibeCast does not restart. The card offers the update then. In a party you come back to it after the restart, and a host stays the host. The others watch on meanwhile.
 

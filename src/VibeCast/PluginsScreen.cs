@@ -139,7 +139,7 @@ internal sealed class PluginsScreen : Screen
                 foreach (var change in n.Versions.SelectMany(v => v.Items).Take(2)) lines.Add(("•  " + change, Ui.Text));
                 if (n.Versions.Sum(v => v.Items.Count) is > 2 and var count) lines.Add(($"And {count - 2} more changes", Theming.Dim));
             }
-        else if (item.Label == "Check for updates") lines.Add(($"{_all.ListProblem ?? (_all.Looked is { } at ? $"Last checked at {at:t}." : "")} Updates are {(_shell.Settings.AutoUpdate ? "checked every hour and downloaded automatically when nothing is playing" : "not downloaded automatically, because automatic updates are off")}.", Theming.Dim));
+        else if (item.Label == "Check for updates") lines.Add(($"{_all.ListProblem ?? (_all.Looked is { } at ? $"Last checked at {at:t}." : "")} Updates are {(_shell.Settings.AutoUpdate ? "checked every 15 minutes and downloaded automatically when nothing is playing" : "not downloaded automatically, because automatic updates are off")}.", Theming.Dim));
         else if (id is null) lines.Add((item.Help ?? "Plugins add things to VibeCast. They come from VibeCast's repository on GitHub, and each download is verified before it's used.", Theming.Dim));
         else
         {

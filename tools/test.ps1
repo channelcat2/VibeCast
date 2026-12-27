@@ -78,10 +78,9 @@ foreach ($folder in $Folders) {
     Enter-Turn 'Tests'
     try {
         # The same files, tested by the same .NET.
-        $state = "$(git -C $dir rev-parse 'HEAD^{tree}') $(dotnet --version)"
+        $state = Get-TestedState $dir
         $clean = -not (git -C $dir status --porcelain)
-        $list = Join-Path (git -C $dir rev-parse --path-format=absolute --git-common-dir) 'vibecast-tested.txt'
-        if ($clean -and -not $Again -and (Test-Path $list) -and [IO.File]::ReadAllLines($list) -contains $state) {
+        if ($clean -and -not $Again -and (Test-Tested $dir $state)) {
             Write-Host "$name passed all tests with exactly these files already." -ForegroundColor Green
             continue
         }
@@ -91,7 +90,7 @@ foreach ($folder in $Folders) {
             if ($LASTEXITCODE -ne 0) { throw "A test of $name failed." }
         }
         # Building can change files, such as compiled shaders. Then what passed is not what is committed.
-        if ($clean -and -not (git -C $dir status --porcelain)) { [IO.File]::AppendAllText($list, "$state`n") }
+        if ($clean -and -not (git -C $dir status --porcelain)) { Add-Tested $dir $state }
     }
     finally { Exit-Turn 'Tests' }
 }
