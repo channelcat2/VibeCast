@@ -12,7 +12,7 @@ namespace VibeCast;
 internal sealed unsafe class LogoButton : IDisposable
 {
     private const int Release = 2, RegisterSystemButtonCallback = 10, UnregisterCallback = 13, SetFocusPolicy = 21; // Where they are in IGameInput, version 0.
-    private const int ExclusiveForegroundGuideButton = 8, GuideButton = 1;
+    private const int ExclusiveForegroundGuideButton = 8, EnableBackgroundInput = 0x40, EnableBackgroundGuideButton = 0x80, GuideButton = 1;
     private const ulong Wait = 5_000_000; // In microseconds, for a call that is under way.
 
     private nint _input;
@@ -53,6 +53,9 @@ internal sealed unsafe class LogoButton : IDisposable
             (_input, 0, GuideButton, GCHandle.ToIntPtr(_self), &Changed, &token);
         if (result >= 0) _token = token;
         ((delegate* unmanaged[Stdcall]<nint, int, void>)Function(SetFocusPolicy))(_input, ExclusiveForegroundGuideButton);
+        // This counts for the whole process, so also for the controllers that SDL reads through GameInput. While the keyboard is in a streaming app, Windows
+        // takes the browser's process for the one in front, and without these VibeCast hears nothing. By itself, as an older Windows may not know them.
+        ((delegate* unmanaged[Stdcall]<nint, int, void>)Function(SetFocusPolicy))(_input, ExclusiveForegroundGuideButton | EnableBackgroundInput | EnableBackgroundGuideButton);
         Status = result >= 0 ? "asked for while in front" : $"asked for, but can't be heard: {result:X8}";
     }
 
