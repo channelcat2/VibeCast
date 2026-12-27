@@ -3,6 +3,7 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Updates: VibeCast and its plugins look for new versions every 15 minutes instead of every few hours
 
 ## 0.1.302
 - Assistant: ask for popups while you watch, such as a drinking game, fun facts, or what differs from the book or another version
