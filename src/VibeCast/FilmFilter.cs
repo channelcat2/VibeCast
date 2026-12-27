@@ -165,7 +165,7 @@ internal sealed unsafe class FilmFilter
         try
         {
             var d = new SwapChainDesc { Width = 8, Height = 8, Format = 28, Samples = 1, Usage = 0x20, Buffers = 2, Window = window, Windowed = 1, Effect = 4 };
-            Check(D3D11CreateDeviceAndSwapChain(0, 1, 0, 0, null, 0, 7, &d, &chain, &device, null, &context));
+            Check(D3D11CreateDeviceAndSwapChain(0, Driver, 0, 0, null, 0, 7, &d, &chain, &device, null, &context));
             var table = *(nint**)chain;
             s_present = (delegate* unmanaged[Stdcall]<nint, uint, uint, int>)table[8];
             s_present1 = (delegate* unmanaged[Stdcall]<nint, uint, uint, nint, int>)table[22];
@@ -430,6 +430,11 @@ internal sealed unsafe class FilmFilter
     [StructLayout(LayoutKind.Sequential)]
     private struct Box { public uint Left, Top, Front, Right, Bottom, Back; }
 
+#if DEBUG
+    private static readonly int Driver = Environment.GetEnvironmentVariable("VIBECAST_SOFTWARE") == "1" ? 5 : 1; // For a test that has to leave the graphics card alone.
+#else
+    private const int Driver = 1;
+#endif
     [DllImport("d3d11")] private static extern int D3D11CreateDeviceAndSwapChain(nint adapter, int driver, nint software, uint flags, uint* levels, uint count, uint sdk, SwapChainDesc* desc, nint* chain, nint* device, uint* level, nint* context);
     [DllImport("kernel32", SetLastError = true)] private static extern bool VirtualProtect(void* at, nuint size, uint protect, out uint was);
     [DllImport("user32")] private static extern bool IsChild(nint parent, nint child);

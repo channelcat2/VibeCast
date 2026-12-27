@@ -132,7 +132,7 @@ public sealed class PopupMenu
         _tick.Tick += (_, _) =>
         {
             _clock.Text = DateTime.Now.ToString("t");
-            if (IsOpen && _levels.Count > 1) _ = _window.LookFilter(); // Another video may have begun.
+            if (IsOpen && _levels.Count > 1) _ = _window.Filtering.LookFilter(); // Another video may have begun.
             if (IsOpen && _bar is not null && _levels.Count == 1) { _window.LookUnder(); _bar.Fill(); } // The film under it goes on.
         };
         InHand.Changed += () => { if (IsOpen) SayHelp(); };

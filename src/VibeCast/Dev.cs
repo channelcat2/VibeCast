@@ -97,6 +97,8 @@ internal static class Dev
         catch (Exception e) { Out(e.ToString()); Environment.Exit(1); }
     }
 
+    private static string? Restarted; // What it would have been for.
+
     /// <returns>Whether the script goes on.</returns>
     private static async Task<bool> Step(MainWindow w, string step)
     {
@@ -397,22 +399,22 @@ internal static class Dev
                 break;
             }
             case "pressed": Out(NativePage.Heard); break; // The keys that page has got.
-            case "tell": w.PretendUpdated(); break; // The card about what an update brought waits for its moment.
-            case "notice": w.Notice.Offer(arg, [new(News.Own, MenuIcons.Logo, Updates.Version, arg, ChangesPage.Own)]); break;
+            case "tell": w.Upkeep.PretendUpdated(); break; // The card about what an update brought waits for its moment.
+            case "notice": w.Upkeep.Card.Offer(arg, [new(News.Own, MenuIcons.Logo, Updates.Version, arg, ChangesPage.Own)]); break;
             case "changes": w.ShowChanges(arg == "" ? null : arg); break; // changes:Retro games begins with that plugin.
-            case "changed": Out($"changes open {w.ChangesOpen.IsOpen}, {w.ChangesOpen.Said}"); break;
-            case "noticed": Out($"notice open {w.Notice.IsOpen}, {w.Notice.Said}"); break;
+            case "changed": Out($"changes open {w.Upkeep.List.IsOpen}, {w.Upkeep.List.Said}"); break;
+            case "noticed": Out($"notice open {w.Upkeep.Card.IsOpen}, restarted for {Restarted ?? "nothing"}, {w.Upkeep.Card.Said}"); break;
             case "ready": // ready:9.0.0 is as if that version waited for the restart. Without a version there is none. Restarts are only noted from here on.
-                w.InsteadOfRestart = what => Out($"would restart for {what}");
+                w.Upkeep.InsteadOfRestart = what => Out($"would restart for {Restarted = what}");
                 if (arg != "") w.Updates.Pretend(arg);
                 break;
             case "finds": // finds:9.0.0 is as if looking for an update found that version, finds:none and finds:failed as if it did not. Restarts are only noted.
-                w.InsteadOfRestart = what => Out($"would restart for {what}");
+                w.Upkeep.InsteadOfRestart = what => Out($"would restart for {Restarted = what}");
                 w.Updates.Finds(arg);
                 break;
             case "welcome": Out(w.Welcome); break; // Only with VIBECAST_WELCOME=1, and when it is due.
             case "lookup": w.LookForUpdate(); break;
-            case "restart": w.RestartToUpdate(); if (w.InsteadOfRestart is null) return false; break;
+            case "restart": w.RestartToUpdate(); if (w.Upkeep.InsteadOfRestart is null) return false; break;
             case "mem": Out($"render tier {RenderCapability.Tier >> 16}, remote session {SystemParameters.IsRemoteSession}, memory {Process.GetCurrentProcess().WorkingSet64 >> 20} MB, on the graphics card {CardMemory.Read()?[0]} MB, all programs {CardMemory.Read()?[2]} MB"); break;
             case "atmos":
                 var sink = SpatialSound.Output();
@@ -924,7 +926,7 @@ internal static class Dev
                 Out($"light {await w.Playback.Light()}");
                 break;
             case "filter": // filter:crt,trinitron
-                w.SetFilter(new() { Filter = arg.Split(',')[0] is { Length: > 0 } chosen ? chosen : null, Preset = arg.Split(',').ElementAtOrDefault(1) });
+                w.Filtering.SetFilter(new() { Filter = arg.Split(',')[0] is { Length: > 0 } chosen ? chosen : null, Preset = arg.Split(',').ElementAtOrDefault(1) });
                 Out($"filtered {w.Playback.Filtered}");
                 break;
             case "sound": // sound:cinema,1,night for a mode, clearer voices and the night. sound: alone says what is on.
@@ -940,15 +942,15 @@ internal static class Dev
             case "ratings": (w.Settings.Ratings, w.Settings.RatingSource) = (arg != "off", arg == "off" ? "imdb" : arg); w.SettingsChanged(); await Task.Delay(100); break; // ratings:imdb shows only those.
             case "titles": w.Settings.TitleTheme = arg; w.SettingsChanged(); await Task.Delay(100); break; // titles:manga is the theme of the pages of series and films.
             case "filterreach": // filterreach:series says for how much the filter of the film or video is. filterreach: alone tells it, and reset takes it away.
-                if (arg == "reset") w.ResetFilter(); else if (arg.Length > 0) w.ReachFilter(Enum.Parse<FilterReach>(arg, true));
-                Out($"filter reach {w.FilterNow()}");
+                if (arg == "reset") w.Filtering.ResetFilter(); else if (arg.Length > 0) w.Filtering.ReachFilter(Enum.Parse<FilterReach>(arg, true));
+                Out($"filter reach {w.Filtering.FilterNow()}");
                 break;
             case "webfilter": // webfilter:crt,trinitron is for all of these apps. A third word, such as video, sets it for what is playing.
-                if (arg.Split(',').Length > 2) { await w.LookFilter(); w.SetFilter(new() { Filter = arg.Split(',')[0], Preset = arg.Split(',')[1] }); }
-                else w.SetWebFilters(new() { Filter = arg.Split(',')[0] is { Length: > 0 } wanted ? wanted : null, Preset = arg.Split(',').ElementAtOrDefault(1) });
+                if (arg.Split(',').Length > 2) { await w.Filtering.LookFilter(); w.Filtering.SetFilter(new() { Filter = arg.Split(',')[0], Preset = arg.Split(',')[1] }); }
+                else w.Filtering.SetWebFilters(new() { Filter = arg.Split(',')[0] is { Length: > 0 } wanted ? wanted : null, Preset = arg.Split(',').ElementAtOrDefault(1) });
                 Out($"webfilter {arg}");
                 break;
-            case "trying": if (arg == "filters") { w.TryFilters(); await Task.Delay(200); } Out(w.Trying.Describe()); break; // trying:filters opens the live preview of them.
+            case "trying": if (arg == "filters") { w.Filtering.TryFilters(); await Task.Delay(200); } Out(w.Trying.Describe()); break; // trying:filters opens the live preview of them.
             case "connect": if (w.Plugins.Downloads is { } source) w.Open(source.Connect()); await Task.Delay(300); break;
             case "digits": foreach (var c in arg.Replace("+", "")) { if (!w.Tv.OnText(c.ToString())) w.Page?.OnText(c.ToString()); await Task.Delay(40); } break;
             case "altf4": // Gives Alt+F4 to whatever has the keyboard, and tells which windows are still there after that. altf4:2 presses it twice. The last step.

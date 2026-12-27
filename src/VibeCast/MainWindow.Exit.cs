@@ -45,7 +45,7 @@ public sealed partial class MainWindow
         if (_closing) return;
         _closing = true;
         var clock = Stopwatch.StartNew();
-        if (!_restart) GoodBye.Begin(PatienceMs);
+        if (!_upkeep.Restarting) GoodBye.Begin(PatienceMs);
         if (_vanished)
         {
             Try(_playback.Leave); // Silence first.
@@ -66,7 +66,7 @@ public sealed partial class MainWindow
         Try(_keyboard.Close);
         foreach (var page in _stack.ToList()) Try(page.OnLeaving);
         string[]? updated = null;
-        if (_restart && Updates.ReadyVersion is { } version)
+        if (_upkeep.Restarting && Updates.ReadyVersion is { } version)
             await Try(async () =>
             {
                 GetWindowRect(Handle, out var r);
@@ -78,10 +78,10 @@ public sealed partial class MainWindow
             Try(PutAwayAll);
             if (page) await Task.Delay(PageMs);
         }
-        else if (!_restart && WindowState != WindowState.Minimized) await Try(FadeOut);
+        else if (!_upkeep.Restarting && WindowState != WindowState.Minimized) await Try(FadeOut);
         foreach (var page in _stack.ToList()) Try(page.Close); // A game saves where it is.
         Try(Plugins.Stop);
-        if (!_restart || updated is not null || _vanished) Hide(); // Without the update screen, this one stays up for as long as it can.
+        if (!_upkeep.Restarting || updated is not null || _vanished) Hide(); // Without the update screen, this one stays up for as long as it can.
         await Try(Together.Corner.Shutdown);
         Try(_web.SilenceAll);
         await Try(OwnVolume.Stop);
@@ -90,7 +90,7 @@ public sealed partial class MainWindow
         await Task.WhenAll(Try(_playback.Shutdown), Try(_cec.Shutdown));
         await Task.WhenAll(Try(Hdr.Off), Try(Atmos.Off), Try(SurroundOut.End)); // Last, so nothing is still drawing in HDR.
         // Somebody who has opened it again already gets the update from that one. The installer would end it.
-        if (_restart || !GoodBye.Awaited) Try(() => Updates.ApplyAfterExit(_restart, updated));
+        if (_upkeep.Restarting || !GoodBye.Awaited) Try(() => Updates.ApplyAfterExit(_upkeep.Restarting, updated));
         InputLog.Note($"Closed after {clock.ElapsedMilliseconds} ms");
         _closed = true;
         Close();

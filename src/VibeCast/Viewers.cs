@@ -91,7 +91,7 @@ public sealed partial class MainWindow
             _web.Subtitles = Settings.Subtitles;
             _playback.UseSubtitles();
             _playback.UseFilter();
-            UseWebFilter();
+            _filtering.UseWebFilter();
             Link.Rebind();
             Plugins.SayProfile();
             ForgetHome();

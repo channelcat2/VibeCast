@@ -35,8 +35,15 @@ internal sealed record Journey(string Name, params string[] Steps)
         var all = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(list))!["plugins"]!.AsObject().Where(p => (bool)p.Value!["enabled"]!)
             .Select(p => (Id: p.Key, Version: (string)p.Value!["version"]!)).Where(p => Directory.Exists(Path.Combine(Installed, p.Id, p.Version))).ToList();
         string[] open = all.Any(p => p.Id == "retro") ? ["plugin:open,retro", "expect:where~page=(?!none|HomeScreen)", "wait:3000", "Right", "Left", "Escape", "wait:500", "home", Home] : [];
-        return all.Count == 0 ? [] : [new("plugins", [Begin, .. all.Select(p => $"expect:plugins~{p.Id} {p.Version.Replace(".", "\\.")} runs"), .. open, "quit"])
+        // Drawn by the processor, as a filter with a fault in it can take the graphics card of the whole PC down.
+        string[] filters = ["Down", "Select", "playing", "wait:500", "filter:crt", "expect:filterreach:~Video", "trying:filters", "expect:trying~trying=True", "Right", "Back", "expect:trying~trying=False", "expect:where~playing=True", "Back", Home];
+        return [.. all.Count == 0 ? [] : new[] { One("plugins", all, open, []) }, .. all.Where(p => p.Id == "filters").Select(p => One("filters", [p], filters, new() { ["VIBECAST_SOFTWARE"] = "1" }))];
+    }
+
+    private static Journey One(string name, List<(string Id, string Version)> all, string[] open, Dictionary<string, string> more) =>
+        new(name, [Begin, .. all.Select(p => $"expect:plugins~{p.Id} {p.Version.Replace(".", "\\.")} runs"), .. open, "quit"])
         {
+            More = more,
             Prepare = data =>
             {
                 foreach (var p in all)
@@ -49,8 +56,7 @@ internal sealed record Journey(string Name, params string[] Steps)
                 Directory.CreateDirectory(Path.Combine(data, "plugins"));
                 File.WriteAllText(Path.Combine(data, @"plugins\plugins.json"), System.Text.Json.JsonSerializer.Serialize(new { plugins = all.ToDictionary(p => p.Id, p => new { version = p.Version, enabled = true, dependency = false }), coming = new { } }));
             },
-        }];
-    }
+        };
 
     public static readonly Journey[] All =
     [
@@ -63,6 +69,8 @@ internal sealed record Journey(string Name, params string[] Steps)
             "home", Home, "changes", "wait:400", "Back", Home, "quit"]),
         new("own pages", [Begin, .. new[] { "planes", "cable", "discover" }.SelectMany(p => new[] { $"plugin:open,{p}", "expect:where~sheet=(?!none)|page=(?!none)", "wait:1500", "Right", "Down", "Escape", "expect:where~menu=True", "Escape", "expect:where~menu=False", "home", Home }), "quit"]) { Settings = { ["Place"] = new { Name = "Harbour City", Latitude = 45, Longitude = -120 } } },
         .. Plugins(),
+        new("updates", Begin, "tell", "expect:noticed~open True", "Back", "expect:noticed~open False", "changes", "expect:changed~open True", "Down", "Back", "expect:changed~open False",
+            "ready:9.9.9", "expect:noticed~open True", "Back", "expect:noticed~open False", "Escape", "expect:where~menu=True", "Escape", "expect:where~menu=False", "restart", @"expect:noticed~restarted for VibeCast 9\.9\.9", "quit"),
         new("arcade", Begin, "arcade:open", "expect:where~page=ArcadeScreen", "wait:2000", "Left", "Back", Home, "quit"),
         .. Sites.All.Select(s => s.App).Chunk(3).Select((some, i) => new Journey($"apps {string.Join(' ', some)}", ["plug:045E,0B12", Begin, .. some.SelectMany(App), "quit"]) { Allowed = ["Disconnection error", "Netflix answered 404"] }),
         new("controller", "plug:045E,0B12", Begin, "expect:where~area=Apps", "button:12,60", "expect:where~area=Rows", "button:11,60", "expect:where~area=Apps", "button:0,60", "expect:where~page=HomeScreen", "button:1,60", Home,

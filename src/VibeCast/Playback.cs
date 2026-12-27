@@ -324,7 +324,7 @@ public sealed class Playback
             for (var i = 0; i < Math.Min(files.Count, Priorities); i++)
                 media.AddSlave(MediaSlaveType.Subtitle, (uint)(Priorities - 1 - i), server.FileUrl(files[i].Key!));
 
-            _filter ??= new(_host.Handle, _window.FilterFailed);
+            _filter ??= new(_host.Handle, _window.Filtering.FilterFailed);
             UseFilter();
             UseSound(true);
             UseSubtitles();
@@ -560,7 +560,7 @@ public sealed class Playback
         _cropped = !_bars.Whole && WideWindow;
         var (top, bottom) = ((int)Math.Round(_rows * _bars.Top * share) & ~1, (int)Math.Round(_rows * _bars.Bottom * share) & ~1);
         p.CropGeometry = _cropped ? $"0+{top}+0+{bottom}" : null; // What to leave out at the left, top, right and bottom. VLC 3 miscalculates the other way of saying it, with a size and a place.
-        if (_cropped || _filter is not null) (_filter ??= new(_host.Handle, _window.FilterFailed)).Watch(_cropped ? () => On(ShowWhole) : null);
+        if (_cropped || _filter is not null) (_filter ??= new(_host.Handle, _window.Filtering.FilterFailed)).Watch(_cropped ? () => On(ShowWhole) : null);
         TellSize();
     }
 
@@ -669,7 +669,7 @@ public sealed class Playback
         _filter.HdrFilm = _choice?.Hdr is HdrKind.Hdr10 or HdrKind.Hlg or HdrKind.DolbyVision;
         _filter.Lit = _lit;
         try { _filter.Use(filter, filter?.Values(choice)); }
-        catch (Exception e) { _window.FilterFailed(filter!, e); }
+        catch (Exception e) { _window.Filtering.FilterFailed(filter!, e); }
     }
 
     private MediaPlayer? _soundOn; // The player that was told about a mode, and how it sends Dolby and DTS since.

@@ -669,7 +669,7 @@ internal sealed class RunningPlugin(PluginManifest manifest, PluginContext conte
         else window.Escape.Open(null, closed ?? (() => { }), items, title, card);
     }
 
-    public void TryFilters(FilterSteps steps, Action? closed = null) => window.TryFilters(steps, closed);
+    public void TryFilters(FilterSteps steps, Action? closed = null) => window.Filtering.TryFilters(steps, closed);
     public void PlacePeople(IReadOnlyDictionary<string, Point>? places) => window.Together.Places = places;
     public bool ButtonsTaken => window.Together.Quick.Takes || window.Together.Aim.Takes || window.Together.Talk.Takes || window.Together.Answering || window.Together.Steers;
     public void OpenPerson(string id) => window.Together.OpenPerson(id);
