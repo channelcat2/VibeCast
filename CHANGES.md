@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.304
 - Assistant: popups, questions and scenes no longer need subtitles on, also in streaming apps that let it read them
 - Assistant: it can read all of a video's subtitles first, so that a game gets rules that fit what is really said
 
