@@ -135,4 +135,17 @@ public class AirframeTests
         Assert.False(Airframe.Of("ZZZZ", PlaneForm.Narrow).Known);
         Assert.False(Airframe.Of(null, PlaneForm.Narrow).Known);
     }
+
+    [Fact]
+    public void The_white_lamp_at_the_back_is_never_in_the_opening_of_the_small_engine()
+    {
+        foreach (var a in Airframe.Every.Where(a => a.Own is null && a.Nose is not (NoseShape.Fighter or NoseShape.Sail)))
+        {
+            var hull = new HullShape(a); var (n12, n13) = (PlaneMesh.Of(a, 0.5f).Numbers[12], PlaneMesh.Of(a, 0.5f).Numbers[13]);
+            var (up, low) = (hull.Top(a.Length), hull.Bottom(a.Length));
+            // Far out on the wings, or above or below that opening.
+            Assert.True(n12.Z > a.Wide || n12.Y < low + 0.03 || n12.Y > up, $"{a.Id}: {n12} between {low} and {up}");
+            if (n13.X != 0) Assert.True(n12.W < low + 0.03, $"{a.Id} flashes at {n12.W}, over {low}");
+        }
+    }
 }

@@ -441,7 +441,7 @@ internal sealed unsafe partial class ThemePainter
             }
             ((delegate* unmanaged<nint, nint, nint, uint, void>)At(c, 11))(c, _lampAt, 0, 0);
             ((delegate* unmanaged<nint, nint, nint, uint, void>)At(c, 9))(c, _lampLook, 0, 0);
-            ((delegate* unmanaged<nint, uint, uint, uint, uint, void>)At(c, 21))(c, 6, 7, 0, 0);
+            ((delegate* unmanaged<nint, uint, uint, uint, uint, void>)At(c, 21))(c, 6, 9, 0, 0);
         }
         Settle();
         // All of it goes over the picture.

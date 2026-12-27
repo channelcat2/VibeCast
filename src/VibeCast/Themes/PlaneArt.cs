@@ -121,7 +121,7 @@ internal static partial class PlaneSkins
         ["VLG"] = e => Dots(e, true),
         ["BEL"] = e => { for (var i = 0; i < 21; i++) e.Disc(0xC3C5CC, 1150 - i / 3 * 250 - i % 3 * 60, 1200 + i % 3 * 190, 50 - i, 50 - i); },
         ["TVS"] = e => e.Way(0x16205E, "900,1060 | 300,1190 -200,1330 -800,1450 -1500,1500 | -900,1390 -300,1260 0,1130 | 150,1060").Way(0xF4641E, "120,1060 | -100,1150 -500,1270 -1000,1380 -1500,1440 | -1000,1330 -600,1200 -300,1060"),
-        ["WZZ"] = e => e.Behind(0xFF3FB4, "-1000,1060 | -1200,1400 -1500,1800").Behind(0x0A32C0, "90,1060 | -300,1400 -1100,1640 -1450,1800").Text("wizzair.com", 0xF6F7F8, -600, 1235, 160, "Segoe UI", true, 0, FontWeights.Black),
+        ["WZZ"] = e => e.Behind(0x0A32C0, "90,1060 | -300,1400 -1100,1640 -1450,1800").Text("wizzair.com", 0xF6F7F8, -200, 1235, 118, "Segoe UI", true, 0, FontWeights.Black),
         ["GFA"] = e => e.Thread(0x9A7B3C, 26, "1050,1060 880,1190 500,1280 0,1330 -200,1335"),
         ["OMA"] = e => e.Behind(0x0C7F9C, "140,1060 | -250,1330 -800,1560 -1500,1730").Behind(0xF6F7F8, "240,1060 | -100,1330 -650,1560 -1300,1740").Behind(0x10A3E0, "150,1060 | 100,1250 -300,1450 -900,1740"),
         ["KAC"] = e => e.Behind(0x0080D0, "-60,1060 | -350,1400 -700,1800").Behind(0x0C3680, "150,1060 | -150,1400 -520,1800"),
@@ -132,6 +132,10 @@ internal static partial class PlaneSkins
         ["GIA"] = e => e.Behind(0x7FD0DC, "150,1060 | -200,1250 -700,1500 -1300,1720").Behind(0x2C9CB4, "480,1060 | 100,1350 -500,1600 -1000,1760").Behind(0x1A3F90, "1150,1060 | 1000,1250 800,1500"),
         ["JST"] = e => Jet(e.Way(0xFF5512, "300,1800 -200,1640 -900,1600 -1500,1720 | -1500,1800")),
         ["VIV"] = e => e.Disc(0x0FA84A, 330, 1345, 232, 262).Disc(0xF6F7F8, 420, 1250, 58, 62),
+        ["MAS"] = e => e.Way(0x1C2F92, "-1420,1060 -1150,1210 -850,1320 -500,1380 -150,1350 120,1230 330,1060 | 330,1040 | -1420,1040")
+            .Way(0xCF1430, "-1500,1090 -1180,1265 -850,1370 -500,1425 -120,1395 200,1270 | 200,1335 -120,1460 -500,1490 -870,1425 -1200,1295 -1500,1090")
+            .Way(0xCF1430, "-1500,1170 -1180,1350 -850,1460 -500,1525 -120,1500 200,1385 | 200,1450 -120,1560 -500,1590 -870,1510 -1200,1375 -1500,1170")
+            .Ring(0xF6C72A, 26, -170, 1205, 62).Disc(0xF6C72A, -130, 1205, 26, 26),
         ["CKS"] = e => e.Way(0xB5121B, "370,1060 | 330,1100 | -130,1420 -640,1780 | 1100,1780 | 1100,1060").Way(0xE2A233, "660,1060 | 600,1130 0,1660 | 480,1660 | 800,1160 890,1060"),
         ["FFT"] = e => e.Behind(0x3FA9DE, "45,1060 -330,1760"),
         ["LAN"] = e => e.Way(0x14045E, "170,1060 | 133,1170 20,1290 -40,1350 -190,1520 | 0,1455 133,1370 360,1265 520,1150 | 960,1060"),
@@ -156,9 +160,9 @@ internal static partial class PlaneSkins
 
     private static void DeltaSide(Easel e) => e.Side(222, 381, 0, l => l.Way(0xFAFBFC, "470,340 420,372 330,400 | 1100,400 | 1100,340"));
     /// <summary>The two lowest of its red stripes run on over the hull, one right below the fin and one below the windows, on white that ends in the same slanted line. Measured on an A320, a 737 and a 787.</summary>
-    private static void AmericanSide(Easel e) => e.Side(225, 388, 0, l => l.Way(0xEEF1F3, "594,205 | 487,331 | 1100,331 | 1100,205")
-        .Within("M 586,223 L 565,259 H 1100 V 205 H 597 Z", m => m.Fade(0, 225, 0, 259, (0, 0xD42530), (0.55, 0xC41E2A), (1, 0xD0222D)))
-        .Within("M 533,287 L 509,314 H 1100 V 287 Z", m => m.Fade(0, 287, 0, 314, (0, 0xC01D28), (0.5, 0xA91A24), (1, 0xC4202B))));
+    private static void AmericanSide(Easel e) => e.Side(225, 388, 0, l => l.Way(0xEEF1F3, "592,205 | 566,257 | 530,290 | 498,324 | 1100,324 | 1100,205")
+        .Within("M 586,223 L 565,259 H 1100 V 205 H 597 Z", m => m.Fade(0, 225, 0, 259, (0, 0xDA2A20), (0.55, 0xC4211A), (1, 0xD8281F)))
+        .Within("M 533,287 L 509,314 H 1100 V 287 Z", m => m.Fade(0, 287, 0, 314, (0, 0xCE261D), (0.5, 0xB81F18), (1, 0xD0271E))));
 
     private static void Southwest(Easel e) => e.All(0xE01E26).Fin(690, l => l
         .Way(0xFFCB08, "-60,900 | -60,0 | 870,0 | 835,37 650,225 525,370 400,500 280,620 235,690 130,800")
@@ -258,11 +262,16 @@ internal static partial class PlaneSkins
             var (a, b, c) = (i == 0 ? 0 : 33 + i * 76, 95 + i * 76, 109 + i * 76);
             // Blue on top, with white below it, and what is behind that is as high as both.
             string Part(double from, double to, double low) => FormattableString.Invariant($"M {from:0.#},{a} L {(from == 1000 ? 1000 : Middle(a)):0.#},{a} L {Middle(low):0.#},{low} L {to:0.#},{low} Z");
-            l.Within(Part(Front(a) - 40, Front(b) - 40, b), m => m.Fade(300, a, 900, b + 60, (0, 0x12668F), (0.35, 0x0A4670), (0.6, 0x12648E), (1, 0x0B4A75)));
-            var (x, y) = i % 2 == 0 ? (0xCB202BU, 0xB01A25U) : (0xE3E8EBU, 0xC9D0D5U);
+            l.Within(Part(Front(a) - 40, Front(b) - (i == 6 ? 5 : 40), b), m =>
+            {
+                // It is painted as if it waved: dark and light run into each other along it.
+                m.Fade(Front(a) - 40, a, Middle(b) + 60, b, (0, 0x28649B), (0.22, 0x163E68), (0.5, 0x26609A), (0.72, 0x113459), (1, 0x22578A));
+                for (var k = 0; k < 9; k++) { var y = a + 4 + k * 7.3; m.Line(((k * 5 + i) % 3) switch { 0 => 0x18436FU, 1 => 0x275F96U, _ => 0x1D4E80U }, 8, FormattableString.Invariant($"M {Front(y) + 20 + (k * 47 + i * 31) % 90:0.#},{y:0.#} L {Middle(y) - 25 - (k * 61 + i * 43) % 100:0.#},{y + 2:0.#}")); }
+            });
+            var (x, y) = i % 2 == 0 ? (0xD6291FU, 0xBE2019U) : (0xE3E8EBU, 0xC9D0D5U);
             l.Within(FormattableString.Invariant($"M {Middle(a):0.#},{a} H 1000 V {(i == 6 ? b : c)} H {Middle(i == 6 ? b : c):0.#} Z"), m => m.Fade(0, a, 0, c, (0, x), (0.6, y), (1, x)));
         }
-        l.Within("M 277,626 L 226,712 H 1000 V 626 Z", m => m.Fade(0, 626, 0, 700, (0, 0xD42530), (0.55, 0xC41E2A), (1, 0xD0222D)));
+        l.Within("M 277,626 L 226,712 H 1000 V 626 Z", m => m.Fade(0, 626, 0, 700, (0, 0xDA2A20), (0.55, 0xC4211A), (1, 0xD8281F)));
     });
 
     private static void Allegiant(Easel e) => e.All(0x1747C8).Fin(712, l => l
