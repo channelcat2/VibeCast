@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Airplanes: the Beech 1900, Saab 340 and 2000, Brasilia, Metro, Dash 8, Dornier 328, BAe 146 and Fokker 100 have their real shape
+- Airplanes: the MD-11 and DC-10 have their engine in the fin at its real place, and FedEx has its name on that engine
 
 ## 0.1.287
 - Plex: the page of a series shows the quality of the season you picked, such as 4K, Dolby Vision and Dolby Atmos
@@ -15,8 +17,6 @@ The app shows this list when a new version is ready, after an update, and under 
 - Airplanes: King Airs, the PC-12, TBM, Caravan, Cirrus, Baron, Bonanzas and Malibu each have their own shape and windows
 - Airplanes: the red bands at the rear of American Airlines planes end before the tail cone, as on the real ones
 - Airplanes: Ryanair, easyJet, LATAM and Avianca are painted as on photos, with their names, signs and colors in the right place
-- Airplanes: the Beech 1900, Saab 340 and 2000, Brasilia, Metro, Dash 8, Dornier 328, BAe 146 and Fokker 100 have their real shape
-- Airplanes: the MD-11 and DC-10 have their engine in the fin at its real place, and FedEx has its name on that engine
 
 ## 0.1.285
 - Party: films from Plex and Cable TV wait for whoever is still loading, and then go on for everyone at the same moment
