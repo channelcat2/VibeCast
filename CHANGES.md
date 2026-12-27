@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.292
 - Plex: films without HDR are no longer too bright, with washed-out shadows, while Windows is in HDR
 - Settings > Picture has a switch for that: Original brightness for SDR films
 
