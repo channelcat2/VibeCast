@@ -152,6 +152,8 @@ public sealed class PlexItem
     [JsonPropertyName("Media")] public List<PlexMedia>? Media { get; set; }
 
     [JsonPropertyName("Genre")] public List<PlexTag>? Genre { get; set; }
+    /// <summary>Where a film or series was made, first of all. Episodes don't have it.</summary>
+    [JsonPropertyName("Country")] public List<PlexTag>? Country { get; set; }
     [JsonPropertyName("Director")] public List<PlexTag>? Director { get; set; }
     [JsonPropertyName("Role")] public List<PlexTag>? Role { get; set; }
     [JsonPropertyName("Marker")] public List<PlexMarker>? Marker { get; set; }
@@ -292,6 +294,13 @@ public sealed class PlexStream
     public string? ExtendedDisplayTitle { get; set; }
     /// <summary>By its own name, such as "English".</summary>
     public string? Language { get; set; }
+    /// <summary>Such as "en" or "it-IT", and "eng" or "ita". See <see cref="SpokenLanguage"/>.</summary>
+    public string? LanguageTag { get; set; }
+    public string? LanguageCode { get; set; }
+    /// <summary>The file marks it as its usual one.</summary>
+    public bool Default { get; set; }
+    /// <summary>For subtitles: only the parts in another language.</summary>
+    public bool Forced { get; set; }
     public bool Selected { get; set; }
     public int Channels { get; set; }
     public double FrameRate { get; set; }

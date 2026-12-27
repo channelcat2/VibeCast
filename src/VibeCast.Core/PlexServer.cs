@@ -195,7 +195,7 @@ public sealed partial class PlexServer(HttpClient http, string clientId, string 
     public static string PicturePath(PlexPart part, long ms) => string.Create(CultureInfo.InvariantCulture, $"/library/parts/{E(part.Id)}/indexes/sd/{ms}");
 
     public async Task<PlexItem?> GetItemAsync(string ratingKey, CancellationToken ct = default) =>
-        (await Get($"/library/metadata/{E(ratingKey)}?includeMarkers=1&includeGuids=1&includeChapters=1&includeExtras=1", ct).ConfigureAwait(false)).Metadata?.FirstOrDefault();
+        await InTheirLanguage((await Get($"/library/metadata/{E(ratingKey)}?includeMarkers=1&includeGuids=1&includeChapters=1&includeExtras=1", ct).ConfigureAwait(false)).Metadata?.FirstOrDefault(), ct).ConfigureAwait(false);
 
     /// <summary>The titles of this server that are the one Plex knows by this name, such as "plex://movie/5d77…".</summary>
     public async Task<List<PlexItem>> FindByGuidAsync(string guid, CancellationToken ct = default) =>

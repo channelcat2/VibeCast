@@ -52,7 +52,7 @@ Left and Right skip. The time and the chapter show over the timeline, with a sma
 Press Down to reach the buttons. The one in focus says what it is, and what is on now.
 
 - **Subtitles**: OK turns them on or off. The first time, that picks those in the language of your Windows.
-- **Audio and subtitles**: every track, their timing, and [how subtitles look](picture-and-sound.md#subtitles).
+- **Audio and subtitles**: every track, their timing, and [how subtitles look](picture-and-sound.md#subtitles). If a file starts with a dubbed version, VibeCast plays the track in the language of your Windows instead. A film from another country keeps its own language. Once you choose a language for an episode, the whole series uses it.
 - **Next**, for a series, with the name of the next episode.
 - **Chapters**, if the file has them. In a film, the Next and Previous keys go from chapter to chapter.
 - **Start over**.

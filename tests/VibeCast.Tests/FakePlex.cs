@@ -392,7 +392,7 @@ public sealed class FakePlex : IDisposable
         thumb = $"/library/metadata/{i}/thumb/1", art = $"/library/metadata/{i}/art/1", duration = Networks ? 4_800_000 + i * 263_000 % 3_900_000 : 60_000, viewOffset = offset / 100,
         viewCount = i % 5 == 0 ? 1 : 0, contentRating = "PG-13", audienceRating = 5 + i * 7 % 50 / 10.0, audienceRatingImage = "imdb://image.rating",
         rating = i % 3 == 0 ? 9.3 : (double?)null, ratingImage = "rottentomatoes://image.rating.ripe",
-        Genre = new[] { new { tag = i % 2 == 0 ? "Drama" : "Comedy" }, new { tag = "Mystery" } }, Media = Media(files: i == 7 ? 7 : 0), tagline = "Every clock tells the same lie.",
+        Genre = new[] { new { tag = i % 2 == 0 ? "Drama" : "Comedy" }, new { tag = "Mystery" } }, Media = i == Dubbed ? InItalian : Media(files: i == 7 ? 7 : 0), Country = i == Dubbed ? new[] { new { tag = "United States of America" } } : null, tagline = "Every clock tells the same lie.",
         Image = Lettering(i), Chapter = Chapters(60_000), Extras = Trailer(i),
         guid = $"plex://movie/{i}", Guid = new[] { new { id = $"imdb://tt{i}" }, new { id = $"tmdb://{i}" } },
         Director = new[] { new { id = 500, tag = "Ines Moreau" } },
@@ -423,6 +423,16 @@ public sealed class FakePlex : IDisposable
                 new { id = 13, streamType = 3, index = 3, codec = "srt", displayTitle = "English (SRT)" },
                 new { id = 14, streamType = 3, codec = "srt", key = "/library/streams/14", displayTitle = "German (SRT External)" },
                 .. Enumerable.Range(20, files).Select(n => (object)new { id = n, streamType = 3, codec = "srt", key = $"/library/streams/{n}", displayTitle = $"File {n}", selected = n == 23 })] } } },
+    ];
+
+    /// <summary>The number of a film whose file begins in Italian, and has English behind it.</summary>
+    public const int Dubbed = 58;
+    private static object[] InItalian =>
+    [
+        new { videoResolution = "4k", width = 3840, height = 2160, bitrate = "60000", videoCodec = "hevc", audioCodec = "eac3", audioChannels = 6, Part = new[] { new { id = 3, key = "/library/parts/3/0/file.mkv", Stream = (object[])[
+            new { id = 30, streamType = 1, index = 0, codec = "hevc", colorTrc = Plain ? "bt709" : "smpte2084", frameRate = 23.976, selected = true },
+            new { id = 31, streamType = 2, index = 1, codec = "eac3", channels = 6, language = "Italiano", languageTag = "it", languageCode = "ita", displayTitle = "Italiano (EAC3 5.1)", selected = true },
+            new { id = 32, streamType = 2, index = 2, codec = "eac3", channels = 6, language = "English", languageTag = "en", languageCode = "eng", displayTitle = "English (EAC3 5.1)" }] } } },
     ];
 
     private static object[] Lettering(int i) => [new { type = "coverPoster", url = $"/library/metadata/{i}/thumb/1" }, new { type = "clearLogo", url = $"/library/metadata/{i}/clearLogo/1" }];

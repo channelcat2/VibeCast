@@ -33,7 +33,7 @@ public static class TitleMenus
                     if (c.Subtitles.Count > 0)
                         yield return new("Subtitles", () => { }) { Icon = MenuIcons.Subtitles, Value = () => Short(c.CurrentSubtitle?.Label ?? "Off"), Sub = () => SubtitleItems(shell, c, changed), Help = kept };
                     if (c.Audio.Count > 1)
-                        yield return new("Audio", () => { }) { Icon = MenuIcons.Sound, Value = () => Short(c.CurrentAudio?.Label), Sub = () => AudioItems(shell, c, changed), Help = kept };
+                        yield return new("Audio", () => { }) { Icon = MenuIcons.Sound, Value = () => Short(c.CurrentAudio?.Label), Sub = () => AudioItems(shell, full, c, changed), Help = kept };
                 }
             }
             foreach (var together in shell.Together.For(item.GuidUri is null ? full : item)) yield return together;
@@ -73,7 +73,7 @@ public static class TitleMenus
 
     public static void Audio(IShell shell, PlexItem full, Point? at, Action changed)
     {
-        if (MediaChoice.Best(full) is { } c) shell.ShowMenu(at, () => AudioItems(shell, c, changed), "Audio");
+        if (MediaChoice.Best(full) is { } c) shell.ShowMenu(at, () => AudioItems(shell, full, c, changed), "Audio");
     }
 
     public static void Subtitles(IShell shell, PlexItem full, Point? at, Action changed)
@@ -81,19 +81,19 @@ public static class TitleMenus
         if (MediaChoice.Best(full) is { } c) shell.ShowMenu(at, () => SubtitleItems(shell, c, changed), "Subtitles");
     }
 
-    private static IEnumerable<MenuItem> AudioItems(IShell shell, MediaChoice c, Action changed) =>
-        c.Audio.Select(s => new MenuItem(s.Label, () => Pick(shell, c, s.Id, null, changed), Current: s == c.CurrentAudio) { Radio = true });
+    private static IEnumerable<MenuItem> AudioItems(IShell shell, PlexItem item, MediaChoice c, Action changed) =>
+        c.Audio.Select(s => new MenuItem(s.Label, () => Pick(c.Audio, s.Id, shell.Server.SelectAudioAsync(item, c.Part, s), changed), Current: s == c.CurrentAudio) { Radio = true });
 
     private static IEnumerable<MenuItem> SubtitleItems(IShell shell, MediaChoice c, Action changed) =>
-        c.Subtitles.Select(s => new MenuItem(s.Label, () => Pick(shell, c, null, s.Id, changed), Current: s == c.CurrentSubtitle) { Radio = true })
-            .Prepend(new("Off", () => Pick(shell, c, null, "0", changed), Current: c.CurrentSubtitle is null) { Radio = true });
+        c.Subtitles.Select(s => new MenuItem(s.Label, () => Pick(c.Subtitles, s.Id, shell.Server.SelectStreamAsync(c.Part, null, s.Id), changed), Current: s == c.CurrentSubtitle) { Radio = true })
+            .Prepend(new("Off", () => Pick(c.Subtitles, "0", shell.Server.SelectStreamAsync(c.Part, null, "0"), changed), Current: c.CurrentSubtitle is null) { Radio = true });
 
-    private static async void Pick(IShell shell, MediaChoice c, string? audio, string? subtitle, Action changed)
+    private static async void Pick(IReadOnlyList<PlexStream> tracks, string id, Task told, Action changed)
     {
-        try { await shell.Server.SelectStreamAsync(c.Part, audio, subtitle); }
+        try { await told; }
         catch (Exception e) when (Errors.IsNetwork(e)) { return; }
         // The player reads the choice from Plex when the film starts. This copy is for the labels.
-        foreach (var s in audio is not null ? c.Audio : c.Subtitles) s.Selected = s.Id == (audio ?? subtitle);
+        foreach (var s in tracks) s.Selected = s.Id == id;
         changed();
     }
 

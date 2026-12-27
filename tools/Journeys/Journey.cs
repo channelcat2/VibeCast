@@ -119,6 +119,8 @@ internal sealed record Journey(string Name, params string[] Steps)
                 if (most is < 300 or > 540) throw new InvalidOperationException($"The brightest point of a film without HDR is {most} of 1023, and white is 520. {said}");
             },
         },
+        // As on 2026-12-27: a file that begins in Italian. Its second track, is the English one, and VLC counts from 1.
+        new("language", Begin, $"watch:{VibeCast.Tests.FakePlex.Dubbed}", "expect:state~audio=2 ", "quit"),
         // VLC loses the chosen output while one episode plays. The next one follows without a stop, and has to go to the chosen one again. The tracks are silence, so nobody hears it.
         new("sound output", "output:usual", Begin, "watch:6102,600", "expect:soundlog~film 1: .*on the chosen device.*It plays", "output:lost", "next",
             "expect:soundlog~film 2: .*on the chosen device.*It plays", "quit")

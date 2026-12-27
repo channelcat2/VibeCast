@@ -21,6 +21,8 @@ public sealed class Settings
     [Personal] public string? PlexBefore { get; set; }
     /// <summary>The VibeCast server this one belongs to. See <see cref="ServerLink"/>.</summary>
     public LinkInfo? Link { get; set; }
+    /// <summary>The language somebody chose for the sound of a film or series, by server and title. See <see cref="Core.SpokenLanguage"/>.</summary>
+    [Personal] public Dictionary<string, string> Spoken { get; set; } = [];
     /// <summary>What a plugin does to the picture of films and online videos.</summary>
     [Personal] public VideoFilters VideoFilters { get; set; } = new();
     /// <summary>From before each video could have its own: the filter of all films, and the one of all online videos. They have become those of the apps, see <see cref="Renamed"/>.</summary>

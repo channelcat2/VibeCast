@@ -1984,7 +1984,7 @@ public sealed class Playback
     public sealed record TrackChoice(string Label, bool Current, Action Pick);
 
     public List<TrackChoice> AudioChoices() => !_started || Player is not { } p || _choice is not { } c ? []
-        : Tracks(p.AudioTrackDescription, p.AudioTrack, c.Audio, false, p.SetAudioTrack, s => { PickedAudio(s); return _server.SelectStreamAsync(c.Part, s.Id, null); });
+        : Tracks(p.AudioTrackDescription, p.AudioTrack, c.Audio, false, p.SetAudioTrack, s => { PickedAudio(s); return _item is { } film ? _server.SelectAudioAsync(film, c.Part, s) : Task.CompletedTask; });
 
     public List<TrackChoice> SubtitleChoices() => !_started || Player is not { } p || _choice is not { } c ? []
         : Tracks(p.SpuDescription, _spu ?? p.Spu, _subtitles, true, PickSubtitle, s => _server.SelectStreamAsync(c.Part, null, s.Id));

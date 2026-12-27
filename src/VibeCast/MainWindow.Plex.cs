@@ -102,7 +102,11 @@ public sealed partial class MainWindow
 
     private async void Use(string uri, string token, string id)
     {
-        Server = new PlexServer(_http, Settings.ClientId, uri, token);
+        Server = new PlexServer(_http, Settings.ClientId, uri, token)
+        {
+            ChosenLanguage = title => Settings.Spoken.GetValueOrDefault($"{id}/{title}"),
+            LanguageChosen = (title, language) => { Settings.Spoken = new(Settings.Spoken) { [$"{id}/{title}"] = language }; SaveSoon(); }, // Another one, for it is read from other threads.
+        };
         Images = new ImageLoader(Server, id);
         Titles = new Titles(Server);
         List<PlexDirectory> libraries;
