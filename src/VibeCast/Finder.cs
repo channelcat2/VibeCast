@@ -37,12 +37,23 @@ internal sealed class Finder(MainWindow window) : IGuide
         var plex = titles && window.Server is { } server ? Try(async () => (await server.SearchAsync(words, ct)).SelectMany(h => h.Metadata!).DistinctBy(i => i.RatingKey).ToList()) : null;
         var catalog = Wants(PickKind.Film, PickKind.Series) ? Try(() => window.Catalog.SearchAsync(words, ct)) : null;
         var videos = Wants(PickKind.Video) ? Try(() => VideoSearch.SearchAsync(words, ct)) : null;
+        var library = titles && window.Server is not null ? Library(ct) : null; // Read once and kept, so it is there for the next question.
         var asked = new Task?[] { plex, catalog, videos }.OfType<Task>().ToList();
         await Task.WhenAll(asked);
         ct.ThrowIfCancellationRequested();
 
         var (mine, others) = (plex?.Result ?? [], catalog?.Result ?? []);
-        if (asked.Count > 0 && plex?.Result is null && catalog?.Result is null && videos?.Result is null) throw new System.Net.Http.HttpRequestException("Nothing answered.");
+        // Plex's search can be slow or miss a title that is there. What has exactly this name is never left out for that.
+        if (library is not null && !mine.Any(i => i.Type is "movie" or "show" && Catalog.Plain(i.Title) == Catalog.Plain(words)))
+        {
+            if (!library.IsCompleted) await Task.WhenAny(library, Task.Delay(1200, ct));
+            if (library.IsCompletedSuccessfully && library.Result.Where(i => Catalog.Plain(i.Title) == Catalog.Plain(words) || others.Any(t => Catalog.InPlex(t, [i]) is not null)).Where(i => mine.All(m => m.RatingKey != i.RatingKey)).ToList() is { Count: > 0 } missed)
+            {
+                VlcEngine.Log($"finder: Plex's search {(plex?.Result is null ? "did not answer" : "left out")} {missed.Count} that the library has");
+                mine = [.. missed, .. mine];
+            }
+        }
+        if (asked.Count > 0 && plex?.Result is null && catalog?.Result is null && videos?.Result is null && mine.Count == 0) throw new System.Net.Http.HttpRequestException("Nothing answered.");
         var watch = new List<Pick>();
         var owned = mine.Where(i => i.Type is "movie" or "show").ToList();
         // What the catalogue knows about a title of Plex goes with it.
@@ -279,6 +290,29 @@ internal sealed class Finder(MainWindow window) : IGuide
         if (k.Plex is { Type: "movie" or "episode" } i && at is { } from) return OnPage(() => window.Play(i, false, (long)from.TotalMilliseconds));
         if (k.Web is { } w) return Do(() => window.Watch(at is { } t ? w with { At = t.TotalSeconds } : w, ready));
         return Play(pick);
+    }
+
+    public async Task<Pick> Mine(Pick pick, CancellationToken ct = default)
+    {
+        if (window.Server is not { } server || !_known.TryGetValue(pick.Id, out var k) || k.Plex is not null || k.Web is not null || pick.Kind is not (PickKind.Film or PickKind.Series)) return pick;
+        try
+        {
+            var number = k.Tmdb is null ? null : await k.Tmdb();
+            var title = new CatalogTitle { Type = pick.Kind == PickKind.Series ? "show" : "movie", Title = pick.Title, Year = pick.Year, TmdbId = number?.Id };
+            // Whichever knows it first.
+            List<Task<IEnumerable<PlexItem>>> asked = [Whole(), Sought()];
+            while (asked.Count > 0)
+            {
+                var one = await Task.WhenAny(asked).WaitAsync(TimeSpan.FromSeconds(4), ct);
+                asked.Remove(one);
+                if (one.IsCompletedSuccessfully && Catalog.InPlex(title, one.Result) is { } same) return OfPlex(same, null);
+            }
+        }
+        catch (Exception e) when (!ct.IsCancellationRequested && (Errors.IsNetwork(e) || e is TimeoutException or InvalidOperationException)) { }
+        return pick;
+
+        async Task<IEnumerable<PlexItem>> Whole() => await Library(ct);
+        async Task<IEnumerable<PlexItem>> Sought() => (await server.SearchAsync(pick.Title, ct)).SelectMany(h => h.Metadata!);
     }
 
     /// <summary>The last film that was read ahead. Somebody who looks for a part of it asks more than once.</summary>

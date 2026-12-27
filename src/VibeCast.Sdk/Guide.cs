@@ -199,6 +199,11 @@ public interface IGuide
     /// streaming app. The person may not want to know what is in it. Since version 34.
     /// </summary>
     Task<AheadScript?> Ahead(Pick pick, CancellationToken ct = default);
+    /// <summary>
+    /// The same film or series in their own library, when it came from somewhere else, such as a list of all films there are. Itself when it isn't in there,
+    /// or when that can't be found out now. Since version 45.
+    /// </summary>
+    Task<Pick> Mine(Pick pick, CancellationToken ct = default) => Task.FromResult(pick);
     /// <summary>Goes to this place, as with the timeline. Says what is wrong, or null. Since version 31.</summary>
     /// <param name="plays">It goes on from there. Otherwise it stays paused if it was.</param>
     Task<string?> Seek(TimeSpan at, bool plays);
