@@ -5,6 +5,8 @@ The app shows this list when a new version is ready, after an update, and under 
 ## Next
 - Airplanes: the Beech 1900, Saab 340 and 2000, Brasilia, Metro, Dash 8, Dornier 328, BAe 146 and Fokker 100 have their real shape
 - Airplanes: the MD-11 and DC-10 have their engine in the fin at its real place, and FedEx has its name on that engine
+- Airplanes: Cessna 310 to 441, Seneca, Navajo, Diamond, RV and Twin Otter planes each have their real shape and windows
+- Airplanes: the Avanti has its wing at the nose and propellers that push, and bush planes stand on a wheel at the tail
 
 ## 0.1.287
 - Plex: the page of a series shows the quality of the season you picked, such as 4K, Dolby Vision and Dolby Atmos

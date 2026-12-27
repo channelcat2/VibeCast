@@ -41,7 +41,7 @@ public sealed record Airframe
     public string Body { get; init; } = "";
     /// <summary>Where the eyes of the pilots are in such a one, as a share of the hull.</summary>
     public double Eye { get; init; }
-    /// <summary>The windows of such a one, by four corners each from the lower one in front: T in degrees from straight ahead, S as shares of the hull. Two more numbers repeat it: how far apart, and how many.</summary>
+    /// <summary>The windows of such a one, by four corners each from the lower one in front: T in degrees from straight ahead, S as shares of the hull, and O the same for round ones. Two more numbers repeat it: how far apart, and how many.</summary>
     public string Glass { get; init; } = "";
 
     public double Span { get; init; }
@@ -113,6 +113,14 @@ public sealed record Airframe
     /// <summary>The pair of small wings below the tail, and the one that stands in the middle there: where it begins, how high, how long and how deep it is.</summary>
     public double[] Strakes { get; init; } = [];
     public double[] Keel { get; init; } = [];
+    /// <summary>The small wing at the nose: where it begins, how wide it is from end to end, how long, and how high it sits.</summary>
+    public double[] Canard { get; init; } = [];
+    /// <summary>Its propellers turn behind the wing and push.</summary>
+    public bool Push { get; init; }
+    /// <summary>It stands on its two main wheels and a small one at the tail.</summary>
+    public bool TailWheel { get; init; }
+    /// <summary>Its wheels have no covers.</summary>
+    public bool Bare { get; init; }
     /// <summary>The way to the third engine, on the back before the fin: where it begins, its top, its lowest point and where it ends.</summary>
     public double[] Duct { get; init; } = [];
     /// <summary>How far a tail of two fins leans out, in degrees. 0 has one that stands.</summary>
@@ -1033,30 +1041,119 @@ public sealed record Airframe
             Id = "", Form = PlaneForm.Small, Nose = NoseShape.Cub, Deck = Deck.Light, Length = 8.28, Wide = 1.12, High = 1.34, Span = 11.0, WingAt = 2.05, Root = 1.63, Mid = 1.63, Tip = 1.13, Bend = 0.52, Sweep = 0.5, Rise = 1.7, WingY = 1.0, Strut = true, Wheels = true,
             FinHigh = 1.45, FinRoot = 1.35, FinTip = 0.65, FinSweep = 38, FinBack = 0.10, StabSpan = 3.45, StabRoot = 1.05, StabTip = 0.7, StabSweep = 6, Power = Power.Nose, Engines = 1, Blades = 2, PropWide = 1.93,
         };
-        Add("C172,C72R,C170,C177,C150,C152,AA5,BL8,PA18,CH7A,HUSK,C180,C185", cessna); Add("C182,C82R,C206,C207,C210,P06T,KODI,DHC2,C337", cessna with { Length = 8.84, Wide = 1.2, High = 1.42, Blades = 3, PropWide = 2.08 });
+        Add("C172,C72R,C177,C150,C152,AA5", cessna); Add("C170,BL8,PA18,CH7A,HUSK,C180,C185", cessna with { TailWheel = true, Bare = true }); Add("C182,C82R,C206,C207,C210,P06T,C337", cessna with { Length = 8.84, Wide = 1.2, High = 1.42, Blades = 3, PropWide = 2.08 });
+        Add("DHC2", cessna with { Length = 9.22, Wide = 1.3, High = 1.6, Span = 14.63, Root = 1.59, Mid = 1.59, Tip = 1.59, WingAt = 2.6, FinHigh = 1.6, StabSpan = 4.8, PropWide = 2.59, TailWheel = true, Bare = true });
         Add("DH3T", cessna with { Length = 12.7, Wide = 1.62, High = 1.75, Span = 15.9, WingAt = 3.6, Root = 1.98, Mid = 1.98, Tip = 1.22, FinHigh = 2.3, FinRoot = 2.0, FinTip = 1.0, StabSpan = 6.25, StabRoot = 1.5, StabTip = 0.9, Blades = 3, PropWide = 2.69, PaneFrom = 4.6, PaneTo = 8.0, Pitch = 0.86, PaneWide = 0.45, PaneHigh = 0.42, PaneY = 0.22 });
-        Add("DHC6", saab with { Form = PlaneForm.Small, Length = 15.8, Wide = 1.75, High = 1.8, NoseLong = 3.2, TailLong = 6.4, TailTip = 0.7, Span = 19.8, WingAt = 5.6, Root = 1.98, Mid = 1.98, Tip = 1.98, Sweep = 0, Rise = 2, WingY = 1.05, Strut = true, Wheels = true, EngineAt = 2.8, EngineWide = 0.7, EngineLong = 2.4, EngineAhead = 0.62, Blades = 3, PropWide = 2.59, FinHigh = 3, FinRoot = 2.4, FinTip = 1.4, FinSweep = 20, StabSpan = 6.3, StabRoot = 1.5, StabTip = 1.2, StabSweep = 4, PaneFrom = 3.6, PaneTo = 9, Pitch = 0.8, PaneY = 0.2, Doors = [9.8] });
+        Add("DHC6", saab with
+        {
+            Form = PlaneForm.Small, Length = 15.77, Wide = 1.75, High = 1.77,
+            Lines = new("0 -.7,.2 -.42,.6 -.24,1.6 .08,2.7 .26,3.2 .73,3.7 .87,4.8 .885,6.6 .88", "0 -.78,.2 -.85,.8 -.885,3 -.885", "0 0,.1 .2,.4 .4,1 .58,2 .76,3 .85,4 .875",
+                "0 .15,1 .42,2.25 .53,6.4 .78,8 .885", "0 -.12,1.75 -.47,3.55 -.8,5 -.885", "0 .1,2 .38,4 .66,6 .82,8 .875", 3.6, "2 .32 38 .28 46 .74 2 .8,52 .08 108 .08 104 .62 68 .62"),
+            Span = 19.81, WingAt = 5.5, Root = 1.98, Mid = 1.98, Tip = 1.98, Sweep = 0, Rise = 2, WingY = 1.05, Strut = true, Wheels = true, Bare = true, EngineAt = 2.8, EngineWide = 0.74, EngineLong = 2.6, EngineAhead = 0.62, Blades = 3, PropWide = 2.59,
+            FinHigh = 3.3, FinRoot = 2.42, FinTip = 1.1, FinSweep = 25.5, FinBack = -0.07, StabSpan = 6.3, StabRoot = 1.5, StabTip = 1.2, StabSweep = 3, StabUp = 0.18, StabAt = 1.65, StabY = 1.13,
+            PaneFrom = 4.6, PaneTo = 10.0, Pitch = 0.76, PaneWide = 0.3, PaneHigh = 0.36, PaneY = 0.18, Doors = [9.0],
+        });
         var piper = cessna with { Form = PlaneForm.LowWing, Nose = NoseShape.Low, Length = 7.25, Wide = 1.14, High = 1.22, Span = 10.8, WingAt = 2.1, Root = 1.62, Mid = 1.6, Tip = 1.07, Bend = 0.45, Rise = 7, WingY = -0.72, Strut = false, FinHigh = 1.2, FinRoot = 1.15, FinTip = 0.55, StabSpan = 3.9, StabRoot = 0.8, StabTip = 0.8, StabSweep = 0, Blades = 2, PropWide = 1.88 };
-        Add("P28A,PA28,P28R,P28B,PA24,PA32,P32R,M20P,TOBA,DR40", piper); Add("DA20,DA40,RV4,RV6,RV7,RV8,RV10,RV14,LEG2,COL4", piper with { Length = 7.92, Span = 11.68, WingAt = 2.45, Root = 1.45, Mid = 1.3, Tip = 0.85, Rise = 4.5, FinHigh = 1.5, FinRoot = 1.3, FinTip = 0.6, StabSpan = 3.95, StabTip = 0.5, Blades = 3, PropWide = 1.98 });
+        Add("P28A,PA28,P28R,P28B,PA24,PA32,P32R,M20P,TOBA,DR40", piper);
         Add("T6,TEX2", piper with { Length = 8.4, Span = 10.2, Wheels = false, WingAt = 2.4, Root = 2.0, Mid = 1.8, FinHigh = 1.4, Blades = 3 }); 
         var twin = piper with { Length = 9.1, Span = 11.5, Wheels = false, WingAt = 2.9, Root = 2.1, Mid = 1.8, Tip = 0.9, Power = Power.Props, Engines = 2, EngineAt = 1.75, EngineWide = 0.75, EngineLong = 2.2, EngineAhead = 0.55, Blades = 3, PropWide = 1.93, FinHigh = 1.7, FinRoot = 1.6, FinTip = 0.7, StabSpan = 4.8, StabRoot = 1.1, StabTip = 0.6 };
-        Add("BE76,PA34,PA44,PA31,C310,C340,C414,C421,DA42,DA62,E121,P180", twin);
-        Add("SR22,SR20,S22T", piper with
+        var golden = twin with
+        {
+            Length = 11.09, Span = 13.45, WingAt = 3.35, Root = 2.05, Mid = 1.85, Tip = 1.1, Rise = 5, PropWide = 1.93, EngineAt = 2.35, EngineWide = 0.74, EngineLong = 3.5, EngineAhead = 0.5,
+            Wide = 1.42, High = 1.61, Body = "0 -0.203 -0.237 0.11,0.027 0.012 -0.427 0.452,0.075 0.198 -0.649 0.648,0.123 0.298 -0.805 0.75,0.158 0.331 -0.909 0.8,0.192 0.362 -0.926 0.817,0.26 0.384 -0.96 0.836,0.281 0.392 -0.966 0.841,0.315 0.67 -0.976 0.934,0.349 0.932 -0.986 1,0.397 1 -1 1,0.534 0.96 -0.968 1,0.603 0.957 -0.951 0.994,0.671 0.954 -0.862 0.949,0.705 0.954 -0.817 0.927,0.808 0.955 -0.574 0.806,0.877 0.581 -0.383 0.52,0.911 0.439 -0.289 0.398,1 0.067 -0.118 0.108", Eye = 0.39,
+            Glass = "T -20 0.391 47 0.331 58 0.833 -20 0.873,S 0.356 0.356 0.401 0.371 0.401 0.824 0.358 0.811,O 0.44 0.345 0.483 0.345 0.483 0.69 0.44 0.69 0.058 5",
+            FinHigh = 1.97, FinRoot = 2.44, FinTip = 1.15, FinSweep = 47.7, FinBack = -0.33,
+            StabSpan = 5.2, StabRoot = 1.5, StabTip = 0.8, StabSweep = 13,
+        };
+        Add("C414", golden); Add("C421", golden with { Span = 12.53 });
+        // Shorter, with a window less and tanks on the ends of the wings.
+        Add("C340", golden with { Length = 10.46, Span = 11.62, End = WingEnd.Tank, EndHigh = 3.1, WingAt = 3.1, Glass = golden.Glass[..^1] + "4" });
+        // The same hull with engines that burn kerosene.
+        Add("C425", golden with { Length = 10.93, PropWide = 2.36, EngineWide = 0.74, EngineLong = 3.6, EngineAhead = 0.56 });
+        Add("C441", golden with { Length = 11.89, Span = 15.04, PropWide = 2.29, Blades = 4, EngineWide = 0.74, EngineLong = 3.6, EngineAhead = 0.56, EngineAt = 2.6 });
+        var tanks = twin with
+        {
+            Length = 9.74, Span = 11.25, WingAt = 2.75, Root = 1.95, Mid = 1.7, Tip = 1.15, Rise = 5, End = WingEnd.Tank, EndHigh = 3.25, PropWide = 1.93, EngineAt = 1.8, EngineWide = 0.64, EngineLong = 2.7, EngineAhead = 0.52,
+            Wide = 1.32, High = 1.48, Body = "0 -0.403 -0.434 0.106,0.019 -0.229 -0.573 0.395,0.074 0.069 -0.736 0.63,0.142 0.265 -0.819 0.743,0.173 0.287 -0.852 0.763,0.259 0.346 -0.942 0.816,0.296 0.667 -0.962 0.929,0.333 0.934 -0.977 1,0.37 0.999 -0.992 1,0.389 0.983 -1 1,0.42 0.955 -0.98 1,0.481 0.813 -0.941 0.918,0.543 0.646 -0.868 0.798,0.605 0.478 -0.795 0.677,0.698 0.365 -0.668 0.555,0.728 0.333 -0.626 0.518,0.79 0.268 -0.585 0.463,0.852 0.144 -0.543 0.377,0.914 0.018 -0.513 0.295,1 -0.314 -0.471 0.093", Eye = 0.384,
+            Glass = "T -20 0.346 43 0.286 56 0.781 -20 0.821,S 0.321 0.219 0.4 0.244 0.402 0.693 0.347 0.751,S 0.414 0.208 0.531 0.171 0.534 0.4 0.416 0.625",
+            FinHigh = 1.56, FinRoot = 1.82, FinTip = 0.65, FinSweep = 49.6, FinBack = 0.31,
+            StabSpan = 5.2, StabRoot = 1.3, StabTip = 0.75, StabSweep = 12,
+        };
+        Add("C310", tanks);
+        var seneca = twin with
+        {
+            Length = 8.72, Span = 11.86, WingAt = 2.5, Root = 1.9, Mid = 1.6, Tip = 1.1, Rise = 7, PropWide = 1.93, EngineAt = 1.85, EngineWide = 0.7, EngineLong = 2.4, EngineAhead = 0.68,
+            Wide = 1.24, High = 1.38, Body = "0 -0.109 -0.162 0.142,0.032 0.168 -0.346 0.493,0.084 0.287 -0.571 0.653,0.117 0.361 -0.623 0.704,0.182 0.417 -0.724 0.764,0.201 0.433 -0.744 0.777,0.273 0.504 -0.82 0.829,0.312 0.788 -0.862 0.935,0.351 0.994 -0.892 1,0.403 0.999 -0.932 1,0.442 0.935 -0.962 0.989,0.506 0.828 -0.981 0.945,0.571 0.702 -1 0.892,0.636 0.575 -0.958 0.808,0.701 0.506 -0.916 0.752,0.766 0.437 -0.82 0.669,0.831 0.336 -0.724 0.569,0.864 0.284 -0.654 0.506,1 -0.156 -0.363 0.121", Eye = 0.403,
+            Glass = "T -20 0.502 46 0.442 54 0.871 -20 0.911,S 0.347 0.379 0.419 0.378 0.419 0.753 0.364 0.792,S 0.447 0.382 0.497 0.349 0.494 0.608 0.447 0.634,S 0.523 0.26 0.581 0.208 0.579 0.444 0.521 0.512,S 0.607 0.119 0.649 0.09 0.644 0.256 0.607 0.303",
+            FinHigh = 1.52, FinRoot = 1.65, FinTip = 0.68, FinSweep = 43.3, FinBack = -0.16,
+            StabSpan = 4.14, StabRoot = 1.0, StabTip = 1.0, StabSweep = 0,
+        };
+        Add("PA34", seneca);
+        var navajo = twin with
+        {
+            Length = 9.94, Span = 12.4, WingAt = 2.75, Root = 2.4, Mid = 1.95, Tip = 1.1, Rise = 5, PropWide = 2.03, EngineAt = 2.05, EngineWide = 0.78, EngineLong = 3.1, EngineAhead = 0.62,
+            Wide = 1.33, High = 1.59, Body = "0 -0.237 -0.316 0.175,0.024 -0.006 -0.516 0.49,0.085 0.166 -0.68 0.648,0.153 0.278 -0.776 0.731,0.186 0.324 -0.823 0.766,0.214 0.367 -0.834 0.785,0.254 0.656 -0.849 0.889,0.285 0.853 -0.86 0.955,0.322 0.923 -0.873 0.98,0.458 0.995 -1 1,0.593 1 -0.971 1,0.695 0.981 -0.802 0.932,0.729 0.974 -0.697 0.877,0.831 0.907 -0.381 0.684,0.898 0.67 -0.167 0.455,1 0.29 0.157 0.079", Eye = 0.334,
+            Glass = "T -20 0.363 49 0.355 56 0.784 -20 0.824,S 0.285 0.383 0.359 0.42 0.359 0.772 0.296 0.788,S 0.383 0.159 0.451 0.193 0.451 0.74 0.383 0.722,S 0.481 0.146 0.549 0.165 0.549 0.712 0.481 0.709,S 0.58 0.101 0.637 0.115 0.637 0.639 0.58 0.649,S 0.664 0.144 0.698 0.193 0.695 0.504 0.664 0.614",
+            FinHigh = 1.71, FinRoot = 1.86, FinTip = 0.74, FinSweep = 47.5, FinBack = -0.06,
+            StabSpan = 5.5, StabRoot = 1.35, StabTip = 0.85, StabSweep = 9,
+        };
+        Add("PA31", navajo);
+        var seminole = twin with
+        {
+            Length = 8.41, Span = 11.77, WingAt = 2.35, Root = 1.85, Mid = 1.6, Tip = 1.15, Rise = 7, Blades = 2, PropWide = 1.88, EngineAt = 1.8, EngineWide = 0.66, EngineLong = 2.3, EngineAhead = 0.62,
+            Wide = 1.17, High = 1.31, Body = "0 -0.265 -0.347 0.179,0.033 0.018 -0.504 0.497,0.06 0.102 -0.633 0.6,0.1 0.224 -0.744 0.698,0.133 0.265 -0.836 0.749,0.167 0.307 -0.857 0.772,0.227 0.39 -0.894 0.815,0.267 0.635 -0.919 0.905,0.333 0.998 -0.951 1,0.38 1 -0.974 1,0.433 0.892 -1 0.986,0.5 0.755 -0.984 0.911,0.533 0.674 -0.976 0.866,0.6 0.51 -0.937 0.765,0.633 0.456 -0.919 0.728,0.7 0.347 -0.864 0.646,0.78 0.249 -0.799 0.563,0.833 0.103 -0.755 0.466,1 -0.469 -0.592 0.073", Eye = 0.376,
+            Glass = "T -20 0.388 38 0.328 52 0.902 -20 0.942,S 0.303 0.184 0.403 0.143 0.403 0.633 0.333 0.714,S 0.423 0.061 0.483 0.02 0.487 0.469 0.427 0.608,S 0.51 0.102 0.557 0.061 0.557 0.249 0.513 0.445",
+            FinHigh = 1.41, FinRoot = 1.69, FinTip = 0.94, FinSweep = 39.6, FinBack = -0.05,
+            StabSpan = 3.05, StabRoot = 0.95, StabTip = 0.85, StabSweep = 3, StabUp = 0.88,
+        };
+        Add("PA44", seminole); Add("BE76", seminole with { Length = 8.86, Span = 11.58, Root = 1.6, Mid = 1.5, Tip = 1.4, StabUp = 1, StabSpan = 3.8, FinSweep = 33 });
+        var star = twin with
+        {
+            Length = 8.56, Span = 13.42, WingAt = 2.6, Root = 1.45, Mid = 1.25, Tip = 0.8, Rise = 5, End = WingEnd.Blended, EndHigh = 0.55, PropWide = 1.9, EngineAt = 1.72, EngineWide = 0.64, EngineLong = 2.6, EngineAhead = 0.62,
+            Wide = 1.18, High = 1.24, Body = "0 -0.078 -0.147 0.163,0.036 0.146 -0.33 0.472,0.102 0.363 -0.475 0.644,0.148 0.428 -0.544 0.699,0.18 0.474 -0.614 0.744,0.239 0.491 -0.743 0.798,0.272 0.749 -0.8 0.904,0.311 0.92 -0.861 0.976,0.344 0.971 -0.913 1,0.364 1 -0.926 1,0.43 0.99 -0.966 1,0.475 0.88 -0.981 0.971,0.521 0.622 -0.99 0.847,0.574 0.232 -1 0.656,0.639 -0.085 -0.971 0.48,0.692 -0.224 -0.948 0.396,0.836 -0.259 -0.888 0.347,1 -0.371 -0.759 0.219", Eye = 0.345,
+            Glass = "T -20 0.505 40 0.475 53 0.828 -20 0.868,S 0.269 0.06 0.343 0.06 0.354 0.75 0.298 0.819,S 0.374 0.121 0.452 0.155 0.489 0.405 0.385 0.819",
+            FinHigh = 0.93, FinRoot = 1.26, FinTip = 0.85, FinSweep = 29.5, FinBack = -0.12,
+            StabSpan = 3.29, StabRoot = 0.85, StabTip = 0.6, StabSweep = 6, StabUp = 1, Keel = [5.75, -0.55, 2.3, 0.42],
+        };
+        Add("DA42", star); Add("DA62", star with { Length = 9.19, Span = 14.55, Wide = 1.32, High = 1.34, WingAt = 2.8, Keel = [6.2, -0.6, 2.4, 0.42], EngineAt = 1.85 });
+        var diamond = piper with
+        {
+            Length = 8.01, Span = 11.94, WingAt = 2.2, Root = 1.35, Mid = 1.15, Tip = 0.75, Rise = 5, End = WingEnd.Canted, EndHigh = 0.35, Blades = 3, PropWide = 1.8,
+            Wide = 1.15, High = 1.25, Body = "0.04 0.45 -0.2 0.45,0.093 0.56 -0.42 0.685,0.12 0.606 -0.466 0.738,0.187 0.554 -0.762 0.826,0.213 0.534 -0.803 0.833,0.293 0.812 -0.927 0.963,0.32 0.86 -0.969 0.99,0.4 1 -0.988 1,0.453 0.959 -1 1,0.507 0.916 -0.979 0.988,0.587 0.687 -0.948 0.859,0.653 0.277 -0.917 0.637,0.72 -0.14 -0.886 0.408,0.813 -0.429 -0.835 0.229,0.853 -0.457 -0.814 0.202,0.92 -0.503 -0.762 0.149,1 -0.575 -0.699 0.074", Eye = 0.399,
+            Glass = "T -20 0.67 31 0.64 52 0.896 -20 0.936,S 0.3 0.192 0.473 0.171 0.473 0.813 0.371 0.845,S 0.504 0.171 0.633 0.119 0.593 0.503 0.504 0.793",
+            FinHigh = 0.9, FinRoot = 1.11, FinTip = 0.69, FinSweep = 29, FinBack = 0.05,
+            StabSpan = 3.3, StabRoot = 0.8, StabTip = 0.6, StabSweep = 5, StabUp = 1, Keel = [6.55, -0.4, 1.0, 0.3],
+        };
+        Add("DA40", diamond); Add("DA20", diamond with { Length = 7.16, Span = 10.87, WingAt = 1.95, Blades = 2, StabSpan = 2.7, Keel = [5.8, -0.4, 0.9, 0.25] });
+        var rv = piper with
+        {
+            Length = 6.2, Span = 7.62, WingAt = 1.52, Root = 1.47, Mid = 1.47, Tip = 1.47, Rise = 3.5, WingY = -0.78, TailWheel = true, PropWide = 1.83,
+            Wide = 1.12, High = 1.11, Body = "0.065 0.284 -0.099 0.419,0.113 0.357 -0.422 0.619,0.174 0.402 -0.767 0.774,0.215 0.433 -0.85 0.815,0.311 0.472 -0.929 0.855,0.345 0.712 -0.947 0.938,0.386 0.906 -0.967 1,0.433 0.999 -0.99 1,0.454 0.987 -1 1,0.481 0.97 -0.999 1,0.536 0.845 -0.998 0.963,0.59 0.579 -0.997 0.83,0.659 0.461 -0.972 0.758,0.761 0.273 -0.935 0.644,0.795 0.205 -0.922 0.603,0.884 0.026 -0.905 0.503,1 -0.259 -0.883 0.344", Eye = 0.455,
+            Glass = "T -20 0.485 43 0.455 51 0.861 -20 0.901,S 0.362 0.275 0.487 0.245 0.498 0.827 0.394 0.868,S 0.507 0.241 0.56 0.402 0.58 0.551 0.515 0.801",
+            FinHigh = 1.18, FinRoot = 1.33, FinTip = 0.64, FinSweep = 24.7, FinBack = -0.58,
+            StabSpan = 3.0, StabRoot = 0.95, StabTip = 0.65, StabSweep = 8, StabAt = 0.69, StabY = -0.2,
+        };
+        Add("RV7", rv); Add("RV6", rv with { Length = 6.15, Span = 7.01 }); Add("RV4", rv with { Length = 6.2, Span = 7.01, Wide = 0.86 }); Add("RV8", rv with { Length = 6.4, Span = 7.32, Wide = 0.91 });
+        Add("RV14", rv with { Length = 6.43, Span = 8.23, Wide = 1.2, TailWheel = false }); Add("RV10", rv with { Length = 7.44, Span = 9.68, Wide = 1.27, High = 1.3, WingAt = 1.9, TailWheel = false, StabSpan = 3.4 });
+        Add("LEG2", rv with { Length = 6.71, Span = 7.77, Tip = 0.85, Mid = 1.2, Blades = 3, TailWheel = false, Wheels = false });
+        var cirrus = piper with
         {
             Length = 7.91, Wide = 1.27, High = 1.38, Span = 11.68, WingAt = 2.45, Root = 1.45, Mid = 1.3, Tip = 0.85, Rise = 4.5, Blades = 3, PropWide = 1.98,
             Body = "0.045 0.148 -0.264 0.436,0.077 0.205 -0.485 0.579,0.109 0.263 -0.673 0.685,0.183 0.332 -0.825 0.769,0.212 0.361 -0.859 0.793,0.247 0.615 -0.901 0.893,0.301 0.918 -0.965 1,0.388 1 -0.989 1,0.429 0.95 -1 1,0.484 0.884 -0.978 0.972,0.58 0.649 -0.94 0.836,0.676 0.324 -0.872 0.638,0.728 0.225 -0.835 0.569,0.782 0.123 -0.799 0.498,0.888 0.069 -0.73 0.435,0.942 0.042 -0.662 0.386,1 -0.088 -0.589 0.28", Eye = 0.376,
             Glass = "T -20 0.393 47 0.312 55 0.884 -20 0.924,S 0.333 0.147 0.42 0.2 0.433 0.768 0.349 0.814,S 0.458 0.147 0.545 0.463 0.516 0.716 0.455 0.768",
             FinHigh = 1.02, FinRoot = 0.85, FinTip = 0.49, FinSweep = 31.76, FinBack = -0.08,
             StabSpan = 3.95, StabRoot = 0.95, StabTip = 0.5, StabSweep = 8,
-        });
-        Add("C208", cessna with
+        };
+        Add("SR22,SR20,S22T", cirrus); Add("COL4", cirrus with { Length = 7.67, Span = 10.97 });
+        var caravan = cessna with
         {
             Length = 12.68, Wide = 1.62, High = 1.78, Span = 15.87, WingAt = 3.6, Root = 1.98, Mid = 1.98, Tip = 1.22, Blades = 3, PropWide = 2.69,
             Body = "0.023 0.223 -0.474 0.583,0.083 0.303 -0.768 0.737,0.166 0.431 -0.954 0.85,0.238 0.951 -0.985 1,0.272 0.974 -1 1,0.315 1 -1 1,0.56 0.954 -0.999 1,0.646 0.961 -0.859 0.951,0.712 0.967 -0.516 0.783,0.735 0.948 -0.396 0.713,0.877 0.826 -0.011 0.454,1 0.642 0.395 0.142", Eye = 0.285,
             Glass = "T -20 0.442 48 0.283 61 0.907 -20 0.947,S 0.262 0.163 0.295 0.163 0.295 0.651 0.268 0.651,S 0.311 0.163 0.341 0.163 0.341 0.628 0.311 0.628 0.058 3,S 0.497 0.163 0.536 0.163 0.536 0.628 0.497 0.628 0.052 4",
             FinHigh = 2.36, FinRoot = 1.56, FinTip = 0.62, FinSweep = 24.93, FinBack = -0.05,
             StabSpan = 6.25, StabRoot = 1.5, StabTip = 0.9, StabSweep = 4,
-        });
+        };
+        Add("C208", caravan); Add("KODI", caravan with { Body = "0.047" + caravan.Body[5..], Length = 10.41, Wide = 1.5, High = 1.75, Span = 13.72, WingAt = 3.1, Blades = 4, PropWide = 2.44, StabSpan = 5.4, Bare = true });
         Add("PA46,P46T,M600,M500", piper with
         {
             Length = 9, Wide = 1.27, High = 1.51, Span = 13.11, Wheels = false, WingAt = 3.0, Root = 1.75, Mid = 1.55, Tip = 0.85, Rise = 5, Blades = 4, PropWide = 2.1,
@@ -1090,7 +1187,19 @@ public sealed record Airframe
             StabSpan = 3, StabRoot = 1, StabTip = 0.6, StabSweep = 12,
         });
         var king = saab with { Form = PlaneForm.LowWing, Nose = NoseShape.King, Length = 13.4, Wide = 1.47, High = 1.55, NoseLong = 3.4, TailLong = 5.2, TailTip = 0.35, Span = 16.6, WingAt = 4.6, Root = 2.4, Mid = 2.1, Tip = 0.95, Sweep = 3, Rise = 6, FinHigh = 2.6, FinRoot = 2.6, FinTip = 1.8, FinSweep = 38, StabUp = 1, StabSpan = 5.6, StabRoot = 1.35, StabTip = 0.8, StabSweep = 18, EngineAt = 2.6, EngineWide = 0.72, EngineLong = 3.1, EngineAhead = 0.62, Blades = 4, PropWide = 2.4, PaneFrom = 4.3, PaneTo = 8.2, Pitch = 0.62, PaneWide = 0.36, PaneHigh = 0.36, PaneY = 0.24, Doors = [9.1], Deck = Deck.Business };
-        Add("C425,C441,E110", king);
+        Add("E110", king with { Length = 15.1, Wide = 1.72, High = 1.8, Span = 15.33, WingAt = 5.4, StabUp = 0, StabSpan = 7.5, FinSweep = 30, PropWide = 2.36, Blades = 3, PaneFrom = 4.2, PaneTo = 10.2, Pitch = 0.75 });
+        Add("E121", king with { Length = 12.25, Wide = 1.74, High = 1.8, Span = 14.45, WingAt = 4.3, PaneFrom = 3.8, PaneTo = 7.0 });
+        // Its engines push, and it has one more small wing at the nose.
+        Add("P180", king with
+        {
+            Length = 14.41, Wide = 1.95, High = 1.8, Oval = true,
+            Lines = new("0 -.59,.62 -.2,1.5 .12,2.4 .56,3.3 .78,4.6 .9,6.8 .9,8.6 .82", "0 -.63,.62 -.81,1.95 -.9,6.6 -.9", "0 0,.2 .2,.6 .37,1.5 .63,2.5 .83,3.6 .93,4.6 .975",
+                "0 .2,2 .67,3.8 .82,5.6 .9", "0 -.1,2 -.37,3.8 -.77,5.75 -.9", "0 .08,2 .5,3.8 .8,5.6 .95,6.5 .975", 2.55, "2 .14 40 .1 60 .5 2 .56,65 .08 106 .06 104 .47 72 .5"),
+            Span = 14.03, WingAt = 7.5, Root = 1.85, Mid = 1.5, Tip = 0.65, Sweep = 1, Rise = 2, WingY = 0.12, Canard = [0.75, 3.38, 0.78, -0.42],
+            Push = true, EngineAt = 2.15, EngineWide = 0.75, EngineLong = 3.6, EngineAhead = 0.42, Blades = 5, PropWide = 2.16,
+            FinHigh = 1.9, FinRoot = 1.93, FinTip = 1.6, FinSweep = 37.6, FinBack = 0.24, StabSpan = 4.25, StabRoot = 1.3, StabTip = 0.8, StabSweep = 28, StabUp = 1, Strakes = [11.0, -0.35, 1.9, 0.75],
+            Pitch = 0.6, PaneWide = 0.2, PaneHigh = 0.33, PaneY = 0.25, PaneFrom = 3.65, PaneTo = 7.25, Doors = [],
+        });
         Add("BE20,BE30", king with
         {
             Oval = true, Length = 13.36, Wide = 1.47, High = 1.91,
