@@ -33,7 +33,21 @@ internal static partial class PlaneSkins
         .Thread(0x0B56A6, 27, "825,533 | 684,795 | 964,752 | 825,533 | 684,795").Thread(0x0B56A6, 27, "825,858 | 684,635 | 964,592 | 825,858 | 684,635")
         .Way(0x0B56A6, "205,1025 | 450,1015 800,965 1140,868 | 1140,1025 | 1065,1040 | 800,1085 400,1105 90,1105").Way(0xC9BFA8, "90,1118 | 400,1118 800,1098 1140,1040 | 1140,1118 | 800,1135 90,1135"));
 
-    private static void Austrian(Easel e) => e.All(0xF6F7F8).Deep(869, l => l.Way(0xC8102E, "508,682 | 640,673 800,680 945,702 | 800,724 | 850,765 930,795 1015,838 | 935,832 770,748 640,708 508,682"));
+    /// <summary>The name up the fin with a few stars round it, and a red line along the front edge.</summary>
+    private static void Republic(Easel e) => e.All(0x16284E).Deep(860, l =>
+    {
+        l.Way(0xC8202F, "-60,1130 | 890,-40 | 950,-40 | 40,1130").Text("Republic", 0xF7F8F9, 800, 640, 185, "Segoe UI", true, -58);
+        foreach (var (x, y, r) in new[] { (640, 560, 24), (760, 420, 20), (560, 740, 20), (930, 840, 24), (1040, 660, 20), (800, 1000, 20) })
+            l.Fill(0xF7F8F9, FormattableString.Invariant($"M {x},{y - r} L {x + r * 0.29:0.#},{y - r * 0.29:0.#} L {x + r},{y - r * 0.2:0.#} L {x + r * 0.45:0.#},{y + r * 0.25:0.#} L {x + r * 0.62:0.#},{y + r} L {x},{y + r * 0.55:0.#} L {x - r * 0.62:0.#},{y + r} L {x - r * 0.45:0.#},{y + r * 0.25:0.#} L {x - r},{y - r * 0.2:0.#} L {x - r * 0.29:0.#},{y - r * 0.29:0.#} Z"));
+    });
+
+    /// <summary>The moon kite of Malaysia, red above and blue below.</summary>
+    private static void Malaysia(Easel e) => e.All(0xF6F7F8).Deep(860, l => l
+        .Within("M 560,640 A 235,235 0 1 1 1030,640 A 235,235 0 1 1 560,640 Z", m => m
+            .Way(0xCF1430, "500,350 | 1100,350 | 1100,690 | 900,650 760,640 500,680").Way(0x14286E, "500,740 | 700,690 850,690 1100,760 | 1100,950 | 500,950")
+            .Way(0xF6F7F8, "500,350 | 640,350 | 690,500 700,620 640,800 | 500,900").Way(0x14286E, "500,700 | 760,655 | 700,740 | 500,790")));
+
+    private static void Austrian(Easel e) => e.All(0xD0142C).Deep(869, l => l.Way(0xF6F7F8, "-60,470 | 1500,470 | 1500,900 | -60,900").Way(0xC8102E, "508,682 | 640,673 800,680 945,702 | 800,724 | 850,765 930,795 1015,838 | 935,832 770,748 640,708 508,682"));
 
     private static void Condor(Easel e) => e.All(0xF7F5EF).Deep(919, l => l
         .Way(0xFFB000, "280,40 | 490,40 | 490,1240 | 280,1240").Way(0xFFB000, "695,40 | 900,40 | 900,1240 | 695,1240").Way(0xFFB000, "1105,40 | 1400,40 | 1400,1240 | 1105,1240")

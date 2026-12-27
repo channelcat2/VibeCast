@@ -22,7 +22,7 @@ internal static partial class PlaneSkins
 
     private const uint Snow = 0xF6F7F8;
 
-    private static void Wizz(Easel e) => e.All(0x0A32C0).Deep(878, l => l.Way(0xFF3FB4, "60,1085 | 1290,232 | 1500,40 | 900,-50 | -100,1000"));
+    private static void Wizz(Easel e) => e.All(0x0A32C0).Deep(878, l => l.Way(0xE0108E, "60,1085 | 1290,232 | 1500,40 | 900,-50 | -100,1000"));
 
     private static void Falcon(Easel e) => e.All(0xEFE9DC).Deep(832, l =>
     {
