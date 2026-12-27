@@ -159,10 +159,10 @@ internal static partial class PlaneSkins
     };
 
     private static void DeltaSide(Easel e) => e.Side(222, 381, 0, l => l.Way(0xFAFBFC, "470,340 420,372 330,400 | 1100,400 | 1100,340"));
-    /// <summary>The two lowest of its red stripes run on over the hull, one right below the fin and one below the windows, on white that ends in the same slanted line. Measured on an A320, a 737 and a 787.</summary>
-    private static void AmericanSide(Easel e) => e.Side(225, 388, 0, l => l.Way(0xEEF1F3, "592,205 | 566,257 | 530,290 | 498,324 | 1100,324 | 1100,205")
-        .Within("M 586,223 L 565,259 H 1100 V 205 H 597 Z", m => m.Fade(0, 225, 0, 259, (0, 0xDA2A20), (0.55, 0xC4211A), (1, 0xD8281F)))
-        .Within("M 533,287 L 509,314 H 1100 V 287 Z", m => m.Fade(0, 287, 0, 314, (0, 0xCE261D), (0.5, 0xB81F18), (1, 0xD0271E))));
+    /// <summary>The two lowest of its red stripes run on over the hull, one right below the fin and one below the windows, on white that ends in the same slanted line. Behind the wings of the tail they end. Measured on an A320, a 737 and a 787.</summary>
+    private static void AmericanSide(Easel e) => e.Side(225, 388, 0, l => l.Way(0xEEF1F3, "592,205 | 566,257 | 530,290 | 498,324 | 842,324 | 884,205")
+        .Within("M 586,223 L 565,259 L 865,259 L 884,205 H 597 Z", m => m.Fade(0, 225, 0, 259, (0, 0xDA2A20), (0.55, 0xC4211A), (1, 0xD8281F)))
+        .Within("M 533,287 L 509,317 L 845,317 L 855,287 Z", m => m.Fade(0, 287, 0, 317, (0, 0xCE261D), (0.5, 0xB81F18), (1, 0xD0271E))));
 
     private static void Southwest(Easel e) => e.All(0xE01E26).Fin(690, l => l
         .Way(0xFFCB08, "-60,900 | -60,0 | 870,0 | 835,37 650,225 525,370 400,500 280,620 235,690 130,800")
