@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.303
 - One update for everything: Update VibeCast downloads VibeCast and all your plugins with one press, and restarts once
 - New update page: every update with its progress and what's new in it, moving smoothly into the restart and back
 - The card about updates waits until everything is downloaded, so there is one card instead of one after the other
