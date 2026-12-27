@@ -4,7 +4,7 @@ The app shows this list when a new version is ready, after an update, and under 
 
 ## Next
 - Assistant: ask for popups while you watch, such as a drinking game, fun facts, or what differs from the book or another version
-- Popups can count things on the screen, play effects and sounds such as confetti or a fanfare, and point at something in the picture
+- Popups can keep a count on the screen, bring effects and sounds such as confetti or a fanfare, and point at things in the picture
 - Say what you want different, such as fewer, only about the music, or that one was wrong, and the popups change as you watch on
 - In a party, everybody sees the popups at the same moment in the video
 
