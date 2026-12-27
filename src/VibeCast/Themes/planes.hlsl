@@ -1336,8 +1336,14 @@ float4 Paint(Bit b, uint samples : SV_Coverage) : SV_Target
     {
         c += float3(1.0, 0.74, 0.40) * k.lit * (0.55 * l.night + 0.20 * smoothstep(8, -2, Sun.w));
         // At night the lamps on the tailplane shine on the sign of the airline, and the camera has a soft light of its own for one close by.
-        if (abs(b.stuff - 3) < 0.5) c += k.c * float3(1, 0.95, 0.85) * 0.22 * l.night * saturate(1.15 - b.t.y * 0.9);
-        if (b.stuff < 0.5) c += k.c * 0.018 * l.night;
+        // It is not much more than what the hull gets, reaches down onto the end of it, and small ones have none.
+        bool fin1 = abs(b.stuff - 3) < 0.5;
+        if (fin1 || b.stuff < 0.5)
+        {
+            float back = F[0].x * 0.5 - b.p.x, root = F[6].w; float3 off = float3(max(max(F[6].x - back, back - F[6].x - root), 0), b.p.y - F[6].y, b.p.z);
+            float sign2 = exp(-dot(off.xz, off.xz) / (root * root * 0.12)) * (fin1 ? lerp(1, 0.6, saturate(b.t.y)) : exp(-off.y * off.y / (root * root * 0.12)) * saturate(0.6 + n.y));
+            c += k.c * (0.018 + float3(1, 0.95, 0.85) * 0.026 * sign2 * step(F[5].z, 0.5)) * l.night;
+        }
         c += k.c * (0.25 + 0.75 * facing1) * 0.026 * l.night * saturate(How.x + How.y);
         c = lerp(c, level, fading(far * 0.9) * 0.9);
     }
