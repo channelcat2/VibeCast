@@ -6,6 +6,7 @@ using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
 using LibVLCSharp.Shared;
+using VibeCast.Core;
 using MediaPlayer = LibVLCSharp.Shared.MediaPlayer;
 
 namespace VibeCast;
@@ -157,6 +158,8 @@ public sealed partial class VlcEngine : IDisposable
     public MediaPlayer Small => _small ??= new MediaPlayer(Lib) { EnableKeyInput = false, EnableMouseInput = false };
     private MediaPlayer? _small;
     public string Key { get; }
+    /// <summary>What became of the sound of the film that plays now or played last.</summary>
+    public SoundNotes Sound { get; } = new();
 
     public static string KeyFor(Settings s) => string.Join('|', Options(s));
 
@@ -186,7 +189,12 @@ public sealed partial class VlcEngine : IDisposable
         LibVLCSharp.Shared.Core.Initialize();
         Lib = new LibVLC(LogFile is not null, Options(s));
         Lib.SetUserAgent("VibeCast", "VibeCast/0.1");
-        if (LogFile is not null) Lib.Log += (_, e) => Log($"{e.Level} {e.Module}: {e.Message}");
+        // Some hundred lines when a film opens, and next to none while it plays.
+        Lib.Log += (_, e) =>
+        {
+            Sound.Hear(e.Module, e.Level is LibVLCSharp.Shared.LogLevel.Error or LibVLCSharp.Shared.LogLevel.Warning, e.Message);
+            if (LogFile is not null) Log($"{e.Level} {e.Module}: {e.Message}");
+        };
         Player = new MediaPlayer(Lib) { EnableKeyInput = false, EnableMouseInput = false };
     }
 

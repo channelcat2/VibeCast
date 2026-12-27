@@ -243,6 +243,7 @@ public sealed class Playback
         _started = _pictured = _paused = _dragging = _onButtons = _over = _quietly = false; // An episode may come right after another one.
         (_spu, _marker, _passed, _hushed) = (null, null, null, null);
         _heard = null;
+        _decodes = false;
         (_next, _tail, _stay, _peekWanted, _peekShown, _peek.Source) = (null, null, false, -1, -1, null);
         HideHover();
         _ticks.Children.Clear();
@@ -326,6 +327,7 @@ public sealed class Playback
             UseFilter();
             UseSound(true);
             UseSubtitles();
+            UseOutput(engine);
             VlcLight.Use(engine.Player.NativeReference, _lit);
             engine.Player.Hwnd = _host.Handle;
 #if DEBUG
@@ -689,6 +691,73 @@ public sealed class Playback
         if (_started && p.AudioTrack is > -1 and var track) { p.SetAudioTrack(-1); p.SetAudioTrack(track); }
     }
 
+    private bool _decodes; // Sending this film's Dolby or DTS undecoded gave no sound, so it is decoded here.
+    private bool _undo; // VLC still has to hear that the next one may be sent again.
+
+    /// <summary>
+    /// Before each film. VLC keeps its sound output from film to film, and when the chosen device was away for a moment, as with a receiver that
+    /// was switched or an output that changed its format, VLC took the usual one of Windows and never came back.
+    /// </summary>
+    private void UseOutput(VlcEngine engine)
+    {
+        engine.Sound.Begin();
+        if (_undo)
+        {
+            _undo = false;
+            FilmSound.Use(engine.Player.NativeReference, _settings.FilmSound, _settings.AudioDevice, _soundOn == engine.Player ? _sends : _settings.Passthrough ? 2 : 0);
+        }
+        if (_settings.AudioDevice is { Length: > 0 } device) engine.Player.SetOutputDevice(device);
+    }
+
+    private const int SoundAfterMs = 2500, SoundForMs = 1500;
+
+    /// <summary>Notes how the sound of a film went out. When none does, the track starts once more, decoded on this PC.</summary>
+    private async Task CheckSound(int run)
+    {
+        if (_choice is not { } choice || Player is not { } p || !_engine!.IsCompletedSuccessfully) return;
+        var notes = _engine.Result.Sound;
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            var flows = false;
+            for (var tries = 0; ; tries++)
+            {
+                await Task.Delay(SoundAfterMs);
+                if (run != _run || !Active || _hushed is not null || p.AudioTrack < 0 && choice.Audio.Count == 0) return;
+                if (!Runs(p)) { if (tries > 200) return; continue; }
+                var (at, before) = (p.Time, Played(p));
+                await Task.Delay(SoundForMs);
+                if (run != _run || !Active) return;
+                // Only while the film itself moved on. A pause, a jump or a slow line proves nothing.
+                if (!Runs(p) || p.Time - at is < SoundForMs / 2 or > SoundForMs * 2) continue;
+                flows = SoundNotes.Flows(before, Played(p));
+                break;
+            }
+#if DEBUG
+            if (attempt == 0 && Environment.GetEnvironmentVariable("VIBECAST_DEAF") == "1") flows = false; // A check of what happens then.
+#endif
+            var track = _heard ?? choice.CurrentAudio;
+            InputLog.Note($"Sound of the film: {track?.Codec ?? "no track"}, {track?.Channels} channels, {notes.Tell()}. {(flows ? "It plays" : "NO SOUND GOES OUT")}{(attempt > 0 ? ", after another start" : "")}. "
+                + $"Passthrough {(_settings.Passthrough ? "on" : "off")}, sound mode {(_settings.FilmSound.Active ? _settings.FilmSound.Name : "none")}, Windows' usual output has {await Task.Run(SurroundOutput.Tell)}, VibeCast's volume {(_window.OwnVolume.IsReceivers ? "is the receiver's" : _window.OwnVolume.Status)}");
+            if (flows || attempt > 0 || run != _run || p.AudioTrack is not (> -1 and var id)) return;
+            if (SendsSound && FilmSound.Use(p.NativeReference, _settings.FilmSound, _settings.AudioDevice, 0))
+            {
+                _decodes = _undo = true;
+                await _window.SurroundOut.Use(Film, NeedsSurround, _settings.AudioDevice); // It goes through Windows' mixer now.
+                if (run != _run || !Active) return;
+            }
+            if (_settings.AudioDevice is { Length: > 0 } device) p.SetOutputDevice(device);
+            p.SetAudioTrack(-1);
+            p.SetAudioTrack(id);
+        }
+
+        bool Runs(MediaPlayer player) => !_paused && !_buffering && _seekTarget is null && player.State == VLCState.Playing;
+        static int Played(MediaPlayer player)
+        {
+            using var media = player.Media;
+            return media?.Statistics.PlayedAudioBuffers ?? 0;
+        }
+    }
+
     public void SetSound(SoundChoice choice)
     {
         _settings.FilmSound = choice;
@@ -700,9 +769,9 @@ public sealed class Playback
     private int _soundTurn;
 
     /// <summary>The film goes to the receiver undecoded, which leaves no room for any other sound.</summary>
-    internal bool SendsSound => Active && _settings.Passthrough && !(_settings.FilmSound.Active && _settings.ModesForDolby) && (_heard ?? _choice?.CurrentAudio) is { IsBitstream: true };
+    internal bool SendsSound => Active && _settings.Passthrough && !_decodes && !(_settings.FilmSound.Active && _settings.ModesForDolby) && (_heard ?? _choice?.CurrentAudio) is { IsBitstream: true };
     /// <summary>Whether Windows has to send surround for the film. What goes to the receiver undecoded doesn't pass through Windows' mixer.</summary>
-    private bool NeedsSurround => (_heard ?? _choice?.CurrentAudio) is { } track && !(_settings.Passthrough && !(_settings.FilmSound.Active && _settings.ModesForDolby) && track.IsBitstream)
+    private bool NeedsSurround => (_heard ?? _choice?.CurrentAudio) is { } track && !(_settings.Passthrough && !_decodes && !(_settings.FilmSound.Active && _settings.ModesForDolby) && track.IsBitstream)
         && (_settings.FilmSound.Surround || track.Channels > 2);
 
     /// <summary>The film goes on with another mode. Windows is set to surround first, since the mode looks at how many speakers there are.</summary>
@@ -868,6 +937,7 @@ public sealed class Playback
         if (_looked) LookOn(); else FitWindow();
         PlaceTicks();
         var run = _run;
+        _ = CheckSound(run);
         await Task.Delay(FirstPictureMs);
         if (run == _run && Active) PictureReady?.Invoke();
     }

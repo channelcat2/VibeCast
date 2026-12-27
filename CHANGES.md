@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Plex: films use the chosen sound output again after the TV or receiver was away for a moment
+- Plex: when a film's sound doesn't start, VibeCast starts it once more and decodes Dolby and DTS on this PC
 
 ## 0.1.293
 - Assistant: finds scenes with little talking better, as it also reads the sounds that subtitles describe
