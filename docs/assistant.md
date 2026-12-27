@@ -45,7 +45,7 @@ Ask for something to go along with a film, an episode or a video, and small popu
 
 - **Games** begin once the assistant has read all of the subtitles, which can take a minute. It then chooses rules that fit what is really said, and shows them. Rules you name yourself stay as they are. When a rule is about words that are said, none of them is missed.
 - **Differences** compare what you watch with another version, side by side. With **Search the internet** on, it looks them up first.
-- **Tallies** count something at the top right the whole time. With a goal, there is confetti and a fanfare each time it is reached.
+- **Tallies** count something at the top right the whole time. With a goal, there is confetti and a fanfare each time it is reached. The number goes by the place in the film, so it is right after you skip back or ahead. In a drinking game, every rule moves the count of the sips.
 - **Effects and sounds** are there for the great moments: fireworks, balloons, hearts, falling roses, a drum roll, an air horn and many more. Ask for one right now with "fireworks!". The sounds can be turned off in the menu. While your receiver gets the film's Dolby or DTS sound untouched, there are none.
 - **Pointing at something** needs **Pictures of my Plex films**. The assistant then finds it in the very picture of that moment, and circles it or puts something on it.
 - **Change them** by saying so: "fewer of them", "only about the music", "make it two sips", "that last one was wrong", "count the owls too". You can also ask about one: "is that true?"
