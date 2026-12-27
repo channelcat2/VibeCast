@@ -161,6 +161,26 @@ public sealed class PartyHoldTests
         Assert.True(a.Runs && b.Runs);
     }
 
+    [Theory]
+    [InlineData(110_000)]
+    [InlineData(-50_000)]
+    [InlineData(20_000)]
+    public void A_place_that_loads_long_at_the_host_is_not_taken_back(double by)
+    {
+        var (a, b) = (new Pc("a", 3), new Pc("b", 3));
+        var e = new Evening(true, a, b);
+        e.Run(60_000);
+        var to = a.At + by;
+        a.Line = 0.25;
+        a.Go(to);
+        e.Run(9000);
+        a.Line = 3;
+        e.Run(15_000);
+        Assert.InRange(a.At, to, to + 24_000);
+        Assert.InRange(e.Between, 0, 1000);
+        Assert.True(a.Runs && b.Runs);
+    }
+
     [Fact]
     public void A_pause_stays_one_and_costs_no_loading()
     {

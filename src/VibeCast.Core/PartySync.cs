@@ -107,7 +107,7 @@ public sealed class PartySync(long slack = 700)
             if (_told.Count > 0 && party.Since < _told[^1].Since) return default;
             _told.Clear();
             (_seen, _wasBusy, _waits, _again) = (party, false, false, false);
-            return Rest(party, here, clock, may, help.Last, known && Jumped(here.At - lastAt, clock - lastTime));
+            return Rest(party, here, clock, may, help.Last, known && (went || Jumped(here.At - lastAt, clock - lastTime)));
         }
         _rests = false;
         if (party != _seen)
@@ -183,8 +183,8 @@ public sealed class PartySync(long slack = 700)
     /// <summary>The party waits for somebody, which may be this one.</summary>
     private SyncStep Rest(PartyPlay party, PlayerNow here, long clock, bool may, bool last, bool jumped)
     {
-        // It stood still, and the person here made it go on or went somewhere else.
-        if (_rests && may && (jumped || !here.Paused)) { _rests = false; return Tell(party, here with { Paused = false }, clock); }
+        // The person here went somewhere else, which the others may be waiting for, or made it go on although it stood still.
+        if (may && (jumped || _rests && !here.Paused)) { _rests = false; return Tell(party, here with { Paused = false }, clock); }
         if (Math.Abs(here.At - party.At) > MostWait)
         {
             // It loads while it runs. Paused, it would only begin to when the others go on.
