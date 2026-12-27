@@ -521,10 +521,10 @@ public sealed class FoundScreen : Screen
         // The quality is known without it, and what is better takes a plugin that is connected.
         var source = _shell.Downloads is null && plexKey is not null && _own is not { All4K: true } ? _shell.Plugins.Downloads : null;
         if (source is not null) buttons.Add(Button("connect", $"Connect {source.Name}", MenuIcons.Update, () => _shell.Open(source.Connect())));
-        foreach (var o in options) buttons.Add(Button("option" + o.Id + o.Label, o.Label, MenuIcons.Update, () => Act(o)));
+        foreach (var o in options) buttons.Add(Button("option" + o.Id + o.Label, o.Label, o.Id == "keep" ? MenuIcons.Clock : MenuIcons.Update, () => Act(o)));
         if (_plexId is not null && _watchlisted is { } on) buttons.Add(Button("list" + on, on ? "Remove from watchlist" : "Add to watchlist", on ? MenuIcons.Check : MenuIcons.Plus, Watchlist));
         _buttons.Set(buttons);
-        if (ToUpgrade && !_chosen && OwnCopies.Upgrade(options) is { } better) { ToUpgrade = false; Dispatcher.InvokeAsync(() => { if (!_chosen && _buttons.Items.ToList().FindIndex(b => b.Key == "option" + better.Id + better.Label) is >= 0 and var at) _buttons.Focus(at); }, DispatcherPriority.Loaded); } // Once the row knows how wide it is.
+        if (ToUpgrade && !_chosen && (OwnCopies.Instead(options) ?? OwnCopies.Upgrade(options)) is { } better) { ToUpgrade = false; Dispatcher.InvokeAsync(() => { if (!_chosen && _buttons.Items.ToList().FindIndex(b => b.Key == "option" + better.Id + better.Label) is >= 0 and var at) _buttons.Focus(at); }, DispatcherPriority.Loaded); } // Once the row knows how wide it is.
         _buttonBox.Visibility = buttons.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         if (buttons.Count == 0 && _group == 0 && _where.Items.Count > 0) Into(1, false);
         else if (!_chosen && _group == 1 && buttons.Count > 0) Into(0, false); // The first buttons came after the services.
@@ -600,7 +600,9 @@ public sealed class FoundScreen : Screen
         Say(_note, "Requesting…");
         try
         {
-            Say(_note, _said = await d.ActAsync(_type, _id, o.Id) ?? (o.Label.StartsWith("Upgrade") || o.Label.StartsWith("Look for") ? "Looking for a better version. It replaces the current one when the download finishes."
+            var wrong = await d.ActAsync(_type, _id, o.Id);
+            if (wrong is null) _shell.Ordered(_type, _id, o.Id);
+            Say(_note, _said = wrong ?? (o.Id == "keep" ? $"{d.Name} keeps looking and downloads it as soon as there is a copy." : o.Label.StartsWith("Upgrade") || o.Label.StartsWith("Look for") ? "Looking for a better version. It replaces the current one when the download finishes."
                 : "Requested. Progress is shown here, under Downloading, and in Discord."));
         }
         catch (Exception e) when (Errors.IsNetwork(e)) { Say(_note, _said = d.Why(e)); }

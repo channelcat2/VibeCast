@@ -119,7 +119,7 @@ public abstract class TitleScreen : BoardScreen
     protected void AddQuality()
     {
         if (Shell.Plugins.Downloads is null || Title is not { TmdbId: not null } t) return;
-        Buttons.Add(OwnCopies.Button(_better?.Options, _better?.Progress), () => Discover.OpenFor(Shell, t, OwnCopies.Upgrade(_better?.Options) is not null), 22).Icon(MenuIcons.Update);
+        Buttons.Add(OwnCopies.Button(_better?.Options, _better?.Progress), () => Discover.OpenFor(Shell, t, (OwnCopies.Instead(_better?.Options) ?? OwnCopies.Upgrade(_better?.Options)) is not null), 22).Icon(MenuIcons.Update);
     }
 
     /// <summary>Asks the plugin that downloads what it can get for this title.</summary>

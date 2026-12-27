@@ -3,6 +3,7 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Upgrades: when a film has no 4K copy, VibeCast asks if you want the next best one instead, such as 1080p
 
 ## 0.1.311
 - Controllers: pressing both sticks in no longer opens anything during a game. Emojis are in the quick menu, under Party

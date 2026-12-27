@@ -55,6 +55,11 @@ internal sealed class Upkeep
     private readonly System.Windows.Threading.DispatcherTimer _noticeTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     private string? _noticed;
 
+    /// <summary>Something may be asked now: nothing plays, nothing else is open, and nobody has pressed anything for a moment.</summary>
+    internal bool Room => !_window.DrawsItself(false) // Neither over a game room, nor while it is still being built.
+        && !(_window.Saver.On || _window.Carded || _window.Ends || _window.Opening.Arriving || _window.Playback.Active || _window.Playback.Ending || _window.Web.Active || _window.Home.Covering || _window.Escape.IsOpen || _window.Over.IsOpen || _window.Typing || _window.Page is { Busy: true }
+            || _window.WindowState == WindowState.Minimized || Environment.TickCount64 - _window.LastInput < 3000);
+
     /// <summary>Shows the notice once for each version, when nothing plays and nobody has pressed anything for a moment.</summary>
     private void OfferUpdate()
     {
@@ -71,9 +76,7 @@ internal sealed class Upkeep
         if (!_listing.IsCompleted) return;
         if (_updated.Count > 0) BringPlugins();
         if (version is null && _brought.Count == 0 && plugins is null) return;
-        if (_window.DrawsItself(false)) return; // Neither over a game room, nor while it is still being built.
-        if (_window.Saver.On || _window.Carded || _window.Ends || _window.Opening.Arriving || _window.Playback.Active || _window.Playback.Ending || _window.Web.Active || _window.Home.Covering || _window.Escape.IsOpen || _window.Over.IsOpen || _window.Typing || _window.Page is { Busy: true }
-            || _window.WindowState == WindowState.Minimized || Environment.TickCount64 - _window.LastInput < 3000) return;
+        if (!Room) return;
         _window.Preview.Stop(); // A video window would lie over the card.
         Sounds.Play(Cue.Home);
         _untold = (_noticed, _noticedPlugins, _brought);

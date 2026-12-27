@@ -49,6 +49,8 @@ public sealed partial class MainWindow : Window, IShell
     internal FilterTry Trying => _filtering.Trying;
     internal Filtering Filtering => _filtering;
     internal Upkeep Upkeep => _upkeep;
+    internal LesserCopies Lesser { get; }
+    void IShell.Ordered(string type, int id, string option) => Lesser.Ordered(type, id, option);
     internal InputLog Log => _keyLog;
     internal bool Welcoming => _welcome is { IsOpen: true };
     private readonly VolumeKeys _volumeKeys;
@@ -209,6 +211,7 @@ public sealed partial class MainWindow : Window, IShell
         _keyLog = new InputLog(() => Handle, () => $"on the screen: {Taker}{(_web.App is null ? "" : ", web=yes")}{(WindowState == WindowState.Minimized ? ", minimised" : "")}");
         _remotes.Helper.Waited += _keyLog.Waited;
         _upkeep = new Upkeep(this, _scale);
+        Lesser = new LesserCopies(this);
         _whoPage = new WhoPage(this) { LayoutTransform = _scale };
         _opening = new Opening(this) { LayoutTransform = _scale, Visibility = Visibility.Collapsed };
         _behind.SetBinding(VisibilityProperty, new System.Windows.Data.Binding(nameof(Visibility)) { Source = _ui });
@@ -249,6 +252,7 @@ public sealed partial class MainWindow : Window, IShell
         Sounds.Allowed = () => Settings.Sounds && !_playback.Active && _devSize is null; // Never over a film, which may have the sound output to itself.
         Updates = new Updates(Settings, () => _playback.Active || _playback.Ending || _web.Active || Page is { Busy: true });
         _upkeep.Begin();
+        Lesser.Begin();
         _escape = new PopupMenu(this);
         Theming.Over = () => _playback.Active || InGame || _web.App is not null || _escape.Abroad;
         _escape.Gone += () => _playback.MakeRoom(false);

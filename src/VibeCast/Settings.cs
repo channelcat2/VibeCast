@@ -119,6 +119,8 @@ public sealed class Settings
     public string? LastVersion { get; set; }
     /// <summary>The same for each plugin, by its id. Null before that was noted for the first time.</summary>
     public Dictionary<string, string>? LastPlugins { get; set; }
+    /// <summary>The films whose upgrade to 4K was started here and has not come yet, by their TMDB numbers, with the day. See <see cref="LesserCopies"/>.</summary>
+    [Personal] public Dictionary<int, DateTime> Awaited4K { get; set; } = [];
     /// <summary>The page that suggests plugins has still to be shown. Only ever set at the very first start. See <see cref="PluginWelcome"/>.</summary>
     public bool WelcomeDue { get; set; }
     /// <summary>There were settings to load, so this is not the first start.</summary>

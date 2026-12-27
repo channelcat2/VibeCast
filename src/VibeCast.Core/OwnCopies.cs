@@ -59,14 +59,22 @@ public sealed record OwnCopies(string Words, bool All4K)
     /// <summary>What the button to the page about downloads says: what is on its way, or that there is a copy in 4K to get.</summary>
     public static string Button(IReadOnlyList<DownloadOption>? options, DownloadProgress? progress) =>
         progress is { Stage: "downloading" } ? "Downloading" : progress is { Stage: "searching" or "pending" or "importing" } ? progress.Short
-        : Upgrade(options) is not null ? "Upgrade to 4K" : "Downloads and quality";
+        : Instead(options) is { } lesser ? lesser.Label : Upgrade(options) is not null ? "Upgrade to 4K" : "Downloads and quality";
 
     public static DownloadOption? Upgrade(IReadOnlyList<DownloadOption>? options) => options?.FirstOrDefault(o => o.Label.Contains("Upgrade to 4K", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>What there is when no copy in 4K was found, such as "Upgrade to 1080p instead".</summary>
+    public static DownloadOption? Instead(IReadOnlyList<DownloadOption>? options) => options?.FirstOrDefault(o => o.Id == "instead");
+    /// <summary>What was looked for: when plain 4K is offered instead, that was the largest kind.</summary>
+    public static string Sought(IReadOnlyList<DownloadOption>? options) => Instead(options)?.Label.Contains("4K", StringComparison.Ordinal) == true ? "4K Remux" : "4K";
+    /// <summary>Whether to take that has not been answered yet.</summary>
+    public static bool Asks(IReadOnlyList<DownloadOption>? options) => Instead(options) is not null && options!.Any(o => o.Id == "keep");
 
     /// <summary>What the page says under the buttons of a title that is in Plex.</summary>
     /// <param name="from">What downloads, such as "Reelhound".</param>
     public static string Hint(OwnCopies? own, IReadOnlyList<DownloadOption> options, DownloadProgress? progress, string from)
     {
+        if (progress is { Stage: "stalled" } && Instead(options) is not null) return $"No {Sought(options)} copy was found, but there is a better one than yours. You can get that instead. Until then {from} keeps looking for {Sought(options)}.";
         if (progress is not null) return progress.Stage == "stalled" ? $"{from} keeps looking and downloads it as soon as there is one." : "";
         if (Upgrade(options) is not null) return "The better copy replaces the current one when its download finishes.";
         if (options.Any(o => o.Label.Contains("4K", StringComparison.Ordinal))) return "";

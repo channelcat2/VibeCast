@@ -426,7 +426,12 @@ internal sealed class Finder(MainWindow window) : IGuide
         if (window.Downloads is not { } from) return "Nothing that downloads is connected.";
         if (!_known.TryGetValue(pick.Id, out var k)) return await Gone;
         if (k.Tmdb is null || await k.Tmdb() is not { } t) return "This can't be downloaded.";
-        try { return await from.ActAsync(t.Type, t.Id, option, ct); }
+        try
+        {
+            var wrong = await from.ActAsync(t.Type, t.Id, option, ct);
+            if (wrong is null) window.Lesser.Ordered(t.Type, t.Id, option);
+            return wrong;
+        }
         catch (Exception e) when (Errors.IsNetwork(e) && !ct.IsCancellationRequested) { return from.Why(e); }
     }
 

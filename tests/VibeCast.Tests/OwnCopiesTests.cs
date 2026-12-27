@@ -55,6 +55,20 @@ public class OwnCopiesTests
     }
 
     [Fact]
+    public void WithoutA4KCopyTheNextBestIsOffered()
+    {
+        DownloadOption lesser = new("instead", "Upgrade to 1080p instead"), keep = new("keep", "No, keep looking");
+        DownloadProgress stalled = new() { Stage = "stalled" };
+        Assert.Equal("Upgrade to 1080p instead", OwnCopies.Button([lesser, keep], stalled));
+        Assert.Contains("No 4K copy was found", OwnCopies.Hint(new("", false), [lesser], stalled, "Reelhound"));
+        Assert.Contains("No 4K Remux copy", OwnCopies.Hint(null, [new("instead", "Upgrade to 4K instead")], stalled, "Reelhound"));
+        Assert.True(OwnCopies.Asks([lesser, keep]));
+        Assert.False(OwnCopies.Asks([lesser])); // Answered already.
+        Assert.False(OwnCopies.Asks([new("movie-4k", "Upgrade to 4K")]));
+        Assert.False(OwnCopies.Asks(null));
+    }
+
+    [Fact]
     public void SeasonsOfTheSameQualityAreSaidOnce()
     {
         Assert.Equal(new("Your copies are in 4K with stereo sound.", true), Series([.. Enumerable.Range(1, 5).Select(s => Episode(s, 1, Media("4k")))]));

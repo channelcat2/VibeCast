@@ -77,6 +77,8 @@ public interface IShell
     Together Together { get; }
     /// <summary>The plugin that downloads titles, or null when there is none or it is not connected.</summary>
     IDownloadSource? Downloads { get; }
+    /// <summary>One of its options was chosen here. When it finds no 4K copy of a film, the person is asked whether a lesser one will do.</summary>
+    internal void Ordered(string type, int id, string option);
     /// <summary>Plex's catalog online, for Discover.</summary>
     PlexOnline Online { get; }
     /// <summary>What was begun on YouTube and Netflix.</summary>
