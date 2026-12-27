@@ -3,6 +3,9 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Airplanes: every Cessna Citation has its own shape and as many windows as the real one, from the Mustang to the Longitude
+- Airplanes: the HondaJet has its engines on top of the wings
+- Airplanes: American Airlines and American Eagle are painted like the real ones, with all stripes on the tail
 
 ## 0.1.280
 - Airplanes: mist covers the ground until the real land has loaded, instead of made-up lakes and city lights
