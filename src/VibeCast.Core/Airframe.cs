@@ -409,16 +409,20 @@ public sealed record Airframe
         };
         Add("E145", erj); Add("E45X", erj with { Span = 21, End = WingEnd.Canted, EndHigh = 1.0 }); Add("E140", erj with { Length = 28.45, WingAt = 11.3, EngineAhead = 19.1, PaneTo = 18.0, Doors = [5.05, -13.9] }); Add("E135", erj with { Length = 26.33, WingAt = 10.2, EngineAhead = 17.0, PaneTo = 15.8, Doors = [5.05, -12.7] });
         Add("E35L", erj with { Form = PlaneForm.Business, Length = 26.3, Span = 21.2, End = WingEnd.Canted, EndHigh = 1.0, WingAt = 10.2, EngineAhead = 17.0, PaneTo = 14.8, Doors = [5.05] });
-        var fokker = all["B712"] with { Nose = NoseShape.Blunt, Length = 35.5, Wide = 3.3, High = 3.3, Span = 28.1, WingAt = 13.8, Sweep = 20, Root = 5.8, EngineWide = 1.75, EngineLong = 5, EngineAhead = 24.2, PaneTo = 26, FinHigh = 4.8 };
-        Add("F100", fokker); Add("F70", fokker with { Length = 30.9, WingAt = 11.4, EngineAhead = 19.8, PaneTo = 21.6 });
+        var fokker = all["B712"] with { Nose = NoseShape.Blunt, Length = 35.5, Wide = 3.3, High = 3.3, Span = 28.1, WingAt = 13.8, Sweep = 20, Root = 5.8, EngineWide = 1.75, EngineLong = 5, EngineAhead = 23.2, PaneFrom = 7.2, PaneTo = 23, Doors = [5.1, -13.5, -14.4], FinHigh = 4.8, TailLong = 9.6,
+            Lines = new("0 -.55,.38 -.1,1.3 .39,2.08 .79,3.2 1.34,4.15 1.57,5.5 1.65", "0 -.55,.28 -.86,1.3 -1.2,3.2 -1.5,5 -1.65", "0 0,.1 .3,.4 .6,1 .95,2 1.32,3 1.53,4 1.62,5 1.65",
+                "0 .5,1.5 .7,5 1.4,8 1.65", "0 0,.9 -.25,2.6 -.6,6.1 -1.25,9.6 -1.65", "0 .15,1 .4,3 .9,6 1.4,9 1.65", 4.1, "2 .62 35 .58 32 1.08 2 1.16,40 .55 64 .5 60 .98 37 1.06,68 .5 92 .5 88 .95 64 1") };
+        Add("F100", fokker); Add("F70", fokker with { Length = 30.9, WingAt = 11.4, EngineAhead = 18.6, PaneTo = 18.4, Doors = [5.1, -11.6] });
         Add("SU95", ejet with { Lines = null, Form = PlaneForm.Narrow, NoseLong = 4.8, TailLong = 9.8, Length = 29.9, Wide = 3.46, High = 3.6, Span = 27.8, WingAt = 10.4, End = WingEnd.Plain, EngineWide = 1.9, PaneTo = 22.8, Doors = [4.5, 24.2] });
         var bae = new Airframe
         {
             Id = "", Form = PlaneForm.FourEngines, Nose = NoseShape.Blunt, Deck = Deck.Classic, Length = 28.6, Wide = 3.56, High = 3.56, NoseLong = 4.6, TailLong = 10, TailTip = 0.40, Span = 26.3, WingAt = 10.4, Root = 4.6, Mid = 3.7, Tip = 1.6, Bend = 0.36, Sweep = 17, Rise = -3, WingY = 0.86, End = WingEnd.Plain,
-            FinHigh = 4.8, FinRoot = 5.4, FinTip = 4.2, FinSweep = 36, FinBack = 0.6, StabSpan = 11.1, StabRoot = 3.0, StabTip = 1.5, StabSweep = 23, StabUp = 1, Engines = 4, EngineAt = 4.1, EngineAt2 = 7.4, EngineWide = 1.4, EngineLong = 2.7, EngineAhead = 0.72,
-            PaneFrom = 5.4, PaneTo = 22.6, Doors = [4.2, 23.8], PaneY = 0.4,
+            FinHigh = 4.5, FinRoot = 5.4, FinTip = 3.4, FinSweep = 40, FinBack = 0.1, StabSpan = 11.1, StabRoot = 3.0, StabTip = 1.5, StabSweep = 23, StabUp = 1, Engines = 4, EngineAt = 4.1, EngineAt2 = 7.4, EngineWide = 1.4, EngineLong = 2.7, EngineAhead = 0.72,
+            Lines = new("0 -1.03,.76 -.5,1.67 .09,2.5 .52,3.3 1.19,4 1.5,4.95 1.7,5.85 1.78", "0 -1.03,.15 -1.2,.4 -1.32,1.5 -1.62,3.3 -1.78", "0 0,.1 .2,.4 .5,1 .86,2 1.28,3 1.57,4 1.7,5 1.78",
+                "0 1.2,1 1.35,3 1.6,5.5 1.78", "0 .48,1.6 .04,3.4 -.44,6.2 -1.2,8.9 -1.72,10 -1.78", "0 .12,1.6 .55,3.4 1,6.2 1.5,8.9 1.76,10 1.78", 4, "2 .5 35 .35 32 .95 2 1.1,40 .3 62 .15 58 .75 37 .9,68 .12 90 .1 86 .66 64 .72"),
+            StabY = 6.1, StabAt = 0.6, Pitch = 0.58, PaneFrom = 6, PaneTo = 20.5, Doors = [5.4, 21.2], PaneY = 0.3,
         };
-        Add("B462,RJ85", bae); Add("B463,RJ1H", bae with { Length = 31, WingAt = 11.6, PaneTo = 25, Doors = [4.2, 26.2] }); Add("B461,RJ70", bae with { Length = 26.2, WingAt = 9.3, PaneTo = 20.2, Doors = [4.2, 21.4] });
+        Add("B462,RJ85", bae); Add("B463,RJ1H", bae with { Length = 31, WingAt = 11.6, PaneTo = 22.8, Doors = [5.4, 23.6] }); Add("B461,RJ70", bae with { Length = 26.2, WingAt = 9.3, PaneTo = 18.2, Doors = [5.4, 18.8] });
 
         // ---- Turboprops ----
         var prop = new Airframe
@@ -453,7 +457,16 @@ public sealed record Airframe
         var saab = prop with { Length = 19.7, Wide = 2.31, High = 2.31, NoseLong = 3.8, TailLong = 6.4, TailTip = 0.5, Span = 21.4, WingAt = 7.6, Root = 2.9, Mid = 2.3, Tip = 1.1, Sweep = 5, Rise = 7, WingY = -0.72, FinHigh = 4.4, FinRoot = 3.4, FinTip = 1.5, StabSpan = 9.3, StabUp = 0, EngineAt = 3.36, EngineWide = 0.95, EngineLong = 4.0, EngineAhead = 0.60, Blades = 4, PropWide = 3.35, PaneFrom = 4.8, PaneTo = 13.6, Doors = [3.8], PaneY = 0.3 };
         Add("JS41", saab with { Length = 19.25, Wide = 1.98, High = 1.98, Span = 18.4, StabUp = 0.35, PropWide = 2.9, Blades = 5 });
         Add("F50,F27", prop with { Length = 25.25, Wide = 2.7, High = 2.7, NoseLong = 4.6, Span = 29, WingAt = 9.8, Root = 3.4, Mid = 3.1, Tip = 1.4, Rise = 2.5, FinHigh = 5.2, FinRoot = 4.6, StabSpan = 9.75, StabUp = 0, EngineAt = 3.5, EngineLong = 5.2, PropWide = 3.66, PaneTo = 18.4, Doors = [4.6, 19.6] });
-        Add("D328", atr with { Length = 21.2, Wide = 2.18, High = 2.18, Span = 21, WingAt = 8.4, Root = 2.4, Mid = 2.1, Tip = 1.1, FinHigh = 4, EngineAt = 3.3, EngineLong = 3.8, PropWide = 3.6, PaneTo = 14.6, Doors = [4] }); Add("J328", all["D328"] with { Form = PlaneForm.Regional, Power = Power.Fans, EngineAhead = 0.8, EngineWide = 1.1, EngineLong = 2.6 });
+        Add("D328", atr with
+        {
+            Length = 21.22, Wide = 2.4, High = 2.5, TailLong = 8,
+            Lines = new("0 -.84,.58 -.3,1.09 .15,1.73 .6,2.24 .91,3 1.13,3.65 1.24,4.2 1.25", "0 -.84,.2 -.96,.58 -1.04,1.35 -1.16,2.4 -1.21,3.5 -1.25", "0 0,.05 .18,.3 .45,.8 .74,1.5 .98,2.3 1.12,3.3 1.2",
+                "0 .58,2.1 .85,4.5 1.1,7 1.25", "0 .5,.83 .29,2.1 -.05,4 -.45,6 -.96,7.9 -1.25", "0 .04,1 .3,2.1 .5,4 .83,6 1.1,8 1.2", 3, "2 .4 40 .36 36 .76 2 .84,46 .34 84 .3 76 .73 43 .77"),
+            Span = 20.98, WingAt = 7.7, WingY = 1.15, Root = 2.4, Mid = 2.1, Tip = 1.1, EngineAt = 3.3, EngineLong = 3.8, PropWide = 3.6,
+            Nacelle = "-1.87 1.2 .35 .4,-1.4 1.34 .32 .46,-.5 1.44 .36 .5,.6 1.44 .4 .5,1.6 1.32 .44 .46,2.3 1 .48 .36,2.9 .7 .6 .04", Belly = "-1.2 -.9 -1.05 .8,-.4 -.6 -1.4 1.3,.8 -.45 -1.6 1.5,2.6 -.5 -1.5 1.45,4.2 -.75 -1.25 1",
+            FinHigh = 3.9, FinRoot = 3.4, FinTip = 1.6, FinSweep = 40, FinBack = 1.35, Ridge = 3.1, RidgeHigh = 1.1, StabSpan = 6.7, StabRoot = 1.6, StabTip = 1, StabSweep = 10, StabUp = 0.86, StabAt = 1, StabY = 4.3,
+            Pitch = 0.826, PaneWide = 0.25, PaneHigh = 0.38, PaneFrom = 4.79, PaneTo = 13.87, Doors = [4], PaneY = 0.27,
+        }); Add("J328", all["D328"] with { Form = PlaneForm.Regional, Power = Power.Fans, EngineAhead = 0.8, EngineWide = 1.1, EngineLong = 2.6 });
 
         // ---- Business jets ----
         var citation = new Airframe
