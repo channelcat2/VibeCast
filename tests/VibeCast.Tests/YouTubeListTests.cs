@@ -59,4 +59,48 @@ public class YouTubeListTests(HeadlessEdge edge) : AppProgressTestsShared(edge),
         Assert.Equal("\"https://i.ytimg.com/vi/sample00001/hqdefault.jpg\"", await page.Evaluate("inside('.card .pic img')[0].src"));
         Assert.Empty(page.Errors);
     }
+
+    /// <summary>
+    /// While a preview goes over into its film, the film is silent. The site keeps the same video element for the next one, so when that is broken off
+    /// the sound has to come back, or every film after it would be silent too.
+    /// </summary>
+    [Theory, InlineData("window.__vibecast.back()"), InlineData("__vibecastTv.goOn({ url: 'https://www.youtube.com/watch?v=sample00002', title: 'Sample Two' })")]
+    public async Task AFilmThatIsBrokenOffWhileItStartsKeepsItsSound(string breaks)
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await edge.Open("youtube", end.Token);
+        await page.AddScript(Inside);
+        await page.AddScript(AppScripts.Of("youtube", AppScreenTests.Read));
+        await page.AddScript(AppScreenTests.Read("remote.js"));
+        await page.Go("https://www.youtube.com/");
+        await page.Wait("inside('.stage iframe').length");
+        await page.Evaluate("""
+            for (const m of [{ event: 'onReady' }, { info: { videoData: { video_id: 'sample00001' }, playerState: 1, currentTime: 5 } }])
+                dispatchEvent(new MessageEvent('message', { origin: 'https://vibecast-preview.example', source: inside('.stage iframe')[0].contentWindow, data: { vibecastPreview: JSON.stringify(m) } }));
+            window.runs = true; window.at = 0; setInterval(() => { if (runs) at += .02; }, 20);
+            document.querySelector('ytd-app').fire = (what, { endpoint }) => {
+                const url = endpoint.commandMetadata.webCommandMetadata.url;
+                history.pushState(null, '', url);
+                if (url !== '/' && !document.querySelector('#movie_player')) {
+                    const p = document.createElement('div'), v = window.film = document.createElement('video');
+                    p.id = 'movie_player';
+                    p.pauseVideo = () => { runs = false; };
+                    Object.defineProperties(v, { paused: { get: () => !runs }, readyState: { get: () => 4 }, currentTime: { get: () => at } });
+                    p.append(v);
+                    document.querySelector('ytd-app').append(p);
+                }
+                dispatchEvent(new Event('yt-navigate-finish'));
+            };
+            0
+            """);
+        await page.Wait("inside('.stage.film').length");
+        await page.Press("Enter", 13);
+        await page.Wait("window.film?.muted");
+        await page.Evaluate("window.since = performance.now()");
+        await page.Wait("performance.now() - since > 1600"); // Before that, Back waits for the film.
+        Assert.Equal("true", await page.Evaluate("film.muted"));
+        await page.Evaluate(breaks);
+        await page.Wait("!film.muted");
+        Assert.Empty(page.Errors);
+    }
 }

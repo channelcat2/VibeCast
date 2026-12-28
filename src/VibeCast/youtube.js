@@ -780,10 +780,19 @@
   // What is being opened, and how that goes. The page underneath stays out of sight also when a film does not start.
   let goal = null, covering = false, failed = false, returning = false, waiting;
   const opening = 'vibecast-opening';
+  // The film that is silent while its preview is still heard. YouTube keeps the same video element for the next film, so whatever ends the waiting has to
+  // give it its sound back. Otherwise that film stays silent, and each one after it takes the silence for what was wanted.
+  let silent = null;
+  function silence(film) {
+    if (silent?.film !== film) { unsilence(); silent = { film, was: film.muted }; }
+    if (!film.muted) film.muted = true; // The player turns its sound on by itself when it starts.
+  }
+  function unsilence() { if (silent) silent.film.muted = silent.was; silent = null; }
+  function stopWaiting() { clearInterval(waiting); unsilence(); }
   function sayLate(what = '', does = '') { if (what) [lateWhat.textContent, lateDo.textContent] = [what, does]; late.classList.toggle('in', !!what); }
   /** Opens the film anew, with a fresh page. */
   async function again() {
-    clearInterval(waiting);
+    stopWaiting();
     failed = false;
     sayLate('Loading…');
     const { url, image, tries } = goal;
@@ -793,7 +802,7 @@
     location.assign(url);
   }
   function fail(what, does = 'Press OK to try again or Back to return.') {
-    clearInterval(waiting);
+    stopWaiting();
     failed = true;
     sayLate(what, does);
     rising?.();
@@ -839,7 +848,7 @@
   }
   /** Waits until the film runs and fills the window. Its picture then dissolves. */
   function untilItFills() {
-    clearInterval(waiting);
+    stopWaiting();
     began = performance.now();
     let was, fills = 0;
     waiting = setInterval(() => {
@@ -866,11 +875,11 @@
     if (tiny && tiny.is !== 'out') { if (!id || !document.querySelector('ytd-app')?.fire) return false; go(id, from, null, true); return true; }
     if (!id || hurry || returning || failed || !document.querySelector('ytd-app')?.fire || (busy && !goal)) return false;
     rising?.();
-    clearInterval(waiting);
+    document.querySelector('#movie_player')?.pauseVideo?.();
+    stopWaiting();
     clearTimeout(timer);
     sayLate();
     stopPreview();
-    document.querySelector('#movie_player')?.pauseVideo?.();
     all.classList.remove('away');
     if (screen && open && !covering) saveList();
     opened = null;
@@ -895,7 +904,7 @@
     await Promise.race([poster.decode().catch(() => {}), new Promise(r => setTimeout(r, 400))]); // Without a black moment in between.
     if (!can()) return false;
     rising?.();
-    clearInterval(waiting);
+    stopWaiting();
     clearTimeout(timer);
     sayLate();
     all.classList.remove('away');
@@ -907,7 +916,8 @@
   }
   /** Leaves a film that does not start for this screen, which shows itself again when its page is there. */
   function goHome() {
-    clearInterval(waiting);
+    document.querySelector('#movie_player')?.pauseVideo?.(); // It may have begun by now, and is not to be heard while its page goes.
+    stopWaiting();
     failed = false;
     sayLate();
     if (!isFilm(location.pathname)) { settle(); return; }
@@ -915,7 +925,7 @@
     toList();
   }
   function settle() {
-    clearInterval(waiting);
+    stopWaiting();
     open = busy = covering = failed = returning = false;
     all.classList.remove('away', 'cover');
     sayLate();
@@ -1019,18 +1029,17 @@
     }, later)));
     // The preview goes on while the player loads. The film starts behind it, muted, and is brought onto the very same picture: with a jump when it is far off, and
     // then by running a little faster or slower. When both are in step and everything around the film has come to rest, one melts into the other.
-    let was, lead = .2, tries = 0, loud, film, pace = vibecastPace(), steady = 0, settled = 0, laid = '', grown = 0, since = 0, first = 0, tick = began, calm = began, jumped = 0;
+    let was, lead = .2, tries = 0, film, pace = vibecastPace(), steady = 0, settled = 0, laid = '', grown = 0, since = 0, first = 0, tick = began, calm = began, jumped = 0;
     const run = speed => { if (Math.abs(film.playbackRate - speed) > .01) { film.playbackRate = speed; pace.goes(speed, performance.now()); } };
     const reveal = same => {
-      clearInterval(waiting);
+      stopWaiting();
       if (film) { const behind = middle(ahead) - pace.ahead(performance.now()); run(rate); performance.mark('vc-swap'); swap = { same: !!same, after: Math.round(performance.now() - began), ran: Math.round(performance.now() - first), behind: Math.round(behind * 1000), jumps: tries, high: film.videoHeight, previewHigh, full: !!document.fullscreenElement }; }
       const ad = !!film?.closest('.ad-showing');
-      loud?.();
       hide(busy, same);
       if (film && !v.live) tellTakeover(film, v.id, ad);
     };
     let rate = 1;
-    clearInterval(waiting);
+    stopWaiting();
     waiting = setInterval(() => {
       const now = performance.now(), past = now - began, video = document.querySelector('#movie_player video');
       if (now - tick > 45) calm = now; // The page was busy just now.
@@ -1045,15 +1054,12 @@
       const there = location.pathname === '/watch' && new URLSearchParams(location.search).get('v') === v.id && film && !film.paused && film.readyState > 2;
       const runs = there && was !== undefined && film.currentTime > was && film.currentTime < was + 1;
       was = there ? film.currentTime : undefined;
-      if (there && playing) {
-        if (!loud) { const { muted } = film; loud = () => { film.muted = muted; }; }
-        if (!film.muted) film.muted = true; // The player turns its sound on by itself when it starts.
-      }
+      if (there && playing) silence(film);
       const p = film?.closest('#movie_player');
       if (runs && busy && past > 380) window.__vibecast?.lay(); // The browser's full screen takes longer to come.
       const fills = p?.matches('.ytp-fullscreen, :popover-open');
       if (!busy) { reveal(); return; }
-      if (!runs) { if (tooLate(past)) loud?.(); return; }
+      if (!runs) { if (tooLate(past)) unsilence(); return; }
       first ||= now;
       if (past < 440 || (!fills && past < 4000)) return;
       // The player is put into its place over the page or in the browser's full screen, which must not be seen.
@@ -1191,7 +1197,7 @@
     rising?.();
     const melts = parts === true && host.matches(':popover-open') && stage.classList.contains('film') && playing;
     const up = parts === true && host.matches(':popover-open') && !stage.classList.contains('film') && poster.naturalWidth > 0;
-    clearInterval(waiting);
+    stopWaiting();
     open = busy = covering = failed = returning = false;
     sayLate();
     last = undefined;
