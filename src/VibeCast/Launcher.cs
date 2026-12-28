@@ -1427,6 +1427,7 @@ public sealed partial class Launcher : Grid
         public RingLight Light { get; }
         public Look Look { get; }
         public PluginApp? Plugin { get; }
+        public bool ForGames => HomeOrder.IsGames(Id, Plugin?.Games is not null);
         /// <summary>The light around it, which lies under all cards.</summary>
         public Rectangle Halo { get; }
         /// <summary>The size of the square that the mark is drawn on.</summary>

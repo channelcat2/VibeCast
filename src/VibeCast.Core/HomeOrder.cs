@@ -6,14 +6,14 @@ namespace VibeCast.Core;
 /// </summary>
 public static class HomeOrder
 {
-    /// <summary>The apps that are for games, by their ids. A new plugin for games needs a line here.</summary>
+    /// <summary>The apps that are for games, by their ids. The app of any other plugin is one for games when it tells which games it has.</summary>
     private static readonly HashSet<string> Games = ["retro/retro", "steam/steam", "xbox/xbox"];
-    public static bool IsGames(string id) => Games.Contains(id);
+    public static bool IsGames(string id, bool tells = false) => tells && id.Contains('/') || Games.Contains(id);
 
     /// <summary>The apps and, when games have a row of their own, those for games. That row is empty when there would be nothing above it.</summary>
-    public static (List<T> Apps, List<T> Games) Lines<T>(IReadOnlyList<T> items, Func<T, string> id, bool apart)
+    public static (List<T> Apps, List<T> Games) Lines<T>(IReadOnlyList<T> items, Func<T, bool> forGames, bool apart)
     {
-        var games = items.Any(i => IsGames(id(i))) ? items.Where(i => apart && IsGames(id(i))).ToList() : [];
+        var games = items.Any(forGames) ? items.Where(i => apart && forGames(i)).ToList() : [];
         return games.Count == items.Count ? ([.. items], []) : ([.. items.Except(games)], games);
     }
 

@@ -50,7 +50,7 @@ public sealed partial class Launcher
 
     private Settings Kept => _shell.Settings;
     private List<Card> Ordered => InLines(HomeOrder.Sort(_all, c => c.Id, Kept.AppOrder, true)) is var (apps, games) ? [.. apps, .. games] : [];
-    private (List<Card> Apps, List<Card> Games) InLines(List<Card> cards) => HomeOrder.Lines(cards, c => c.Id, Kept.GamesRow);
+    private (List<Card> Apps, List<Card> Games) InLines(List<Card> cards) => HomeOrder.Lines(cards, c => c.ForGames, Kept.GamesRow);
     /// <summary>The rows there are now, and hidden ones that may come back.</summary>
     private List<string> AllRows => HomeOrder.Sort([.. _rowIds.Union(Kept.HiddenRows)], r => r, Kept.RowOrder, false);
 
@@ -157,7 +157,7 @@ public sealed partial class Launcher
                         Shift = by => MoveApp(c, Listed(c), by),
                     };
             }
-            if (_all.Any(c => HomeOrder.IsGames(c.Id)))
+            if (_all.Any(c => c.ForGames))
             {
                 yield return MenuItem.Heading("Layout");
                 yield return new("Games in their own row", () => SplitGames(!Kept.GamesRow), Then.Stay)

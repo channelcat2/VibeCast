@@ -43,11 +43,12 @@ public class HomeOrderTests
     [Theory]
     [InlineData("plex steam/steam netflix retro/retro", true, "plex netflix", "steam/steam retro/retro")]
     [InlineData("plex steam/steam netflix", false, "plex steam/steam netflix", "")]
+    [InlineData("plex other/my-games retro/retro", true, "plex", "other/my-games retro/retro")] // It tells which games it has.
     [InlineData("plex netflix reelhound/reelhound", true, "plex netflix reelhound/reelhound", "")]
     [InlineData("xbox/xbox retro/retro", true, "xbox/xbox retro/retro", "")] // Everything else is hidden.
     public void Games_have_a_line_of_their_own_when_there_are_any(string all, bool apart, string apps, string games)
     {
-        var lines = HomeOrder.Lines(Split(all), i => i, apart);
+        var lines = HomeOrder.Lines(Split(all), i => HomeOrder.IsGames(i, i.EndsWith("-games")), apart);
         Assert.Equal((apps, games), (Line(lines.Apps), Line(lines.Games)));
     }
 
