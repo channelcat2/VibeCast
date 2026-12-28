@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.318
 - The small VibeCast.exe in the install folder is a simpler program, after Malwarebytes flagged the old one on a PC
 
 ## 0.1.317
