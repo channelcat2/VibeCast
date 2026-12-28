@@ -39,7 +39,7 @@ internal sealed class PluginsScreen : Screen
         var here = _all.Installed;
         var more = _all.Registry?.Plugins.Where(p => here.All(m => m.Id != p.Id) && p.Newest(PluginApi.Oldest, PluginApi.Version) is not null).ToList() ?? [];
         // Built again only when the list is another one. Otherwise only the values are drawn, several times a second while something is fetched.
-        var key = string.Join(",", here.Select(m => m.Id)) + "|" + string.Join(",", more.Select(p => p.Id)) + "|" + _all.ListProblem + (_all.Registry is null) + (_all.Waiting.Count > 0) + (_all.Outdated.Count > 0);
+        var key = string.Join(",", here.Select(m => m.Id)) + "|" + string.Join(",", more.Select(p => p.Id + p.Server)) + "|" + _all.ListProblem + (_all.Registry is null) + (_all.Waiting.Count > 0) + (_all.Outdated.Count > 0);
         if (key == _shown) { _list.Paint(); if (_list.Selected is { } now) Explain(now); return; }
         _shown = key;
         var was = _list.Selected is { } s ? _ids.GetValueOrDefault(s) : null;
@@ -131,7 +131,7 @@ internal sealed class PluginsScreen : Screen
                 if (n.Versions.Sum(v => v.Items.Count) is > 2 and var count) lines.Add(($"And {count - 2} more changes", Theming.Dim));
             }
         else if (item.Label == "Check for updates") lines.Add(($"{_all.ListProblem ?? (_all.Looked is { } at ? $"Last checked at {at:t}." : "")} Updates are {(_shell.Settings.AutoUpdate ? "checked every 15 minutes and downloaded automatically when nothing is playing" : "not downloaded automatically, because automatic updates are off")}.", Theming.Dim));
-        else if (id is null) lines.Add((item.Help ?? "Plugins add things to VibeCast. They come from VibeCast's repository on GitHub, and each download is verified before it's used.", Theming.Dim));
+        else if (id is null) lines.Add((item.Help ?? "Plugins add things to VibeCast. They come from VibeCast's repository on GitHub or from your VibeCast server, and each download is verified before it's used.", Theming.Dim));
         else
         {
             lines.Add((p?.Description is { Length: > 0 } d ? d : m?.Description ?? "", Theming.Dim));
@@ -154,6 +154,7 @@ internal sealed class PluginsScreen : Screen
                 : $"Version {later} requires a newer version of VibeCast. Update VibeCast to get it.", Theming.Dim));
             lines.Add((string.Join("   ·   ", new[] { m is not null ? $"Installed version: {still ?? m.Version}" : release is not null ? $"Version {release.Version}" : "", p?.Author is { Length: > 0 } a ? $"By {a}" : "",
                 m is null && release is not null ? $"{Math.Max(1, release.Size >> 20)} MB" : "" }.Where(s => s.Length > 0)), Theming.Dim));
+            if (_all.ServerOf(id!) is { } server) lines.Add((m is null ? $"Only for people on {server}. It isn't in VibeCast's public list. Like every plugin it has full access to this PC, so add it only if you trust whoever runs the server." : $"Comes from {server}, with its updates.", Theming.Dim));
             if (m is null) lines.Add(("Press OK to add it.", Ui.Text));
             else if (newer is null) lines.Add((_all.IsOn(m.Id) ? "Press OK for its settings." : "It's off. Press OK to turn it on or see its settings.", Ui.Text));
         }

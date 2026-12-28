@@ -57,6 +57,8 @@ public sealed record PluginEntry(string Id, string Name, string Description, str
     public string Author { get; set; } = "";
     public string? Icon { get; set; }
     public List<PluginRelease> Versions { get; set; } = [];
+    /// <summary>The VibeCast server that offers it, by its id. Null for the list in VibeCast's repository. Never read from a list, so none can claim it.</summary>
+    [JsonIgnore] public string? Server { get; init; }
 
     /// <summary>The newest version that this VibeCast can run.</summary>
     public PluginRelease? Newest(int oldestApi, int api) =>
@@ -83,10 +85,35 @@ public sealed record PluginRegistry(List<PluginEntry> Plugins)
             .DistinctBy(p => p.Id).Select(p => p with { Versions = (p.Versions ?? []).Where(v => Fits(p, v, anywhere)).Select(v => SmallFits(p, v.Small, anywhere) ? v : v with { Small = null }).ToList() }).Where(p => p.Versions.Count > 0).ToList());
     }
 
-    private static bool Fits(PluginEntry p, PluginRelease v, bool anywhere) =>
+    /// <summary>
+    /// The list of a VibeCast server, for the people on it alone. Its files are named by where they lie in the server's folder of plugins, below one with
+    /// the id of the plugin, and are only ever fetched from that server.
+    /// </summary>
+    /// <param name="server">The id of the server that sent it.</param>
+    public static PluginRegistry ReadServer(string json, string server)
+    {
+        var all = JsonSerializer.Deserialize(json, PluginJson.Default.PluginRegistry)?.Plugins ?? [];
+        return new(all.Where(p => p is not null && Core.Plugins.IsId(p.Id) && p.Name?.Length > 0).DistinctBy(p => p.Id)
+            .Select(p => p with { Server = server, Repo = "", Description = p.Description ?? "", Versions = (p.Versions ?? []).Where(v => Fits(v) && ServerFiles.Below(p.Id, v.Url)).Select(v => v with { Small = null, Requires = v.Requires ?? [], Changes = v.Changes ?? [] }).ToList() })
+            .Where(p => p.Versions.Count > 0).ToList());
+    }
+
+    /// <summary>
+    /// This list and the one of a server in one. A plugin that is here only ever gets versions from where it came from: no server can put its own
+    /// code in the place of a plugin from the public list, or of another server's. For the others the public list goes first.
+    /// </summary>
+    /// <param name="installed">Where each plugin that is here came from: a server's id, or null for the public list.</param>
+    public PluginRegistry With(PluginRegistry served, IReadOnlyDictionary<string, string?> installed) => new(
+    [
+        .. Plugins.Where(p => !installed.TryGetValue(p.Id, out var from) || from is null),
+        .. served.Plugins.Where(p => installed.TryGetValue(p.Id, out var from) ? from is not null && from == p.Server : Plugins.All(o => o.Id != p.Id)),
+    ]);
+
+    private static bool Fits(PluginEntry p, PluginRelease v, bool anywhere) => Fits(v) && From(p, v.Url, anywhere);
+
+    private static bool Fits(PluginRelease v) =>
         v is not null && Core.Plugins.Parse(v.Version) is not null && Regex.IsMatch(v.Sha256 ?? "", "^[0-9a-fA-F]{64}$") && v.Size is > 0 and <= PluginStore.Largest
-        && (v.Requires ?? []).All(r => Core.Plugins.IsId(r.Key) && Core.Plugins.Parse(r.Value) is not null)
-        && From(p, v.Url, anywhere);
+        && (v.Requires ?? []).All(r => Core.Plugins.IsId(r.Key) && Core.Plugins.Parse(r.Value) is not null);
 
     private static bool From(PluginEntry p, string? url, bool anywhere) => anywhere ? url?.Length > 0 : url?.StartsWith(p.Repo + "/releases/download/", StringComparison.Ordinal) == true && !url.Contains("..");
 
@@ -105,6 +132,8 @@ public sealed record PluginState
     public bool Enabled { get; set; }
     /// <summary>It came along because another plugin needs it.</summary>
     public bool Dependency { get; set; }
+    /// <summary>The id of the VibeCast server it came from. Null for the public list.</summary>
+    public string? Server { get; set; }
 }
 
 public sealed class PluginStates
@@ -278,27 +307,27 @@ public sealed class PluginStore
     public PluginManifest Install(Stream package, PluginEntry plugin, PluginRelease release, bool dependency)
     {
         var m = Place(package, plugin, release);
-        Enter(plugin.Id, release.Version, dependency);
+        Enter(plugin.Id, release.Version, dependency, plugin.Server);
         return m;
     }
 
     /// <summary>Puts a version to use that was placed here.</summary>
-    public void Enter(string id, string version, bool dependency)
+    public void Enter(string id, string version, bool dependency, string? server = null)
     {
-        Use(id, version, dependency);
+        Use(id, version, dependency, server);
         Save();
     }
 
-    private void Use(string id, string version, bool dependency)
+    private void Use(string id, string version, bool dependency, string? server)
     {
         var had = States.Plugins.GetValueOrDefault(id);
-        States.Plugins[id] = new() { Version = version, Enabled = had?.Enabled ?? true, Dependency = had?.Dependency ?? dependency };
+        States.Plugins[id] = new() { Version = version, Enabled = had?.Enabled ?? true, Dependency = had?.Dependency ?? dependency, Server = server };
     }
 
     /// <summary>Notes versions that were placed here for a newer VibeCast. Until that runs, everything stays as it is.</summary>
-    public void Await(IEnumerable<(string Id, string Version, bool Dependency)> placed)
+    public void Await(IEnumerable<(string Id, string Version, bool Dependency, string? Server)> placed)
     {
-        foreach (var (id, version, dependency) in placed) States.Coming[id] = new() { Version = version, Dependency = dependency };
+        foreach (var (id, version, dependency, server) in placed) States.Coming[id] = new() { Version = version, Dependency = dependency, Server = server };
         Save();
     }
 
@@ -311,7 +340,7 @@ public sealed class PluginStore
         if (whole && all.Any(c => c.Manifest!.Api > api)) return; // Not this VibeCast yet.
         if (whole)
             foreach (var (id, coming, _) in all)
-                if (!States.Plugins.TryGetValue(id, out var now) || Plugins.Parse(now.Version) < Plugins.Parse(coming.Version)) Use(id, coming.Version, coming.Dependency);
+                if (!States.Plugins.TryGetValue(id, out var now) || Plugins.Parse(now.Version) < Plugins.Parse(coming.Version)) Use(id, coming.Version, coming.Dependency, coming.Server);
         States.Coming.Clear();
         Save();
     }

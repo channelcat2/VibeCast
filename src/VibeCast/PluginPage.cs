@@ -76,6 +76,7 @@ internal sealed class PluginPage : Screen
         var lines = new List<string> { entry?.Description is { Length: > 0 } d ? d : m.Description };
         if (m.Requires.Count > 0) lines.Add($"Requires {string.Join(" and ", m.Requires.Keys.Select(_all.NameOf))}.");
         if (_all.TooNew(m) is { } later) lines.Add(_all.Coming(_id) == later ? $"Version {later} is ready and will be installed with the next VibeCast update." : $"Version {later} requires a newer version of VibeCast. Update VibeCast to get it.");
+        if (_all.ServerOf(_id) is { } server) lines.Add($"Comes from {server}, with its updates. It isn't in VibeCast's public list.");
         if (entry?.Author is { Length: > 0 } author) lines.Add($"By {author}");
         return string.Join("\n\n", lines.Where(l => l.Length > 0));
     }

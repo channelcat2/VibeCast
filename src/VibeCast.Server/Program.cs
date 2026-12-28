@@ -259,6 +259,11 @@ app.MapPut("/v1/admin", (HttpContext c, ServerOptions options) =>
     store.Set(options with { Title = title });
     return Done(c);
 });
+// What the owner put into the folder for plugins, see ServerFiles. It can only be read from here.
+var offered = Path.Combine(data, ServerFiles.Folder);
+app.MapGet("/" + ServerFiles.List, async () => Path.Combine(offered, ServerFiles.Registry) is var list && File.Exists(list) ? Results.Text(await File.ReadAllTextAsync(list), "application/json") : Results.Text("""{"plugins":[]}""", "application/json"));
+app.MapGet("/" + ServerFiles.List + "/file", (string path) => ServerFiles.IsPath(path) && Path.Combine(offered, path) is var file && File.Exists(file)
+    ? Results.File(file, "application/octet-stream", enableRangeProcessing: true) : No(404, "This file is no longer on the server."));
 app.MapGet("/v1/games", (string? have) => have == games.Index.Rev ? Results.Json(new SharedIndex(games.Index.Rev, [])) : Results.Json(games.Index));
 app.MapGet("/v1/games/file", (string path) => games.Find(path) is { } file ? Results.File(file, "application/octet-stream", enableRangeProcessing: true) : No(404, "This game is no longer on the server."));
 // Games belong to everybody, so only admins change what is there.

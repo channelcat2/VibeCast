@@ -128,7 +128,7 @@ public sealed class PluginTests : IDisposable
         store.Place(file, Entry("thing"), release);
         (file, release) = Package("other", "1.0.0");
         store.Place(file, Entry("other"), release);
-        store.Await([("other", "1.0.0", true), ("thing", "2.0.0", false)]);
+        store.Await([("other", "1.0.0", true, null), ("thing", "2.0.0", false, null)]);
 
         store = new PluginStore(_folder);
         store.TakeOver(1, 6); // Still the old VibeCast: nothing of it is used, and nothing is lost.
@@ -154,7 +154,7 @@ public sealed class PluginTests : IDisposable
         store.Install(file, Entry("thing"), release, false);
         (file, release) = Package("thing", "1.1.0");
         store.Place(file, Entry("thing"), release);
-        store.Await([("thing", "1.1.0", false), ("gone", "1.0.0", true)]);
+        store.Await([("thing", "1.1.0", false, null), ("gone", "1.0.0", true, null)]);
         store.TakeOver(1, 1);
         Assert.Equal("1.0.0", store.Manifest("thing")?.Version);
         Assert.Empty(store.States.Coming);

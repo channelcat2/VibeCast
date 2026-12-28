@@ -34,7 +34,16 @@ public sealed class PluginManager
     private static readonly string LogFile = Path.Combine(Settings.Folder, "plugins.log");
 
     public PluginStore Store { get; } = new(Path.Combine(Settings.Folder, "plugins"));
-    public PluginRegistry? Registry { get; private set; }
+    /// <summary>What can be had: the list in VibeCast's repository, and what the server of this VibeCast offers its people.</summary>
+    public PluginRegistry? Registry => _public?.With(Served, Store.States.Plugins.ToDictionary(p => p.Key, p => p.Value.Server));
+    private PluginRegistry? _public;
+    private PluginRegistry _served = new([]);
+    private string? _asked; // The server whose list was asked for since it was last reached.
+    /// <summary>Nothing of a server that this VibeCast has left.</summary>
+    private PluginRegistry Served => _served.Plugins.Count > 0 && _served.Plugins[0].Server == _window.Link.Id ? _served : new([]);
+    /// <summary>What the server is called that a plugin comes from, or null for the public list.</summary>
+    public string? ServerOf(string id) => (Store.States.Plugins.TryGetValue(id, out var state) ? state.Server : Served.Plugins.FirstOrDefault(p => p.Id == id && _public?.Plugins.Any(o => o.Id == id) != true)?.Server) is not { } from ? null
+        : from == _window.Link.Id && _window.Link.Title is { Length: > 0 } title ? title : "another VibeCast server";
     /// <summary>Why the list of plugins is not there, or null.</summary>
     public string? ListProblem { get; private set; }
     /// <summary>The plugin that is being fetched, and how far that is.</summary>
@@ -49,6 +58,7 @@ public sealed class PluginManager
     public PluginManager(MainWindow window)
     {
         _window = window;
+        _window.Link.Changed += OnLink;
         _timer.Tick += async (_, _) =>
         {
             if (_window.Undisturbed) { _timer.Interval = TimeSpan.FromMinutes(1); return; }
@@ -202,6 +212,7 @@ public sealed class PluginManager
     public void Stop()
     {
         _timer.Stop();
+        _window.Link.Changed -= OnLink;
         foreach (var r in _running.AsEnumerable().Reverse().ToList()) StopOne(r);
     }
 
@@ -287,7 +298,40 @@ public sealed class PluginManager
 
     // ---- The list, and fetching ----
 
+    /// <summary>A server was joined, came back or was left.</summary>
+    private void OnLink()
+    {
+        var now = _window.Link.Online ? _window.Link.Id : null;
+        if (now == _asked) return;
+        _asked = now;
+        if (now is not null) _ = Ask();
+        else if (!_window.Link.Joined) Changed?.Invoke();
+        async Task Ask() { await RefreshServed(); Changed?.Invoke(); }
+    }
+
+    /// <summary>Asks the server what it offers. When it is away, what it said last still stands.</summary>
+    private async Task RefreshServed()
+    {
+        if (_window.Link is not { Online: true, Id: { } server }) return;
+        try
+        {
+            using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+            await using var from = await ((IServer)_window.Link).Read(ServerFiles.List, ct: stop.Token);
+            using var text = new StreamReader(from);
+            var list = PluginRegistry.ReadServer(await text.ReadToEndAsync(stop.Token), server);
+            if (_window.Link.Id == server) _served = list;
+        }
+        catch (ServerRefused e) when (e.Status == System.Net.HttpStatusCode.NotFound) { _served = new([]); } // An older server.
+        catch (Exception e) when (ServerLink.IsNetwork(e)) { Log("VibeCast", $"the server's list of plugins can't be read: {e.Message}"); }
+    }
+
     public async Task Refresh()
+    {
+        await Task.WhenAll(RefreshPublic(), RefreshServed());
+        Changed?.Invoke();
+    }
+
+    private async Task RefreshPublic()
     {
         try
         {
@@ -298,7 +342,7 @@ public sealed class PluginManager
                 using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(20));
                 json = await _http.GetStringAsync(OtherList is { Length: > 0 } web ? web : List, stop.Token);
             }
-            Registry = PluginRegistry.Read(json, OtherList is { Length: > 0 });
+            _public = PluginRegistry.Read(json, OtherList is { Length: > 0 });
             ListProblem = null;
             Looked = DateTime.Now;
         }
@@ -306,7 +350,6 @@ public sealed class PluginManager
         {
             ListProblem = e is System.Text.Json.JsonException ? "The list of plugins can't be read." : "Can't reach GitHub to load the list of plugins.";
         }
-        Changed?.Invoke();
     }
 
     /// <summary>Fetches a plugin, with those it needs, and starts it. For one that is here, that is an update. Says what went wrong, or null.</summary>
@@ -328,18 +371,18 @@ public sealed class PluginManager
             {
                 if (_dev.ContainsKey(plugin.Id)) continue;
                 await Bring(plugin, release, share => Tell((done + share * release.Size) / all));
-                if (!later) Store.Enter(plugin.Id, release.Version, plugin.Id != id);
+                if (!later) Store.Enter(plugin.Id, release.Version, plugin.Id != id, plugin.Server);
                 Log(plugin.Id, $"{release.Version} {(later ? "is here for the next VibeCast" : "added")}");
                 done += release.Size;
             }
-            if (later) { Store.Await(fetch.Where(f => !_dev.ContainsKey(f.Plugin.Id)).Select(f => (f.Plugin.Id, f.Release.Version, f.Plugin.Id != id))); return null; }
+            if (later) { Store.Await(fetch.Where(f => !_dev.ContainsKey(f.Plugin.Id)).Select(f => (f.Plugin.Id, f.Release.Version, f.Plugin.Id != id, f.Plugin.Server))); return null; }
             Turn(id, here.ContainsKey(id) ? IsOn(id) : true);
             return null;
         }
-        catch (Exception e) when (Errors.IsNetwork(e) || e is InvalidDataException or UnauthorizedAccessException)
+        catch (Exception e) when (Errors.IsNetwork(e) || e is InvalidDataException or UnauthorizedAccessException or ServerRefused)
         {
             Log(id, $"not added: {e.Message}");
-            return e is InvalidDataException ? e.Message : e is IOException or UnauthorizedAccessException ? "Couldn't save the plugin. Check that there is enough free disk space." : "The download failed. Check the internet connection.";
+            return e is InvalidDataException or ServerRefused ? e.Message : e is IOException or UnauthorizedAccessException ? "Couldn't save the plugin. Check that there is enough free disk space." : "The download failed. Check the internet connection.";
         }
         finally
         {
@@ -372,7 +415,7 @@ public sealed class PluginManager
         }
         try
         {
-            using var whole = await Fetch(release.Url, release.Size, n => progress((double)n / release.Size));
+            using var whole = await Fetch(release.Url, release.Size, n => progress((double)n / release.Size), plugin.Server);
             await Task.Run(() => Store.Place(whole, plugin, release));
         }
         catch (Exception e) when (release.Small is not null && Errors.IsNetwork(e))
@@ -403,11 +446,19 @@ public sealed class PluginManager
     }
 
     /// <summary>A file of a release, in a temporary file that goes when it is closed. Never more of it than the list says there is.</summary>
-    private async Task<FileStream> Fetch(string url, long size, Action<long> progress)
+    /// <param name="server">The server whose file it is. Null for one on the internet.</param>
+    private async Task<FileStream> Fetch(string url, long size, Action<long> progress, string? server = null)
     {
         var file = new FileStream(Path.Combine(Path.GetTempPath(), $"vibecast-{Guid.NewGuid():N}.zip"), FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 1 << 16, FileOptions.DeleteOnClose | FileOptions.Asynchronous);
         try
         {
+            if (server is not null)
+            {
+                if (_window.Link.Id != server) throw new HttpRequestException("This VibeCast has left the server of the plugin");
+                await using var sent = await ((IServer)_window.Link).Read(ServerFiles.File(url));
+                await Copy(sent);
+                return file;
+            }
             if (OtherList is { Length: > 0 } && !url.StartsWith("http", StringComparison.OrdinalIgnoreCase))
             {
                 await using var local = File.OpenRead(url);
@@ -417,18 +468,24 @@ public sealed class PluginManager
             using var answer = await _http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead);
             answer.EnsureSuccessStatusCode();
             await using var from = await answer.Content.ReadAsStreamAsync();
+            await Copy(from);
+            return file;
+        }
+        catch { await file.DisposeAsync(); throw; }
+
+        async Task Copy(Stream from)
+        {
             var buffer = new byte[1 << 16];
             while (true)
             {
                 using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(30));
                 var n = await from.ReadAsync(buffer, stop.Token);
-                if (n == 0) return file;
+                if (n == 0) return;
                 if (file.Position + n > size) throw new InvalidDataException("The download has the wrong size, so it was deleted.");
                 await file.WriteAsync(buffer.AsMemory(0, n));
                 progress(file.Position);
             }
         }
-        catch { await file.DisposeAsync(); throw; }
     }
 
     /// <summary>Fetches every newer version there is. Says what went wrong, by plugin.</summary>

@@ -121,6 +121,15 @@ What somebody watched is private. Don't send it, or what is on the screen, to a 
 
 `VIBECAST_PLUGIN_DEV` names folders with built plugins, with `;` between them. They run instead of the ones that were added. `VIBECAST_PLUGINS` names another list, an address or a file. What goes wrong is in `plugins.log`, in VibeCast's data folder. When VibeCast stops while a plugin starts, that plugin is off the next time.
 
+## Only for the people on your server
+
+A plugin does not have to be in the public list. A [VibeCast server](server.md#plugins-for-everybody-on-the-server) can offer it to its own people, and nobody else hears of it.
+
+- Put its zip, with the files at its top, into `data/plugins/<id>` of the server, and list it in `data/plugins/registry.json`. That file looks like the public one. `url` is the path below `data/plugins`, such as `my-games/my-games-1.0.0.zip`, and `repo` and `small` are not needed.
+- Since `api` 48, the plugin can keep more files in the same folder, such as games, and read them with `host.Server.Read(ServerFiles.File("my-games/some/file"))`, in parts too. Paths are plain names of letters, digits and ` ._-+()`, and none begins with a dot.
+- Write the files first and the list last, and never change a file that is listed: the list names its SHA-256.
+- An `id` that is in the public list is ignored. A plugin only gets updates from where it was added from.
+
 ## Publishing one
 
 1. Give it a higher `version` in `plugin.json`, and commit.

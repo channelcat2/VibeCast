@@ -79,6 +79,12 @@ Files that a console needs itself, such as the BIOS of a PlayStation 2, can be a
 
 PlayStation 3, Xbox 360 and Wii U games that are folders, and downloaded Xbox 360 games, are not shared. They belong into the folder with games on each PC.
 
+## Plugins for everybody on the server
+
+The owner of a server can offer plugins that are only for the people on it. They are under **Settings > Plugins > Available plugins** with all others, and the text beside the list says which server they come from. Updates come from the server too, by themselves when automatic updates are on. After you leave the server, such a plugin stays as it is.
+
+A plugin is a program with full access to your PC, so only add one if you trust whoever runs the server. New ones can only be put there by somebody with access to the server's own files, not over the network. [How to offer one](make-a-plugin.md#only-for-the-people-on-your-server).
+
 ## Your saves and shared saves
 
 Your own saves of retro games follow you to every VibeCast you use. Under **Saves**, on the page of a game or in its menu, you see them all with their pictures, and next to them the ones that people on the server share:
