@@ -1990,6 +1990,13 @@ public sealed partial class Playback
         return run == _run ? got : (false, []);
     }
 
+    /// <summary>Somebody begins to speak, and may ask for something that needs all that is said. So that is read while they do.</summary>
+    internal async void ReadAhead()
+    {
+        try { if (Active) await Script(CancellationToken.None); }
+        catch (Exception e) when (Errors.IsNetwork(e) || e is OperationCanceledException) { }
+    }
+
     private async Task<(bool Whole, List<SubtitleLine> Lines)> LinesOf(PlexStream stream, CancellationToken ct)
     {
         if (_read.TryGetValue(stream.Id, out var known) && (known.Whole || known.Lines.Count == 0)) return known;
@@ -2027,8 +2034,10 @@ public sealed partial class Playback
             var said = "";
             try
             {
+                if (await ReadLines.Get(file, stream.Id) is { } kept) { said = $"{kept.Count} lines were read before"; return (true, kept); }
                 if (LineReader.For(stream.LanguageTag ?? stream.LanguageCode) is not { } see) { said = $"Windows can't read {stream.Label}"; return (false, []); }
                 var got = await FilmScript.Read(server, file, stream, s => said = s, ct, see);
+                if (got.Whole) await ReadLines.Keep(file, stream.Id, got.Lines);
                 return got.Lines.Count > 0 ? (true, got.Lines) : got; // Nothing more comes, also when a few could not be read.
             }
             catch (Exception e) when (Errors.IsNetwork(e) || e is System.Runtime.InteropServices.COMException) { said = $"{e.GetType().Name}, {e.Message}"; return (false, []); }

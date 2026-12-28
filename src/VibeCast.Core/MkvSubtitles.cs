@@ -66,7 +66,7 @@ public static class MkvSubtitles
         var order = Enumerable.Range(0, 16).Select(k => (k * 7) % 16).SelectMany(k => Enumerable.Range(0, places.Count).Where(i => i % 16 == k)).ToList();
         try
         {
-            await Parallel.ForEachAsync(order, new ParallelOptions { MaxDegreeOfParallelism = track.Pictures ? 3 : 6, CancellationToken = late.Token }, async (i, stop) =>
+            await Parallel.ForEachAsync(order, new ParallelOptions { MaxDegreeOfParallelism = track.Pictures ? 8 : 6, CancellationToken = late.Token }, async (i, stop) =>
             {
                 var words = await Line(places[i].At, track, stop).ConfigureAwait(false);
                 if (words is null) { Interlocked.Increment(ref missed); return; }
