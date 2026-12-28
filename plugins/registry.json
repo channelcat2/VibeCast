@@ -2671,21 +2671,21 @@
       "id": "assistant",
       "versions": [
         {
-          "version": "0.20.0",
+          "version": "0.21.0",
           "api": 47,
-          "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.20.0/assistant-0.20.0.zip",
-          "sha256": "5d737fdc46ce902f006298d1ea43885ab88c49c10dfbc8358ae10a732668d503",
-          "size": 21798946,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.21.0/assistant-0.21.0.zip",
+          "sha256": "2dd06466c620daabfd74bddecc9a3c45c574c2e241f84fd79971161b46e7240e",
+          "size": 21799578,
           "requires": {},
           "changes": [
-            "A drinking game is up within seconds, with its rules, instead of after a minute",
-            "More rules are added once all of the subtitles were read, and then they are shown again",
-            "Drinks come up more often"
+            "Drinking games: nearly every sip now comes with a card that says why",
+            "Drinking games: what is said all the time, such as the name of the hero, is no longer a rule by itself",
+            "Choosing ChatGPT with your plan in the settings opens its sign-in right away"
           ],
           "small": {
-            "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.20.0/assistant-0.20.0-update.zip",
-            "sha256": "d1fa625ad8a1fb9ca6342aae3a6f012cd907ea19ae49771f9b0fe95f90f6fe63",
-            "size": 1339232,
+            "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.21.0/assistant-0.21.0-update.zip",
+            "sha256": "392deb7737ec0b3f0707b70eb30ea255cb10003f818758d9ab6e289477b8c113",
+            "size": 1339864,
             "parts": [
               {
                 "path": "Anthropic.dll",
@@ -2724,6 +2724,19 @@
               }
             ]
           }
+        },
+        {
+          "version": "0.20.0",
+          "api": 47,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.20.0/assistant-0.20.0.zip",
+          "sha256": "5d737fdc46ce902f006298d1ea43885ab88c49c10dfbc8358ae10a732668d503",
+          "size": 21798946,
+          "requires": {},
+          "changes": [
+            "A drinking game is up within seconds, with its rules, instead of after a minute",
+            "More rules are added once all of the subtitles were read, and then they are shown again",
+            "Drinks come up more often"
+          ]
         },
         {
           "version": "0.19.1",
