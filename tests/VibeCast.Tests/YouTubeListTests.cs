@@ -77,7 +77,7 @@ public class YouTubeListTests(HeadlessEdge edge) : AppProgressTestsShared(edge),
         await page.Evaluate("""
             for (const m of [{ event: 'onReady' }, { info: { videoData: { video_id: 'sample00001' }, playerState: 1, currentTime: 5 } }])
                 dispatchEvent(new MessageEvent('message', { origin: 'https://vibecast-preview.example', source: inside('.stage iframe')[0].contentWindow, data: { vibecastPreview: JSON.stringify(m) } }));
-            window.runs = true; window.at = 0; setInterval(() => { if (runs) at += .02; }, 20);
+            window.runs = true; // It still loads, so it says that it plays and does not move on: nothing ends the waiting by itself.
             document.querySelector('ytd-app').fire = (what, { endpoint }) => {
                 const url = endpoint.commandMetadata.webCommandMetadata.url;
                 history.pushState(null, '', url);
@@ -85,7 +85,7 @@ public class YouTubeListTests(HeadlessEdge edge) : AppProgressTestsShared(edge),
                     const p = document.createElement('div'), v = window.film = document.createElement('video');
                     p.id = 'movie_player';
                     p.pauseVideo = () => { runs = false; };
-                    Object.defineProperties(v, { paused: { get: () => !runs }, readyState: { get: () => 4 }, currentTime: { get: () => at } });
+                    Object.defineProperties(v, { paused: { get: () => !runs }, readyState: { get: () => 4 }, currentTime: { get: () => 0 } });
                     p.append(v);
                     document.querySelector('ytd-app').append(p);
                 }
