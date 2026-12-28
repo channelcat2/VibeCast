@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.315
 - Assistant: the subtitles of Blu-ray films are read several times faster, already while you speak, and only once for each film
 - Popups: what is still being prepared is shown under the counts, not only in the menu
 
