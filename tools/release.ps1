@@ -125,8 +125,20 @@ $notes = [regex]::Matches($changes, '(?ms)^## \d.*?(?=^## |\z)') | Select-Object
 Invoke-Step 'Build the installer' {
     # The id names the install folder. It must differ from the settings folder, VibeCast, which removal would delete.
     dotnet vpk pack --packId VibeCastApp --packTitle VibeCast --packVersion $Version --packDir "$out\app" --mainExe VibeCast.exe `
-        --icon src/VibeCast/VibeCast.ico --framework webview2 --noPortable --releaseNotes "$out\notes.md" -o "$out\packages"
+        --icon src/VibeCast/VibeCast.ico --framework webview2 --noPortable --releaseNotes "$out\notes.md" -o "$out\packages" `
+        --signTemplate "powershell -NoProfile -ExecutionPolicy Bypass -File `"$PSScriptRoot\starter.ps1`" {{file}}" --signExclude '^(?!.*_ExecutionStub\.exe$)'
 }
+# The starter beside the app is our own, and the same in every version.
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$zip = [IO.Compression.ZipFile]::OpenRead("$out\packages\VibeCastApp-$Version-full.nupkg")
+try {
+    $starters = @($zip.Entries | Where-Object Name -like '*_ExecutionStub.exe')
+    if ($starters.Count -ne 1) { throw "The package has $($starters.Count) starters instead of one." }
+    $stream = $starters[0].Open()
+    try { $packed = (Get-FileHash -InputStream $stream -Algorithm SHA256).Hash } finally { $stream.Dispose() }
+}
+finally { $zip.Dispose() }
+if ($packed -ne (Get-FileHash src/VibeCast.Starter/VibeCast.exe -Algorithm SHA256).Hash) { throw 'The package does not have our own starter.' }
 
 # What the updater looks for: the list of the files of this version alone. Those in the folder name the version before too.
 $feed = [IO.File]::ReadAllText("$out\packages\releases.win.json") | ConvertFrom-Json
