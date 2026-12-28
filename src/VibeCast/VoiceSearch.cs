@@ -78,6 +78,7 @@ public sealed class VoiceSearch
             return;
         }
         Helper?.Hush?.Invoke();
+        if (Helper is not null && !Messages) _window.Playback.ReadAhead();
         var box = Messages ? null : _window.TypingBox;
         if (box is { Field: SpokenField.Secret }) { _remotes.StopListening(false); Refuse(); return; } // Nobody should say a password aloud.
         _sound.Clear();

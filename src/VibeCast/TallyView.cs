@@ -20,7 +20,9 @@ internal sealed class TallyView
 
     public bool IsOpen { get; private set; }
     internal Window Window => _overlay;
-    internal string Said => string.Join(", ", _pills.Select(p => $"{p.Key}={p.Value.Total}"));
+    internal string Said => string.Join(", ", _pills.Select(p => $"{p.Key}={p.Value.Total}")) + (_state.Length > 0 ? $" [{_state}]" : "");
+    private LookBorder? _stated;
+    private string _state = "";
 
     public TallyView(MainWindow window)
     {
@@ -30,9 +32,16 @@ internal sealed class TallyView
     }
 
     /// <summary>These, with what each has come to.</summary>
-    internal void Show(IReadOnlyList<(string Name, string Emoji, int Total)> all)
+    /// <param name="state">What is being made ready, under them. Empty for nothing.</param>
+    internal void Show(IReadOnlyList<(string Name, string Emoji, int Total)> all, string state = "")
     {
-        if (all.Count == 0) { Close(); return; }
+        if (all.Count == 0 && state.Length == 0) { Close(); return; }
+        if (state != _state)
+        {
+            if (_stated is not null) _list.Children.Remove(_stated);
+            _stated = state.Length == 0 ? null : Working(state);
+            _state = state;
+        }
         foreach (var gone in _pills.Where(p => !all.Any(a => a.Name.Equals(p.Key, StringComparison.OrdinalIgnoreCase) && a.Emoji == p.Value.Emoji)).ToList())
         {
             _list.Children.Remove(gone.Value.Whole);
@@ -40,12 +49,13 @@ internal sealed class TallyView
         }
         foreach (var (name, emoji, total) in all.Take(Most))
         {
-            if (!_pills.TryGetValue(name, out var pill)) { _pills[name] = pill = Make(name, emoji, total); _list.Children.Add(pill.Whole); if (IsOpen) Ui.Animate(pill.Whole, UIElement.OpacityProperty, 1, 300, from: 0); continue; }
+            if (!_pills.TryGetValue(name, out var pill)) { _pills[name] = pill = Make(name, emoji, total); _list.Children.Insert(_pills.Count - 1, pill.Whole); if (IsOpen) Ui.Animate(pill.Whole, UIElement.OpacityProperty, 1, 300, from: 0); continue; }
             if (pill.Total == total) continue;
             var up = total > pill.Total;
             (pill.Total, pill.Number.Text) = (total, total.ToString());
             if (up && IsOpen) Bump(pill);
         }
+        if (_stated is { Parent: null }) _list.Children.Add(_stated);
         if (IsOpen) return;
         IsOpen = true;
         Reposition();
@@ -65,6 +75,14 @@ internal sealed class TallyView
         var glow = new LookBorder { Background = Theming.Accent, CornerRadius = new CornerRadius(24), Opacity = 0 };
         var whole = new LookBorder { Background = Theming.Ground, BorderBrush = Theming.Frame, BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(26), HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 0, 0, 10), Child = new Grid { Children = { glow, line } } };
         return new(whole, number, jump, glow, emoji) { Total = total };
+    }
+
+    private static LookBorder Working(string state)
+    {
+        var dot = new System.Windows.Shapes.Ellipse { Width = 12, Height = 12, Fill = Theming.Accent, VerticalAlignment = VerticalAlignment.Center };
+        dot.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(1, 0.2, TimeSpan.FromMilliseconds(700)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever, EasingFunction = new SineEase() });
+        var words = Ui.Label(state, 18, Theming.Text, maxWidth: Wide - 90).Margin(11, 0, 0, 1);
+        return new() { Background = Theming.Ground, BorderBrush = Theming.Frame, BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(22), HorizontalAlignment = HorizontalAlignment.Right, Padding = new Thickness(16, 7, 20, 8), Child = new StackPanel { Orientation = Orientation.Horizontal, Children = { dot, words } } };
     }
 
     private static void Bump(Pill pill)

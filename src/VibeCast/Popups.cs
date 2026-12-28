@@ -185,10 +185,11 @@ internal sealed partial class Popups(MainWindow window)
     private void ShowCounts(Track? track)
     {
         List<(string, string, int)> all = [.. track?.Tallies.Select(t => (t.Name, t.Emoji, track.Total(t.Name))) ?? [], .. _others.Where(o => track?.Of(o.Key) is null).Select(o => (o.Key, o.Value.Emoji, o.Value.Total))];
-        if (all.Count == 0 && !_counts) return;
+        var state = track?.State ?? "";
+        if (all.Count == 0 && state.Length == 0 && !_counts) return;
         _counts = true;
         if (track is { At: null } or { Paused: true } || !Free(true)) Tally.Close();
-        else Tally.Show(all);
+        else Tally.Show(all, state);
     }
 
     /// <summary>Tells the others in the party what a tally has come to. Null when it is gone.</summary>
