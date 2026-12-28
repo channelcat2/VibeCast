@@ -3,7 +3,7 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
-- Plugins: a VibeCast server can offer plugins that are only for the people on it, under Settings > Plugins, and keeps them up to date
+- Plugins: a VibeCast server can offer plugins of its own, only for the people on it, and keeps them up to date
 
 ## 0.1.316
 - YouTube: a video no longer stays silent when the one before it was left while it was still starting
