@@ -2671,21 +2671,21 @@
       "id": "assistant",
       "versions": [
         {
-          "version": "0.19.1",
+          "version": "0.20.0",
           "api": 47,
-          "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.19.1/assistant-0.19.1.zip",
-          "sha256": "b0208484058025a95ee88b9c6a334949d4c928a67a3cfc8d918310704aac0a60",
-          "size": 21797324,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.20.0/assistant-0.20.0.zip",
+          "sha256": "5d737fdc46ce902f006298d1ea43885ab88c49c10dfbc8358ae10a732668d503",
+          "size": 21798946,
           "requires": {},
           "changes": [
-            "Asking for a drinking game for the film you are watching starts it right there, without asking which film",
-            "Choosing the film that is on, when the assistant asks, goes on with what you wanted",
-            "A short wish such as drinking game for Shrek is no longer looked up as a title"
+            "A drinking game is up within seconds, with its rules, instead of after a minute",
+            "More rules are added once all of the subtitles were read, and then they are shown again",
+            "Drinks come up more often"
           ],
           "small": {
-            "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.19.1/assistant-0.19.1-update.zip",
-            "sha256": "9c37d0d24b84d5ce4817067dadc46ebd1e66ac6a6687a042a24a41ba17318173",
-            "size": 1337610,
+            "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.20.0/assistant-0.20.0-update.zip",
+            "sha256": "d1fa625ad8a1fb9ca6342aae3a6f012cd907ea19ae49771f9b0fe95f90f6fe63",
+            "size": 1339232,
             "parts": [
               {
                 "path": "Anthropic.dll",
@@ -2724,6 +2724,19 @@
               }
             ]
           }
+        },
+        {
+          "version": "0.19.1",
+          "api": 47,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.19.1/assistant-0.19.1.zip",
+          "sha256": "b0208484058025a95ee88b9c6a334949d4c928a67a3cfc8d918310704aac0a60",
+          "size": 21797324,
+          "requires": {},
+          "changes": [
+            "Asking for a drinking game for the film you are watching starts it right there, without asking which film",
+            "Choosing the film that is on, when the assistant asks, goes on with what you wanted",
+            "A short wish such as drinking game for Shrek is no longer looked up as a title"
+          ]
         },
         {
           "version": "0.19.0",
