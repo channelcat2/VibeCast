@@ -742,6 +742,7 @@ public sealed partial class Playback
             var track = _heard ?? choice.CurrentAudio;
             InputLog.Note($"Sound of the film: {track?.Codec ?? "no track"}, {track?.Channels} channels, {notes.Tell()}. {(flows ? "It plays" : "NO SOUND GOES OUT")}{(attempt > 0 ? ", after another start" : "")}. "
                 + $"Passthrough {(_settings.Passthrough ? "on" : "off")}, sound mode {(_settings.FilmSound.Active ? _settings.FilmSound.Name : "none")}, Windows' usual output has {await Task.Run(SurroundOutput.Tell)}, VibeCast's volume {(_window.OwnVolume.IsReceivers ? "is the receiver's" : _window.OwnVolume.Status)}");
+            if (_window.OwnVolume.IsReceivers) _window.Receivers.NoteSignal("with a film", 0);
             if (flows || attempt > 0 || run != _run || p.AudioTrack is not (> -1 and var id)) return;
             if (SendsSound && FilmSound.Use(p.NativeReference, _settings.FilmSound, _settings.AudioDevice, 0))
             {

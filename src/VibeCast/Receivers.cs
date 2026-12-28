@@ -69,8 +69,31 @@ public sealed class Receivers
         (Volume, Answers, Blocked, _missed, _lost) = (new(), false, false, 0, 0);
     }
 
+    private string? _asks;
+    private int _signals;
+
+    /// <summary>
+    /// Writes down what the receiver says comes in. After the TV or the receiver was switched on, a receiver can stay silent although Windows sends the sound,
+    /// and only it can tell that. Emotiva's alone are asked, a moment later, because they need some seconds for a new signal.
+    /// </summary>
+    public async void NoteSignal(string when, int afterMs = 3000)
+    {
+        var turn = ++_signals;
+        await Task.Delay(afterMs);
+        if (turn != _signals || _link is not { } link || Volume.Kind is not EmotivaKind) return;
+        _asks = when;
+        link.Ask([Emotiva.AskSignal]);
+        await Task.Delay(1500);
+        if (_asks == when && turn == _signals) { _asks = null; InputLog.Note($"The receiver, {when}: no answer"); }
+    }
+
     private void OnHeard(string message)
     {
+        if (_asks is { } when && Volume.Kind is EmotivaKind && Emotiva.ReadSignal(message) is { } signal)
+        {
+            _asks = null;
+            InputLog.Note($"The receiver, {when}: {signal}");
+        }
         var (level, muted, on) = (Volume.Level, Volume.Muted, Volume.On);
         var lists = Volume.Kind.Inputs.Count;
         if (Volume.Kind.Read(message) is not { } state) { if (Volume.Kind.Inputs.Count != lists) Changed?.Invoke(); return; }

@@ -1079,6 +1079,9 @@ public sealed partial class WebHost : Grid
     /// <summary>What Windows sends to the sound output, for the log.</summary>
     internal Func<string>? Output { get; init; }
 
+    /// <summary>A video is heard now, or should be.</summary>
+    internal Action? Sounds { get; init; }
+
     /// <summary>One line in web.log for each YouTube video: which sound it has, and why it is not 5.1.</summary>
     private void Heard(JsonElement said)
     {
@@ -1087,6 +1090,7 @@ public sealed partial class WebHost : Grid
         var six = said.TryGetProperty("six", out var x) && x.ValueKind == JsonValueKind.True;
         var line = $"sound {Or("heard", "unknown")} ({Or("itag", "?")}), {(six ? "5.1" : "stereo")}{(six ? "" : ", because " + VibeCast.Core.SurroundReason.Tell(Word("why")))}; "
             + $"the video has 5.1 in: {Or("has", "nothing")}; this browser decodes: {Or("can", "no Dolby")}; YouTube's Dolby: {Or("offered", "unknown")}; 5.1 allowed: {(_surround ? "yes" : "no")}";
+        Sounds?.Invoke();
         var output = Output;
         _ = Task.Run(() => WebLog.Say("YouTube", $"{line}; Windows sends {output?.Invoke() ?? "?"}"));
     }

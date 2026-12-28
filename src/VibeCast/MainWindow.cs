@@ -175,7 +175,7 @@ public sealed partial class MainWindow : Window, IShell
         if (Environment.GetEnvironmentVariable("VIBECAST_SERVER") is { } dev) _account = new PlexAccount(_http, Settings.ClientId, dev);
 #endif
         TitleRatings = new TitleRatings(Online, System.IO.Path.Combine(Settings.Folder, "ratings.json"));
-        _web = new WebHost(_shelf) { PageScale = _scale, Watched = () => WindowState != WindowState.Minimized && !_closing && Saver is not { On: true }, Speakers = WebSurround, Listens = () => _ = LookForSurround(), Output = SurroundOutput.Tell, History = _history, Viewer = () => Settings.Now, Subtitles = Settings.Subtitles, TitleTheme = Settings.TitleTheme, Ratings = RatingsOn, RatingsOf = (t, ct) => TitleRatings.OfAsync(t, ct) };
+        _web = new WebHost(_shelf) { PageScale = _scale, Watched = () => WindowState != WindowState.Minimized && !_closing && Saver is not { On: true }, Speakers = WebSurround, Listens = () => _ = LookForSurround(), Output = SurroundOutput.Tell, Sounds = () => Receivers?.NoteSignal("with a video on YouTube"), History = _history, Viewer = () => Settings.Now, Subtitles = Settings.Subtitles, TitleTheme = Settings.TitleTheme, Ratings = RatingsOn, RatingsOf = (t, ct) => TitleRatings.OfAsync(t, ct) };
         TellRatings();
         Pointer.Watch();
         Hdr = new HdrSwitch(Displays.GetHdr, Displays.SetHdr, () => Settings.HdrToRestore, d => { Settings.HdrToRestore = d; Settings.Save(); }) { Changed = (on, ms) => InputLog.Note($"The screen went {(on ? "into" : "out of")} HDR in {ms} ms") };
@@ -279,6 +279,13 @@ public sealed partial class MainWindow : Window, IShell
         _volume = new VolumeView(this, Receivers, OwnVolume = new OwnVolume(Dispatcher, Settings, () => _playback.Active ? Settings.AudioDevice : null));
         Receivers.SoundIsHere = () => OwnVolume.IsReceivers;
         Receivers.Changed += () => { OwnVolume.Refresh(); TellVolume(); };
+        var there = false;
+        OwnVolume.Moved += () =>
+        {
+            // The TV or the receiver was switched on. Sometimes the receiver then stays silent until it is restarted.
+            if (OwnVolume.IsReceivers && !there) Receivers.NoteSignal("after its sound output came", 8000);
+            there = OwnVolume.IsReceivers;
+        };
         OwnVolume.Moved += () => { HoldVolumeKeys(); _escape.Refresh(); TellVolume(); };
         OwnVolume.Turned += (_, _) => { SaveSoon(); _escape.Refresh(); TellVolume(); };
         TellVolume();

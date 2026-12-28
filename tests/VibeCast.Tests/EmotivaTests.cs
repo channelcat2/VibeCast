@@ -43,6 +43,17 @@ public class EmotivaTests
     public void Reads_the_volume(string sent, double? db, bool muted) => Assert.Equal(new ReceiverState(db, muted, true), Emotiva.ReadState(Update(sent)));
 
     [Fact]
+    public void Tells_what_comes_in()
+    {
+        Assert.Equal("power On, source HDMI 1, audio bitstream PCM 2.0, audio bits nothing", Emotiva.ReadSignal("""
+            <?xml version="1.0"?><emotivaUpdate protocol="3.0"><power value="On " status="ack"/><property name="source" value="HDMI 1" status="ack"/>
+            <audio_bitstream value="PCM 2.0" status="ack"/><audio_bits value="" status="ack"/></emotivaUpdate>
+            """));
+        Assert.Null(Emotiva.ReadSignal(Update("-30.0"))); // The usual answer about the volume.
+        Assert.Null(Emotiva.ReadSignal("no xml"));
+    }
+
+    [Fact]
     public void Reads_the_other_form_of_an_answer() =>
         Assert.Equal(new ReceiverState(-20, false, null), Emotiva.ReadState("<emotivaUpdate><property name=\"volume\" value=\"-20.0\" status=\"ack\"/></emotivaUpdate>"));
 

@@ -15,6 +15,9 @@ public static class Emotiva
     public const string Ping = Head + "<emotivaPing protocol=\"3.0\"/>";
     public const string Ask = Head + "<emotivaUpdate protocol=\"3.0\"><power /><volume /></emotivaUpdate>";
 
+    /// <summary>What comes in at the moment. Only for the log, and rarely: their processors are slow.</summary>
+    public const string AskSignal = Head + "<emotivaUpdate protocol=\"3.0\"><power /><source /><mode /><audio_input /><audio_bitstream /><audio_bits /><video_input /><video_format /></emotivaUpdate>";
+
     public static string Control(string command, double value = 0) =>
         $"{Head}<emotivaControl><{command} value=\"{value.ToString("0.#", CultureInfo.InvariantCulture)}\" ack=\"no\" /></emotivaControl>";
 
@@ -44,6 +47,15 @@ public static class Emotiva
             else if (name == "volume" && double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var db) && double.IsFinite(db)) state = state with { Level = db, Muted = false };
         }
         return state;
+    }
+
+    /// <summary>Reads the answer to <see cref="AskSignal"/>, for the log. Null when it is some other message.</summary>
+    public static string? ReadSignal(string message)
+    {
+        if (Parse(message) is not { Name.LocalName: "emotivaUpdate" or "emotivaNotify" } root) return null;
+        var all = root.Elements().Select(e => (Name: e.Name.LocalName == "property" ? (string?)e.Attribute("name") ?? "" : e.Name.LocalName, Value: ((string?)e.Attribute("value") ?? "").Trim())).ToList();
+        return !all.Any(e => e.Name.StartsWith("audio_", StringComparison.Ordinal)) ? null
+            : string.Join(", ", all.Where(e => e.Name.Length > 0 && e.Name != "volume").Select(e => $"{e.Name.Replace('_', ' ')} {(e.Value.Length > 0 ? e.Value[..Math.Min(e.Value.Length, 40)] : "nothing")}"));
     }
 
     private static XElement? Parse(string message)
