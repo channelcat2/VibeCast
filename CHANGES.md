@@ -5,6 +5,8 @@ The app shows this list when a new version is ready, after an update, and under 
 ## Next
 - YouTube: a video no longer stays silent when the one before it was left while it was still starting
 - The log says what the receiver gets from this PC, to find out why a film is sometimes silent after the TV was turned on
+
+## 0.1.315
 - Assistant: the subtitles of Blu-ray films are read several times faster, already while you speak, and only once for each film
 - Popups: what is still being prepared is shown under the counts, not only in the menu
 
