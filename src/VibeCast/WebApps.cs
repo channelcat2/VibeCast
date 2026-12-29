@@ -1524,6 +1524,11 @@ public sealed partial class WebHost : Grid
             return;
         }
         if (View != view) return;
+        if (kind.GetString() == "cast")
+        {
+            if (app == "youtube" && source?.StartsWith("https://www.youtube.com/", StringComparison.Ordinal) == true) CastMoved?.Invoke();
+            return;
+        }
         if (kind.GetString() == "small") { OnSmall(doc.RootElement); return; }
         if (kind.GetString() == "front")
         {
@@ -1958,6 +1963,13 @@ public sealed partial class WebHost : Grid
 
     /// <summary>The film on the page in front, also when it is paused. Unlike <see cref="FilmNow"/> it tells the page nothing.</summary>
     internal async Task<Film?> FilmHere() => App is { } app && View is { } view ? await Ask(view, app, "now?.()") : null;
+    /// <summary>The same for phones that cast here, which hear at once when it changes, see <see cref="CastMoved"/>.</summary>
+    /// <param name="more">Another one follows it, from the queue of a phone.</param>
+    internal async Task<Film?> FilmForCast(bool more) => App is { Id: "youtube" } app && View is { } view ? await Ask(view, app, $"cast?.({(more ? "true" : "false")})") : null;
+    /// <summary>From the film of YouTube back to its list.</summary>
+    internal void LeaveFilm() => Run("window.__vibecastTv?.leave?.()");
+    /// <summary>The film of YouTube began, stopped or went elsewhere while phones cast here.</summary>
+    internal event Action? CastMoved;
     internal async Task<bool> AtFilm() => await FilmHere() is not null;
 
     /// <summary>A film runs here, or something else that can be heard. The silent previews of a list are not that.</summary>

@@ -108,6 +108,8 @@ internal static class Dev
             case "expect": // expect:where~page=SearchScreen repeats that step until what it says matches, for at most 20 seconds. expect:where~!page=none until it does not.
                 await Expect(w, arg);
                 break;
+            case "casting": Out(w.Casting.Describe()); break;
+            case "castgate": Out(await Task.Run(CastGate.Describe)); break; // Only looks at the networks and the firewall of this PC.
             case "wait": await Task.Delay(int.Parse(arg)); break;
             case "file": // file:C:/there/code.txt waits until another copy has written that, for at most a minute.
                 for (var waits = Stopwatch.StartNew(); !File.Exists(arg) || new FileInfo(arg).Length == 0; await Task.Delay(50))

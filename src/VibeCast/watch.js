@@ -1315,6 +1315,12 @@
 
   function ended() {
     const id = watched();
+    if (window.__vibecastTv?.follows) {
+      // The queue of a phone goes on, so neither YouTube's countdown nor the one here may. The end shows only when nothing came.
+      document.querySelector('.ytp-autonav-endscreen-upnext-cancel-button')?.click();
+      setTimeout(() => { if (film()?.ended && watched() === id) showEnd(true); }, 6000);
+      return;
+    }
     // In a playlist YouTube goes on at once, so nothing needs to come in between.
     if (new URLSearchParams(location.search).get('list')) setTimeout(() => { if (film()?.ended && watched() === id) showEnd(true); }, 900);
     else showEnd(true);

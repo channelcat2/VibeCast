@@ -1450,7 +1450,7 @@ public sealed partial class Together
         else if (!MayPut(i) && !MayVote) yield return new("Only the host can change this", () => { }) { Icon = MenuIcons.About };
     }
 
-    private async void PlayThis(PartyItem item, long at)
+    internal async void PlayThis(PartyItem item, long at)
     {
         (_wanted, _told) = (true, true);
         CloseMenu();

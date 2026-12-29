@@ -89,7 +89,7 @@ public sealed partial class MainWindow
         await Try(OwnVolume.Stop);
         await Try(_web.Shutdown);
         Try(KeptProfiles.ReleaseAll);
-        await Task.WhenAll(Try(_playback.Shutdown), Try(_cec.Shutdown));
+        await Task.WhenAll(Try(Casting.Close), Try(_playback.Shutdown), Try(_cec.Shutdown));
         await Task.WhenAll(Try(Hdr.Off), Try(Atmos.Off), Try(SurroundOut.End)); // Last, so nothing is still drawing in HDR.
         // Somebody who has opened it again already gets the update from that one. The installer would end it.
         if (_upkeep.Restarting || !GoodBye.Awaited) Try(() => Updates.ApplyAfterExit(_upkeep.Restarting, updated));
