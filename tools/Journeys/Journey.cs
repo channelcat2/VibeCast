@@ -177,6 +177,58 @@ internal sealed record Journey(string Name, params string[] Steps)
                 await p.Lounge.Wait("nowPlaying", w => w["videoId"] == "");
             },
         },
+        // Over a page of Plex, which is there again afterwards. A phone that is lost leaves the video on, and one paused under the screensaver goes on when the phone says so.
+        new("cast pages", Begin, "title:3", "expect:where~page=(?!HomeScreen|none)", "phone:page", "file:DATA/cast.txt", "expect:where~app=youtube", "phone:seen", "file:DATA/back.txt", "expect:where~app=none pages=True home=False .*page=(?!HomeScreen|none)",
+            "phone:again", "file:DATA/lost.txt", "wait:1500", "expect:where~app=youtube", "saver:1500", "expect:saver~on=True covers=True", "saver:0", "phone:sleeps", "file:DATA/phone.txt", "expect:saver~on=False", "home", Home, "native:0", "wait:800", "places:0,0", "phone:game", "file:DATA/refused.txt", "expect:where~app=none", "quit")
+        {
+            Allowed = ["YouTube answered 404"], Settings = { ["Casting"] = true },
+            Phone = async p =>
+            {
+                await p.Reach("page");
+                await p.Choose();
+                p.Lounge.Tell("setPlaylist", new { videoId = "aaaaaaaaaaa", videoIds = "aaaaaaaaaaa" });
+                await p.State("1", 0, 30);
+                p.Say("cast");
+                await p.Reach("seen");
+                p.Lounge.Tell("stopVideo");
+                await p.Lounge.Wait("nowPlaying", w => w["videoId"] == "");
+                p.Say("back");
+                await p.Reach("again");
+                p.Lounge.Tell("setPlaylist", new { videoId = "bbbbbbbbbbb", videoIds = "bbbbbbbbbbb" });
+                await p.State("1", 0, 30);
+                p.Lounge.Tell("pause");
+                await p.State("2", 0, 40);
+                p.Lounge.Leave("p1", false);
+                p.Say("lost");
+                await p.Reach("sleeps");
+                p.Lounge.Join("p1", "Pixel 9");
+                await p.Lounge.Wait("nowPlaying", w => w["videoId"] == "bbbbbbbbbbb");
+                await p.State("2", 0, 40);
+                p.Lounge.Tell("play");
+                await p.State("1", 0, 60);
+                p.Say("phone");
+                await p.Reach("game");
+                p.Lounge.Tell("setPlaylist", new { videoId = "ccccccccccc", videoIds = "ccccccccccc" });
+                await p.Lounge.Wait("nowPlaying", w => w["videoId"] == "ccccccccccc"); // A game is not left for it.
+                await p.Lounge.Wait("nowPlaying", w => w["videoId"] == "");
+                p.Say("refused");
+            },
+        },
+        // The guest of a party may not choose what plays, and neither may their phone. The film of the party stays.
+        new("cast party", Begin, "enter:CODE,Ana,cat,3", "expect:link~online=True me=Ana", "invite", @"expect:link~Bo\+", "party:invite,Bo", "expect:together~party=2", "allow:switches,off", "partyon:netflix,81000001,Sample", "expect:where~app=netflix", "file:HOST/../cast-party-guest/phone.txt", "wait:1000", "party:end", "wait:500", "quit")
+        {
+            Guest = [Begin, "file:HOST/code.txt", "enter:HOST/code.txt,Bo,fox,1", "expect:link~online=True me=Bo", "expect:together~calls=1", "party:join", "expect:together~party=2", "expect:where~app=netflix", "wait:3000", "phone:party", "file:DATA/phone.txt", "expect:where~app=netflix", "shot:refused.png", "quit"],
+            Allowed = ["Netflix answered 404"], Settings = { ["Casting"] = true },
+            Phone = async p =>
+            {
+                await p.Reach("party");
+                await p.Choose();
+                await p.Lounge.Wait("onVolumeChanged");
+                p.Lounge.Tell("setPlaylist", new { videoId = "aaaaaaaaaaa", videoIds = "aaaaaaaaaaa" });
+                await p.Lounge.Wait("nowPlaying", w => w["videoId"] == "aaaaaaaaaaa"); // It tries,
+                await p.Lounge.Wait("nowPlaying", w => w["videoId"] == ""); // and hears that it may not.
+            },
+        },
         new("popups", Begin, "Down", "expect:where~area=Rows", "Select", "playing", "expect:state~state=Playing", "popups:2", "expect:popups~open=True Fact .*Popup 1", "wait:1000", "shot:fact.png", "Escape", "expect:where~menu=True", "expect:popups~open=False", "Escape",
             "popup:Game|🍺|Somebody says a name|Take a sip.", "wait:900", "shot:game1.png", "wait:900", "shot:game2.png", "popup:Difference|📖|The letter|He reads it alone in the kitchen.|His uncle tears it up before he can read it.|In the film|In the series", "wait:1200", "shot:difference.png",
             "popup:Rules|🎲|Drinking game|🧙 Somebody casts a spell: one sip/🦉 An owl: two sips/🏆 Points for a house: cheers", "wait:1200", "shot:rules.png", "popup:Moment|🎉||", "wait:1000", "shot:moment.png",

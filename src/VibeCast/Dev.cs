@@ -111,7 +111,7 @@ internal static class Dev
             case "phone": File.WriteAllText(Path.Combine(Settings.Folder, "for-" + arg + ".txt"), "now"); break; // phone:film tells the phone of a journey to go on.
             case "castswitch": await w.Casting.Toggle(); break; // As in the settings.
             case "casting": Out(w.Casting.Describe()); break;
-            case "castgate": Out(await Task.Run(CastGate.Describe)); break; // Only looks at the networks and the firewall of this PC.
+            case "castgate": Out(await Task.Run(() => CastGate.Describe(arg.Length > 0 ? arg : null))); break; // castgate:C:/a.exe is about that program. Only looks at the networks and the firewall of this PC.
             case "wait": await Task.Delay(int.Parse(arg)); break;
             case "file": // file:C:/there/code.txt waits until another copy has written that, for at most a minute.
                 for (var waits = Stopwatch.StartNew(); !File.Exists(arg) || new FileInfo(arg).Length == 0; await Task.Delay(50))

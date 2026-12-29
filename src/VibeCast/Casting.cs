@@ -65,7 +65,7 @@ internal sealed class Casting(MainWindow window) : ICastPlayer
             Tell("Casting is off", "Windows treats this network as public. Set it to private in Windows Settings > Network & internet, then try again.");
             return false;
         }
-        switch (await Task.Run(CastGate.Now))
+        switch (await Task.Run(() => CastGate.Now()))
         {
             case CastGate.Firewall.Open: return true;
             case CastGate.Firewall.Blocked:
@@ -93,7 +93,7 @@ internal sealed class Casting(MainWindow window) : ICastPlayer
             var places = Pretend is null ? await Task.Run(CastGate.Places) : [new(System.Net.IPAddress.Loopback, 8)];
             // Without a rule Windows would ask by itself, in the middle of a film.
             if (places.Count == 0) Trouble = "Phones can't find it now, because Windows treats this network as public or it isn't connected.";
-            else if (Pretend is null && await Task.Run(CastGate.Now) != CastGate.Firewall.Open) Trouble = "Phones can't find it now, because Windows Firewall doesn't allow it. Turn this off and on again.";
+            else if (Pretend is null && await Task.Run(() => CastGate.Now()) != CastGate.Firewall.Open) Trouble = "Phones can't find it now, because Windows Firewall doesn't allow it. Turn this off and on again.";
             if (Trouble is not null || _closed) return;
             var screens = Read();
             if (_receiver is null)

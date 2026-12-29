@@ -25,7 +25,7 @@ internal static class CastGate
         {
             dynamic manager = Make(Type.GetTypeFromCLSID(new("DCB00C01-570F-4A9B-8D69-199FDBA5723B")));
             foreach (var c in manager.GetNetworkConnections())
-                if ((int)c.GetNetwork().GetCategory() is 1 or 2) home.Add(Guid.Parse(c.GetAdapterId().ToString())); // 2 is that of a company.
+                if ((int)c.GetNetwork().GetCategory() is 1 or 2) home.Add(((IConnection)c).GetAdapterId()); // 2 is that of a company.
         }
         catch (Exception e) when (IsCom(e)) { WebLog.Say("Casting", $"can't read the networks: {e.Message}"); return []; }
         return [.. NetworkInterface.GetAllNetworkInterfaces()
@@ -36,7 +36,7 @@ internal static class CastGate
     }
 
     /// <summary>What the firewall does with devices at home that ask for VibeCast. It takes a moment.</summary>
-    public static Firewall Now()
+    public static Firewall Now(string? of = null)
     {
         try
         {
@@ -46,8 +46,8 @@ internal static class CastGate
             var open = false;
             foreach (var rule in policy.Rules)
             {
-                if (rule.ApplicationName is not string program || !Path.GetFileName(program).Equals(Path.GetFileName(Program), StringComparison.OrdinalIgnoreCase)) continue;
-                if (!Environment.ExpandEnvironmentVariables(program).Equals(Program, StringComparison.OrdinalIgnoreCase)) continue;
+                if (rule.ApplicationName is not string program || !Path.GetFileName(program).Equals(Path.GetFileName(of ?? Program), StringComparison.OrdinalIgnoreCase)) continue;
+                if (!Environment.ExpandEnvironmentVariables(program).Equals(of ?? Program, StringComparison.OrdinalIgnoreCase)) continue;
                 if (!(bool)rule.Enabled || (int)rule.Direction != In || ((int)rule.Profiles & Private) == 0) continue;
                 if ((int)rule.Action != Allow) return Firewall.Blocked; // It wins over every other.
                 if ((int)rule.Protocol == 256) open = true; // Anything. Casting needs both TCP and UDP.
@@ -69,14 +69,26 @@ internal static class CastGate
         {
             using var p = Process.Start(netsh);
             if (p is not null) await p.WaitForExitAsync();
-            return await Task.Run(Now) == Firewall.Open;
+            return await Task.Run(() => Now()) == Firewall.Open;
         }
         catch (Win32Exception) { return false; }
     }
 
     /// <summary>For checks.</summary>
-    public static string Describe() => $"places={Places().Count} firewall={Now()}";
+    public static string Describe(string? of = null) => $"places={Places().Count} firewall={Now(of)}";
+
+    /// <summary>INetworkConnection of Windows, as far as it is needed. An id can't be asked for by name.</summary>
+    [ComImport, Guid("DCB00005-570F-4A9B-8D69-199FDBA5723B"), InterfaceType(ComInterfaceType.InterfaceIsDual)]
+    private interface IConnection
+    {
+        [return: MarshalAs(UnmanagedType.IDispatch)] object GetNetwork();
+        [return: MarshalAs(UnmanagedType.VariantBool)] bool IsConnectedToInternet();
+        [return: MarshalAs(UnmanagedType.VariantBool)] bool IsConnected();
+        int GetConnectivity();
+        Guid GetConnectionId();
+        Guid GetAdapterId();
+    }
 
     private static object Make(Type? type) => Activator.CreateInstance(type ?? throw new COMException("It isn't there.")) ?? throw new COMException("It isn't there.");
-    private static bool IsCom(Exception e) => e is COMException or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException or InvalidCastException or UnauthorizedAccessException or FormatException;
+    private static bool IsCom(Exception e) => e is COMException or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException or InvalidCastException or UnauthorizedAccessException or ArgumentException or FormatException;
 }
