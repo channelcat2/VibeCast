@@ -185,22 +185,21 @@
       "id": "retro",
       "versions": [
         {
-          "version": "1.97.0",
-          "api": 42,
-          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.97.0/retro-1.97.0.zip",
-          "sha256": "3cb2583de44aebe2db217a8a5c7e7317e788ebd2a9d3438aff9de52e22d4b140",
-          "size": 164258642,
+          "version": "1.98.0",
+          "api": 52,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.98.0/retro-1.98.0.zip",
+          "sha256": "ddba6516f26611757ea38898372d21e0a08aff26016e0548d860a401f870c218",
+          "size": 164258872,
           "requires": {
             "filters": "1.2.2"
           },
           "changes": [
-            "Surround sound that games have themselves: 5.1 from the Xbox, Xbox 360, PlayStation 3 and Wii U, and Dolby Surround or Pro Logic II from other consoles",
-            "Game surround, under Filters in the menu of a game, is on Automatic. Some games also need Surround in their own sound options, such as Super Mario Sunshine"
+            "On a VibeCast server, admins can choose which groups use the retro library, under Groups and permissions"
           ],
           "small": {
-            "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.97.0/retro-1.97.0-update.zip",
-            "sha256": "f0f9b1cf97bb4383942b75b0642a8662f7357b0af5819be222216008ae325114",
-            "size": 20079629,
+            "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.98.0/retro-1.98.0-update.zip",
+            "sha256": "0c3c9f3e3bbcab6ab104c817a74033e0258e60f7d20de9498ce7c789a4975dae",
+            "size": 20079859,
             "parts": [
               {
                 "path": "blastem_libretro.dll",
@@ -208,6 +207,34 @@
                 "sha256": "5c759992721d0b228e633b2e17a3caefb8d1e2543767df2d12171d648630e697",
                 "size": 9506816,
                 "packed": 941583
+              },
+              {
+                "path": "bsnes_libretro.dll",
+                "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.77.2/bsnes_libretro.dll.a4f8333c695c.gz",
+                "sha256": "a4f8333c695c7c2939d56097435d2c06233fa7bc6daa5177afb06cb2c85ac74d",
+                "size": 5556224,
+                "packed": 1000474
+              },
+              {
+                "path": "cemu_libretro.dll",
+                "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.68.0/cemu_libretro.dll.11bdfa849bae.gz",
+                "sha256": "11bdfa849baea3bd0706c8531133aa934f3441ceb24ad1500fe086ccd5830c1a",
+                "size": 22610944,
+                "packed": 8530838
+              },
+              {
+                "path": "dolphin_libretro.dll",
+                "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.72.0/dolphin_libretro.dll.28019c75b340.gz",
+                "sha256": "28019c75b340845beb6873544b90d595d72cb0257ee1905182295cb43d2f79f0",
+                "size": 14846976,
+                "packed": 5993652
+              },
+              {
+                "path": "dosbox_pure_libretro.dll",
+                "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.77.3/dosbox_pure_libretro.dll.c3e34e303287.gz",
+                "sha256": "c3e34e30328760adbcb6419342a0ef3416634606f46b4ebcc98f8d4ce2830965",
+                "size": 3124736,
+                "packed": 1557942
               },
               {
                 "path": "flycast_libretro.dll",
@@ -245,25 +272,11 @@
                 "packed": 579859
               },
               {
-                "path": "pcsx_rearmed_libretro.dll",
-                "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.63.0/pcsx_rearmed_libretro.dll.30e8c8b40144.gz",
-                "sha256": "30e8c8b401444708a74ec7a03f17141f47fdc15e156c46116495675c9f1f3dc4",
-                "size": 7036416,
-                "packed": 837832
-              },
-              {
-                "path": "SDL3.dll",
-                "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.63.0/SDL3.dll.29e8ec0d9208.gz",
-                "sha256": "29e8ec0d9208d1aefc5fba31170df483bf42fc35ea626eea53b883cf5002aa63",
-                "size": 3147264,
-                "packed": 1292380
-              },
-              {
-                "path": "SharpCompress.dll",
-                "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.63.0/SharpCompress.dll.9f09a2044877.gz",
-                "sha256": "9f09a204487711d3fc6fefe06a7cb12f60a481da512c5136bef2fc4188b192af",
-                "size": 2494464,
-                "packed": 1094615
+                "path": "mupen64plus_next_libretro.dll",
+                "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.96.5/mupen64plus_next_libretro.dll.44903b477b08.gz",
+                "sha256": "44903b477b0853ff18822c9733cdff3fa3ba120ea12357f3560a257f62661612",
+                "size": 4885504,
+                "packed": 1813425
               },
               {
                 "path": "pcsx2_libretro.dll",
@@ -271,6 +284,13 @@
                 "sha256": "fe9b453ad8aa6f733d831e3ca5979b4bf0aaa8c911237f40523ecae3721a2eb4",
                 "size": 14113280,
                 "packed": 4556836
+              },
+              {
+                "path": "pcsx_rearmed_libretro.dll",
+                "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.63.0/pcsx_rearmed_libretro.dll.30e8c8b40144.gz",
+                "sha256": "30e8c8b401444708a74ec7a03f17141f47fdc15e156c46116495675c9f1f3dc4",
+                "size": 7036416,
+                "packed": 837832
               },
               {
                 "path": "rpcs3_libretro.dll",
@@ -287,46 +307,18 @@
                 "packed": 3823248
               },
               {
-                "path": "cemu_libretro.dll",
-                "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.68.0/cemu_libretro.dll.11bdfa849bae.gz",
-                "sha256": "11bdfa849baea3bd0706c8531133aa934f3441ceb24ad1500fe086ccd5830c1a",
-                "size": 22610944,
-                "packed": 8530838
+                "path": "SDL3.dll",
+                "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.63.0/SDL3.dll.29e8ec0d9208.gz",
+                "sha256": "29e8ec0d9208d1aefc5fba31170df483bf42fc35ea626eea53b883cf5002aa63",
+                "size": 3147264,
+                "packed": 1292380
               },
               {
-                "path": "xenia_edge_libretro.dll",
-                "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.68.0/xenia_edge_libretro.dll.8f1f6d07dcd3.gz",
-                "sha256": "8f1f6d07dcd3efbdae348671e0defe73140f8899e9fa9c138f998a00b2ba0c8b",
-                "size": 36141056,
-                "packed": 10078773
-              },
-              {
-                "path": "dolphin_libretro.dll",
-                "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.72.0/dolphin_libretro.dll.28019c75b340.gz",
-                "sha256": "28019c75b340845beb6873544b90d595d72cb0257ee1905182295cb43d2f79f0",
-                "size": 14846976,
-                "packed": 5993652
-              },
-              {
-                "path": "bsnes_libretro.dll",
-                "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.77.2/bsnes_libretro.dll.a4f8333c695c.gz",
-                "sha256": "a4f8333c695c7c2939d56097435d2c06233fa7bc6daa5177afb06cb2c85ac74d",
-                "size": 5556224,
-                "packed": 1000474
-              },
-              {
-                "path": "dosbox_pure_libretro.dll",
-                "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.77.3/dosbox_pure_libretro.dll.c3e34e303287.gz",
-                "sha256": "c3e34e30328760adbcb6419342a0ef3416634606f46b4ebcc98f8d4ce2830965",
-                "size": 3124736,
-                "packed": 1557942
-              },
-              {
-                "path": "mupen64plus_next_libretro.dll",
-                "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.96.5/mupen64plus_next_libretro.dll.44903b477b08.gz",
-                "sha256": "44903b477b0853ff18822c9733cdff3fa3ba120ea12357f3560a257f62661612",
-                "size": 4885504,
-                "packed": 1813425
+                "path": "SharpCompress.dll",
+                "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.63.0/SharpCompress.dll.9f09a2044877.gz",
+                "sha256": "9f09a204487711d3fc6fefe06a7cb12f60a481da512c5136bef2fc4188b192af",
+                "size": 2494464,
+                "packed": 1094615
               },
               {
                 "path": "xemu_libretro.dll",
@@ -334,9 +326,30 @@
                 "sha256": "5aa3df9c3a3f148e90f6168005688511c9c2daf7f652f9f15e69b4e243a0fb84",
                 "size": 38521450,
                 "packed": 14207693
+              },
+              {
+                "path": "xenia_edge_libretro.dll",
+                "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.68.0/xenia_edge_libretro.dll.8f1f6d07dcd3.gz",
+                "sha256": "8f1f6d07dcd3efbdae348671e0defe73140f8899e9fa9c138f998a00b2ba0c8b",
+                "size": 36141056,
+                "packed": 10078773
               }
             ]
           }
+        },
+        {
+          "version": "1.97.0",
+          "api": 42,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.97.0/retro-1.97.0.zip",
+          "sha256": "3cb2583de44aebe2db217a8a5c7e7317e788ebd2a9d3438aff9de52e22d4b140",
+          "size": 164258642,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "Surround sound that games have themselves: 5.1 from the Xbox, Xbox 360, PlayStation 3 and Wii U, and Dolby Surround or Pro Logic II from other consoles",
+            "Game surround, under Filters in the menu of a game, is on Automatic. Some games also need Surround in their own sound options, such as Super Mario Sunshine"
+          ]
         },
         {
           "version": "1.96.6",
