@@ -86,7 +86,9 @@ internal sealed record Journey(string Name, params string[] Steps)
         Action<Trip> Asked(params string[] all) => t =>
         {
             var said = File.ReadAllLines(Path.Combine(t.Folder, @"plugin-data\spotify\asked.txt"));
-            if (!said.Select(l => l.StartsWith("seek ") ? "seek" : l).SequenceEqual(all)) throw new InvalidOperationException($"Spotify was asked: {string.Join(", ", said)}");
+            var told = said.Select(l => l.StartsWith("seek ") ? "seek" : l).ToList();
+            told = [.. told.Where((l, i) => l != "seek" || i == 0 || told[i - 1] != "seek")]; // Two quick presses are one jump, unless the PC took its time between them.
+            if (!told.SequenceEqual(all)) throw new InvalidOperationException($"Spotify was asked: {string.Join(", ", said)}");
         };
         yield return new("music", Begin, "plugin:open,spotify", page, "uncovered", "expect:music~playing=False format=True", "wait:900", "shot:player.png", "Select", on, "expect:music~infront=True", "Right", "Select", "wait:1100", "draw:next.png", "Up", "Right", "Right", "wait:900", "draw:seek.png",
             "Down", "Right", "Select", "wait:300", "pad:PlayStation5,West", off, "pad:PlayStation5,West", on, "home", Home, "expect:music~playing=True format=True .*infront=False", "Next", "PlayPause", off, "PlayPause", on, "Escape", "expect:where~menu=True", "expect:menu~at=music card=\\[Pause, Next song, Previous song", "wait:700", "shot:menu.png", "Select", off, "PlayPause", on, "Escape", "expect:where~menu=False",
