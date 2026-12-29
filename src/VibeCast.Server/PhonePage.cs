@@ -16,6 +16,8 @@ internal static class PhonePage
     public sealed record Come(string? Code, string? Name = null, string? Avatar = null, int Colour = 0);
     public sealed record Said(string? Text, string? To = null);
 
+    public sealed record Signed(string? Id, string? Proof);
+
     public const int MostBody = 8 << 10;
     private const int MostWrong = 20;
     private static readonly TimeSpan Closed = TimeSpan.FromMinutes(15), Beat = TimeSpan.FromSeconds(12);
@@ -37,7 +39,7 @@ internal static class PhonePage
         return all.ToFrozenDictionary();
     }
 
-    public static void Map(WebApplication app, Parties parties, Hub hub, Store store)
+    public static void Map(WebApplication app, Parties parties, Hub hub, Store store, LoginDesk logins)
     {
         var (wrong, json) = (new ConcurrentDictionary<IPAddress, (int Times, DateTime Until)>(), ServerClient.Json);
         IResult No(int status, string why) => Results.Json(new Refusal(why), statusCode: status);
@@ -93,6 +95,15 @@ internal static class PhonePage
             if (From(c) is { } before) parties.Leave(before); // It comes as somebody else now.
             hub.Tell();
             return Results.Json(new { token });
+        });
+
+        // ---- Signing in for a VibeCast, see Logins. The page of the service leads here, with what it says after the #. ----
+
+        page.MapGet("/login", () => Results.Bytes(Files["login.html"].Bytes, Files["login.html"].Type));
+        page.MapPost("/api/login", async (HttpContext c, Signed signed) =>
+        {
+            if (signed is not { Id.Length: 32, Proof: { } proof }) return No(400, "That request isn't valid.");
+            return await logins.Prove(null, signed.Id, proof, c.RequestAborted) is { } not ? No(not.Status, not.Why) : Results.Json(new { });
         });
 
         // ---- What is going on, as it happens: one line for each thing ----

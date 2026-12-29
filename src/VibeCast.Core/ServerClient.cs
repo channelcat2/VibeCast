@@ -135,6 +135,24 @@ public sealed class ServerClient : IDisposable
     public Task<Message> Say(MessageAsk ask, CancellationToken ct = default) => Send<Message>(HttpMethod.Post, "v1/messages", ask, ct);
     /// <summary>What was written with somebody, or in the party with null.</summary>
     public Task<List<Message>> Messages(string? with, CancellationToken ct = default) => Send<List<Message>>(HttpMethod.Get, "v1/messages" + (with is null ? "" : "?with=" + Uri.EscapeDataString(with)), null, ct);
+    // ---- Groups, permissions and signing in ----
+
+    public Task<ServerAdmin> AddGroup(string name, CancellationToken ct = default) => Send<ServerAdmin>(HttpMethod.Post, "v1/groups", new GroupAsk(name), ct);
+    public Task<ServerAdmin> RenameGroup(string group, string name, CancellationToken ct = default) => Send<ServerAdmin>(HttpMethod.Put, $"v1/groups/{Uri.EscapeDataString(group)}", new GroupAsk(name), ct);
+    public Task<ServerAdmin> DeleteGroup(string group, CancellationToken ct = default) => Send<ServerAdmin>(HttpMethod.Delete, $"v1/groups/{Uri.EscapeDataString(group)}", null, ct);
+    public Task<ServerAdmin> Allow(string group, string permission, bool on, CancellationToken ct = default) => Send<ServerAdmin>(HttpMethod.Put, $"v1/groups/{Uri.EscapeDataString(group)}/permissions", new PermissionAsk(permission, on), ct);
+    /// <summary>What a group may do is as at first again.</summary>
+    public Task<ServerAdmin> ResetGroup(string group, CancellationToken ct = default) => Send<ServerAdmin>(HttpMethod.Delete, $"v1/groups/{Uri.EscapeDataString(group)}/permissions", null, ct);
+    public Task<ServerState> SetGroups(string person, List<string> groups, CancellationToken ct = default) => Send<ServerState>(HttpMethod.Put, $"v1/people/{Uri.EscapeDataString(person)}/groups", new GroupsAsk(groups), ct);
+    public Task<ServerAdmin> PartyGuests(bool on, CancellationToken ct = default) => Send<ServerAdmin>(HttpMethod.Put, "v1/party-guests", new SwitchAsk(on), ct);
+    public Task<ServerAdmin> AddPermissions(string plugin, PluginPermissions all, CancellationToken ct = default) => Send<ServerAdmin>(HttpMethod.Put, $"v1/permissions/{Uri.EscapeDataString(plugin)}", all, ct);
+    public Task<ServerAdmin> SetLogin(LoginRules rules, CancellationToken ct = default) => Send<ServerAdmin>(HttpMethod.Put, "v1/login-rules", rules, ct);
+    /// <summary>Begins to sign in. The page to open is made from this with <see cref="Logins"/>.</summary>
+    public Task<LoginStart> BeginLogin(string service, bool phone, CancellationToken ct = default) => Send<LoginStart>(HttpMethod.Post, "v1/login", new LoginAsk(service, phone), ct);
+    /// <summary>Brings what the service gave, or asks with null whether a phone has. As long as it hasn't, this is refused with 425.</summary>
+    public Task<ServerState> FinishLogin(string id, string? proof, CancellationToken ct = default) => Send<ServerState>(HttpMethod.Post, $"v1/login/{Uri.EscapeDataString(id)}", new LoginProof(proof), ct, 45);
+    public Task<ServerState> SignOut(string service, CancellationToken ct = default) => Send<ServerState>(HttpMethod.Delete, $"v1/login/{Uri.EscapeDataString(service)}", null, ct);
+
     /// <summary>Says which person uses this VibeCast.</summary>
     public Task<ServerState> Use(string? person, CancellationToken ct = default) => Send<ServerState>(HttpMethod.Put, "v1/use", new UseAsk(person), ct);
     /// <summary>Adds a person, who then uses this VibeCast.</summary>

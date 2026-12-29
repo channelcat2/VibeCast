@@ -67,6 +67,7 @@ web = new WebName(data, () => outside.Now, (host, print, stop) => WebName.Meets(
 var door = new Door(store, Convert.ToHexString(certificate.GetCertHash(HashAlgorithmName.SHA256)), data, () => anywhere, outside.Look);
 var reach = new Reach(outside.Look, () => outside.Text, Outer, (host, at, stop) => WebName.Meets(host, at, certificate.Thumbprint, stop));
 var parties = new Parties(data);
+var logins = new LoginDesk(store.Id, Convert.ToHexString(certificate.GetCertHash(HashAlgorithmName.SHA256)));
 var relay = new Relay(parties.Plays);
 var screens = new Relay(parties.Sees, parties.Shows);
 hub = new Hub(store, parties, Title, () => anywhere ? outside.Text : null);
@@ -94,13 +95,31 @@ app.Use(async (c, next) =>
         return;
     }
     c.Items["device"] = device.Id;
+    // Groups and signing in: whoever can't use the server gets no further than what leads out of that. What plugins cover is checked here too, for all below it.
+    var path = c.Request.Path;
+    var why = Always(c) ? null : store.Closed(device.Id) ?? (path.Value?.Split('/') is ["", "v1", var area, ..] && store.Lacks(device.Id, area.ToLowerInvariant()) is { } lacks ? $"Your group doesn't have the permission \"{lacks}\" on this server." : null);
+    if (why is not null)
+    {
+        c.Response.StatusCode = 403;
+        c.Response.Headers.Connection = "close"; // What is still on its way is not read.
+        await c.Response.WriteAsJsonAsync(new Refusal(why));
+        return;
+    }
     await next();
 });
 
+static bool Always(HttpContext c) => c.Request.Path.Value is "/v1/state" or "/v1/live" or "/v1/use" or "/v1/people" or "/v1/device" || c.Request.Path.StartsWithSegments("/v1/login");
 const string nobody = "Choose a profile first in Settings > VibeCast > Server.";
 static string Me(HttpContext c) => (string)c.Items["device"]!;
 static IResult No(int status, string why) => Results.Json(new Refusal(why), statusCode: status);
-IResult Done(HttpContext c) { relay.Check(); screens.Check(); hub.Tell(); return Results.Json(hub.State(Me(c))); }
+// Whoever lost a permission just now loses what they were doing with it.
+void Check_()
+{
+    var devices = store.Devices;
+    bool May(string person, Func<string, bool> may) => devices.Where(d => d.Person == person).ToList() is not { Count: > 0 } theirs || theirs.Exists(d => may(d.Id));
+    parties.Check(p => May(p, d => store.Closed(d) is null), p => store.PartyGuests && May(p, d => store.Has(d, Permissions.PartyGuests)));
+}
+IResult Done(HttpContext c) { Check_(); relay.Check(); screens.Check(); hub.Tell(); return Results.Json(hub.State(Me(c))); }
 static Profile? Check(Profile who) =>
     ServerText.Clean(who.Name, ServerText.NameLength) is { } name && who.Face is { Length: > 0 and <= 20 } && who.Face.All(char.IsAsciiLetterLower) && who.Colour is >= 0 and < 32 && Profile.Fits(who.Avatar) ? who with { Name = name } : null;
 
@@ -115,7 +134,7 @@ app.MapPost("/v1/invite", async (HttpContext c) =>
     if (store.Owner is not { } owner)
         // Only at the computer of the server.
         return !c.Items.ContainsKey("device") && await door.First(true) is { } setup ? Results.Json(new Invite(setup, 0) { Level = Level.Owner }) : No(409, "Nobody owns this server yet. The owner has to connect first.");
-    var (by, whose) = (default(string), default(string));
+    var (by, whose, groups) = (default(string), default(string), store.Custom(ask.Groups));
     // Whoever is at the computer of the server may do as its owner does, and lets the owner back in.
     if (!c.Items.ContainsKey("device"))
     {
@@ -128,10 +147,12 @@ app.MapPost("/v1/invite", async (HttpContext c) =>
         by = me.Id;
         if (ask.Mine) whose = me.Id;
         else if (!store.May(Me(c)).Invite) return No(403, "Only admins can invite people to this server.");
-        else if (!Levels.Given.Contains(ask.Level) || ask.Level > Levels.Most(me.Level)) return No(403, "Only the server owner can appoint admins.");
+        else if (!Levels.Given.Contains(ask.Level) || ask.Level > Max(Levels.Most(me.Level), Level.Guest)) return No(403, me.Level < Level.Member ? "You can only invite guests." : "Only the server owner can appoint admins.");
+        else if (groups.Count > 0 && me.Level < Level.Admin) return No(403, "Only admins can choose groups.");
     }
-    return await door.Invite(by, ask.Level, whose) is { } made ? Results.Json(made) : No(409, "There are too many pending invitations. Cancel some first.");
+    return await door.Invite(by, ask.Level, whose, groups) is { } made ? Results.Json(made) : No(409, "There are too many pending invitations. Cancel some first.");
 });
+static Level Max(Level a, Level b) => a > b ? a : b;
 app.MapGet("/v1/invites", (HttpContext c) => store.User(Me(c)) is { } me ? Results.Json(door.Seen(me)) : No(403, nobody));
 app.MapDelete("/v1/invites/{id}", (HttpContext c, string id) =>
 {
@@ -200,7 +221,8 @@ app.MapDelete("/v1/devices/{id}", (HttpContext c, string id) =>
     return Done(c);
 });
 ServerAdmin Admin() => new(new(Title(), store.Options.MembersInvite, store.Options.MembersAddGames),
-    [.. store.Devices.Select(d => new ServerDevice(d.Id, d.Name, d.Mine, hub.Here(d.Id)))], Updater.Now.ToString(3), games.Index.Files.Count, games.Index.Files.Sum(f => f.Size)) { MayWebName = anywhere, WebName = web.State, Remote = anywhere };
+    [.. store.Devices.Select(d => new ServerDevice(d.Id, d.Name, d.Mine, hub.Here(d.Id)))], Updater.Now.ToString(3), games.Index.Files.Count, games.Index.Files.Sum(f => f.Size)) { MayWebName = anywhere, WebName = web.State, Remote = anywhere, Groups = store.Groups().Groups, Permissions = store.Groups().Permissions,
+        PartyGuests = store.PartyGuests, LoginRequired = store.LoginRequired, Logins = [.. Logins.All.Where(s => s.App.Length > 0).Select(s => s.Id)], LoginsOff = store.LoginsOff };
 app.MapGet("/v1/admin", (HttpContext c) => store.May(Me(c)).Manage ? Results.Json(Admin()) : No(403, "Only admins can see this."));
 app.MapPut("/v1/web-name", async (HttpContext c, WebNameAsk ask) =>
 {
@@ -208,6 +230,50 @@ app.MapPut("/v1/web-name", async (HttpContext c, WebNameAsk ask) =>
     if (!anywhere) return No(409, "This needs a server that can be reached from the internet.");
     return await web.Set(ask.Name, ask.Token, c.RequestAborted) is { } wrong ? No(400, wrong) : Results.Json(Admin());
 });
+
+// ---- Groups and permissions ----
+
+IResult Admins(HttpContext c, Func<(int Status, string Why)?> what)
+{
+    if (!store.May(Me(c)).Manage) return No(403, "Only admins can change the server settings.");
+    if (what() is { } wrong) return No(wrong.Status, wrong.Why);
+    Done(c);
+    return Results.Json(Admin());
+}
+app.MapPost("/v1/groups", (HttpContext c, GroupAsk ask) => Admins(c, () => store.Name(null, ask.Name)));
+app.MapPut("/v1/groups/{id}", (HttpContext c, string id, GroupAsk ask) => Admins(c, () => store.Name(id, ask.Name)));
+app.MapDelete("/v1/groups/{id}", (HttpContext c, string id) => Admins(c, () => store.Delete(id)));
+app.MapPut("/v1/groups/{id}/permissions", (HttpContext c, string id, PermissionAsk ask) => Admins(c, () => store.Allow(id, ask.Id, ask.On)));
+app.MapDelete("/v1/groups/{id}/permissions", (HttpContext c, string id) => Admins(c, () => store.Reset(id)));
+app.MapPut("/v1/people/{id}/groups", (HttpContext c, string id, GroupsAsk ask) =>
+{
+    if (Below(c, id) is { } not) return not;
+    store.Put(id, ask.Groups);
+    return Done(c);
+});
+app.MapPut("/v1/party-guests", (HttpContext c, SwitchAsk ask) => Admins(c, () => { store.PartyGuests = ask.On; return null; }));
+// With the VibeCast of an admin who has the plugin.
+app.MapPut("/v1/permissions/{plugin}", (HttpContext c, string plugin, PluginPermissions said) => Admins(c, () => store.Add(plugin, said)));
+
+// ---- Signing in with an account ----
+
+app.MapPut("/v1/login-rules", (HttpContext c, LoginRules rules) => Admins(c, () => store.Set(Me(c), rules)));
+app.MapPost("/v1/login", (HttpContext c, LoginAsk ask) =>
+{
+    if (Logins.Of(ask.Service) is not { } service || !store.Logins.Contains(service.Id)) return No(404, "This server doesn't offer signing in with that service.");
+    var address = ask.Phone && anywhere && web.Link(WebName.Inside(c.Request.Host.Host), Outer()) is { } link ? link["https://".Length..] : null;
+    return logins.Begin(Me(c), service, ask.Phone, address) is { } start ? Results.Json(start) : No(429, "Too many people are signing in right now. Try again in a moment.");
+});
+app.MapPost("/v1/login/{id}", async (HttpContext c, string id, LoginProof proof) =>
+{
+    if (proof.Proof is { } p && await logins.Prove(Me(c), id, p, c.RequestAborted) is { } wrong) return No(wrong.Status, wrong.Why);
+    var (known, service, key, phone) = logins.Take(Me(c), id);
+    if (!known) return No(410, "This took too long. Start again.");
+    if (key is null) return No(425, "Not signed in yet.");
+    return store.SignedIn(Me(c), service!, key, phone) is { } not ? No(not.Status, not.Why) : Done(c);
+});
+app.MapDelete("/v1/login/{service}", (HttpContext c, string service) => store.SignOut(Me(c), service) is { } not ? No(not.Status, not.Why) : Done(c));
+
 CancellationTokenSource? remote = null;
 // What a server that answers other houses keeps up to date. One that doesn't asks nobody on the internet for its address.
 void Remote(bool on)
@@ -261,9 +327,12 @@ app.MapPut("/v1/admin", (HttpContext c, ServerOptions options) =>
 });
 // What the owner put into the folder for plugins, see ServerFiles. It can only be read from here.
 var offered = Path.Combine(data, ServerFiles.Folder);
-app.MapGet("/" + ServerFiles.List, async () => Path.Combine(offered, ServerFiles.Registry) is var list && File.Exists(list) ? Results.Text(await File.ReadAllTextAsync(list), "application/json") : Results.Text("""{"plugins":[]}""", "application/json"));
-app.MapGet("/" + ServerFiles.List + "/file", (string path) => ServerFiles.IsPath(path) && Path.Combine(offered, path) is var file && File.Exists(file)
-    ? Results.File(file, "application/octet-stream", enableRangeProcessing: true) : No(404, "This file is no longer on the server."));
+var plugins = new Offers(offered);
+store.Offered = () => plugins.Permissions;
+app.MapGet("/" + ServerFiles.List, (HttpContext c) => Results.Text(plugins.List(id => store.Has(Me(c), Permissions.Offered(id))), "application/json"));
+app.MapGet("/" + ServerFiles.List + "/file", (HttpContext c, string path) => !ServerFiles.IsPath(path) || Path.Combine(offered, path) is var file && !File.Exists(file) ? No(404, "This file is no longer on the server.")
+    : plugins.Has(path.Split('/')[0]) && !store.Has(Me(c), Permissions.Offered(path.Split('/')[0])) ? No(403, "Your group can't use this plugin.")
+    : Results.File(Path.Combine(offered, path), "application/octet-stream", enableRangeProcessing: true));
 app.MapGet("/v1/games", (string? have) => have == games.Index.Rev ? Results.Json(new SharedIndex(games.Index.Rev, [])) : Results.Json(games.Index));
 app.MapGet("/v1/games/file", (string path) => games.Find(path) is { } file ? Results.File(file, "application/octet-stream", enableRangeProcessing: true) : No(404, "This game is no longer on the server."));
 // Games belong to everybody, so only admins change what is there.
@@ -444,11 +513,11 @@ app.MapPost("/v1/messages", (HttpContext c, MessageAsk ask) =>
 app.MapPost("/v1/party/phone", (HttpContext c, PhoneAsk ask) =>
 {
     if (store.Device(Me(c))?.Person is not { } me) return No(403, nobody);
-    if (parties.Code(me, ask.Guest, store.May(Me(c)).Host) is not { Code: { } code } made) return No(403, ask.Guest ? "Only members can bring guests to a party." : "Guests can join parties but can't start one.");
+    if (parties.Code(me, ask.Guest, store.May(Me(c)).Host, store.PartyGuests && store.Has(Me(c), Permissions.PartyGuests)) is not { Code: { } code } made) return No(403, ask.Guest ? "You don't have permission to bring guests to a party on this server." : "Guests can join parties but can't start one.");
     if (made.New) hub.Tell();
     return Results.Json(new PhonePass(code, anywhere ? web.Link(WebName.Inside(c.Request.Host.Host), Outer()) : null));
 });
-PhonePage.Map(app, parties, hub, store);
+PhonePage.Map(app, parties, hub, store, logins);
 // A game that the party has on: "show" from whoever runs it, "watch" from the others.
 app.Map("/v1/game", async (HttpContext c, string? show, string? watch) =>
 {

@@ -14,6 +14,8 @@ public sealed class RunningServer : IAsyncLifetime
     private Process? _process;
     /// <summary>Open to the internet.</summary>
     public bool Open { get; init; }
+    /// <summary>Instead of Google, Discord and Apple.</summary>
+    public string? Logins { get; init; }
 
     public async Task InitializeAsync()
     {
@@ -50,6 +52,7 @@ public sealed class RunningServer : IAsyncLifetime
         info.Environment["VIBECAST_SERVER_LOCAL"] = "1";
         info.Environment["VIBECAST_SERVER_ADDRESS"] = "127.0.0.1"; // So that it asks nobody on the internet for it.
         if (Open) info.Environment["VIBECAST_SERVER_ANYWHERE"] = "1";
+        if (Logins is not null) info.Environment["VIBECAST_LOGIN_STANDIN"] = Logins;
         _process = Process.Start(info)!;
         var line = await _process.StandardOutput.ReadLineAsync();
         if (line?.Contains("is ready") == true) return;

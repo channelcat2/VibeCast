@@ -1,0 +1,13 @@
+:root { color-scheme: dark }
+* { box-sizing: border-box; margin: 0 }
+body { min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: 28px; background: #0E1013; color: #F2F3F5; font: 18px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif }
+main { width: 100%; max-width: 440px; text-align: center; animation: come .3s ease-out }
+@keyframes come { from { opacity: 0; transform: translateY(12px) } }
+@media (prefers-reduced-motion: reduce) { main { animation: none } }
+h1 { font-size: 28px; line-height: 1.25; margin-bottom: 12px }
+p { color: #A3A9B4; overflow-wrap: anywhere }
+.number { font-size: 76px; font-weight: 700; line-height: 1.2; color: #E5A00D; margin: 14px 0 }
+button { display: block; width: 100%; min-height: 56px; margin-top: 14px; border: 0; border-radius: 16px; font: inherit; font-weight: 600; background: #2A2F38; color: #F2F3F5; cursor: pointer }
+button.go { background: #E5A00D; color: #14110A; margin-top: 26px }
+button:focus-visible { outline: 3px solid #F2F3F5; outline-offset: 3px }
+[hidden] { display: none }

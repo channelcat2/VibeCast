@@ -10,6 +10,7 @@
     <Compile Include="..\..\src\VibeCast.RemoteHelper\Keep.cs" LinkBase="RemoteHelper" />
     <Compile Include="..\..\src\VibeCast.Sdk\Filters.cs" LinkBase="Sdk" />
     <Compile Include="..\..\tools\DemoReceivers\FakeReceivers.cs" LinkBase="Receivers" />
+    <Compile Include="..\..\tools\DemoLogins\StandInLogins.cs" LinkBase="Logins" />
     <Compile Include="..\..\src\VibeCast.Sdk\MenuLook.cs" LinkBase="Sdk" />
     <Compile Include="..\..\src\VibeCast\Themes\MenuLooks.cs" LinkBase="Themes" />
     <Compile Include="..\..\src\VibeCast\Themes\HomeTheme.cs" LinkBase="Themes" />

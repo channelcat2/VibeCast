@@ -56,12 +56,12 @@ internal sealed partial class Parties
     private static string Hash(string token) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
 
     /// <summary>The code to show, and whether a party began with it. Null when they may not.</summary>
-    public (string Code, bool New)? Code(string me, bool guest, bool mayHost)
+    public (string Code, bool New)? Code(string me, bool guest, bool mayHost, bool mayGuests)
     {
         lock (_gate)
         {
             var room = Of(me);
-            if (!mayHost && (guest || room is null)) return null;
+            if (guest ? !mayGuests || !mayHost && room is null : !mayHost && room is null) return null;
             var begins = room is null;
             if (room is null) _rooms.Add(room = new(me));
             if (guest) return (room.GuestCode ??= NewCode(), begins);

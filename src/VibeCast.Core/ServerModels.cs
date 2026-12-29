@@ -18,7 +18,11 @@ public sealed record ServerHello(string Name, int Api, string Id, string Title, 
 public sealed record JoinAsk(string Device, string? Nonce, string? Proof);
 public sealed record JoinAnswer(string Token, string? Proof);
 /// <summary>Asks for an invitation: for somebody new with a level, or for another VibeCast of whoever asks.</summary>
-public sealed record InviteAsk(Level Level, bool Mine = false);
+public sealed record InviteAsk(Level Level, bool Mine = false)
+{
+    /// <summary>The groups that whoever comes with it is in from the start. Only admins may choose them.</summary>
+    public List<string>? Groups { get; init; }
+}
 public sealed record Invite(string Code, int Seconds)
 {
     public string? Id { get; init; }
@@ -27,6 +31,7 @@ public sealed record Invite(string Code, int Seconds)
     public string? By { get; init; }
     /// <summary>Whoever comes with it is this person.</summary>
     public string? For { get; init; }
+    public List<string>? Groups { get; init; }
 }
 public sealed record Refusal(string Error);
 
@@ -54,7 +59,12 @@ public static class Levels
 }
 
 /// <summary>What the server lets somebody do, by their level and its settings.</summary>
-public sealed record Rights(bool Invite, bool AddGames, bool ShareSaves, bool Host, bool Manage, bool AddPerson);
+public sealed record Rights(bool Invite, bool AddGames, bool ShareSaves, bool Host, bool Manage, bool AddPerson)
+{
+    /// <summary>Every permission they have, see <see cref="Permissions"/>. Null from an older server, which knows none of them.</summary>
+    public List<string>? All { get; init; }
+    public bool Has(string permission) => All?.Contains(permission) ?? true;
+}
 
 /// <summary>What admins choose for the server.</summary>
 public sealed record ServerOptions(string Title, bool MembersInvite, bool MembersAddGames);
@@ -68,6 +78,15 @@ public sealed record ServerAdmin(ServerOptions Options, List<ServerDevice> Devic
     public WebNameState? WebName { get; init; }
     /// <summary>Whether it answers other houses. Null from an older server, which only says so when it is started.</summary>
     public bool? Remote { get; init; }
+    /// <summary>Null from a server that knows no groups yet.</summary>
+    public List<ServerGroup>? Groups { get; init; }
+    public List<ServerPermission>? Permissions { get; init; }
+    /// <summary>Whether parties may have guests with a phone at all.</summary>
+    public bool PartyGuests { get; init; }
+    public bool LoginRequired { get; init; }
+    /// <summary>The services that can be offered, and those of them that an admin turned off.</summary>
+    public List<string>? Logins { get; init; }
+    public List<string>? LoginsOff { get; init; }
 }
 public sealed record RemoteAsk(bool On);
 /// <summary>Whether other houses reach the server, as far as it can tell.</summary>
@@ -106,6 +125,9 @@ public sealed record Person(string Id, string Name, string Face, int Colour)
     /// <summary>None from a server that knows no levels yet.</summary>
     public Level Level { get; init; }
     public bool Online { get; init; }
+    /// <summary>The groups they are in beside the one of their role, and the services they signed in with. Only for admins.</summary>
+    public List<string>? Groups { get; init; }
+    public List<string>? Logins { get; init; }
     /// <summary>Such as "Watching YouTube". Null when they keep it to themselves, or do nothing.</summary>
     public string? Doing { get; init; }
 }
@@ -128,6 +150,10 @@ public sealed record ServerState(string Title, string Device, string? Me, List<P
     public Rights? May { get; init; }
     /// <summary>The people who use this VibeCast, the only ones it can change to. Null from an older server.</summary>
     public List<string>? Mine { get; init; }
+    /// <summary>Why this person can't do anything here right now. Null when they can.</summary>
+    public string? Closed { get; init; }
+    /// <summary>Null from an older server.</summary>
+    public ServerLogin? Login { get; init; }
     /// <summary>The party of this person, and those they are invited to.</summary>
     public Party? Party { get; init; }
     public List<PartyCall>? Calls { get; init; }

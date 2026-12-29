@@ -363,6 +363,22 @@ internal sealed partial class Parties
         }
     }
 
+    /// <summary>Whoever may not be here any more leaves their party at once.</summary>
+    /// <param name="may">Who may be in one.</param>
+    /// <param name="guests">Who may bring guests with a phone. They stay while somebody in the party may.</param>
+    public void Check(Func<string, bool> may, Func<string, bool> guests)
+    {
+        lock (_gate)
+            foreach (var room in _rooms.ToList())
+            {
+                foreach (var m in room.Members.Where(m => !may(m)).ToList()) Out(room, m);
+                foreach (var i in room.Invited.Keys.Where(i => !may(i)).ToList()) room.Invited.Remove(i);
+                if (room.Members.Exists(m => guests(m)) || room.GuestCode is null && !room.Phones.Exists(p => p.Of is null)) continue;
+                room.GuestCode = null;
+                HangUp(room, p => p.Of is null, "This server doesn't allow guests in this party.");
+            }
+    }
+
     /// <summary>How it goes for somebody in their party. Gives what the others should hear, or null when they are in none.</summary>
     /// <param name="moved">The party waits or goes on because of it, which everybody has to know.</param>
     public PartyHere? Here(string me, PartyHere here, out bool moved)

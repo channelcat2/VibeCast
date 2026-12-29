@@ -41,6 +41,8 @@ internal sealed class Door
         public string? By { get; set; }
         /// <summary>Whose VibeCast comes with it. Null for somebody new.</summary>
         public string? For { get; set; }
+        /// <summary>The groups somebody new is in from the start.</summary>
+        public List<string> Groups { get; set; } = [];
         /// <summary>For the first person, who owns the server.</summary>
         public bool Setup { get; set; }
         /// <summary>Six digits can be tried out, an invitation can't.</summary>
@@ -116,7 +118,7 @@ internal sealed class Door
     /// <summary>Null when there are too many already.</summary>
     /// <param name="by">Who makes it.</param>
     /// <param name="whose">The person whose other VibeCast it is for, or null for somebody new.</param>
-    public async Task<Invite?> Invite(string? by, Level level, string? whose)
+    public async Task<Invite?> Invite(string? by, Level level, string? whose, List<string>? groups = null)
     {
         var (code, lasts) = Open ? (ServerInvite.Make(await _outside()), ServerInvite.Lasts) : (Digits(), TimeSpan.FromSeconds(ServerCode.Seconds));
         Pass made;
@@ -125,13 +127,13 @@ internal sealed class Door
             Clean();
             if (_open.Where(p => p.By == by && !p.Setup).ToList() is { Count: >= Most } old) _open.Remove(old[0]);
             if (_open.Count >= MostOfAll) return null;
-            _open.Add(made = new() { Code = code, Until = DateTime.UtcNow + lasts, By = by, Level = level, For = whose });
+            _open.Add(made = new() { Code = code, Until = DateTime.UtcNow + lasts, By = by, Level = level, For = whose, Groups = groups ?? [] });
             Keep();
         }
         return Show(made);
     }
 
-    private static Invite Show(Pass p) => new(p.Code, (int)Math.Max(0, (p.Until - DateTime.UtcNow).TotalSeconds)) { Id = p.Id, Level = p.Level, By = p.By, For = p.For };
+    private static Invite Show(Pass p) => new(p.Code, (int)Math.Max(0, (p.Until - DateTime.UtcNow).TotalSeconds)) { Id = p.Id, Level = p.Level, By = p.By, For = p.For, Groups = p.Groups };
 
     /// <summary>Those that somebody may know: their own, and an admin also those for people below them. Whoever has one for somebody's own VibeCast could be them.</summary>
     public List<Invite> Seen(Store.PersonRow me)
@@ -169,7 +171,7 @@ internal sealed class Door
                 var key = ServerCode.Key(p.Code, _pin, ask.Nonce);
                 if (!ServerCode.Same(ask.Proof, ServerCode.Proof(key, false))) continue;
                 string? token;
-                lock (_gate) { if (!_open.Remove(p)) break; _wrong = 0; if (p.Setup) { _used.Add(p.Code); File.Delete(_first); } Keep(); token = _store.Admit(name, p.Level, p.For); }
+                lock (_gate) { if (!_open.Remove(p)) break; _wrong = 0; if (p.Setup) { _used.Add(p.Code); File.Delete(_first); } Keep(); token = _store.Admit(name, p.Level, p.For, p.Groups); }
                 _from.TryRemove(from, out _);
                 return token is null ? (null, "The server is full.") : (new(token, ServerCode.Proof(key, true)), null);
             }

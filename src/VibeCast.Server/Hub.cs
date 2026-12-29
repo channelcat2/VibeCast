@@ -44,8 +44,10 @@ internal sealed class Hub(Store store, Parties parties, Func<string> title, Func
         var here = _lines.Values.Select(l => (store.Device(l.Device)?.Person, l.Doing)).Where(l => l.Person is not null).ToLookup(l => l.Person!, l => l.Doing);
         var me = store.Device(device)?.Person;
         var (party, calls) = parties.For(me);
+        var (may, closed) = (store.May(device), store.Closed(device));
+        // Whoever can't use the server sees only themselves, and why.
         return new(title(), device, me,
-            [.. store.People.Select(p => new Person(p.Id, p.Name, p.Face, p.Colour) { Avatar = p.Avatar, Owner = p.Owner, Level = p.Level, Online = here.Contains(p.Id), Doing = here[p.Id].FirstOrDefault(d => d is not null) })]) { Outside = outside(), Party = party, Calls = calls, Clock = Parties.Clock, Prepares = true, May = store.May(device), Mine = store.Device(device)?.Mine };
+            [.. store.People.Where(p => closed is null || p.Id == me).Select(p => new Person(p.Id, p.Name, p.Face, p.Colour) { Avatar = p.Avatar, Owner = p.Owner, Level = p.Level, Online = here.Contains(p.Id), Doing = here[p.Id].FirstOrDefault(d => d is not null), Groups = may.Manage && closed is null ? p.Groups : null, Logins = may.Manage && closed is null ? [.. p.Accounts.Select(a => a.Service)] : null })]) { Outside = outside(), Party = closed is null ? party : null, Calls = closed is null ? calls : [], Closed = closed, Login = store.LoginOf(device), Clock = Parties.Clock, Prepares = true, May = closed is null ? may : new(false, false, false, false, false, may.AddPerson) { All = [] }, Mine = store.Device(device)?.Mine };
     }
 
     /// <summary>This VibeCast is connected right now.</summary>
@@ -55,10 +57,10 @@ internal sealed class Hub(Store store, Parties parties, Func<string> title, Func
     public void Tell() { foreach (var l in _lines.Values) Say(l, new Live("state") { State = State(l.Device) }); parties.TellPhones(store.People, Online); }
 
     /// <summary>The same for everybody.</summary>
-    public void All(Live message) { foreach (var l in _lines.Values) Say(l, message); }
+    public void All(Live message) { foreach (var l in _lines.Values) if (store.Closed(l.Device) is null) Say(l, message); }
 
     /// <summary>For every VibeCast that a person uses.</summary>
-    public void To(string? person, Live message) { foreach (var l in _lines.Values) if (person is not null && store.Device(l.Device)?.Person == person) Say(l, message); }
+    public void To(string? person, Live message) { foreach (var l in _lines.Values) if (person is not null && store.Device(l.Device)?.Person == person && store.Closed(l.Device) is null) Say(l, message); }
 
     private static void Say(Line l, Live message) { if (!l.Out.Writer.TryWrite(message)) l.Stop.Cancel(); }
 
@@ -114,6 +116,7 @@ internal sealed class Hub(Store store, Parties parties, Func<string> title, Func
 
     private void Heard(Line from, Live message)
     {
+        if (message.Kind != "ping" && store.Closed(from.Device) is not null) return;
         switch (message.Kind)
         {
             case "ping": Say(from, new Live("pong") { Text = $"{message.Text}/{Parties.Clock}" }); break;
