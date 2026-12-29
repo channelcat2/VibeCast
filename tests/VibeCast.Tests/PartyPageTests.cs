@@ -105,10 +105,12 @@ public sealed class PartyAdvertTests(HeadlessEdge edge) : IClassFixture<Headless
         await page.Wait("!look().ad");
         var off = JsonSerializer.Deserialize<double>(await page.Evaluate("look().at - (from + film1 + performance.now() - after)"));
         Assert.InRange(off, -400, 400);
-        await page.Evaluate("__vibecastTv.put(false, 900000), 0");
-        Assert.InRange(await PartyPageTests.At(page), 899.5, 902);
-        await page.Evaluate("__vibecastTv.put(false, 50000), 0");
-        Assert.InRange(await PartyPageTests.At(page), 49.5, 52);
+        foreach (var to in new[] { 900, 50 })
+        {
+            await page.Evaluate($"__vibecastTv.put(false, {to}000), window.put = performance.now(), 0");
+            off = JsonSerializer.Deserialize<double>(await page.Evaluate($"look().at - {to}000 - (performance.now() - put)")); // It plays on until somebody looks.
+            Assert.InRange(off, -2000, 500);
+        }
         Assert.Empty(page.Errors);
     }
 }
