@@ -9,7 +9,7 @@ namespace VibeCast;
 public static class PluginApi
 {
     /// <summary>Goes up when something is added.</summary>
-    public const int Version = 48;
+    public const int Version = 49;
     /// <summary>Goes up when something is changed or taken away, which leaves older plugins behind.</summary>
     public const int Oldest = 1;
 }
@@ -170,6 +170,18 @@ public interface IPluginHost
     /// </summary>
     Task UseSurround(bool on);
 
+    /// <summary>
+    /// Music that goes on while people look around in VibeCast. The media buttons work it on every page that has no video, and it is asked to rest before
+    /// anything else with a sound opens. Since version 49.
+    /// </summary>
+    void AddMusic(IMusic music);
+    /// <summary>
+    /// Sets Windows to the 44.1 kHz and 24 bits that music is made with, where the output takes that, and puts it back after that. Otherwise Windows
+    /// converts it to what the output is set to, mostly 48 kHz. What plays at that moment stops for a blink, so ask for it before the music starts.
+    /// It is put back by itself before anything else with a sound opens. Since version 49.
+    /// </summary>
+    Task UseMusicFormat(bool on);
+
     /// <summary>Where the Plex server answers, such as https://192-168-1-20.abc.plex.direct:32400. Null without one.</summary>
     string? PlexAddress { get; }
     /// <summary>Every address the person's Plex servers have, at home and outside.</summary>
@@ -227,6 +239,16 @@ public interface IServer
     Task Write(string path, System.IO.Stream from, CancellationToken ct = default);
     /// <summary>A connection of its own, for what never stops.</summary>
     Task<System.Net.WebSockets.WebSocket> Open(string path, CancellationToken ct = default);
+}
+
+/// <summary>Music that a plugin plays in the background. All of it is asked for on the interface thread. Since version 49.</summary>
+public interface IMusic
+{
+    bool Playing { get; }
+    /// <summary>A media button that nothing else has a use for: PlayPause, Play, Pause, Stop, Next or Previous. True when it did something.</summary>
+    bool Press(Nav key);
+    /// <summary>Something else with a sound opens. Pauses the music, and is done when it can't be heard any more, or after a second or two. It does not go on by itself.</summary>
+    Task Rest();
 }
 
 /// <summary>A game of another program, which VibeCast's menu can lie over.</summary>
