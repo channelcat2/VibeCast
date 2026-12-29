@@ -20,7 +20,6 @@ Open **Settings > Plugins** and choose one under **Available plugins**. Whatever
 | [Xbox games](xbox-games.md) | Starts the PC games of the Xbox app, and shows what is in PC Game Pass |
 | [Assistant](assistant.md) | Claude, ChatGPT, Gemini or Grok helps you find something to watch, listen to or play |
 | [Steam](steam.md) | Plays and installs the games of your Steam account |
-| [Spotify](spotify.md) | A full-screen player for the music in Spotify, which continues while you browse |
 | [Reelhound](reelhound.md) | Downloads films and series into your Plex |
 
 ## Where they come from
