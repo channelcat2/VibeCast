@@ -226,6 +226,12 @@ public class CastReceiverTests
         }
     }
 
+    private sealed class Counted() : DelegatingHandler(new SocketsHttpHandler())
+    {
+        public readonly System.Collections.Concurrent.ConcurrentQueue<string> All = new();
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) { All.Enqueue(request.RequestUri!.AbsolutePath); return base.SendAsync(request, ct); }
+    }
+
     private sealed class Room : IAsyncDisposable
     {
         public readonly FakeLounge Lounge = new();
@@ -233,10 +239,13 @@ public class CastReceiverTests
         public readonly CastReceiver Cast;
         public CastScreens Kept;
         public readonly System.Collections.Concurrent.ConcurrentQueue<string> Log = new();
-        private readonly HttpClient _http = new();
+        /// <summary>What was sent off, in the moment it was. The stand-in may hear of it later, also when nobody waits for its answer any more.</summary>
+        public readonly Counted Sent = new();
+        private readonly HttpClient _http;
         public Room(CastScreens? kept = null, int second = 30)
         {
             Kept = kept ?? CastScreens.Read(null);
+            _http = new(Sent);
             Cast = new(Lounge.Api, _http, Player, Kept, k => Kept = k, Log.Enqueue, second);
             Cast.Start();
         }
@@ -383,10 +392,11 @@ public class CastReceiverTests
         r.Lounge.Refuses = 500;
         r.Lounge.Forget();
         await Until(() => r.Log.Contains("casting: closed"));
-        var asked = r.Lounge.Requests.Count;
+        var asked = r.Sent.All.ToArray();
         await Task.Delay(300);
-        Assert.Equal(asked, r.Lounge.Requests.Count); // It leaves YouTube alone.
-        Assert.False(await r.Cast.Launch("code", false));
+        Assert.Equal(asked, r.Sent.All); // It leaves YouTube alone.
+        Assert.False(await r.Cast.Launch("code", false)); // Somebody chose it once more, so it asks once more.
+        Assert.Equal(asked.Length + 1, r.Sent.All.Count);
     }
 
     [Fact]
