@@ -40,6 +40,7 @@ public sealed partial class Together
             Do("Enter invitation code", MenuIcons.Mail, () => _window.OpenAtHome(() => new JoinScreen(_window, code: true)), "You got one from a friend", Then.Leave) with { First = true },
             Do("Set up a server", SettingsScreen.ServerIcon, () => _window.OpenAtHome(() => new JoinScreen(_window)), "Then you can invite others", Then.Leave),
         ]);
+        if (_link is { Online: true, State.Closed: { } closed }) return new("Party", closed, [Do(_link.State.Login?.Needed == true ? "Sign in" : "Server settings", SettingsScreen.ServerIcon, () => _window.OpenAtHome(() => _link.State.Login?.Needed == true ? new JoinScreen(_window) : new SettingsScreen(_window).At("Server")), null, Then.Leave) with { First = true }]);
         if (!There) return _link.Online && _link.Me is null
             ? new("Party", "Choose who you are first.", [Do("Choose profile", MenuIcons.Person, () => _window.OpenAtHome(() => new JoinScreen(_window)), null, Then.Leave) with { First = true }])
             : new("Party", "The VibeCast server isn't responding.", [Do("Server settings", SettingsScreen.ServerIcon, () => _window.ShowSettings("Server"), null, Then.Leave)]);
@@ -61,11 +62,14 @@ public sealed partial class Together
     /// <summary>Nobody is there yet, so it shows whom one could ask.</summary>
     private BarCard Alone_()
     {
-        var people = _link.People.Where(p => p.Id != Me).OrderByDescending(p => p.Online).ThenBy(p => p.Name).ToList();
+        var people = Invitable.ToList();
         var may = _link.May.Host;
         List<BarSpot> some = may ? [.. people.Take(people.Count > MostAsked + 1 ? MostAsked : MostAsked + 1).Select(Person_)] : [];
         if (may && people.Count > MostAsked + 1) some.Add(new(new("More people", () => { }) { Icon = MenuIcons.People, Sub = Asked }));
         List<BarSpot> does = [.. Waits()];
+        foreach (var p in Sorted(_link.People).Where(p => p.Entry == VibeCast.Core.Entry.Open).Take(2)) does.Add(Do($"Join {p.Name}'s party", MenuIcons.Check, () => Enter(p.Id), null, Then.Leave));
+        if (Recommended.Count > 0) does.Add(List("Recommended to you", MenuIcons.Film, TipItems, count: Recommended.Count));
+        if (_link.People.Count > 1) does.Add(List("People", MenuIcons.People, Everybody));
         if (may && Item() is { } mine) does.Add(Do("Watch together", MenuIcons.Play, () => PlayThis(mine, _here.Player.At), TitleMenus.Short(mine.Title), Then.Close));
         if (MayBegin) does.Add(Do("Start party", MenuIcons.People, () => _window.OpenAtHome(() => new PartyStartScreen(_window)), null, Then.Leave));
         if (MayBringIn) does.Add(Do("Invite someone new", MenuIcons.Plus, () => _window.ShowSettings("Server"), null, Then.Leave));
@@ -74,9 +78,13 @@ public sealed partial class Together
         return new("Party", may ? people.Count > 0 ? "Pick someone to watch and play together." : "Invite someone to watch and play together." : "When someone invites you, it shows here.", some, does);
     }
 
+    /// <summary>All on the server, with what there is to do with each.</summary>
+    private IEnumerable<MenuItem> Everybody() => Sorted(_link.People.Where(p => p.Id != Me)).Select(p => new MenuItem(p.Name, () => { })
+        { Icon = p.Bond == Bond.Asks ? MenuIcons.Bell : MenuIcons.Person, Value = () => p.Bond == Bond.Asks ? "Friend request" : TitleMenus.Short(StatusOf(p)), Help = StatusOf(p) + (p.Bond == Bond.Friend ? ". You're friends." : "."), Sub = () => ForPerson(p.Id) });
+
     private BarSpot Person_(Person p) => new(new(p.Name, () => Invite(p.Id), Then.Stay) { Help = $"Invites {p.Name} to a party with you." }, SpotKind.Face)
     {
-        Draw = () => new System.Windows.Controls.Border { Child = VibeCast.Faces.Of(p, FaceSize), Opacity = p.Online ? 1 : 0.5 }, Key = $"{p}", Note = Party?.Invited.Contains(p.Id) == true ? "Invited" : p.Online ? "Online" : "Offline",
+        Draw = () => new System.Windows.Controls.Border { Child = VibeCast.Faces.Of(p, FaceSize), Opacity = p.Online ? 1 : 0.5 }, Key = $"{p}", Note = Party?.Invited.Contains(p.Id) == true ? "Invited" : TitleMenus.Short(StatusOf(p)),
     };
 
     private IEnumerable<BarSpot> Waits() => Waiting().Select(i => new BarSpot(i, SpotKind.Button) { Note = i.Value?.Invoke() });

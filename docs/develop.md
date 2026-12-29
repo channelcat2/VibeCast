@@ -65,6 +65,23 @@ dotnet run --project src/VibeCast.Server
 
 It shows a setup code, and `VIBECAST_LINK=127.0.0.1:30053` has a Debug VibeCast look only there. `.github/workflows/server.yml` builds the server from nothing at GitHub and installs it on fresh Windows and Linux machines and with Docker, each time something in it changes. The release brings `VibeCast.Server.zip`, which runs anywhere with the ASP.NET Core 10 runtime, and `VibeCastServer-win-Setup.exe`, the same with .NET inside. `src/VibeCast.Server/Dockerfile` makes an image, which is not published.
 
+## Register the sign-in services
+
+All servers use one registration of VibeCast at Google, Discord and Apple, whose public ids are in `src/VibeCast.Core/Logins.cs`. A service without an id is not offered. There is no secret, and none may ever go into this repository.
+
+The services send the browser to these two addresses, which have to be registered exactly like this. `docs/login` is the page there, which only passes the answer on.
+
+- `https://channelcat2.github.io/VibeCast/login/`
+- `https://channelcat2.github.io/VibeCast/login/phone/`
+
+| Service | Where | What |
+| --- | --- | --- |
+| Google | Google Cloud console, Google Auth Platform | A client of the type **Web application**, with the scope `openid` alone |
+| Discord | Discord developer portal | An application with **Public client** turned on |
+| Apple | Apple developer account, which costs money each year | A Services ID with Sign in with Apple |
+
+To try it without an account, `VIBECAST_LOGIN_STANDIN` gives both the server and a Debug VibeCast the address of a stand-in, see `tools/DemoLogins`.
+
 ## Variables
 
 Debug builds read `VIBECAST_SERVER` (a stand-in server's address), `VIBECAST_WINDOW` (such as `1280x720`, needed to start one: it runs on a Windows desktop that is never shown), `VIBECAST_DESKTOP` (`current` opens it on the desktop in use instead, and `first` on Desktop 1 when nobody is there), `VIBECAST_HDR` (a stand-in HDR screen), `VIBECAST_MOTION` (`1` keeps the home page moving over remote desktop) and `VIBECAST_SCRIPT` (see `Dev.cs`). Every build reads `VIBECAST_DATA` (settings folder), `VIBECAST_UPDATES` (a folder or address with releases, in place of GitHub) and `VIBECAST_LOG` (VLC log file, with tokens removed).

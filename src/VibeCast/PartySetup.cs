@@ -108,7 +108,7 @@ public sealed class PartyStartScreen : Screen
     private string _shown = "";
     private void Fill()
     {
-        var people = _window.Link.People.Where(p => p.Id != _window.Link.Me?.Id).OrderByDescending(p => p.Online).ThenBy(p => p.Name).ToList();
+        var people = _together.Invitable.ToList();
         var now = $"{string.Join('|', people)}#{string.Join('|', _who)}#{string.Join('|', _what)}#{_offers.Count}";
         if (now == _shown) return;
         _shown = now;
@@ -133,7 +133,8 @@ public sealed class PartyStartScreen : Screen
         (badge.HorizontalAlignment, badge.VerticalAlignment) = (HorizontalAlignment.Right, VerticalAlignment.Bottom);
         var top = new Grid { Width = 136, Children = { face, badge } };
         var name = Ui.Label(p.Name, 21, on ? Ui.Text : Theming.Dim, true, 150);
-        var state = Ui.Label(p.Online ? "Online" : "Offline", 17, Theming.Dim);
+        var state = Ui.Label(Together.StatusOf(p), 17, Theming.Dim, maxWidth: 150);
+        state.TextWrapping = TextWrapping.NoWrap;
         name.TextWrapping = TextWrapping.NoWrap;
         name.HorizontalAlignment = state.HorizontalAlignment = HorizontalAlignment.Center;
         var all = Ui.Stack(top, name.Margin(0, 6, 0, 0), state);

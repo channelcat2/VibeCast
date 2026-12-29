@@ -37,6 +37,7 @@ public static class TitleMenus
                 }
             }
             foreach (var together in shell.Together.For(item.GuidUri is null ? full : item)) yield return together;
+            foreach (var recommend in shell.Together.Recommend(item.GuidUri is null ? full : item)) yield return recommend;
             if (item.Type == "episode" && item.GrandparentRatingKey is { } show)
                 yield return new("All episodes", () => shell.Open(new ShowScreen(shell, show, item.GrandparentTitle ?? "", item.ParentIndex)), Then.Leave) { Icon = MenuIcons.Episodes };
             else if (item.Type != "episode")

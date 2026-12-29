@@ -9,7 +9,7 @@ namespace VibeCast;
 public static class PluginApi
 {
     /// <summary>Goes up when something is added.</summary>
-    public const int Version = 48;
+    public const int Version = 49;
     /// <summary>Goes up when something is changed or taken away, which leaves older plugins behind.</summary>
     public const int Oldest = 1;
 }
@@ -62,6 +62,11 @@ public interface IPluginHost
     void AddAssistant(Assistant assistant);
     /// <summary>Offers something of its own to the plugins that need this one. Both sides must know the type, so it comes from an assembly of this plugin.</summary>
     void Provide<T>(T service) where T : class;
+    /// <summary>
+    /// What admins of a VibeCast server can allow or forbid each group there, beside the server's own permissions. It reaches the server with the VibeCast of
+    /// an admin who has this plugin. Until then, and on an older server, everybody may do all of it. Ask with <see cref="IServer.Can"/>. Since version 49.
+    /// </summary>
+    void AddPermissions(PluginPermissions permissions);
     /// <summary>What a plugin this one requires has provided, or null.</summary>
     T? Get<T>() where T : class;
 
@@ -204,6 +209,11 @@ public interface IServer
     IReadOnlyList<Person> People { get; }
     /// <summary>The people they watch and play together with. Null without a party, and while the server is away. Since version 8. Who is which player is in it since version 20.</summary>
     Party? Party { get; }
+    /// <summary>
+    /// Whether the groups of whoever uses this VibeCast allow something on the server. For a permission that the plugin added, its id is "plugin.permission",
+    /// such as "retro.library". True without a server, on an older one, and for what the server has not heard of. Since version 49.
+    /// </summary>
+    bool Can(string permission);
     /// <summary>Anything of the above is another one now.</summary>
     event Action? Changed;
     /// <summary>The server or somebody on it sent a message.</summary>

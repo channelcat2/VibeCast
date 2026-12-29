@@ -63,6 +63,8 @@ public sealed record Rights(bool Invite, bool AddGames, bool ShareSaves, bool Ho
 {
     /// <summary>Every permission they have, see <see cref="Permissions"/>. Null from an older server, which knows none of them.</summary>
     public List<string>? All { get; init; }
+    /// <summary>The permissions of plugins that the server knows, so that one it has never heard of is not taken for one that somebody lacks.</summary>
+    public List<string>? Known { get; init; }
     public bool Has(string permission) => All?.Contains(permission) ?? true;
 }
 

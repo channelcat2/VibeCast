@@ -312,6 +312,7 @@ public sealed partial class MainWindow
         [
             new(t.Begun ? "Resume" : "Play", () => _web.Choose(false), Then.Leave) { Icon = MenuIcons.Play },
             .. Together.ToQueue(t.What),
+            .. Together.Recommend(Together.Of(t.What)),
             new(t.Film ? "Go to film" : "Go to series", () => _web.Choose(true), Then.Leave) { Icon = t.Film ? MenuIcons.About : MenuIcons.Episodes },
             new("VibeCast menu", OpenMenu, Then.Open) { Icon = MenuIcons.Logo, Help = "Other apps, settings and exit." },
         ], t.Title);

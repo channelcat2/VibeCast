@@ -97,7 +97,7 @@ internal sealed partial class Store
             var all = Granted(device);
             // A guest is one person, so that somebody who was let in as one can't bring others along.
             return new(all.Contains(Permissions.Invite), all.Contains(Permissions.AddGames), all.Contains(Permissions.ShareSaves), all.Contains(Permissions.Party),
-                User(device)?.Level >= Level.Admin, row is { Mine.Count: 0 } || row is not null && Highest(row) >= Level.Member) { All = [.. all] };
+                User(device)?.Level >= Level.Admin, row is { Mine.Count: 0 } || row is not null && Highest(row) >= Level.Member) { All = [.. all], Known = [.. _all.Added.Select(a => a.Permission.Id)] };
         }
     }
 

@@ -17,7 +17,7 @@ public sealed class JoinScreen : StepsScreen
     public JoinScreen(IShell shell, bool here = false, bool code = false)
     {
         (_shell, _link) = (shell, shell.Link);
-        if (_link.Joined) Who(); else if (here) SetUp(null); else if (code) Invited(null); else Look();
+        if (_link.Joined) Next(); else if (here) SetUp(null); else if (code) Invited(null); else Look();
     }
 
     // ---- Which server ----
@@ -111,7 +111,7 @@ public sealed class JoinScreen : StepsScreen
         {
             await _link.Join(client, code, hello.Title, _stop.Token);
             _found.Remove(client); // It is in use now.
-            if (_link.Me is not null) Done(); else Who();
+            Next(true);
             return null;
         }
         catch (ServerRefused e) { return e.Message; }
@@ -156,6 +156,33 @@ public sealed class JoinScreen : StepsScreen
         if (wrong is not null) Show(new ChoicesScreen("Couldn't set up the server", wrong).Add("Try again", MenuIcons.Reload, () => Install(back)).Add("Cancel", MenuIcons.Previous, back ?? _shell.CloseScreen), back);
     }
 
+    // ---- With which account ----
+
+    /// <summary>What is missing before somebody can use the server.</summary>
+    /// <param name="first">This VibeCast has just been let in. An account is offered then, for it may already belong to somebody there.</param>
+    private void Next(bool first = false)
+    {
+        // Whoever comes first owns the server, and has other things to do now.
+        var offers = first && _link.State is { Me: null, People.Count: > 0 };
+        if (_link.State?.Login is { Offered.Count: > 0 } login && (login.Needed || offers && login.Mine.Count == 0)) SignIn(login.Needed);
+        else if (first && _link.Me is not null) Done();
+        else Who();
+    }
+
+    private void SignIn(bool needed)
+    {
+        var ask = new ChoicesScreen($"Sign in to {_link.Title}", (needed ? "Everyone on this server signs in with an account." : "With an account, the server knows you on all your devices. You can also do this later.") + " " + AccountScreen.Kept);
+        foreach (var id in _link.State?.Login?.Offered ?? [])
+            if (Logins.Of(id) is { } service) ask.Add($"Sign in with {service.Name}", MenuIcons.Person, () => Show(new AccountScreen(_link, service, () => { if (_link.Me is not null && _link.State?.Closed is null) Done(); else Next(); }, () => SignIn(needed)), () => SignIn(needed)));
+        if (!needed) ask.Add("Continue without signing in", MenuIcons.Next, Who);
+        else
+        {
+            if (_link.State?.Mine?.Count > 1) ask.Add("Switch profile", MenuIcons.People, Who);
+            ask.Add("Not now", MenuIcons.Previous, _shell.CloseScreen);
+        }
+        Show(ask);
+    }
+
     // ---- Who is using it ----
 
     private void Who()
@@ -171,7 +198,7 @@ public sealed class JoinScreen : StepsScreen
     private async void Be(Person who)
     {
         if (await _link.Ask(c => c.Use(who.Id, _stop.Token), true) is { } wrong) Show(new ChoicesScreen("Couldn't connect", wrong).Add("Try again", MenuIcons.Reload, Who), Who);
-        else Done();
+        else Next(true);
     }
 
     private void New(Action? back)
@@ -182,7 +209,7 @@ public sealed class JoinScreen : StepsScreen
         Show(new ProfileScreen("Create your profile", start, "Done", async p =>
         {
             var wrong = await _link.Ask(c => c.Add(p, _stop.Token), true);
-            if (wrong is null) Done();
+            if (wrong is null) { if (_link.State?.Login?.Needed == true) Next(); else Done(); }
             return wrong;
         }), back);
     }

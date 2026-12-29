@@ -356,6 +356,9 @@ public sealed partial class MainWindow : Window, IShell
         _playback.RightClicked += OpenContext;
         Deactivated += (_, _) => { if (_escape.AtPointer) _escape.Close(); };
 
+        var rights = new PluginRights(Link, () => Plugins.Running.Where(p => p.Permissions is not null).Select(p => (p.Manifest.Id, p.Permissions!)));
+        Link.Changed += rights.Look;
+        Plugins.Added += rights.Look;
         Plugins.Added += () => { _home.PluginsChanged(Plugins.Apps); _escape.Refresh(); };
         Plugins.FiltersChanged += () => { _playback?.UseFilter(); _filtering.UseWebFilter(); };
         _web.FilterFailed += _filtering.FilterFailed;

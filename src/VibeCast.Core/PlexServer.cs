@@ -204,8 +204,8 @@ public sealed partial class PlexServer(HttpClient http, string clientId, string 
     /// <summary>The film or episode that a party calls by this name, or null when this server doesn't have it.</summary>
     public async Task<PlexItem?> FindForPartyAsync(string guid, CancellationToken ct = default)
     {
-        var episode = guid.StartsWith("plex://episode/", StringComparison.Ordinal);
-        var found = (await Get($"/library/all?type={(episode ? 4 : 1)}&guid={E(guid)}", ct).ConfigureAwait(false)).Metadata?.FirstOrDefault(i => i.IsPlayable && i.GuidUri == guid);
+        var type = guid.StartsWith("plex://episode/", StringComparison.Ordinal) ? 4 : PartyPlaces.IsSeries(guid) ? 2 : 1;
+        var found = (await Get($"/library/all?type={type}&guid={E(guid)}", ct).ConfigureAwait(false)).Metadata?.FirstOrDefault(i => (i.IsPlayable || type == 2) && i.GuidUri == guid);
         return found is null ? null : await GetItemAsync(found.RatingKey, ct).ConfigureAwait(false) ?? found;
     }
 

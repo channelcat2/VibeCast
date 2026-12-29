@@ -116,6 +116,7 @@ public sealed partial class Launcher
             {
                 yield return new(web.At > 0 ? "Resume" : "Play", () => _shell.PlayNow(web), Then.Leave) { Icon = MenuIcons.Play };
                 foreach (var queue in _shell.Together.ToQueue(Together.Of(web))) yield return queue;
+                foreach (var recommend in _shell.Together.Recommend(Together.Of(web))) yield return recommend;
                 yield return new(web.IsSeries ? "Go to series" : "Go to film", () => _shell.OpenPage(web), Then.Leave) { Icon = web.IsSeries ? MenuIcons.Episodes : MenuIcons.About };
             }
             if (_rowTitles.Count > 1) yield return new("Move row", () => PickUp(row, pointer)) { Icon = Arrows };

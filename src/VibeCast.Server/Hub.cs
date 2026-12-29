@@ -48,9 +48,9 @@ internal sealed class Hub(Store store, Parties parties, Tips tips, Func<string> 
         var (party, calls) = parties.For(me);
         var (may, closed) = (store.May(device), store.Closed(device));
         var hosts = parties.Hosts;
-        // Whoever can't use the server sees only themselves, and why.
+        // Whoever can't use the server sees only themselves and who else uses this VibeCast, and why.
         return new(title(), device, me,
-            [.. store.People.Where(p => closed is null || p.Id == me).Select(p => store.Shown(me, p, here.Contains(p.Id), here[p.Id].FirstOrDefault(d => d is not null), hosts.TryGetValue(p.Id, out var host) ? (host, party?.Members.Contains(p.Id) == true) : null, may.Manage && closed is null))]) { Outside = outside(), Party = closed is null ? party : null, Calls = closed is null ? calls : [], Closed = closed, Login = store.LoginOf(device), Clock = Parties.Clock, Prepares = true, Social = closed is null ? store.SocialOf(me) : null, Recommended = me is null || closed is not null ? 0 : tips.Count(me), May = closed is null ? may : new(false, false, false, false, false, may.AddPerson) { All = [] }, Mine = store.Device(device)?.Mine };
+            [.. store.People.Where(p => closed is null || p.Id == me || store.Device(device)?.Mine.Contains(p.Id) == true).Select(p => store.Shown(me, p, here.Contains(p.Id), here[p.Id].FirstOrDefault(d => d is not null), hosts.TryGetValue(p.Id, out var host) ? (host, party?.Members.Contains(p.Id) == true) : null, may.Manage && closed is null))]) { Outside = outside(), Party = closed is null ? party : null, Calls = closed is null ? calls : [], Closed = closed, Login = store.LoginOf(device), Clock = Parties.Clock, Prepares = true, Social = closed is null ? store.SocialOf(me) : null, Recommended = me is null || closed is not null ? 0 : tips.Count(me), May = closed is null ? may : new(false, false, false, false, false, may.AddPerson) { All = [], Known = may.Known }, Mine = store.Device(device)?.Mine };
     }
 
     /// <summary>This VibeCast is connected right now.</summary>

@@ -94,11 +94,21 @@ public sealed class ServerScreen : Screen
             yield break;
         }
         yield return MenuItem.Heading(_link.Title + (_link.Online ? "" : " (not responding)"));
+        if (_link.State is { Closed: { } closed } state)
+            yield return state.Login?.Needed == true ? new("Sign in", () => _shell.Open(new JoinScreen(_shell)), Then.Open) { Icon = MenuIcons.Bell, Value = () => "Required", Help = "Everyone on this server signs in with an account. Until you do, parties, friends and shared games are unavailable.\n\n" + AccountScreen.Kept }
+                : new("No access", () => { }, Then.Stay) { Icon = MenuIcons.Bell, Help = closed };
         if (_link.Me is { } me)
         {
             var you = new MenuItem(me.Name, Edit, Then.Open) { Icon = MenuIcons.Person, Value = () => me.Level == Level.None ? "You" : $"You, {Show(me.Level).ToLowerInvariant()}", Help = "Change your name, character, clothes and colour. Everyone on the server sees the change." };
             _ofItem[you] = me;
             yield return you;
+        }
+        if (_link is { Me: not null, State.Login: { Offered.Count: > 0, Needed: false } or { Mine.Count: > 0, Needed: false } })
+            yield return new("Sign-in", () => _shell.ShowMenu(null, Accounts, "Sign-in"), Then.Open) { Icon = MenuIcons.Leave, Value = () => _link.State?.Login?.Mine is { Count: > 0 } all ? string.Join(", ", all.Select(a => Logins.NameOf(a.Service))) : "Not signed in", Help = "With an account, the server knows you on all your devices. " + AccountScreen.Kept };
+        if (_shell.Together.Social is not null)
+        {
+            yield return new("Friends and privacy", () => _shell.ShowMenu(null, _shell.Together.Privacy, "Friends and privacy"), Then.Open) { Icon = MenuIcons.People, Value = () => _shell.Together.Social?.Presence switch { Presence.Busy => "Do not disturb", Presence.Hidden => "Appear offline", _ => "" }, Help = "Choose who can see what you're watching, message you and invite you. What you watch and play is never shared unless you turn it on." };
+            if (_shell.Together.Recommended.Count > 0) yield return new("Recommended to you", () => _shell.ShowMenu(null, _shell.Together.TipItems, "Recommended to you"), Then.Open) { Icon = MenuIcons.Film, Value = () => $"{_shell.Together.Recommended.Count}", Help = "Films, series and videos from people on your server." };
         }
         if (_link.Me is null || _link.May.AddPerson || _link.State?.Mine?.Count > 1) yield return new(_link.Me is null ? "Choose profile" : "Switch profile", () => { if (_link.Me is not null && _shell is MainWindow { Settings.Viewers.Count: > 1 } w) w.AskWho(); else _shell.Open(new JoinScreen(_shell)); }, Then.Open) { Icon = MenuIcons.Leave, Help = "Switch to another profile on this VibeCast, or create a new one." };
         // This one is left under "Disconnect".
@@ -114,11 +124,11 @@ public sealed class ServerScreen : Screen
             _openItem[item] = i;
             yield return item;
         }
-        var others = _link.State?.People.Where(p => p.Id != _link.Me?.Id).OrderByDescending(p => p.Online).ThenBy(p => p.Name).ToList() ?? [];
+        var others = Together.Sorted(_link.People.Where(p => p.Id != _link.Me?.Id)).ToList();
         if (others.Count > 0) yield return MenuItem.Heading("People");
         foreach (var p in others)
         {
-            var item = new MenuItem(p.Name, () => Manage(p), Then.Open) { Icon = MenuIcons.Person, Value = () => (p.Level == Level.None ? "" : Show(p.Level) + ", ") + (p.Online ? "online" : "offline") };
+            var item = new MenuItem(p.Name, () => Manage(p), Then.Open) { Icon = p.Bond == Bond.Asks ? MenuIcons.Bell : MenuIcons.Person, Value = () => p.Bond == Bond.Asks ? "Friend request" : (p.Level == Level.None ? "" : Show(p.Level) + ", ") + (p.Bond == Bond.Friend ? "friend, " : "") + (p.Bond == Bond.Blocked ? "blocked" : p.Online ? "online" : "offline") };
             _ofItem[item] = p;
             yield return item;
         }
@@ -127,8 +137,9 @@ public sealed class ServerScreen : Screen
             var o = admin.Options;
             yield return MenuItem.Heading("Server settings");
             yield return new("Name", Rename, Then.Open) { Icon = SettingsScreen.ServerIcon, Value = () => o.Title, Help = "The name shown to everyone." };
-            yield return new("Members can invite people", () => Set(o with { MembersInvite = !o.MembersInvite }), Then.Stay) { Icon = MenuIcons.People, On = () => o.MembersInvite, Help = "When on, members can invite new members and guests. When off, only admins can." };
-            yield return new("Members can add games", () => Set(o with { MembersAddGames = !o.MembersAddGames }), Then.Stay) { Icon = MenuIcons.Pad, On = () => o.MembersAddGames, Help = "When on, members can copy their own retro games to the server. When off, only admins can." };
+            if (admin.Groups is not null) foreach (var item in Rules(admin)) yield return item;
+            else yield return new("Members can invite people", () => Set(o with { MembersInvite = !o.MembersInvite }), Then.Stay) { Icon = MenuIcons.People, On = () => o.MembersInvite, Help = "When on, members can invite new members and guests. When off, only admins can." };
+            if (admin.Groups is null) yield return new("Members can add games", () => Set(o with { MembersAddGames = !o.MembersAddGames }), Then.Stay) { Icon = MenuIcons.Pad, On = () => o.MembersAddGames, Help = "When on, members can copy their own retro games to the server. When off, only admins can." };
             if (admin.Remote is { } remote)
             {
                 const string about = "Lets people in other houses connect, without a VPN. They always need an invitation.";
@@ -158,6 +169,92 @@ public sealed class ServerScreen : Screen
         yield return new("Disconnect", Leave, Then.Open) { Icon = MenuIcons.Exit, Help = "Disconnects this VibeCast from the server. Your profile stays on the server in case you reconnect." };
     }
 
+    // ---- Signing in, groups and permissions ----
+
+    private IEnumerable<MenuItem> Accounts()
+    {
+        var login = _link.State?.Login;
+        foreach (var a in login?.Mine ?? [])
+            yield return new(Logins.NameOf(a.Service), () => { })
+            {
+                Icon = MenuIcons.Check, Value = () => "Signed in", Help = $"Since {DateTimeOffset.FromUnixTimeMilliseconds(a.Since).LocalDateTime:d MMMM yyyy}.",
+                Sub = () => Sure($"Remove {Logins.NameOf(a.Service)}", "The server forgets this account. Your profile stays.", c => c.SignOut(a.Service)),
+            };
+        foreach (var id in login?.Offered ?? [])
+            if (Logins.Of(id) is { } service && login!.Mine.All(m => m.Service != id))
+                yield return new($"Sign in with {service.Name}", () => _shell.Open(new AccountScreen(_link, service, _shell.CloseScreen, _shell.CloseScreen)), Then.Leave) { Icon = MenuIcons.Person, Help = AccountScreen.Kept };
+    }
+
+    /// <summary>Who may do what on the server, for admins.</summary>
+    private IEnumerable<MenuItem> Rules(ServerAdmin admin)
+    {
+        yield return new("Groups and permissions", () => _shell.ShowMenu(null, Groups, "Groups and permissions"), Then.Open) { Icon = MenuIcons.People, Value = () => $"{admin.Groups!.Count}", Help = "Choose what guests and members can do. With your own groups, you can give some people more. Admins can do everything." };
+        yield return new("Guests at parties", () => Do(c => c.PartyGuests(!admin.PartyGuests)), Then.Stay) { Icon = MenuIcons.Screen, On = () => admin.PartyGuests, Help = "When on, people can bring guests to a party, who join with their phone and don't need a profile on this server. You choose who can do that under Groups and permissions." };
+        if (admin.Logins is not { Count: > 0 } services) yield break;
+        yield return new("Require sign-in", () => Do(c => c.SetLogin(new LoginRules(!admin.LoginRequired))), Then.Stay) { Icon = MenuIcons.Leave, On = () => admin.LoginRequired, Help = $"When on, everyone needs to sign in with {Or([.. services.Except(admin.LoginsOff ?? []).Select(Logins.NameOf)])} to use this server. Sign in yourself first. Guests who join a party with their phone don't need to." };
+        yield return new("Sign-in services", () => _shell.ShowMenu(null, () => services.Select(s => new MenuItem(Logins.NameOf(s), () => Do(c => c.SetLogin(new LoginRules(Off: _admin?.LoginsOff?.Contains(s) == true ? [.. _admin.LoginsOff.Where(o => o != s)] : [.. _admin?.LoginsOff ?? [], s]))), Then.Stay)
+            { Icon = MenuIcons.Person, On = () => _admin?.LoginsOff?.Contains(s) != true, Help = $"When off, people can't use {Logins.NameOf(s)} for new sign-ins on this server." }), "Sign-in services"), Then.Open) { Icon = MenuIcons.Settings, Value = () => $"{services.Except(admin.LoginsOff ?? []).Count()} of {services.Count}", Help = "Choose which accounts people can sign in with." };
+    }
+    private static string Or(List<string> all) => all.Count < 2 ? string.Concat(all) : string.Join(", ", all[..^1]) + " or " + all[^1];
+
+    private IEnumerable<MenuItem> Groups()
+    {
+        foreach (var g in _admin?.Groups ?? [])
+            yield return new(g.Name, () => { }) { Icon = MenuIcons.People, Value = () => g.Fixed ? "" : _link.People.Count(p => p.Groups?.Contains(g.Id) == true) is 1 ? "1 person" : $"{_link.People.Count(p => p.Groups?.Contains(g.Id) == true)} people",
+                Help = g.Id switch { Permissions.Guests => "Everyone with the role Guest.", Permissions.Members => "Everyone with the role Member.", _ => "People in this group can do everything their role allows, and what you turn on here." }, Sub = () => Group(g.Id) };
+        if (_admin?.Groups?.Count < Permissions.MostGroups) yield return new("New group", () => NameGroup(null), Then.Leave) { Icon = MenuIcons.Plus, Help = "Such as Family or Friends. Then choose what the group can do, and add people to it under People." };
+    }
+
+    private IEnumerable<MenuItem> Group(string id)
+    {
+        ServerGroup? Now() => _admin?.Groups?.Find(g => g.Id == id);
+        if (Now() is not { } group) yield break;
+        string? of = "";
+        foreach (var p in _admin?.Permissions ?? [])
+        {
+            if (p.Of != of) yield return MenuItem.Heading(p.Of ?? "Server");
+            of = p.Of;
+            yield return new(p.Name, () => Do(c => c.Allow(id, p.Id, Now()?.May.Contains(p.Id) != true)), Then.Stay) { Icon = MenuIcons.Check, On = () => Now()?.May.Contains(p.Id) == true, Help = p.Help };
+        }
+        yield return MenuItem.Heading("Group");
+        if (group.Changed) yield return new("Reset permissions", () => { }) { Icon = MenuIcons.Reload, Help = group.Fixed ? "Sets all permissions of this group back to how they were at first." : "Turns off all permissions of this group.", Sub = () => Sure("Reset permissions", "What you changed for this group is undone.", c => c.ResetGroup(id)) };
+        if (group.Fixed) yield break;
+        yield return new("Rename", () => NameGroup(group), Then.Leave) { Icon = MenuIcons.About };
+        yield return new($"Delete {group.Name}", () => { }) { Icon = MenuIcons.Trash, Help = "People in it stay on the server, with what their role allows.", Sub = () => Sure($"Delete {group.Name}", "People in it stay on the server, with what their role allows.", c => c.DeleteGroup(id)) };
+    }
+
+    private void NameGroup(ServerGroup? group)
+    {
+        var status = Ui.Label("Only admins see it.", 24, Theming.Dim, maxWidth: 1100);
+        var busy = false;
+        var pad = new WordPad("Name", "Save", Permissions.NameLength, true, async name =>
+        {
+            if (busy) return;
+            busy = true;
+            var wrong = await Tried(c => group is null ? c.AddGroup(name) : c.RenameGroup(group.Id, name));
+            busy = false;
+            if (wrong is not null) status.Text = wrong; else if (status.IsVisible) _shell.CloseScreen();
+        });
+        if (group is not null) pad.Set(group.Name);
+        _shell.Open(new WriteScreen(group is null ? "New group" : "Group name", status, pad));
+    }
+
+    /// <summary>Changes something that only admins see. Says what is wrong, or null.</summary>
+    private async Task<string?> Tried(Func<ServerClient, Task<ServerAdmin>> what)
+    {
+        if (_link.Client is not { } c) return "The server isn't responding.";
+        try { _admin = await what(c); if (!_closed) { Fill(_list.Index); _shell.Together.Refresh(); } return null; }
+        catch (ServerRefused e) { return e.Message; }
+        catch (Exception e) when (ServerLink.IsNetwork(e)) { return "The server isn't responding. Check that it's on."; }
+    }
+    private async void Do(Func<ServerClient, Task<ServerAdmin>> what)
+    {
+        _problem = await Tried(what);
+        if (_problem is not { } wrong || _closed) return;
+        Explain();
+        _shell.Together.Say("Server settings", wrong); // A menu may lie over the page.
+    }
+
     private void Edit() => Edit(_shell);
 
     internal static void Edit(IShell shell, WearOn? at = null)
@@ -172,9 +269,20 @@ public sealed class ServerScreen : Screen
     }
 
     /// <summary>Whom an invitation is for.</summary>
-    private void Choose() => _shell.ShowMenu(null, () => new[] { Level.Member, Level.Guest, Level.Admin }.Where(l => l <= Levels.Most(_link.Me?.Level ?? Level.None))
-        .Select(l => new MenuItem($"New {l.ToString().ToLowerInvariant()}", () => Invite(new(l))) { Icon = MenuIcons.Person, Help = Levels.About(l) })
-        .Append(new("Your other device", () => Invite(new(Level.None, true))) { Icon = MenuIcons.Screen, Help = "Connects with your profile and saves. Don't share this code." }), "Invite people");
+    private void Choose() { _into.Clear(); _shell.ShowMenu(null, () => new[] { Level.Member, Level.Guest, Level.Admin }.Where(l => l <= Levels.Most(_link.Me?.Level ?? Level.None))
+        .Select(l => new MenuItem($"New {l.ToString().ToLowerInvariant()}", () => Invite(new(l))) { Icon = MenuIcons.Person, Help = About(l), Sub = l < Level.Admin && Own.Any() ? () => InviteInto(l) : null })
+        .Append(new("Your other device", () => Invite(new(Level.None, true))) { Icon = MenuIcons.Screen, Help = "Connects with your profile and saves. Don't share this code." }), "Invite people"); }
+
+    /// <summary>What a role allows. With groups that is up to the admins, so nothing is promised about it.</summary>
+    private string About(Level l) => _admin?.Groups is null || l >= Level.Admin ? Levels.About(l) : $"Can do what the group {(l == Level.Guest ? "Guests" : "Members")} allows on this server.";
+    private IEnumerable<ServerGroup> Own => _link.May.Manage ? _admin?.Groups?.Where(g => !g.Fixed) ?? [] : [];
+    private readonly HashSet<string> _into = []; // The groups of the invitation that is being made.
+    private IEnumerable<MenuItem> InviteInto(Level l)
+    {
+        List<MenuItem> all = [new("Create code", () => Invite(new(l) { Groups = [.. _into] })) { Icon = MenuIcons.Plus, Help = About(l) }, MenuItem.Heading("Also add them to")];
+        all.AddRange(Own.Select(g => new MenuItem(g.Name, () => { if (!_into.Remove(g.Id)) _into.Add(g.Id); }, Then.Stay) { Icon = MenuIcons.People, On = () => _into.Contains(g.Id) }));
+        return all;
+    }
 
     private async void Invite(InviteAsk ask)
     {
@@ -310,8 +418,12 @@ public sealed class ServerScreen : Screen
         if (p.Level != Level.None)
         {
             yield return MenuItem.Heading("Permissions");
-            yield return new("Role", () => { }) { Icon = MenuIcons.People, Value = () => Show(p.Level), Help = Levels.About(p.Level), Sub = () => Levels.Given.Where(l => l <= Levels.Most(_link.Me?.Level ?? Level.None))
-                .Select(l => new MenuItem(l.ToString(), () => Do(c => c.SetLevel(p.Id, l))) { Radio = true, On = () => p.Level == l, Help = Levels.About(l) }) };
+            yield return new("Role", () => { }) { Icon = MenuIcons.People, Value = () => Show(p.Level), Help = About(p.Level), Sub = () => Levels.Given.Where(l => l <= Levels.Most(_link.Me?.Level ?? Level.None))
+                .Select(l => new MenuItem(l.ToString(), () => Do(c => c.SetLevel(p.Id, l))) { Radio = true, On = () => p.Level == l, Help = About(l) }) };
+            List<string> In() => _link.People.FirstOrDefault(o => o.Id == p.Id)?.Groups ?? [];
+            if (p.Level < Level.Admin && Own.Any()) yield return new("Groups", () => { }) { Icon = MenuIcons.People, Value = () => Own.Where(g => In().Contains(g.Id)).Select(g => g.Name).ToList() is { Count: > 0 } names ? TitleMenus.Short(string.Join(", ", names)) : "None", Help = "Groups give people more permissions than their role.",
+                Sub = () => Own.Select(g => new MenuItem(g.Name, () => Do(c => c.SetGroups(p.Id, In().Contains(g.Id) ? [.. In().Where(i => i != g.Id)] : [.. In(), g.Id])), Then.Stay) { Icon = MenuIcons.People, On = () => In().Contains(g.Id) }) };
+            if (p.Logins is { } with && _admin?.Logins is { Count: > 0 }) yield return new("Sign-in", () => { }, Then.Stay) { Icon = MenuIcons.Leave, Value = () => with.Count > 0 ? string.Join(", ", with.Select(Logins.NameOf)) : "Not signed in", Help = "The accounts this person signs in with. The server doesn't know the name or email of any account." };
             var devices = _admin?.Devices.Where(d => d.People.Contains(p.Id)).ToList() ?? [];
             if (devices.Count > 0) yield return new("Their devices", () => { }) { Icon = MenuIcons.Screen, Value = () => $"{devices.Count}", Help = "Disconnect devices that are no longer used.", Sub = () => devices.Select(Theirs) };
         }
@@ -324,9 +436,11 @@ public sealed class ServerScreen : Screen
         Sub = () => Sure($"Disconnect {d.Name}", "It needs a new code to reconnect. Its profiles stay on the server.", c => c.Disconnect(d.Id)),
     };
 
-    private IEnumerable<MenuItem> Sure(string what, string help, Func<ServerClient, Task<ServerState>> how) =>
+    private IEnumerable<MenuItem> Sure(string what, string help, Func<ServerClient, Task<ServerState>> how) => Sure(what, help, () => Do(how));
+    private IEnumerable<MenuItem> Sure(string what, string help, Func<ServerClient, Task<ServerAdmin>> how) => Sure(what, help, () => Do(how));
+    private static IEnumerable<MenuItem> Sure(string what, string help, Action how) =>
     [
-        new(what, () => Do(how)) { Icon = MenuIcons.Trash, Help = help },
+        new(what, how) { Icon = MenuIcons.Trash, Help = help },
         new("Cancel", () => { }) { Icon = MenuIcons.Previous },
     ];
 
@@ -352,14 +466,14 @@ public sealed class ServerScreen : Screen
         _code.FontSize = code?.Length > 10 ? 46 : 84;
         _code.Visibility = code is null ? Visibility.Collapsed : Visibility.Visible;
         _help.Text = _problem ?? (invite is not null ? Explained(invite)
-            : who is null || who.Id == _link.Me?.Id ? item.Help ?? "" : (who.Online ? who.Doing ?? "Online." : "Offline.") + (who.Owner ? " Owns this server." : "") + (_shell.Together.There ? InHand.Say(Over(who) ? " Press OK to watch together, send a message or change their role." : " Press OK to watch together or send a message.") : Over(who) ? InHand.Say(" Press OK to manage them.") : ""));
+            : who is null || who.Id == _link.Me?.Id ? item.Help ?? "" : Together.StatusOf(who) + "." + (who.Owner ? " Owns this server." : "") + (_shell.Together.There ? InHand.Say(Over(who) ? " Press OK for everything you can do together, and to change their role." : " Press OK for everything you can do together.") : Over(who) ? InHand.Say(" Press OK to manage them.") : ""));
     }
 
     private string Explained(Invite i)
     {
         var left = $"Works once. Expires in {Ui.Time((long)Math.Max(0, Left(i).TotalMilliseconds))}.";
         var how = i.Code.Length == ServerInvite.Length ? "On the other VibeCast: Settings > VibeCast > Server > Connect to a server > Enter invitation code." : "On the other VibeCast: Settings > VibeCast > Server > Connect to a server, then enter this code.";
-        var whom = i.For is not null ? "It connects with your profile, so don't share this code." : i.Level == Level.None ? "" : $"For a new {i.Level.ToString().ToLowerInvariant()}. {Levels.About(i.Level)}";
+        var whom = i.For is not null ? "It connects with your profile, so don't share this code." : i.Level == Level.None ? "" : $"For a new {i.Level.ToString().ToLowerInvariant()}. {About(i.Level)}";
         return $"{whom}\n\n{how} {left}".Trim();
     }
 

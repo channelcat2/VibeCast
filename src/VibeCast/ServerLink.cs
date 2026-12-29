@@ -40,6 +40,7 @@ public sealed class ServerLink : IServer
     public Person? Me => State?.People.FirstOrDefault(p => p.Id == State.Me);
     /// <summary>What whoever uses this VibeCast may do on the server. From an older server everything that is no matter of levels.</summary>
     public Rights May => State is not { } s ? new(false, false, false, false, false, false) : s.May ?? new(true, true, true, true, false, true);
+    public bool Can(string permission) => State is not { May: { All: { } all } may } || all.Contains(permission) || may.Known?.Contains(permission) != true && Permissions.Own.All(p => p.Id != permission);
     public string Title => State?.Title ?? _settings.Link?.Title ?? "";
     /// <summary>Why it left the server by itself, until somebody joins one again.</summary>
     public string? Lost { get; private set; }
@@ -351,6 +352,6 @@ public sealed class ServerLink : IServer
         else if (message.Kind == Browsing.Kind && message.Data is { } data && Browsed.Read(data) is { } b) Look(b.Who, b.Now);
         else Heard?.Invoke(message);
     }
-    internal string Describe() => $"link joined={Joined} online={Online} me={Me?.Name ?? "nobody"} level={Me?.Level} may={May} people={string.Join(",", State?.People.Select(p => p.Name + (p.Online ? "+" : "-") + p.Level) ?? [])} lost={Lost}";
+    internal string Describe() => $"link closed={State?.Closed ?? "no"} login={string.Join(",", State?.Login?.Mine.Select(m => m.Service) ?? [])} joined={Joined} online={Online} me={Me?.Name ?? "nobody"} level={Me?.Level} may={May} people={string.Join(",", State?.People.Select(p => p.Name + (p.Online ? "+" : "-") + p.Level) ?? [])} lost={Lost}";
 #endif
 }

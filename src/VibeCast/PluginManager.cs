@@ -669,6 +669,8 @@ internal sealed class RunningPlugin(PluginManifest manifest, PluginContext conte
     }
     public void AddSettingsPage(Func<Screen> page) => Page = page;
     public void AddFilters(IEnumerable<VideoFilter> filters) { Filters.AddRange(filters); if (Started) { all.Say(); all.SayFilters(); } }
+    public PluginPermissions? Permissions { get; private set; }
+    public void AddPermissions(PluginPermissions permissions) { Permissions = permissions; if (Started) all.Say(); }
     public void AddDownloads(IDownloadSource source)
     {
         Downloads = source;

@@ -30,6 +30,7 @@ var media = new Media(root);
 using var plex = new FakePlex(movies: 60, media: media.Film, image: media.Picture);
 using var sdr = new FakePlex(movies: 60, media: media.Sdr, image: media.Picture) { Sdr = true };
 using var pictures = new FakePlex(movies: 60, media: media.Film, image: media.Picture) { Pictures = Path.Combine(root, @"tests\VibeCast.Tests\Pages\pictures.mks") };
+using var logins = new StandInLogins();
 await using var sites = new Sites(Path.Combine(root, @"tests\VibeCast.Tests\Pages"));
 await sites.Start();
 // Whoever uses the PC goes first. What is started here gets the same.
@@ -85,10 +86,11 @@ async Task<(List<string>, List<(int, string)>)> Go(Journey j)
         try { j.Check?.Invoke(trip); } catch (Exception e) { wrong.Add(e.Message); }
         return (wrong, stalls);
     }
-    using var server = await Server.Start(Folder(j.Name + " server"));
+    using var server = await Server.Start(Folder(j.Name + " server"), j.Logins ? logins.Address : null);
     string[] For(string[] steps) => [.. steps.Select(s => s.Replace("HOST", data.Replace('\\', '/')).Replace("CODE", server.Code.Replace('\\', '/')))];
     var guest = Folder(j.Name + " guest");
     var link = new Dictionary<string, string> { ["VIBECAST_LINK"] = server.Address };
+    if (j.Logins) link["VIBECAST_LOGIN_STANDIN"] = logins.Address;
     var both = await Task.WhenAll(Copy(j, data, For(j.Steps), link), Copy(j, guest, For(j.Guest), new(link) { ["VIBECAST_BROWSER"] = sites.Guest }));
     var all = both[0].Wrong.Select(w => "host: " + w).Concat(both[1].Wrong.Select(w => "guest: " + w)).ToList();
     if (all.Count == 0) try { j.Both?.Invoke(both[0].Trip, both[1].Trip); } catch (Exception e) { all.Add(e.Message); }
@@ -119,7 +121,7 @@ async Task<(List<string> Wrong, List<(int, string)> Stalls, Trip Trip)> Copy(Jou
         // What the app itself asks goes to a proxy that is not there. Only this PC is reached without one.
         ["HTTP_PROXY"] = "http://127.0.0.1:9", ["HTTPS_PROXY"] = "http://127.0.0.1:9", ["NO_PROXY"] = "127.0.0.1,localhost",
     }.Concat(j.More).Concat(more)) start.Environment[k] = v.Replace("DATA", data);
-    foreach (var no in new[] { "VIBECAST_DESKTOP", "VIBECAST_HDR", "VIBECAST_WRITE", "VIBECAST_LINK" }) if (!j.More.ContainsKey(no) && !more.ContainsKey(no)) start.Environment.Remove(no);
+    foreach (var no in new[] { "VIBECAST_DESKTOP", "VIBECAST_HDR", "VIBECAST_WRITE", "VIBECAST_LINK", "VIBECAST_LOGIN_STANDIN" }) if (!j.More.ContainsKey(no) && !more.ContainsKey(no)) start.Environment.Remove(no);
 
     var wrong = new List<string>();
     using var app = Process.Start(start)!;

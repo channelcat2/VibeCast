@@ -574,6 +574,38 @@ internal static class Dev
                 Out($"{reel} at {w.VolumeView.Window.Left - w.Left:0} {w.VolumeView.Window.Top - w.Top:0}");
                 break;
             case "text": w.Home.Sheet?.OnText(arg); break;
+            case "signin" when arg == "phone": await AccountScreen.Walk(AccountScreen.PhoneLink!, true); break; // As a phone that scanned the code. Only with VIBECAST_LOGIN_STANDIN.
+            case "signin" when arg == "join": w.Open(new JoinScreen(w)); await Task.Delay(400); break;
+            case "signin": w.Open(new AccountScreen(w.Link, VibeCast.Core.Logins.Of(arg)!, w.CloseScreen, w.CloseScreen)); await Task.Delay(400); break; // signin:google. Then Select uses the browser.
+            case "rules": // rules:require, rules:group=Family, rules:allow=Family/party.start and rules:put=Family/Bo do that as an admin.
+            {
+                var c = w.Link.Client!;
+                var (rule, named) = (arg.Split('=')[0], arg.Contains('=') ? arg.Split('=')[1].Split('/') : []);
+                async Task<string> Group() => (await c.Admin()).Groups!.First(g => g.Name == named[0]).Id;
+                if (rule == "require") await c.SetLogin(new(true));
+                else if (rule == "group") await c.AddGroup(named[0]);
+                else if (rule == "allow") await c.Allow(await Group(), named[1], true);
+                else w.Link.Take(await c.SetGroups(w.Link.People.First(p => p.Name == named[1]).Id, [await Group()]));
+                break;
+            }
+            case "social": // social:activity=Friends,presence=Busy sets that, social:friend=Bo, social:block=Bo and social:tip=Bo do that to Bo, and social alone says how it is.
+            {
+                foreach (var (sort, to) in arg.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(a => (a.Split('=')[0], a.Split('=')[1])))
+                {
+                    string Bo() => w.Link.People.First(p => p.Name == to).Id;
+                    if (sort == "tip") { await w.Link.Client!.Recommend(new([Bo()], new("", "youtube", "aqz-KE-bpKQ", "A sample video", null, ""))); continue; }
+                    var prefs = w.Link.State!.Social!;
+                    var wrong = await w.Link.Ask(c => sort switch
+                    {
+                        "friend" => c.Befriend(Bo()), "block" => c.Block(Bo(), true), "unblock" => c.Block(Bo(), false),
+                        "activity" => c.SetSocial(prefs with { Activity = Enum.Parse<VibeCast.Core.Audience>(to) }), "join" => c.SetSocial(prefs with { Join = Enum.Parse<VibeCast.Core.Audience>(to) }),
+                        "messages" => c.SetSocial(prefs with { Messages = Enum.Parse<VibeCast.Core.Audience>(to) }), _ => c.SetSocial(prefs with { Presence = Enum.Parse<VibeCast.Core.Presence>(to) }),
+                    });
+                    if (wrong is not null) Out($"social {sort}: {wrong}");
+                }
+                if (arg == "") Out(w.Together.DescribeSocial());
+                break;
+            }
             case "link": Out(w.Link.Describe()); break;
             case "pretend": // pretend:file.json is a message of a server that is not there.
                 w.Link.Pretend(System.Text.Json.JsonSerializer.Deserialize<VibeCast.Core.Live>(File.ReadAllText(Path.Combine(Settings.Folder, arg)), VibeCast.Core.ServerClient.Json)!); break;

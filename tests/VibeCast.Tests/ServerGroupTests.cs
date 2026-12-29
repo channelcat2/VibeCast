@@ -234,9 +234,9 @@ public sealed class ServerUpgradeTests : ServerTestsShared
         Assert.All(new[] { a, b, c }, s => Assert.Null(s.Closed));
         Assert.Equal(["Ann", "Ben", "Cy"], b.People.Select(p => p.Name));
         Assert.Equal("fox:hat", a.People[0].Avatar);
-        Assert.Equal(new Rights(true, true, true, true, true, true), a.May! with { All = null });
-        Assert.Equal(new Rights(invite, games, true, true, false, true), b.May! with { All = null });
-        Assert.Equal(new Rights(false, false, false, false, false, false), c.May! with { All = null });
+        Assert.Equal(new Rights(true, true, true, true, true, true), a.May! with { All = null, Known = null });
+        Assert.Equal(new Rights(invite, games, true, true, false, true), b.May! with { All = null, Known = null });
+        Assert.Equal(new Rights(false, false, false, false, false, false), c.May! with { All = null, Known = null });
         Assert.False(b.Login!.Required || b.Login.Needed);
         foreach (var who in new[] { ann, ben, cy, den }) await who.Send<SharedIndex>(HttpMethod.Get, "v1/games");
         await ben.Phone(true);

@@ -117,6 +117,16 @@ What somebody watched is private. Don't send it, or what is on the screen, to a 
 - `host.ShowOver` shows a page over whatever is on: VibeCast's own pages, a film, a website or a game. Back closes it.
 - An app with games gives them to the guide with `Games` of its `PluginApp`.
 
+## Who can use it on a server
+
+Since `api` 49, a plugin can add permissions to the [groups](server.md#groups-and-permissions) of a VibeCast server:
+
+```csharp
+host.AddPermissions(new("My games", [new("library", "Use the library", "Browse and play the games on the server.") { Covers = ["games"] }]));
+```
+
+An admin who has the plugin brings them to the server, and then chooses which groups have them. `Guests` and `Members` say how it is until then. Ask with `host.Server.Can("my-games.library")`, and look again when `host.Server.Changed` comes. It is true without a server and on an older one. With `Covers` the server itself refuses that part of what it offers, out of `games`, `art`, `saves` and `shared-saves`, so nobody gets around it.
+
 ## Trying one
 
 `VIBECAST_PLUGIN_DEV` names folders with built plugins, with `;` between them. They run instead of the ones that were added. `VIBECAST_PLUGINS` names another list, an address or a file. What goes wrong is in `plugins.log`, in VibeCast's data folder. When VibeCast stops while a plugin starts, that plugin is off the next time.

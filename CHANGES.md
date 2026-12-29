@@ -3,6 +3,11 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Server: friends. See who is there, add friends, and choose who can message you, invite you and join your parties
+- Server: share what you're watching or playing with friends or everyone, with or without the title. It's off until you turn it on
+- Server: recommend a film, series or video to someone. They open it with one press
+- Server: do not disturb, appear offline, and block people
+- Server: groups with their own permissions. Admins choose what guests, members and their own groups can do
 
 ## 0.1.319
 - Space plays and pauses films and videos in every app, also while a button, a list or the quick menu is highlighted

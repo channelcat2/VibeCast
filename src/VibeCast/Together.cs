@@ -60,6 +60,7 @@ public sealed partial class Together
         StartCard();
         StartFollow();
         StartNeeds();
+        StartSocial();
         StartBack();
     }
 
@@ -67,7 +68,7 @@ public sealed partial class Together
     /// <summary>What the party has is another now.</summary>
     internal event Action? Changed;
     /// <summary>The server is there and knows parties.</summary>
-    public bool There => _link.Online && _link.State is { Clock: > 0, Me: not null };
+    public bool There => _link.Online && _link.State is { Clock: > 0, Me: not null, Closed: null };
     public Party? Party => There ? _link.State?.Party : null;
     internal List<PartyCall> Calls => There ? _link.State?.Calls ?? [] : [];
     internal string Me => _link.State?.Me ?? "";
@@ -97,9 +98,12 @@ public sealed partial class Together
 
     // ---- What changes at the server ----
 
+    private ServerState? _lastSocial;
     private void OnChanged()
     {
         var (old, now) = (_before, There ? _link.State : null);
+        SocialChanged(_lastSocial, now);
+        _lastSocial = now;
         if (now is null) { _check.Stop(); _tick.Stop(); _gameTick.Stop(); _sent = null; Talk.Refresh(); Quick.Close(); Corner.Close(); Card.Close(); Polls.Close(); _see.Stop(); Follows(); _window.Web.InParty = false; (_window.Web.Fixed, _window.Web.Kept) = (false, false); Changed?.Invoke(); return; } // What was known stays, so that nothing is told twice when it comes back.
         _before = now;
         if (old is null && now.Party?.Now is not null) _watch.Back();
@@ -111,7 +115,7 @@ public sealed partial class Together
         CountUnread();
         var back = Missing(old, now);
         foreach (var call in now.Calls ?? [])
-            if (old?.Calls?.Contains(call) != true)
+            if (old?.Calls?.Contains(call) != true && !Quiet)
                 Tell(call.From, $"{Name(call.From)} invites you to watch together", "", new("Join", () => Join(call), () => Calls.Contains(call)));
         if (old?.Party is { } ended && now.Party is null && !_leaves) Tell(ended.Host, "Party ended", $"{Name(ended.Host)} ended the party or removed you.");
         else if (old?.Party is not null && now.Party is null) _note.Close(); // What it said was about the party that was left.
@@ -371,6 +375,8 @@ public sealed partial class Together
         if (live.Kind == Shot.Aiming) { Watches(live); return; }
         if (live.Kind == Laser.Kind) { Lights(live); return; }
         if (live.Kind == PartyPopup.Kind) { Pops(live); return; }
+        if (live.Kind == JoinWish.Kind) { Wished(live); return; }
+        if (live.Kind == Recommendation.Kind) { Tipped(live); return; }
         if (live.Kind == PartyHere.Kind) { if (live.Data is { } how && PartyHere.Read(how) is { } h) OnHere(h); return; }
         if (live.Kind != "message" || live.Data is not { } data) return;
         Message? m;
@@ -399,6 +405,7 @@ public sealed partial class Together
         if (m.From == Me) return;
         Missed(m, with);
         Changed?.Invoke();
+        if (m.To is not null && Quiet) return;
         Tell(m.From, m.To is null ? $"{Name(m.From)} to the party" : Name(m.From), m.Text, new("Reply", () => Write(with)));
     }
 
@@ -1186,6 +1193,7 @@ public sealed partial class Together
             Icon = MenuIcons.People, Help = "Watch together with others on your server, share a queue and send messages.",
             Value = () => _unread.Values.Sum() is > 0 and var n ? $"{n} new" : Party is { } p ? p.Members.Count == 1 ? "Only you" : $"{p.Members.Count} people" : "",
         };
+        foreach (var tips in Tips()) yield return tips;
         if (Party?.Queue.Count > 0) yield return new("Queue", OpenQueue) { Icon = MenuIcons.Rows, Value = () => $"{Party?.Queue.Count ?? 0}", Help = "What the party plays next." };
     }
 
@@ -1341,10 +1349,10 @@ public sealed partial class Together
     private IEnumerable<MenuItem> Asked()
     {
         if (Party is not null || _link.May.Host)
-            foreach (var p in _link.People.Where(p => p.Id != Me && Party?.Members.Contains(p.Id) != true).OrderByDescending(p => p.Online).ThenBy(p => p.Name))
+            foreach (var p in Invitable.Where(p => Party?.Members.Contains(p.Id) != true))
                 yield return new(p.Name, () => Invite(p.Id), Then.Stay)
                 {
-                    Icon = MenuIcons.Person, Value = () => Party?.Invited.Contains(p.Id) == true ? "Invited" : p.Online ? "Online" : "Offline", Help = $"Invites {p.Name} to join{(Party is null ? " a party with you" : "")}.",
+                    Icon = MenuIcons.Person, Value = () => Party?.Invited.Contains(p.Id) == true ? "Invited" : TitleMenus.Short(StatusOf(p)), Help = $"Invites {p.Name} to join{(Party is null ? " a party with you" : "")}.",
                 };
         if (MayBringIn) yield return new("Invite someone new", () => _window.ShowSettings("Server"), Then.Leave) { Icon = MenuIcons.Plus, Help = "People who aren't on the server need a code first. Choose Invite people there." };
     }
@@ -1364,6 +1372,11 @@ public sealed partial class Together
             {
                 Icon = MenuIcons.Person, Help = p.Id == Me ? "Current profile." : $"Switch to {p.Name}, with their name, icon and saves.",
             };
+        if (Social is not null)
+        {
+            yield return StatusItem();
+            yield return new("Friends and privacy", () => { }) { Icon = MenuIcons.People, Sub = Privacy, Help = "Choose who can see what you're watching, message you and invite you." };
+        }
         yield return new("Edit profile", () => ServerScreen.Edit(_window), Then.Leave) { Icon = MenuIcons.Settings, Help = "Change your name, character, clothes and colour. Everyone on the server sees the change." };
         yield return new("Hats and outfits", OpenWardrobe, Then.Leave) { Icon = MenuIcons.Hat, Help = "Dress up your character. Everyone in the party sees it change." };
         if (viewers.Count < ViewerLooks.Most) yield return new("Add profile", _window.AddViewer, Then.Leave) { Icon = MenuIcons.Plus, Help = "For someone else who uses this VibeCast." };
@@ -1405,14 +1418,17 @@ public sealed partial class Together
             yield break;
         }
         var inside = party?.Members.Contains(id) == true;
+        if (Who(id) is not { } them) yield break;
+        foreach (var line in IntoPartyOf(them)) yield return line;
         if (Calls.Find(c => c.From == id) is { } call)
         {
             yield return new($"Join {Name(id)}'s party", () => Join(call), Then.Leave) { Icon = MenuIcons.Check };
             yield return new("Decline", () => Ask(new(PartyDo.Decline, call.Party))) { Icon = MenuIcons.Minus, Help = "Dismisses the invitation." };
         }
-        if (!inside && (party is not null || _link.May.Host)) yield return new(party?.Invited.Contains(id) == true ? "Invite again" : "Invite to watch together", () => Invite(id)) { Icon = MenuIcons.Plus, Help = $"Invites {Name(id)} to join{(party is null ? " a party with you" : "")}." };
+        if (!inside && !them.NoInvites && them.Bond != Bond.Blocked && (party is not null || _link.May.Host)) yield return new(party?.Invited.Contains(id) == true ? "Invite again" : "Invite to watch together", () => Invite(id)) { Icon = MenuIcons.Plus, Help = $"Invites {Name(id)} to join{(party is null ? " a party with you" : "")}." };
         if (MayAddToPlex(id)) yield return new("Add to Plex", () => AddToPlex(id), Then.Leave) { Icon = MenuIcons.Plus, Help = $"Shares your Plex server with {Name(id)}. You choose the libraries first." };
-        yield return WriteLine("Send message", id, $"Only you and {Name(id)} can see it.");
+        if (!them.NoMessages && them.Bond != Bond.Blocked || _unread.GetValueOrDefault(id) > 0) yield return WriteLine("Send message", id, $"Only you and {Name(id)} can see it.");
+        foreach (var line in BondWith(them)) yield return line;
         if (!inside || !Host) yield break;
         if (With && StateOf(id) == PartyIs.Off) yield return new("Sync all", SyncAll) { Icon = MenuIcons.Reload, Help = "Brings everyone to the party's position." };
         yield return new("Make host", () => Ask(new(PartyDo.Host, id))) { Icon = MenuIcons.Screen, Help = $"{Name(id)} will control what plays." };

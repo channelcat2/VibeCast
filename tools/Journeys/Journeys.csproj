@@ -7,6 +7,7 @@
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <Compile Include="..\..\tests\VibeCast.Tests\FakePlex.cs" />
+    <Compile Include="..\..\tools\DemoLogins\StandInLogins.cs" />
     <!-- The server of a party, started as a program of its own. -->
     <ProjectReference Include="..\..\src\VibeCast.Server\VibeCast.Server.csproj" />
     <!-- Only for "profile": who kept the page busy. -->

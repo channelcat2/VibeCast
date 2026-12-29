@@ -9,6 +9,7 @@ A VibeCast server is a small program that you run yourself, on a NAS, a PC or an
 - **Games for everybody**: [one collection](#games-for-everybody) that every VibeCast plays from.
 - **Saves everywhere**: [go on](#your-saves-and-shared-saves) on another VibeCast where you left a game.
 - **Phones**: [take part](#take-part-with-a-phone) by scanning a code.
+- **Friends**: [see who is watching what](#friends-and-privacy), as far as they share it, and recommend something to each other.
 
 **[Set up a server](server-install.md)** in a few minutes, or [connect to one](#connect-to-a-server) that is there.
 
@@ -16,7 +17,8 @@ A VibeCast server is a small program that you run yourself, on a NAS, a PC or an
 
 1. Open **Settings > VibeCast > Server** and choose **Connect to a server**. VibeCast looks for it on your home network by itself.
 2. Enter the code. Somebody who is connected [makes it for you](#invite-people). A new server shows a [setup code](server-install.md#become-the-owner), and whoever enters that one owns the server.
-3. Say who you are: choose yourself, or **New profile** with a name, a character and a colour. There are 24 characters, from a fox and an axolotl to a robot and a bucket of popcorn, and the large one shows how it waves, watches, plays and laughs. **Hats**, **Outfits** and **Face** beside **Character** [dress it up](#hats-and-outfits).
+3. If the server offers [signing in](#sign-in-with-an-account), sign in with Google, Discord or Apple, or continue without.
+4. Say who you are: choose yourself, or **New profile** with a name, a character and a colour. There are 24 characters, from a fox and an axolotl to a robot and a bucket of popcorn, and the large one shows how it waves, watches, plays and laughs. **Hats**, **Outfits** and **Face** beside **Character** [dress it up](#hats-and-outfits).
 
 ![Choosing one of the characters](pictures/characters.webp)
 
@@ -33,6 +35,37 @@ If the server is in another house, somebody who is connected sends you an invita
 On a server that is [reached from anywhere](server-install.md#reach-it-from-other-houses), it shows an invitation of 15 letters and digits instead. Send it to whoever you invite. It works once, for a day.
 
 The owner can take people off the server again: choose them in the same list.
+
+## Friends and privacy
+
+Choose somebody under **Settings > VibeCast > Server > People**, or under **Party > People** in the quick menu, and then **Add friend**. They get a request, and once they accept, you are friends.
+
+**Friends and privacy** in the same settings, and under **Profile** in the quick menu, has what you decide about others:
+
+| Setting | What it does | At first |
+| --- | --- | --- |
+| **Status** | **Do not disturb** keeps messages and invitations off the screen, and they wait in the menu. With **Appear offline** others don't see that you are there, except in a party with you | Online |
+| **Share what you watch and play** | Shows it beside your name while it is on, for friends or everyone | No one |
+| **Include titles** | Without it, others only see the app, such as "Watching Netflix" | On |
+| **Who can invite you to parties** | Whoever can't doesn't see you among those to invite | Everyone |
+| **Who can join your parties** | They come into a party that you host without an invitation. Friends who can't join by themselves can ask you | Only invited people |
+| **Who can message you** | Also for recommendations. Messages in a party always work | Everyone |
+
+What you watch and play is never shared unless you turn it on. The server passes it on while it is on, and keeps no history of it. Videos of your own that Plex doesn't know are shown without their names.
+
+**Block** somebody and they can't write to you, invite you or join your parties, and always see you as offline. They aren't told. **Blocked people** in the same place has them all.
+
+### Recommend something
+
+The menu of a film, a series, an episode or a video has **Recommend**. Choose somebody, and they get a note that opens it. What waits for you is under **Recommended to you**, in the quick menu under **Party** and in the server's settings. For a film or a series from Plex, they need it in their own library too.
+
+## Sign in with an account
+
+A server can know you by an account at Google, Discord or Apple. Then you are yourself on every VibeCast you sign in with, without a code for **Your other device**. Choose **Sign-in** under **Settings > VibeCast > Server**. Scan the code with your phone, sign in there and check that both screens show the same number, or choose **Use the browser on this PC**.
+
+The server keeps which service it was, when you signed in, and a code by which it knows the account again. It never gets your name, email address or picture, and nothing of it goes to anybody else. **Remove** makes it forget the account.
+
+For admins, a new device has to sign in with the browser on that PC, for a phone could be anybody's.
 
 ## Games for everybody
 
@@ -307,14 +340,22 @@ As the host of a party, just start a retro game. Everybody in the party then see
 
 ### Who may do what
 
-| Level | What they do |
-| --- | --- |
-| **Guest** | Plays the server's games with saves of their own, writes messages, and joins parties when invited |
-| **Member** | Starts parties too, shares saves and plays shared ones, and adds games unless an admin turns that off |
-| **Admin** | Invites people too, manages members and guests, and changes the server's settings |
-| **Owner** | Does everything, and is the only one who can make somebody an admin |
+Everybody has a role:
 
-Whoever enters the setup code is the owner. Everybody who was on a server from before there were levels is a member.
+| Role | What they do |
+| --- | --- |
+| **Guest** | What the group **Guests** allows. At first: play the server's games with saves of their own, write messages, have friends, and join parties when invited |
+| **Member** | What the group **Members** allows. At first also: start parties, bring guests to them, use shared saves and add games |
+| **Admin** | Everything, and they manage members and guests and change the server's settings |
+| **Owner** | Does everything, and is the only one who can make somebody an admin. Nothing can lock the owner out |
+
+Whoever enters the setup code is the owner. Everybody who was on a server from before there were roles is a member.
+
+### Groups and permissions
+
+**Groups and permissions** in the server's settings has what guests and members can do, such as invite people, start parties, bring guests or share what they watch. With **Use this server** off, a group keeps its profiles and can do nothing else there.
+
+**New group** makes one of your own, such as Family. Choose what it allows, and put people in it under **People**, or when you invite them. It adds to what their role allows and takes nothing away. Plugins can add permissions too, such as who can use the retro library.
 
 ### Manage the server
 
@@ -322,7 +363,9 @@ Admins find all of it under **Settings > VibeCast > Server**:
 
 - **People**: choose somebody to change what they may do, to disconnect a VibeCast of theirs that is lost, or to remove them. It counts at once.
 - **Pending invitations**: every code that nobody has used yet, to read it again or to take it back.
-- **Server settings**: its name, whether members may invite people, and whether they may add games. The owner turns [remote access](server-install.md#reach-it-from-other-houses) on and off there.
+- **Server settings**: its name, [groups and permissions](#groups-and-permissions), and whether parties can have guests at all. The owner turns [remote access](server-install.md#reach-it-from-other-houses) on and off there.
+
+- **Require sign-in**: everybody has to [sign in](#sign-in-with-an-account) before they can use the server. Sign in yourself first. Guests who join a party with a phone don't need to. **Sign-in services** has which ones people can choose.
 
 ### Invite from the server itself
 

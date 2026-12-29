@@ -17,6 +17,8 @@ internal sealed record Journey(string Name, params string[] Steps)
     /// CODE the file with the server's setup code.
     /// </summary>
     public string[]? Guest { get; init; }
+    /// <summary>The server offers signing in, with a stand-in for the services.</summary>
+    public bool Logins { get; init; }
     public Action<Trip, Trip>? Both { get; init; }
     /// <summary>Complaints in a log that only mean that the invented sites cannot answer everything.</summary>
     public string[] Allowed { get; init; } = [];
@@ -164,6 +166,22 @@ internal sealed record Journey(string Name, params string[] Steps)
             "home", Home, "changes", "wait:400", "Back", Home, "quit"]),
         new("own pages", [Begin, .. new[] { "planes", "cable", "discover" }.SelectMany(p => new[] { $"plugin:open,{p}", "expect:where~sheet=(?!none)|page=(?!none)", "wait:1500", "Right", "Down", "Escape", "expect:where~menu=True", "Escape", "expect:where~menu=False", "home", Home }), "quit"]) { Settings = { ["Place"] = new { Name = "Harbour City", Latitude = 45, Longitude = -120 } } },
         .. Plugins(),
+        // Friends: a request answered from its note, what a friend watches, a recommendation, and a party joined without an invitation. Then somebody is blocked.
+        new("friends", Begin, "enter:CODE,Ana,cat,3", "expect:link~online=True me=Ana", "invite", @"expect:link~Bo\+", "social:friend=Bo", "expect:social~Bo: .* Friend", "wait:400", "shot:friends.png", "Down", "expect:where~area=Rows", "Select", "playing", "wait:500",
+            "expect:social~shares=nothing", "social:activity=Friends,join=Friends", "expect:social~shares=Watching", "social:tip=Bo", "partyfilm:20", "expect:together~party=2", "wait:500", "shot:joined.png", "expect:social~Bo: Offline", "wait:500", "quit")
+        {
+            Guest = [Begin, "file:HOST/code.txt", "enter:HOST/code.txt,Bo,fox,1", "expect:link~online=True me=Bo", "expect:social~note=Ana wants to be friends", "wait:400", "shot:asked.png", "social:friend=Ana", "expect:social~Ana: Watching .* Friend", "expect:social~tips=A sample video from Ana",
+                "expect:social~Ana: .* Friend Open", "wait:400", "shot:tip.png", "section:Server", "wait:600", "shot:server.png", "home", "person:Ana", "wait:400", "shot:person.png", "into:Join party", "expect:together~party=2", "wait:600", "shot:inside.png",
+                "party:leave", "expect:together~!party=2", "social:block=Ana", "expect:social~Ana: Blocked", "section:Server", "wait:500", "shot:blocked.png", "quit"],
+        },
+        // Signing in: the owner in the browser, and after that everybody has to, a guest with the phone. Then the guest gets a group.
+        new("sign in", Begin, "enter:CODE,Ana,cat,3", "expect:link~online=True me=Ana", "signin:google", "expect:where~page=AccountScreen", "wait:900", "shot:signin.png", "Select", "expect:link~login=google", "expect:where~page=none", "rules:require", "rules:group=Family", "rules:allow=Family/party.start",
+            "section:Server", "wait:900", "shot:owner.png", "invite", "expect:link~Bo.*Member", "wait:300", "rules:put=Family/Bo", "home", "section:Server", "wait:900", "shot:people.png", "wait:4000", "quit")
+        {
+            Logins = true,
+            Guest = [Begin, "file:HOST/code.txt", "enter:HOST/code.txt,Bo,fox,1", "expect:link~closed=This server needs you to sign in", "section:Server", "wait:900", "shot:closed.png", "home", "signin:join", "wait:600", "shot:services.png", "Down", "Select", "expect:where~page=JoinScreen", "wait:1500", "shot:phone.png", "signin:phone",
+                "expect:link~closed=no login=discord", "expect:where~page=none", "quit"],
+        },
         // Two at once. The guest comes in when the film runs already, the host skips and pauses, and the host's own film is never moved by the party.
         new("party", Begin, "enter:CODE,Ana,cat,3", "expect:link~online=True me=Ana", "invite", @"expect:link~Bo\+", "party:invite,Bo", "expect:together~party=2", "partyfilm:20", "partynext", "playing", "trace:24000",
             "expect:where~playing=True paused=False", "wait:1000", "popups:3", "expect:popups~open=True Fact .*Popup 1", "wait:500", "put:35", "wait:8000", "held:Select", "expect:where~paused=True", "wait:3000", "party:end", "wait:500", "quit")
