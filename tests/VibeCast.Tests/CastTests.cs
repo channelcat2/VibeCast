@@ -128,6 +128,75 @@ public class DialTests
     }
 }
 
+/// <summary>What anybody on the same network could try.</summary>
+public class DialTroubleTests
+{
+    private static int FreePort() { using var s = new System.Net.Sockets.UdpClient(new IPEndPoint(IPAddress.Loopback, 0)); return ((IPEndPoint)s.Client.LocalEndPoint!).Port; }
+
+    [Fact]
+    public async Task ItOutlivesNonsenseAndThoseWhoHangUp()
+    {
+        var port = FreePort();
+        await using var dial = new DialServer("x", Guid.NewGuid().ToString(), (_, _) => Task.FromResult(true), () => false, _ => { });
+        dial.Start([new(IPAddress.Loopback, 8)], 0, port);
+        using (var udp = new System.Net.Sockets.UdpClient(new IPEndPoint(IPAddress.Loopback, 0)))
+            foreach (var size in new[] { 0, 1, 5000, 60_000 }) await udp.SendAsync(new byte[size], new IPEndPoint(IPAddress.Loopback, port));
+        for (var i = 0; i < 40; i++)
+        {
+            using var c = new System.Net.Sockets.TcpClient { LingerState = new(true, 0) }; // It is cut off instead of closed.
+            await c.ConnectAsync(dial.At[0]);
+            if (i % 2 == 0) await c.GetStream().WriteAsync("POST /apps/YouTube HTTP/1.1\r\nContent-Le"u8.ToArray());
+        }
+        Assert.True(await new FakePhone(new(IPAddress.Loopback, port)).Find());
+    }
+
+    [Fact]
+    public async Task ThoseWhoSayNothingAreSentAway()
+    {
+        var port = FreePort();
+        await using var dial = new DialServer("x", Guid.NewGuid().ToString(), (_, _) => Task.FromResult(true), () => false, _ => { });
+        dial.Start([new(IPAddress.Loopback, 8)], 0, port);
+        var silent = new List<System.Net.Sockets.TcpClient>();
+        for (var i = 0; i < 16; i++) { var c = new System.Net.Sockets.TcpClient(); await c.ConnectAsync(dial.At[0]); silent.Add(c); }
+        foreach (var c in silent) { Assert.Equal(0, await c.GetStream().ReadAsync(new byte[1]).AsTask().WaitAsync(TimeSpan.FromSeconds(60))); c.Dispose(); }
+        for (var i = 0; ; i++) // The last of them may still be on its way out.
+            try { Assert.True(await new FakePhone(new(IPAddress.Loopback, port)).Find()); break; }
+            catch (HttpRequestException) when (i < 100) { await Task.Delay(50); }
+    }
+
+    [Fact]
+    public async Task OtherNetworksGetNothing()
+    {
+        var port = FreePort();
+        await using var dial = new DialServer("x", Guid.NewGuid().ToString(), (_, _) => Task.FromResult(true), () => false, _ => { });
+        dial.Start([new(IPAddress.Loopback, 32)], 0, port); // Only this one address, and the phone comes from another.
+        using var udp = new System.Net.Sockets.UdpClient(new IPEndPoint(IPAddress.Parse("127.0.0.2"), 0));
+        var question = System.Text.Encoding.ASCII.GetBytes("M-SEARCH * HTTP/1.1\r\nMAN: \"ssdp:discover\"\r\nST: urn:dial-multiscreen-org:service:dial:1\r\n\r\n");
+        await udp.SendAsync(question, new IPEndPoint(IPAddress.Loopback, port));
+        Assert.True(await new FakePhone(new(IPAddress.Loopback, port)).Find()); // By now it has read the other one as well.
+        Assert.Equal(0, udp.Available);
+        using var tcp = new System.Net.Sockets.TcpClient(new IPEndPoint(IPAddress.Parse("127.0.0.2"), 0));
+        await tcp.ConnectAsync(dial.At[0]);
+        var n = 0;
+        try { await tcp.GetStream().WriteAsync(System.Text.Encoding.ASCII.GetBytes($"GET /device.xml HTTP/1.1\r\nHost: {dial.At[0]}\r\n\r\n")); n = await tcp.GetStream().ReadAsync(new byte[100]).AsTask().WaitAsync(TimeSpan.FromSeconds(60)); } catch (IOException) { }
+        Assert.Equal(0, n);
+    }
+
+    [Fact]
+    public async Task NothingListensAfterwards()
+    {
+        var port = FreePort();
+        var dial = new DialServer("x", Guid.NewGuid().ToString(), (_, _) => Task.FromResult(true), () => false, _ => { });
+        dial.Start([new(IPAddress.Loopback, 8)], 0, port);
+        var at = dial.At[0];
+        Assert.True(await new FakePhone(new(IPAddress.Loopback, port)).Find());
+        await dial.DisposeAsync();
+        var all = System.Net.NetworkInformation.IPGlobalProperties.GetIPGlobalProperties();
+        Assert.DoesNotContain(at, all.GetActiveTcpListeners());
+        Assert.DoesNotContain(new IPEndPoint(IPAddress.Loopback, port), all.GetActiveUdpListeners());
+    }
+}
+
 /// <summary>From a phone to the player and back, with a stand-in for YouTube.</summary>
 public class CastReceiverTests
 {

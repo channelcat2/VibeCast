@@ -98,7 +98,7 @@ internal sealed class Casting(MainWindow window) : ICastPlayer
             var screens = Read();
             if (_receiver is null)
             {
-                _http = new(new SocketsHttpHandler { UseCookies = false, AllowAutoRedirect = false, ConnectTimeout = TimeSpan.FromSeconds(10) }) { Timeout = Timeout.InfiniteTimeSpan };
+                _http = new(new SocketsHttpHandler { UseCookies = false, AllowAutoRedirect = false, ConnectTimeout = TimeSpan.FromSeconds(10) }) { Timeout = Timeout.InfiniteTimeSpan, MaxResponseContentBufferSize = 4 << 20 };
                 _http.DefaultRequestHeaders.UserAgent.ParseAdd("VibeCast/1.0");
                 window.Web.CastMoved += Look;
                 _receiver = new(Pretend?.Api ?? YouTube, _http, this, screens, Keep, Log);

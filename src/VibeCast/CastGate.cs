@@ -28,11 +28,15 @@ internal static class CastGate
                 if ((int)c.GetNetwork().GetCategory() is 1 or 2) home.Add(((IConnection)c).GetAdapterId()); // 2 is that of a company.
         }
         catch (Exception e) when (IsCom(e)) { WebLog.Say("Casting", $"can't read the networks: {e.Message}"); return []; }
-        return [.. NetworkInterface.GetAllNetworkInterfaces()
+        try
+        {
+            return [.. NetworkInterface.GetAllNetworkInterfaces()
             .Where(n => n.OperationalStatus == OperationalStatus.Up && n.NetworkInterfaceType is not (NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel or NetworkInterfaceType.Ppp) && Guid.TryParse(n.Id, out var id) && home.Contains(id))
             .Select(n => n.GetIPProperties()).Where(p => p.GatewayAddresses.Any(g => g.Address.AddressFamily == AddressFamily.InterNetwork)) // Not the networks of virtual machines.
             .SelectMany(p => p.UnicastAddresses).Where(a => a.Address.AddressFamily == AddressFamily.InterNetwork && a.PrefixLength is > 0 and < 32)
             .Select(a => new DialPlace(a.Address, a.PrefixLength))];
+        }
+        catch (NetworkInformationException) { return []; } // One of them went at this moment. It is looked at again once they have changed.
     }
 
     /// <summary>What the firewall does with devices at home that ask for VibeCast. It takes a moment.</summary>

@@ -83,7 +83,7 @@ public sealed class LoungeSession(Uri api, HttpClient http, bool music, string d
             answer.EnsureSuccessStatusCode();
             using var d = Parse(await answer.Content.ReadAsStringAsync(ct).ConfigureAwait(false));
             _token = d.RootElement.ValueKind == JsonValueKind.Object && d.RootElement.TryGetProperty("screens", out var all) && all.ValueKind == JsonValueKind.Array && all.GetArrayLength() > 0
-                && all[0].TryGetProperty("loungeToken", out var t) && t.GetString() is { Length: > 0 } token ? token : throw new InvalidDataException("YouTube gave no token.");
+                && all[0].ValueKind == JsonValueKind.Object && all[0].TryGetProperty("loungeToken", out var t) && t.ValueKind == JsonValueKind.String && t.GetString() is { Length: > 0 } token ? token : throw new InvalidDataException("YouTube gave no token.");
         }
         (_sid, _gsession, _sent, _last) = ("", "", 0, -1);
         _rid = RandomNumberGenerator.GetInt32(41000, 50000);

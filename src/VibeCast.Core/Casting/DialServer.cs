@@ -109,7 +109,7 @@ public sealed class DialServer(string name, string device, Func<string, bool, Ta
 
     private async Task Answer(DialPlace place, TcpListener pages, Socket search)
     {
-        var buffer = new byte[4096];
+        var buffer = new byte[65536]; // As much as one can hold, for a longer one than this counts as an error.
         while (!_stop.IsCancellationRequested)
         {
             try
@@ -117,8 +117,9 @@ public sealed class DialServer(string name, string device, Func<string, bool, Ta
                 var got = await search.ReceiveFromAsync(buffer, SocketFlags.None, new IPEndPoint(IPAddress.Any, 0), _stop.Token).ConfigureAwait(false);
                 var from = (IPEndPoint)got.RemoteEndPoint;
                 if (!place.Has(from.Address) || Asked(Encoding.ASCII.GetString(buffer, 0, got.ReceivedBytes)) is not { } what || !May(_answers, MostAnswers, 1000)) continue;
-                await search.SendToAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 200 OK\r\nCACHE-CONTROL: max-age=1800\r\nEXT:\r\nLOCATION: http://{pages.LocalEndpoint}{About}\r\nSERVER: Windows/10.0 UPnP/1.1 VibeCast/1.0\r\n"
-                    + $"ST: {what}\r\nUSN: uuid:{device}::{Service}\r\nBOOTID.UPNP.ORG: 1\r\nCONFIGID.UPNP.ORG: 1\r\n\r\n"), SocketFlags.None, from, _stop.Token).ConfigureAwait(false);
+                try { await search.SendToAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 200 OK\r\nCACHE-CONTROL: max-age=1800\r\nEXT:\r\nLOCATION: http://{pages.LocalEndpoint}{About}\r\nSERVER: Windows/10.0 UPnP/1.1 VibeCast/1.0\r\n"
+                    + $"ST: {what}\r\nUSN: uuid:{device}::{Service}\r\nBOOTID.UPNP.ORG: 1\r\nCONFIGID.UPNP.ORG: 1\r\n\r\n"), SocketFlags.None, from, _stop.Token).ConfigureAwait(false); }
+                catch (SocketException) { } // Nobody can be there, such as at the address for everybody. The next one counts.
             }
             catch (Exception e) when (e is OperationCanceledException or ObjectDisposedException) { return; }
             catch (SocketException) { try { await Task.Delay(500, _stop.Token).ConfigureAwait(false); } catch (OperationCanceledException) { return; } }
@@ -177,14 +178,17 @@ public sealed class DialServer(string name, string device, Func<string, bool, Ta
     {
         while (!_stop.IsCancellationRequested)
         {
+            TcpClient? client = null;
             try
             {
-                var client = await pages.AcceptTcpClientAsync(_stop.Token).ConfigureAwait(false);
-                if (!place.Has(((IPEndPoint)client.Client.RemoteEndPoint!).Address) || !_room.Wait(0)) { client.Dispose(); continue; }
-                _ = Task.Run(async () => { try { await Talk(client, $"{pages.LocalEndpoint}").ConfigureAwait(false); } finally { client.Dispose(); _room.Release(); } });
+                client = await pages.AcceptTcpClientAsync(_stop.Token).ConfigureAwait(false);
+                if (client.Client.RemoteEndPoint is not IPEndPoint from || !place.Has(from.Address) || !_room.Wait(0)) { client.Dispose(); continue; }
+                var caller = client;
+                _ = Task.Run(async () => { try { await Talk(caller, $"{pages.LocalEndpoint}").ConfigureAwait(false); } finally { caller.Dispose(); _room.Release(); } });
             }
-            catch (Exception e) when (e is OperationCanceledException or ObjectDisposedException or InvalidOperationException) { return; }
-            catch (SocketException) { try { await Task.Delay(200, _stop.Token).ConfigureAwait(false); } catch (OperationCanceledException) { return; } }
+            catch (OperationCanceledException) { return; }
+            // A caller that is gone at once must not end it for everybody else.
+            catch (Exception e) when (e is SocketException or ObjectDisposedException or InvalidOperationException) { client?.Dispose(); try { await Task.Delay(200, _stop.Token).ConfigureAwait(false); } catch (OperationCanceledException) { return; } }
         }
     }
 
