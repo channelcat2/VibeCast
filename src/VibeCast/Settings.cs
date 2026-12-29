@@ -235,6 +235,10 @@ public sealed class Settings
     public string? SurroundToRestore { get; set; }
     public string? SurroundBefore { get; set; }
     public string? SurroundSet { get; set; }
+    /// <summary>The same for the format that music is made with.</summary>
+    public string? MusicToRestore { get; set; }
+    public string? MusicBefore { get; set; }
+    public string? MusicSet { get; set; }
 
     public static string Folder { get; } = Environment.GetEnvironmentVariable("VIBECAST_DATA") ?? FindFolder();
 

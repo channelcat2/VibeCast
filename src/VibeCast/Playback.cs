@@ -264,6 +264,7 @@ public sealed partial class Playback
         if (air is not null) Hold(air.At(DateTime.UtcNow));
         BuildButtons();
         Displays.KeepAwake(true);
+        _ = _window.MusicRests(); // Waited for in PrepareDisplay, before the sound begins.
         _tick.Start();
         if (!_bar.IsVisible) _arriveAfter = _bar.AppearAfter = Zoom.GrowMs; // Not over the picture while it grows.
         ShowBar();
@@ -851,6 +852,8 @@ public sealed partial class Playback
             if (Gone() || full is null || MediaChoice.Best(full) is not { } choice) return;
             _ready = (full, Environment.TickCount64);
             (_choice, _heard, _switched) = (choice, null, true);
+            await _window.MusicRests();
+            if (Gone()) return;
             await _window.Atmos.Off();
             if (Gone()) return;
             await _window.SurroundOut.Use(Film, NeedsSurround, _settings.AudioDevice);
@@ -890,6 +893,8 @@ public sealed partial class Playback
         // VLC asks the display what it can show when it opens, so wait until the switch is real.
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var before = Displays.CurrentHz(device);
+        await _window.MusicRests();
+        if (run != _run) return;
         await _window.Atmos.Off(); // It would be in the way of Dolby and DTS that go to the receiver untouched.
         if (run != _run) return;
         var sound = clock.ElapsedMilliseconds;

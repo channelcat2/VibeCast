@@ -79,20 +79,72 @@ internal static class SurroundOutput
                 if (settings.SurroundBefore is not { Length: > 0 } before) return false;
                 to = Convert.FromBase64String(before);
             }
-            var (format, mix) = (Give(to), Give(SoundFormat.Mix(to)));
-            try
-            {
-                var result = ((IPolicyConfig)new PolicyConfig()).SetDeviceFormat(output, format, mix);
-                InputLog.Note($"Sound output from {SoundFormat.Tell(now)} to {SoundFormat.Tell(to)}, Windows answers {result:x}");
-                if (result < 0 && on) lock (Refused) Refused[output] = Environment.TickCount64 + RefusedMs;
-                return result >= 0;
-            }
-            finally { Marshal.FreeCoTaskMem(format); Marshal.FreeCoTaskMem(mix); }
+            var done = Set(output, now, to);
+            if (!done && on) lock (Refused) Refused[output] = Environment.TickCount64 + RefusedMs;
+            return done;
+        });
+    }
+
+    private static bool Set(string output, byte[] now, byte[] to)
+    {
+        var (format, mix) = (Give(to), Give(SoundFormat.Mix(to)));
+        try
+        {
+            var result = ((IPolicyConfig)new PolicyConfig()).SetDeviceFormat(output, format, mix);
+            InputLog.Note($"Sound output from {SoundFormat.Tell(now)} to {SoundFormat.Tell(to)}, Windows answers {result:x}");
+            return result >= 0;
+        }
+        finally { Marshal.FreeCoTaskMem(format); Marshal.FreeCoTaskMem(mix); }
+    }
+
+    // ---- The format for music, see IPluginHost.UseMusicFormat ----
+
+    /// <summary>Whether an output can play music as it was made, and whether it does. Never with Atmos in Windows, which has a format of its own.</summary>
+    public static (bool Supported, bool On) ReadMusic(string output) =>
+#if DEBUG
+        Dev.Music is { } fake ? (true, fake.On) :
+#endif
+        Try("reading the output", () =>
+        {
+            var now = Format(output);
+            if (SoundFormat.IsMusic(now)) return (true, true);
+            return (!SpatialSound.Read(output).On && Find(Client(output), SoundFormat.Music(now)) is not null, false);
+        });
+
+    /// <summary>As <see cref="Owed"/>, for the format of music.</summary>
+    public static string? OwedMusic(Settings settings)
+    {
+        if (settings.MusicToRestore is not { } output) return null;
+#if DEBUG
+        if (Dev.Music is not null) return output;
+#endif
+        if (Try("reading the output", () => Format(output)) is not { } now || settings.MusicSet is not { } set || SoundFormat.Same(now, Convert.FromBase64String(set))) return output;
+        settings.MusicToRestore = null; // Somebody chose another one in Windows since. Theirs stays.
+        settings.Save();
+        return null;
+    }
+
+    /// <summary>Sets it to the format of music, or puts back what was there before. False when Windows refused.</summary>
+    public static bool WriteMusic(string output, bool on, Settings settings)
+    {
+#if DEBUG
+        if (Dev.Music is { } fake) return fake.Set(on);
+#endif
+        return Try("setting the output", () =>
+        {
+            var now = Format(output);
+            if (!on) return settings.MusicBefore is { Length: > 0 } before && Set(output, now, Convert.FromBase64String(before));
+            if (SoundFormat.IsMusic(now)) return true;
+            if (Find(Client(output), SoundFormat.Music(now)) is not { } to) return false;
+            (settings.MusicBefore, settings.MusicSet) = (Convert.ToBase64String(now), Convert.ToBase64String(to)); // First, so that it can be put back whatever happens.
+            settings.Save();
+            return Set(output, now, to);
         });
     }
 
     /// <summary>The best surround format that goes to the TV or receiver as it is.</summary>
-    private static byte[]? Find(IAudioClient client, byte[] now) => SoundFormat.Surround(now).FirstOrDefault(f =>
+    private static byte[]? Find(IAudioClient client, byte[] now) => Find(client, SoundFormat.Surround(now));
+    private static byte[]? Find(IAudioClient client, IEnumerable<byte[]> formats) => formats.FirstOrDefault(f =>
     {
         var p = Give(f);
         try { return client.IsFormatSupported(1, p, 0) == 0; } // 1: without Windows' mixer, which would say yes to nearly anything.

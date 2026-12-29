@@ -118,4 +118,43 @@ public class SurroundTests
     [InlineData("flac", false)]
     [InlineData(null, false)]
     public void KnowsWhatAReceiverDecodes(string? codec, bool can) => Assert.Equal(can, new PlexStream { Codec = codec }.IsBitstream);
+
+    [Fact]
+    public async Task WhatIsInTheWayIsOverBeforeSurroundBegins()
+    {
+        List<string> said = [];
+        var on = false;
+        var hdr = new HdrSwitch(_ => (true, on), (_, to) => { said.Add($"surround {to}"); on = to; return true; }, () => on ? "tv" : null, _ => { }) { PollMs = 1, SettleMs = 0 };
+        var music = new TaskCompletionSource();
+        var surround = new SurroundSwitch(hdr, () => "tv", () => true) { LingerMs = 1, Before = async () => { await music.Task; said.Add("music over"); } };
+        var film = surround.Use("film", true);
+        Assert.True(surround.Needed);
+        music.SetResult();
+        await film;
+        Assert.Equal(["music over", "surround True"], said);
+    }
+
+    [Fact]
+    public async Task AFilmThatIsLeftWhileMusicEndsNeverTurnsSurroundOn()
+    {
+        var on = false;
+        var hdr = new HdrSwitch(_ => (true, on), (_, to) => { on = to; return true; }, () => on ? "tv" : null, _ => { }) { PollMs = 1, SettleMs = 0 };
+        var music = new TaskCompletionSource();
+        var surround = new SurroundSwitch(hdr, () => "tv", () => true) { LingerMs = 1, Before = () => music.Task };
+        var film = surround.Use("film", true);
+        await surround.Use("film", false);
+        music.SetResult();
+        await film;
+        Assert.False(on);
+    }
+
+    [Fact]
+    public void MusicKeepsTheSpeakersAndGetsItsOwnRate()
+    {
+        var now = SoundFormat.Surround(Convert.FromHexString("0100020080BB000000EE0200040010000000")).First(); // 7.1 at 48 kHz.
+        Assert.False(SoundFormat.IsMusic(now));
+        var music = SoundFormat.Music(now).ToList();
+        Assert.All(music, f => { Assert.True(SoundFormat.IsMusic(f)); Assert.Equal(8, SoundFormat.Channels(f)); Assert.Equal(44100, SoundFormat.Rate(f)); });
+        Assert.EndsWith("speakers 63f", SoundFormat.Tell(music[0]));
+    }
 }

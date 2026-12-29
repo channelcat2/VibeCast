@@ -100,12 +100,13 @@ public sealed partial class MainWindow
         }
         if (cover) _ = Unveil(way);
         var looks = app.Id == "youtube" ? LookForSurround() : Task.CompletedTask;
+        var rest = MusicRests();
         // The screen and the sound switch over while the card grows.
         if (!app.HasHdr) ScreenBack();
         else if (Settings.StreamingHdr) TurnHdrOn();
         var sound = Task.CompletedTask;
         if (!app.HasAtmos || !Settings.StreamingAtmos) SoundBack(app);
-        else if (SpatialSound.Output() is { } output) sound = Task.WhenAny(Atmos.On(output), Task.Delay(2500));
+        else if (SpatialSound.Output() is { } output) sound = Task.WhenAny(AtmosAfter(rest, output), Task.Delay(2500));
         // Starting a browser keeps this thread busy, which would make the movement stutter. One that is there, or was started ahead, only has to wake up.
         if (cover && !_web.StartsQuickly(app)) await (film ? Drawn() : moved);
         if (_closing || turn != _turn) return;
@@ -114,6 +115,7 @@ public sealed partial class MainWindow
         steps.Next("the card");
         // Before a film, so that it does not lose its sound halfway through its first second. A home page can load meanwhile.
         if (title is not null || url is not null) await Task.WhenAll(sound, Task.WhenAny(looks, Task.Delay(1000))); // YouTube asks at once what can be played.
+        await rest;
         steps.Next("Atmos");
         if (_closing || turn != _turn) return;
         _web.Open(app, fromHome || cover, title?.Url ?? url);
@@ -167,6 +169,8 @@ public sealed partial class MainWindow
         _home.Hide();
         if (!_escape.IsOpen) _web.FocusPage();
     }
+
+    private async Task AtmosAfter(Task rest, string output) { await rest; await Atmos.On(output); }
 
     /// <summary>It is brought to another place behind its picture, and then has to play again.</summary>
     private async Task<bool> Arrives(WebApp app, Task ready)
@@ -344,6 +348,7 @@ public sealed partial class MainWindow
         if (!crosses) EndHomeward();
         _ = KeepHome();
         if (over && crosses && _plugin is not null && PageStays) KeepUnder(); else LeavePlugin();
+        if (!MusicStaysIn(app)) _ = MusicRests();
         Screen page;
         try { page = app.Open(); }
         catch (Exception e) when (Plugins.Blame(e)) { GoHome(); _home.ShowMessage($"Can't open {app.Look.Name}", e.Message); return; }

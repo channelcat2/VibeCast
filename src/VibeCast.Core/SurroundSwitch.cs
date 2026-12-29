@@ -16,6 +16,11 @@ public sealed class SurroundSwitch(HdrSwitch output, Func<string?> device, Func<
     /// <summary>How long anybody waits for it.</summary>
     public int PatienceMs { get; init; } = 4000;
 
+    /// <summary>What has to be over before the output changes, such as the format for music.</summary>
+    public Func<Task>? Before { get; init; }
+    /// <summary>Something needs surround now.</summary>
+    public bool Needed => _users.Count > 0;
+
     private readonly HashSet<string> _users = [];
     private int _turn;
 
@@ -26,6 +31,11 @@ public sealed class SurroundSwitch(HdrSwitch output, Func<string?> device, Func<
         if (on && allowed() && (where is { Length: > 0 } ? where : device()) is { } to)
         {
             _users.Add(who);
+            if (Before is { } before)
+            {
+                await before();
+                if (!_users.Contains(who)) return; // It ended meanwhile.
+            }
             await Task.WhenAny(output.On(to), Task.Delay(PatienceMs));
             return;
         }
@@ -75,6 +85,17 @@ public static class SoundFormat
         foreach (var (channels, speakers) in Layouts)
             foreach (var hz in new[] { rate, 48000 }.Distinct())
                 foreach (var (of, used) in depths.Distinct()) yield return Make(channels, speakers, hz, of, used, false);
+    }
+
+    /// <summary>What music is made with: 44.1 kHz and, at its best, 24 bits.</summary>
+    public const int MusicRate = 44100;
+    /// <summary>Music goes out as it is.</summary>
+    public static bool IsMusic(ReadOnlySpan<byte> format) => Rate(format) == MusicRate && BinaryPrimitives.ReadInt16LittleEndian(format[(format.Length >= Size ? 18 : 14)..]) >= 24;
+    /// <summary>Formats for music to try instead of this one, best first. The speakers stay.</summary>
+    public static IEnumerable<byte[]> Music(byte[] now)
+    {
+        var speakers = now.Length >= Size ? BinaryPrimitives.ReadInt32LittleEndian(now.AsSpan(20)) : Channels(now) == 1 ? 4 : 3;
+        foreach (var (of, used) in new[] { (32, 24), (24, 24) }) yield return Make(Channels(now), speakers, MusicRate, of, used, false);
     }
 
     /// <summary>What Windows mixes in for an output with this format.</summary>

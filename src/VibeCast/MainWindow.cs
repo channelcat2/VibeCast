@@ -181,7 +181,8 @@ public sealed partial class MainWindow : Window, IShell
         Hdr = new HdrSwitch(Displays.GetHdr, Displays.SetHdr, () => Settings.HdrToRestore, d => { Settings.HdrToRestore = d; Settings.Save(); }) { Changed = (on, ms) => InputLog.Note($"The screen went {(on ? "into" : "out of")} HDR in {ms} ms") };
         Atmos = new HdrSwitch(SpatialSound.Read, (o, on) => SpatialSound.Write(o, on, Settings), () => Settings.AtmosToRestore, o => { Settings.AtmosToRestore = o; Settings.Save(); }) { SettleMs = 200, Changed = (on, ms) => InputLog.Note($"Atmos went {(on ? "on" : "off")} in {ms} ms") };
         SurroundOut = new SurroundSwitch(new HdrSwitch(SurroundOutput.Read, (o, on) => SurroundOutput.Write(o, on, Settings), () => SurroundOutput.Owed(Settings), o => { Settings.SurroundToRestore = o; Settings.Save(); }) { SettleMs = 300, GiveUpMs = 3500, Changed = (on, ms) => InputLog.Note($"Surround went {(on ? "on" : "off")} in {ms} ms") },
-            SurroundOutput.Default, () => Settings.AutoSurround);
+            SurroundOutput.Default, () => Settings.AutoSurround) { Before = MusicRests };
+        MusicOut = new HdrSwitch(SurroundOutput.ReadMusic, (o, on) => SurroundOutput.WriteMusic(o, on, Settings), () => SurroundOutput.OwedMusic(Settings), o => { Settings.MusicToRestore = o; Settings.Save(); }) { SettleMs = 300, GiveUpMs = 3500, Changed = (on, ms) => InputLog.Note($"The sound output went {(on ? "to" : "back from")} the format of music in {ms} ms") };
 
         // Plex in its own colour, before the pages of the server.
         var mark = AppLook.All[0].Mark(40);
@@ -405,6 +406,7 @@ public sealed partial class MainWindow : Window, IShell
             _ = Hdr.Off(); // Left on only if the last run was cut short.
             _ = Atmos.Off();
             _ = SurroundOut.End();
+            _ = MusicOut.Off();
             _ = LookForSurround();
             Connect();
             Link.Start();

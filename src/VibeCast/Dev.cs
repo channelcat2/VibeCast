@@ -27,6 +27,9 @@ internal static class Dev
     /// <summary>The same for surround, which a Debug build never switches for real either: VIBECAST_SURROUND=300 or real.</summary>
     public static readonly FakeHdr? Surround = Environment.GetEnvironmentVariable("VIBECAST_SURROUND") is not { Length: > 0 } wide ? new FakeHdr(300, 0) : wide == "real" ? null : new FakeHdr(int.Parse(wide), 0);
 
+    /// <summary>The same for the format of music. There is no way to switch it for real in a Debug build.</summary>
+    public static readonly FakeHdr? Music = new(300, 0);
+
     internal sealed class FakeHdr(int ms, int ignored)
     {
         public volatile bool On;
@@ -119,6 +122,10 @@ internal static class Dev
                 // Without films and web pages.
                 var paint = new RenderTargetBitmap((int)(w.ActualWidth * VisualTreeHelper.GetDpi(w).DpiScaleX), (int)(w.ActualHeight * VisualTreeHelper.GetDpi(w).DpiScaleX), 96 * VisualTreeHelper.GetDpi(w).DpiScaleX, 96 * VisualTreeHelper.GetDpi(w).DpiScaleX, PixelFormats.Pbgra32);
                 paint.Render((Visual)w.Content);
+                // The first one of a run stayed empty on TinyPuter, each time. The page itself is never transparent, so its first point tells.
+                var point = new byte[4];
+                paint.CopyPixels(new Int32Rect(0, 0, 1, 1), point, 4, 0);
+                if (point[3] == 0) paint.Render((Visual)w.Content);
                 using (var painted = File.Create(Path.Combine(Settings.Folder, arg))) new PngBitmapEncoder { Frames = { BitmapFrame.Create(paint) } }.Save(painted);
                 break;
             case "bar":
@@ -980,6 +987,7 @@ internal static class Dev
                 w.Settings.AudioDevice = arg == "usual" ? SpatialSound.Output()?.Split('#').FirstOrDefault(part => part.StartsWith('{')) : "{0.0.0.00000000}.{00000000-0000-0000-0000-000000000000}";
                 Out($"output {arg}: {w.Settings.AudioDevice ?? "none"}");
                 break;
+            case "music": Out(w.TellMusic()); break;
             case "soundlog": // How the sound of the last film went out, and how many films there were.
                 var sounds = File.ReadAllLines(Path.Combine(Settings.Folder, "input.log")).Where(l => l.Contains("Sound of the film")).ToList();
                 Out($"film {sounds.Count}: {sounds.LastOrDefault()}");

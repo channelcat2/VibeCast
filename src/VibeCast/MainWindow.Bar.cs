@@ -53,8 +53,8 @@ public sealed partial class MainWindow
         new("other", "Other", MenuIcons.Home, () => new("Other", "", [new BarSpot(new("Other", () => { }) { Icon = MenuIcons.Home }, SpotKind.Button)])),
     ];
 
-    /// <summary>Where the bar begins: with whom one watches, unless somebody is alone with a film or plays.</summary>
-    private string Begin(string? section) => section ?? (Together.Invited is not null || !InGame && (Together.Party is not null || Shows && !InPlex) || Together.Waiting().Any() ? PopupMenu.PartySection : OnNow);
+    /// <summary>Where the bar begins: at the music that plays, with whom one watches, unless somebody is alone with a film or plays.</summary>
+    private string Begin(string? section) => section ?? (MusicFirst ? MusicName : Together.Invited is not null || !InGame && (Together.Party is not null || Shows && !InPlex) || Together.Waiting().Any() ? PopupMenu.PartySection : OnNow);
 
     private void OpenBar(Action closed, Func<BarSection?> now, string? section) => OpenBar(closed, () => Sections(now()), section, false);
 
@@ -75,6 +75,7 @@ public sealed partial class MainWindow
             new("home", "Home", MenuIcons.Home, () => AppsCard(wrap), there ? null : wrap(new("VibeCast home", HomeButton, Then.Leave) { Icon = MenuIcons.Home, Help = "The home page, with all apps." })) { Tint = Blue },
             Together.Section(wrap) is { } party ? party with { Tint = Violet } : null,
             now,
+            MusicSection(wrap),
             now is not null && (_playback.Active || _web.App is not null) && !InGame ? Popups.Section() is { } pops ? pops with { Tint = Rose } : null : null,
             Together.Kept ? null : new("search", "Search", Launcher.Magnifier, () => SearchCard(wrap), wrap(Find)) { Tint = Teal },
             new("settings", "Settings", MenuIcons.Settings, () => new("Settings", "", Wrapped(BarCard.Tiles(SettingsItems, "All settings", "Theme", "Switch profile", "Add profile", "Edit home page", "Restart to update plugins", "Update VibeCast", "Restart to update", "Exit VibeCast"), wrap), Wrapped(VolumeItem.Select(i => new BarSpot(i, SpotKind.Slider)), wrap)))

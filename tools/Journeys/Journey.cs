@@ -69,6 +69,33 @@ internal sealed record Journey(string Name, params string[] Steps)
         if (!web && (!g[^1].Paused || Math.Abs(g[^1].At - h[^1].At) > 1500)) throw new InvalidOperationException($"The host paused at {h[^1].At} ms, and the guest was at {g[^1].At}, {(g[^1].Paused ? "paused" : "playing")}.");
     }
 
+    /// <summary>
+    /// The player for Spotify, with a stand-in that plays invented songs without a sound. From the folder of its repository beside this one, once it is built there.
+    /// Media buttons work the music on every page, and anything else with a sound makes it pause, with the sound output put back first.
+    /// </summary>
+    private static IEnumerable<Journey> Music()
+    {
+        var root = AppContext.BaseDirectory;
+        while (root is not null && !File.Exists(Path.Combine(root, "VibeCast.slnx"))) root = Path.GetDirectoryName(root);
+        var built = Path.Combine(root ?? "", @"..\VibeCast-plugin-spotify\src\bin\Release\net10.0-windows10.0.19041.0");
+        if (!File.Exists(Path.Combine(built, "plugin.json"))) yield break;
+        const string page = "expect:where~page=PlayerScreen", on = "expect:music~playing=True format=True", off = "expect:music~playing=False";
+        Dictionary<string, string> As(string how) => new() { ["VIBECAST_PLUGIN_DEV"] = built, ["VIBECAST_SPOTIFY"] = how };
+        Action<Trip> Asked(params string[] all) => t =>
+        {
+            var said = File.ReadAllLines(Path.Combine(t.Folder, @"plugin-data\spotify\asked.txt"));
+            if (!said.Select(l => l.StartsWith("seek ") ? "seek" : l).SequenceEqual(all)) throw new InvalidOperationException($"Spotify was asked: {string.Join(", ", said)}");
+        };
+        yield return new("music", Begin, "plugin:open,spotify", page, "uncovered", "expect:music~playing=False format=True", "wait:900", "shot:player.png", "Select", on, "expect:music~infront=True", "Right", "Select", "wait:1100", "draw:next.png", "Up", "Right", "Right", "wait:900", "draw:seek.png",
+            "Down", "Right", "Select", "wait:300", "pad:PlayStation5,West", off, "pad:PlayStation5,West", on, "home", Home, "expect:music~playing=True format=True .*infront=False", "Next", "PlayPause", off, "PlayPause", on, "Escape", "expect:where~menu=True", "expect:menu~at=music card=\\[Pause, Next song, Previous song", "wait:700", "shot:menu.png", "Select", off, "PlayPause", on, "Escape", "expect:where~menu=False",
+            "plugin:open,discover", "expect:where~page=(?!none)", "wait:500", "expect:music~playing=True", "home", Home, "quit") { More = As("stand-in"), Check = Asked("play", "next", "seek", "repeat All", "pause", "play", "next", "pause", "play", "pause", "play") };
+        yield return new("music rests", Begin, "plugin:open,spotify", page, "uncovered", "Select", on, "home", Home, "Down", "expect:where~area=Rows", "Select", "expect:music~playing=False format=False owed=False", "playing", "expect:where~playing=True paused=False", "PlayPause", "expect:where~paused=True", "Back", Home, off,
+            "plugin:open,spotify", page, "uncovered", "Select", on, "home", Home, "choose:netflix", "expect:where~app=netflix pages=False home=False", "expect:music~playing=False format=False owed=False", "home", Home, "quit") { More = As("stand-in"), Check = Asked("play", "pause", "play", "pause"), Allowed = ["Netflix answered 404"] };
+        yield return new("music idle", Begin, "plugin:open,spotify", page, "uncovered", "wait:900", "shot:idle.png", "Select", "wait:200", "Back", Home, "quit") { More = As("idle"), Check = Asked("show") };
+        yield return new("music closed", Begin, "plugin:open,spotify", page, "uncovered", "wait:900", "shot:closed.png", "Select", "wait:1500", "shot:started.png", "PlayPause", on, "Back", Home, "quit") { More = As("closed"), Check = Asked("start", "play") };
+        yield return new("music missing", Begin, "plugin:open,spotify", page, "uncovered", "wait:900", "shot:missing.png", "Select", "Back", Home, "quit") { More = As("missing") };
+    }
+
     private static Journey One(string name, List<(string Id, string Version)> all, string[] open, Dictionary<string, string> more) =>
         new(name, [Begin, .. all.Select(p => $"expect:plugins~{p.Id} {p.Version.Replace(".", "\\.")} runs"), .. open, "quit"])
         {
@@ -164,6 +191,7 @@ internal sealed record Journey(string Name, params string[] Steps)
             "home", Home, "changes", "wait:400", "Back", Home, "quit"]),
         new("own pages", [Begin, .. new[] { "planes", "cable", "discover" }.SelectMany(p => new[] { $"plugin:open,{p}", "expect:where~sheet=(?!none)|page=(?!none)", "wait:1500", "Right", "Down", "Escape", "expect:where~menu=True", "Escape", "expect:where~menu=False", "home", Home }), "quit"]) { Settings = { ["Place"] = new { Name = "Harbour City", Latitude = 45, Longitude = -120 } } },
         .. Plugins(),
+        .. Music(),
         // Two at once. The guest comes in when the film runs already, the host skips and pauses, and the host's own film is never moved by the party.
         new("party", Begin, "enter:CODE,Ana,cat,3", "expect:link~online=True me=Ana", "invite", @"expect:link~Bo\+", "party:invite,Bo", "expect:together~party=2", "partyfilm:20", "partynext", "playing", "trace:24000",
             "expect:where~playing=True paused=False", "wait:1000", "popups:3", "expect:popups~open=True Fact .*Popup 1", "wait:500", "put:35", "wait:8000", "held:Select", "expect:where~paused=True", "wait:3000", "party:end", "wait:500", "quit")
