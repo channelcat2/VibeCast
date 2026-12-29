@@ -34,7 +34,7 @@ The programs of Airplanes, Holiday town and Paper valley take long to compile, s
 
 ## Testing and releasing without waste
 
-- While working, run only the tests that belong to the change (`dotnet test ... --filter`). Run the full suite once at the end, and for a plugin with `tools/test.ps1 <folder>` on what is committed: `tools/plugin.ps1` then does not run it again.
+- While working, run only the tests that belong to the change (`dotnet test ... --filter`). Run the full suite once at the end, always with `-c Release` as `release.ps1` does: a Debug build works several times slower, so tests fail for want of time and `SoundTests.It_is_quick` always does. For a plugin, run it with `tools/test.ps1 <folder>` on what is committed: `tools/plugin.ps1` then does not run it again.
 - Several finished branches go out together with `tools/ship.ps1`. Do not merge main and rerun the full suite in each branch first: the merged result is what gets tested.
 - `release.ps1`, `plugin.ps1` and `ship.ps1` wait for their turn by themselves. Do not poll GitHub for the release before. Start a plugin's release right away while one of VibeCast runs, also when it needs that VibeCast: it builds, packs and sends meanwhile, and goes public after it.
 - `plugin.ps1` takes any worktree of a plugin. No fresh clone is needed: it would have to build everything anew.

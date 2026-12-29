@@ -67,7 +67,7 @@ public sealed class LoungeSession(Uri api, HttpClient http, bool music, string d
     {
         Send(new LoungeWord("loungeScreenDisconnected"));
         _out.Writer.TryComplete();
-        await Task.WhenAny(_sends, Task.Delay(3 * second)).ConfigureAwait(false);
+        await Task.WhenAny(_sends, Task.Delay(Math.Max(3 * second, 3000))).ConfigureAwait(false);
         await _stop.CancelAsync().ConfigureAwait(false);
         await Task.WhenAll(_listens, _sends).ConfigureAwait(false);
     }

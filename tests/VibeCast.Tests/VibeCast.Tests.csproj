@@ -31,8 +31,9 @@
     <Compile Include="..\..\src\VibeCast\Gaps.cs" LinkBase="App" />
     <PackageReference Include="Acornima" Version="1.9.5" />
     <None Include="Pages\*" CopyToOutputDirectory="PreserveNewest" />
-    <!-- More classes at once than there are processor cores, because most of them wait. -->
-    <Content Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
+    <!-- More classes at once than there are processor cores, because most of them wait. Not on a smaller PC: with a release built beside them, too many ran out of time there. -->
+    <Content Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" Condition="$([System.Environment]::ProcessorCount) &gt;= 32" />
+    <Content Include="xunit.runner.small.json" Link="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" Condition="$([System.Environment]::ProcessorCount) &lt; 32" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50" />
     <PackageReference Include="xunit" Version="2.9.3" />

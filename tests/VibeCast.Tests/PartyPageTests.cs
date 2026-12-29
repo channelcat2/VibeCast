@@ -72,11 +72,9 @@ public sealed class PartyPageTests(HeadlessEdge edge) : IClassFixture<HeadlessEd
         await page.Evaluate("__vibecastTv.put(false, look().at + 100), 0");
         await page.Wait("!look().paused");
         Assert.Equal("0", await page.Evaluate("clock.seeks"));
-        await page.Evaluate("__vibecastTv.pace(50), 0");
-        Assert.Equal("[1.05,true]", await page.Evaluate("[clock.rate, look().paces]"));
-        await page.Evaluate("__vibecastTv.pace(-30), 0");
-        Assert.Equal("0.97", await page.Evaluate("clock.rate"));
-        // It goes back by itself when nobody asks for it any more.
+        // In one go, because it goes back by itself when nobody asks for it any more.
+        Assert.Equal("[1.05,true]", await page.Evaluate("__vibecastTv.pace(50), [clock.rate, look().paces]"));
+        Assert.Equal("0.97", await page.Evaluate("__vibecastTv.pace(-30), clock.rate"));
         await page.Wait("clock.rate === 1");
         // A speed that somebody chose is left alone.
         await page.Evaluate("clock.rate = 1.5, __vibecastTv.pace(50), 0");
