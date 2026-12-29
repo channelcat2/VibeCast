@@ -34,7 +34,7 @@ public sealed partial class MainWindow
             Keyboard.Focus(this);
             _webPaused = null;
             _filtering.Forget();
-            LookUnder();
+            _ = LookUnder();
             OpenBar(() => { if (!Typing) _web.FocusPage(); }, () => _web.App is { } a ? WebSection(a) : null, section);
             return;
         }
@@ -51,7 +51,7 @@ public sealed partial class MainWindow
     private bool? _webPaused;
 
     /// <summary>Asks the website, which takes a moment to answer.</summary>
-    internal async void LookUnder()
+    internal async Task LookUnder()
     {
         if (_playback.Active || _web.App is not { } app) return;
         _ = _filtering.LookFilter();
@@ -72,7 +72,7 @@ public sealed partial class MainWindow
         _escape.Refresh();
         return true;
 
-        async void Later() { await Task.Delay(400); LookUnder(); } // The page may have refused, as in a party.
+        async void Later() { await Task.Delay(400); await LookUnder(); } // The page may have refused, as in a party.
     }
 
     private IEnumerable<MenuItem> PlayItem => (_playback.Active ? _playback.Started ? _playback.Paused : (bool?)null : _webPaused) is { } paused

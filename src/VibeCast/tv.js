@@ -2207,13 +2207,17 @@ function vibecastScreen(service) {
     addEventListener('play', e => { if (main(e)) { if (mode === 'line') showWatch('line', 1500); else if (mode) tell(); } }, true);
   }
 
+  /** Somebody writes in a field of the site. */
+  const writes = e => { const to = e.composedPath()[0]; return !!to?.isContentEditable || !!to?.matches?.('textarea, input:not([type=button], [type=checkbox], [type=radio], [type=range], [type=submit])'); };
   /** True when the key was for the bar or the panel. Everything else stays with the player. */
   function watchKey(e) {
-    if (!e.isTrusted || e.ctrlKey || e.altKey || e.metaKey || !(arrows.test(e.key) || (ours && e.key === ' ')) || (service.ownBar && !ours && !mode)) return false;
+    if (!e.isTrusted || e.ctrlKey || e.altKey || e.metaKey || !(arrows.test(e.key) || ((ours || mode) && e.key === ' ')) || (service.ownBar && !ours && !mode)) return false;
+    if (e.key === ' ' && writes(e)) return false;
     if (load) load.unasked = false;
     const along = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0, across = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0;
     if (mode === 'panel') {
-      if (e.key === 'Enter') { if (!e.repeat) { const c = entries[chosen]; if (c) c.run?.(); else togglePlay(); } }
+      if (e.key === ' ') { if (!e.repeat) togglePlay(); }
+      else if (e.key === 'Enter') { if (!e.repeat) { const c = entries[chosen]; if (c) c.run?.(); else togglePlay(); } }
       else if (across) { if (!e.repeat) showWatch('bar'); }
       else if (entries.length) { chosen = clamp(chosen + along, 0, entries.length - 1); markEntry(); }
       else if (along) { scroll += along * 260; markEntry(); }
@@ -2227,7 +2231,7 @@ function vibecastScreen(service) {
       if (across && mode !== 'bar') { if (!e.repeat) { pick = 0; showWatch('bar'); } return true; }
       if (e.key === 'Enter' && !(mode === 'bar' && pick >= 0) && !e.repeat && service.chose?.(tools)) return true;
     }
-    if (ours && (e.key === ' ' || (e.key === 'Enter' && !(mode === 'bar' && pick >= 0)))) { // OK is for a skip button that is offered, unless one of the bar's own is chosen.
+    if (e.key === ' ' || (ours && (e.key === 'Enter' && !(mode === 'bar' && pick >= 0)))) { // OK is for a skip button that is offered, unless one of the bar's own is chosen.
       if (e.repeat) return true;
       if (e.key === 'Enter' && offerChosen()) takeOffer();
       else if (!(e.key === 'Enter' && !starting() && window.__vibecast?.skip())) togglePlay();

@@ -319,6 +319,7 @@ public sealed partial class MainWindow
             return;
         }
         if (e.Key == Key.Space && Writing) return; // It arrives as text.
+        if (e.Key == Key.Space && !e.IsRepeat && SpacePlays()) { e.Handled = true; return; }
         // Arrows take the same path from a keyboard as from a remote, and never move the focus out of the page.
         if (_web.Active && !_escape.IsOpen && !Typing && Keyboard.Modifiers == ModifierKeys.None
             && e.Key is Key.Up or Key.Down or Key.Left or Key.Right or Key.PageUp or Key.PageDown)
@@ -367,6 +368,37 @@ public sealed partial class MainWindow
             Pointer.Hide();
             if (_barFocused && _stack.Peek() is BoardScreen) FocusBar(false);
             _stack.Peek().OnLetter((char)('A' + (e.Key - Key.A)));
+        }
+    }
+
+    /// <summary>
+    /// Space plays and pauses what is on the screen, whatever has the highlight: a button of the film, or a line of a menu over it. Everywhere else it is OK.
+    /// In a website the page gets the key itself, see remote.js.
+    /// </summary>
+    /// <returns>False when there is nothing to play or pause.</returns>
+    private bool SpacePlays()
+    {
+        if (Keyboard.Modifiers != ModifierKeys.None || _closing || _opening.Arriving || Voice.IsOpen || Over.IsOpen || Carded || _playback.Ending || Typing) return false;
+        if (!_escape.IsOpen)
+        {
+            if (!_playback.Active || _home.Covering) return false;
+            Dispatch(Nav.PlayPause);
+            return true;
+        }
+        if (_escape.Asks || !(_playback.Active || _web.Active && _escape.Quick)) return false;
+        if (!PlayPause(Nav.PlayPause))
+        {
+            if (_playback.Active) return false;
+            Ask(); // The website may have a video since the menu opened.
+        }
+        _lastInput = Environment.TickCount64;
+        Pointer.Hide();
+        return true;
+
+        async void Ask()
+        {
+            await LookUnder();
+            if (_escape.Quick && !PlayPause(Nav.PlayPause)) Dispatch(Nav.Select);
         }
     }
 

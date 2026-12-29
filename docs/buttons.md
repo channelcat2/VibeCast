@@ -10,7 +10,8 @@ VibeCast names the buttons of what you used last. Pick up a controller and the h
 | Button | Browsing | Playing a Plex film |
 | --- | --- | --- |
 | Arrows | Move | Left and Right skip, Up shows progress, Down reaches the buttons |
-| OK, Enter, Space | Open | Pause, or skip the intro when that is offered |
+| OK, Enter | Open | Pause, or skip the intro when that is offered |
+| Space | Open. While typing, a space | Play or pause, also while a button or the quick menu has the highlight. The same in streaming apps |
 | Hold OK or Enter | More for this title. On the home page, move or hide the app or row | |
 | Esc, Back, Backspace | One step back. While typing, Backspace deletes | Hide the controls, then stop |
 | Menu, or hold Esc | The [quick menu](getting-started.md#the-quick-menu): apps, the party, what is on, search and settings | The quick menu, with **Pause**, subtitles and audio. The film goes on |

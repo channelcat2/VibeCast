@@ -454,6 +454,14 @@
 
     const v = player();
     if (v && !text && isFixed() && /^([jkl0-9,.]|Home|End|Media.*)$/i.test(key)) { stop(e); if (!e.repeat) api.refuses(); return; } // Keys of the players themselves.
+    // Space is for the film, also when a button of its controls has the focus, or when the page shows something beside it.
+    if (key === ' ' && !text && (v || (watchPage() && area(mainVideo() || document.head) > 40000))) {
+      stop(e);
+      if (e.repeat) return;
+      api.toggle();
+      if (controlsOpen()) openControls(); else wake();
+      return;
+    }
     if (v && !controlsOpen()) {
       if (key === 'ArrowUp' || key === 'ArrowDown') {
         stop(e);
@@ -461,9 +469,9 @@
         firstControl();
         return;
       }
-      if (key === 'Enter' || (key === ' ' && !text)) {
+      if (key === 'Enter') {
         const skip = [...document.querySelectorAll(skipButton)].find(b => area(b) > 0);
-        if (skip && key === 'Enter') { (skip.matches('button, a') ? skip : skip.querySelector('button, a') || skip).focus(); return; } // The key itself then presses it.
+        if (skip) { (skip.matches('button, a') ? skip : skip.querySelector('button, a') || skip).focus(); return; } // The key itself then presses it.
         stop(e);
         if (!e.repeat) { api.toggle(); wake(); }
         return;
