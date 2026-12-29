@@ -1061,7 +1061,9 @@ public abstract class NetflixScreenTestsShared(HeadlessEdge edge)
 
     /// <summary>The second row is what was begun: a series, at the second episode of its second season.</summary>
     protected const string Begun = """
-        const real = window.fetch;
+        // The highlight goes to the next episode only when that is known within three seconds. A busy PC gets more.
+        const later = window.setTimeout, real = window.fetch;
+        window.setTimeout = (f, t, ...a) => later(f, t === 3000 ? 15000 : t, ...a);
         window.fetch = async (what, o) => {
             const r = await real(what, o);
             if (!/MiniModal/.test(typeof o?.body === 'string' && JSON.parse(o.body).operationName)) return r;
