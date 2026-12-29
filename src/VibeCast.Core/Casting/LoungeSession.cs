@@ -21,7 +21,6 @@ public sealed class LoungeSession(Uri api, HttpClient http, bool music, string d
     private readonly CancellationTokenSource _stop = new();
     private readonly Channel<LoungeWord> _out = Channel.CreateBounded<LoungeWord>(new BoundedChannelOptions(200) { FullMode = BoundedChannelFullMode.DropOldest });
     private readonly SemaphoreSlim _line = new(1);
-    private readonly LoungeReader _first = new();
     private CastScreen _screen = new("", "", default);
     private string _token = "", _sid = "", _gsession = "";
     private int _rid, _sent, _last, _anew;
@@ -92,7 +91,7 @@ public sealed class LoungeSession(Uri api, HttpClient http, bool music, string d
         using (var answer = await Post("bc/bind?" + Query(("deviceInfo", Info), ("RID", $"{_rid++}"), ("CVER", "1")), [("count", "0")], ct).ConfigureAwait(false))
         {
             answer.EnsureSuccessStatusCode();
-            first = _first.Read(await answer.Content.ReadAsStringAsync(ct).ConfigureAwait(false));
+            first = new LoungeReader().Read(await answer.Content.ReadAsStringAsync(ct).ConfigureAwait(false));
         }
         foreach (var m in first)
             if (m.Name == "c") _sid = Word(m.Data);
@@ -167,6 +166,7 @@ public sealed class LoungeSession(Uri api, HttpClient http, bool music, string d
                     {
                         await Read(answer, ct).ConfigureAwait(false);
                         failed = 0;
+                        if (Environment.TickCount64 - began > 60L * second) _anew = 0; // It works again.
                         // It normally stays open for minutes. Whatever ends it at once must not be asked again and again.
                         quick = Environment.TickCount64 - began < 5L * second ? Math.Min(quick + 1, 5) : 0;
                         if (quick > 0) await Task.Delay((1 << quick) * second / 2, ct).ConfigureAwait(false);
