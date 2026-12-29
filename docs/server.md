@@ -17,8 +17,7 @@ A VibeCast server is a small program that you run yourself, on a NAS, a PC or an
 
 1. Open **Settings > VibeCast > Server** and choose **Connect to a server**. VibeCast looks for it on your home network by itself.
 2. Enter the code. Somebody who is connected [makes it for you](#invite-people). A new server shows a [setup code](server-install.md#become-the-owner), and whoever enters that one owns the server.
-3. If the server offers [signing in](#sign-in-with-an-account), sign in with Google, Discord or Apple, or continue without.
-4. Say who you are: choose yourself, or **New profile** with a name, a character and a colour. There are 24 characters, from a fox and an axolotl to a robot and a bucket of popcorn, and the large one shows how it waves, watches, plays and laughs. **Hats**, **Outfits** and **Face** beside **Character** [dress it up](#hats-and-outfits).
+3. Say who you are: choose yourself, or **New profile** with a name, a character and a colour. There are 24 characters, from a fox and an axolotl to a robot and a bucket of popcorn, and the large one shows how it waves, watches, plays and laughs. **Hats**, **Outfits** and **Face** beside **Character** [dress it up](#hats-and-outfits).
 
 ![Choosing one of the characters](pictures/characters.webp)
 
@@ -58,14 +57,6 @@ What you watch and play is never shared unless you turn it on. The server passes
 ### Recommend something
 
 The menu of a film, a series, an episode or a video has **Recommend**. Choose somebody, and they get a note that opens it. What waits for you is under **Recommended to you**, in the quick menu under **Party** and in the server's settings. For a film or a series from Plex, they need it in their own library too.
-
-## Sign in with an account
-
-A server can know you by an account at Google, Discord or Apple. Then you are yourself on every VibeCast you sign in with, without a code for **Your other device**. Choose **Sign-in** under **Settings > VibeCast > Server**. Scan the code with your phone, sign in there and check that both screens show the same number, or choose **Use the browser on this PC**.
-
-The server keeps which service it was, when you signed in, and a code by which it knows the account again. It never gets your name, email address or picture, and nothing of it goes to anybody else. **Remove** makes it forget the account.
-
-For admins, a new device has to sign in with the browser on that PC, for a phone could be anybody's.
 
 ## Games for everybody
 
@@ -365,7 +356,6 @@ Admins find all of it under **Settings > VibeCast > Server**:
 - **Pending invitations**: every code that nobody has used yet, to read it again or to take it back.
 - **Server settings**: its name, [groups and permissions](#groups-and-permissions), and whether parties can have guests at all. The owner turns [remote access](server-install.md#reach-it-from-other-houses) on and off there.
 
-- **Require sign-in**: everybody has to [sign in](#sign-in-with-an-account) before they can use the server. Sign in yourself first. Guests who join a party with a phone don't need to. **Sign-in services** has which ones people can choose.
 
 ### Invite from the server itself
 
