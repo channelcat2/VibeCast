@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.320
 - YouTube and YouTube Music: cast from your phone to VibeCast. Turn it on in Settings > Devices > Cast from phones
 
 ## 0.1.319
