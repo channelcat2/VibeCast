@@ -18,6 +18,8 @@ internal sealed record Journey(string Name, params string[] Steps)
     /// </summary>
     public string[]? Guest { get; init; }
     public Action<Trip, Trip>? Both { get; init; }
+    /// <summary>What somebody does with a phone meanwhile, that casts here through a stand-in for YouTube. "file:DATA/phone.txt" waits until that is over.</summary>
+    public Func<Phones, Task>? Phone { get; init; }
     /// <summary>Complaints in a log that only mean that the invented sites cannot answer everything.</summary>
     public string[] Allowed { get; init; } = [];
     /// <summary>Roughly how long it takes, in ms: what it waits for at least, and something for every other step.</summary>
@@ -136,6 +138,45 @@ internal sealed record Journey(string Name, params string[] Steps)
             "choose:netflix", "expect:where~app=netflix pages=False home=False", "expect:js:document.readyState === 'complete' && !!window.__vibecastTv~js true", "js:location.href = 'https://www.netflix.com/watch/81000001'", "expect:js:document.querySelector('video')?.paused~js false",
             "Escape", "expect:where~menu=True", "expect:menu~card=\\[Pause", "Down", "down:Space", "expect:js:document.querySelector('video')?.paused~js true", "expect:where~menu=True", "down:Space", "expect:js:document.querySelector('video')?.paused~js false", "Escape", "expect:where~menu=False", "home", Home, "quit") { Allowed = ["Netflix answered 404"] },
         // Popups of a plugin: they come at their time, make way for the menu, stay away once the film is left, and go on with it.
+        // YouTube on a phone: a video over the home page, everything the phone can do with it, the next ones of its queue, and back home. Then over a film of Plex, which is there again afterwards.
+        new("cast", Begin, "phone:home", "file:DATA/cast.txt", "expect:casting~video phones=1 plays=True", "expect:where~app=youtube pages=False home=False", "wait:1200", "shot:cast.png", "file:DATA/stopped.txt", Home,
+            "Down", "expect:where~area=Rows", "Select", "playing", "expect:state~state=Playing", "phone:film", "file:DATA/over.txt", "expect:where~app=youtube .*playing=False", "phone:seen", "file:DATA/phone.txt", "playing", "expect:where~app=none .*playing=True", "home", Home,
+            "castswitch", "expect:casting~off found=False on=False", "castswitch", "expect:casting~closed .*found=True on=True", "quit")
+        {
+            Allowed = ["YouTube answered 404"], Settings = { ["Casting"] = true },
+            Phone = async p =>
+            {
+                await p.Reach("home");
+                await p.Choose();
+                p.Lounge.Tell("setPlaylist", new { videoId = "aaaaaaaaaaa", videoIds = "aaaaaaaaaaa,sbbbbbbbbbb,ccccccccccc", currentIndex = "0", currentTime = "42", listId = "RQ1" });
+                await p.State("1", 42, 60);
+                p.Say("cast");
+                p.Lounge.Tell("pause");
+                await p.State("2", 42, 80);
+                p.Lounge.Tell("seekTo", new { newTime = "300" });
+                await p.State("2", 299, 301);
+                p.Lounge.Tell("play");
+                await p.State("1", 300, 320);
+                p.Lounge.Tell("setVolume", new { volume = "40", muted = "false" });
+                p.Lounge.Tell("getVolume");
+                await p.Lounge.Wait("onVolumeChanged", w => (w["volume"], w["muted"]) == ("40", "false"));
+                p.Lounge.Tell("next");
+                await p.Lounge.Wait("onStateChange", w => w["state"] == "1" && w["duration"] == "8");
+                await p.Lounge.Wait("nowPlaying", w => w["videoId"] == "ccccccccccc"); // By itself, once the short one is over.
+                await p.State("1", 0, 30);
+                p.Lounge.Leave("p1", true);
+                await p.Lounge.Wait("nowPlaying", w => w["videoId"] == "");
+                p.Say("stopped");
+                await p.Reach("film");
+                p.Lounge.Join("p1", "Pixel 9");
+                p.Lounge.Tell("setPlaylist", new { videoId = "ddddddddddd", videoIds = "ddddddddddd" });
+                await p.State("1", 0, 30);
+                p.Say("over");
+                await p.Reach("seen");
+                p.Lounge.Tell("stopVideo");
+                await p.Lounge.Wait("nowPlaying", w => w["videoId"] == "");
+            },
+        },
         new("popups", Begin, "Down", "expect:where~area=Rows", "Select", "playing", "expect:state~state=Playing", "popups:2", "expect:popups~open=True Fact .*Popup 1", "wait:1000", "shot:fact.png", "Escape", "expect:where~menu=True", "expect:popups~open=False", "Escape",
             "popup:Game|🍺|Somebody says a name|Take a sip.", "wait:900", "shot:game1.png", "wait:900", "shot:game2.png", "popup:Difference|📖|The letter|He reads it alone in the kitchen.|His uncle tears it up before he can read it.|In the film|In the series", "wait:1200", "shot:difference.png",
             "popup:Rules|🎲|Drinking game|🧙 Somebody casts a spell: one sip/🦉 An owl: two sips/🏆 Points for a house: cheers", "wait:1200", "shot:rules.png", "popup:Moment|🎉||", "wait:1000", "shot:moment.png",

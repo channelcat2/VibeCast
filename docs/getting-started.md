@@ -112,6 +112,7 @@ A bar comes up at the bottom, with what belongs to it right above. Left and Righ
 | **Picture > HDR in YouTube and Netflix** | Turns Windows HDR on for them |
 | **Picture > Full screen** | Full screen or a window. F11 does the same |
 | **Devices > Remotes** | Pairs a remote and sets its buttons |
+| **Devices > Cast from phones** | Shows VibeCast in the cast list of [YouTube on your phone](apps.md#cast-from-your-phone) |
 | **Playback > Previews** | Plays a little of the title you rest on |
 | **Sound > Menu sounds** | The quiet sounds of the menus |
 | **VibeCast > Screensaver** | How long until the screensaver starts, or off |

@@ -47,6 +47,29 @@ internal sealed class Sites(string pages) : IAsyncDisposable
         </script>
         """;
 
+    /// <summary>A film of YouTube that really runs, and a player that goes on to another within the page. One whose id begins with "s" takes only eight seconds.</summary>
+    private const string Tube = """
+        <!DOCTYPE html><html><head><title>A video - YouTube</title><script>window.ytcfg = { get: k => ({ LOGGED_IN: false, INNERTUBE_CONTEXT: { client: { clientName: 'WEB' } } })[k] };</script></head>
+        <body style="margin:0;background:#234"><ytd-app><div id="movie_player" class="html5-video-player ytp-fullscreen" style="position:fixed;inset:0"><div class="html5-video-container"><video class="html5-main-video" style="position:fixed;inset:0;width:100%;height:100%"></video></div></div></ytd-app>
+        <script>
+        const v = document.querySelector('video'), all = { id: '', at: 0, since: 0, paused: false, over: false };
+        const length = () => all.id[0] === 's' ? 8 : 600, says = what => v.dispatchEvent(new Event(what, { bubbles: true }));
+        const now = () => all.paused || all.over ? all.at : Math.min(length(), all.at + (performance.now() - all.since) / 1000), to = t => { all.at = t; all.since = performance.now(); all.over = false; };
+        const open = () => { const u = new URLSearchParams(location.search); all.id = u.get('v'); all.paused = false; to(parseInt(u.get('t')) || 0); setTimeout(() => says('playing')); };
+        open();
+        setInterval(() => { if (all.over || all.paused) return; if (now() < length()) says('timeupdate'); else { all.at = length(); all.over = true; says('ended'); } }, 250);
+        const has = (name, get, set) => Object.defineProperty(v, name, { configurable: true, get, set });
+        has('currentTime', now, t => { to(t); says('seeked'); }); has('duration', length); has('readyState', () => 4); has('seeking', () => false); has('ended', () => all.over); has('paused', () => all.paused || all.over);
+        v.play = async () => { if (all.over) to(0); if (all.paused) { all.paused = false; all.since = performance.now(); says('play'); } }; v.pause = () => { if (!all.paused) { all.at = now(); all.paused = true; says('pause'); } };
+        const about = () => ({ videoId: all.id, title: 'Video ' + all.id, author: 'Sample', lengthSeconds: String(length()) });
+        Object.assign(document.querySelector('#movie_player'), {
+          getProgressState: () => ({ current: now(), duration: length(), loaded: length(), seekableStart: 0, seekableEnd: length(), allowSeeking: true }), getVideoData: () => ({ video_id: all.id, title: about().title, author: 'Sample', isLive: false }),
+          getPlayerResponse: () => ({ videoDetails: about() }), getPlayerState: () => all.over ? 0 : all.paused ? 2 : 1, getOption: () => null, isSubtitlesOn: () => false, getCurrentTime: now, getDuration: length,
+          seekTo: t => { v.currentTime = t; }, playVideo: () => v.play(), pauseVideo: () => v.pause() });
+        document.querySelector('ytd-app').fire = (what, { endpoint }) => { history.pushState(null, '', endpoint.commandMetadata.webCommandMetadata.url); if (location.pathname === '/watch') open(); else v.pause(); setTimeout(() => dispatchEvent(new Event('yt-navigate-finish')), 50); };
+        </script></body></html>
+        """;
+
     /// <summary>
     /// The same film at other services, whose players were told where its subtitles are. None of them is on. The next episode is asked about too, and a trailer came before. At Prime Video that is all there is for a while.
     /// </summary>
@@ -118,6 +141,7 @@ internal sealed class Sites(string pages) : IAsyncDisposable
         else if (kind == "document" && app is not null && Films.TryGetValue(app, out var film) && asked.Path.Value!.Contains(film.Path))
             await Send("text/html; charset=utf-8", Encoding.UTF8.GetBytes(Watch.Replace("LOGO", "0").Replace("div class=watch-video", film.Tag).Replace("</video></div>", $"</video></{film.Tag.Split(' ')[0]}>").Replace("BEFORE", film.Asks + ";")
                 .Replace("</script>", "const d = document.querySelector('disney-web-player'); if (d) d.mediaPlayer = { timeline: { get info() { return { playheadPositionMs: now() * 1000, hasEnd: true, programDurationMs: 3600000 }; } } };</script>")));
+        else if (kind == "document" && app == "youtube" && asked.Path == "/watch") await Send("text/html; charset=utf-8", Encoding.UTF8.GetBytes(Tube));
         else if (kind == "document" && app == "netflix" && url.Contains("/watch/")) await Send("text/html; charset=utf-8", Encoding.UTF8.GetBytes(Watch.Replace("BEFORE", "").Replace("LOGO", c.Connection.LocalPort == _guest ? "6000" : "0")));
         else if (app is not null && _pages[app].Answers.FirstOrDefault(a => url.Contains(a.GetProperty("url").GetString()!) && (!a.TryGetProperty("body", out var body) || sent.Contains(body.GetString()!))) is { ValueKind: JsonValueKind.Object } known)
         {

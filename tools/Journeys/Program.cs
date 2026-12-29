@@ -81,7 +81,11 @@ async Task<(List<string>, List<(int, string)>)> Go(Journey j)
     var data = Folder(j.Name);
     if (j.Guest is null)
     {
-        var (wrong, stalls, trip) = await Copy(j, data, j.Steps, []);
+        using var phones = j.Phone is null ? null : new Phones(data);
+        // The phone belongs to somebody else, who does not wait for the app. The app ends once the phone has written that it is done.
+        var phone = phones is null ? Task.CompletedTask : Task.Run(() => phones.Run(j.Phone!));
+        var (wrong, stalls, trip) = await Copy(j, data, j.Steps, phones is null ? [] : new() { ["VIBECAST_CAST"] = $"{phones.Lounge.Api},{phones.Port}" });
+        try { await phone.WaitAsync(TimeSpan.FromSeconds(1)); } catch (Exception e) { wrong.Insert(0, "The phone: " + e.Message); }
         try { j.Check?.Invoke(trip); } catch (Exception e) { wrong.Add(e.Message); }
         return (wrong, stalls);
     }
