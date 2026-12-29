@@ -26,7 +26,8 @@ public class YouTubeListTests(HeadlessEdge edge) : AppProgressTestsShared(edge),
         await page.Go("https://www.youtube.com/");
         await page.Until(d => d.GetProperty("open").GetBoolean() && Is(d, "Sample One"), "the kept list");
         await page.Go("https://www.youtube.com/watch?v=sample00001");
-        await page.Until(d => !d.GetProperty("open").GetBoolean() && !d.GetProperty("busy").GetBoolean(), "the film");
+        // For its first few milliseconds the page has no list yet, and is neither open nor busy.
+        await page.Until(d => !d.GetProperty("open").GetBoolean() && !d.GetProperty("busy").GetBoolean() && d.GetProperty("screen").GetString() == "home", "the film");
         await page.Evaluate("""
             window.stays = true; window.asked = [];
             document.querySelector('ytd-app').fire = (what, { endpoint }) => { asked.push(endpoint.commandMetadata.webCommandMetadata.url); history.pushState(null, '', '/'); dispatchEvent(new Event('yt-navigate-finish')); };
