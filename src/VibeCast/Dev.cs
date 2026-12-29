@@ -27,8 +27,8 @@ internal static class Dev
     /// <summary>The same for surround, which a Debug build never switches for real either: VIBECAST_SURROUND=300 or real.</summary>
     public static readonly FakeHdr? Surround = Environment.GetEnvironmentVariable("VIBECAST_SURROUND") is not { Length: > 0 } wide ? new FakeHdr(300, 0) : wide == "real" ? null : new FakeHdr(int.Parse(wide), 0);
 
-    /// <summary>The same for the format of music. There is no way to switch it for real in a Debug build.</summary>
-    public static readonly FakeHdr? Music = new(300, 0);
+    /// <summary>The same for the format of music, which a Debug build only switches with VIBECAST_MUSIC=real.</summary>
+    public static readonly FakeHdr? Music = Environment.GetEnvironmentVariable("VIBECAST_MUSIC") == "real" ? null : new FakeHdr(300, 0);
 
     internal sealed class FakeHdr(int ms, int ignored)
     {
