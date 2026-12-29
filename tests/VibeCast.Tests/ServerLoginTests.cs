@@ -51,6 +51,12 @@ public sealed class ServerLoginTests : IAsyncLifetime
         _logins.Who = who;
         return await c.FinishLogin(start.Id, await Proof(service, Logins.Bound(c.Pin!, start.Challenge, false), false));
     }
+    /// <summary>What the page on a phone does, which gives the number that it shows.</summary>
+    private async Task<int> Shows(string id, string proof)
+    {
+        using var r = await _browser.PostAsJsonAsync($"https://{_server.Address}/phone/api/login", new { id, proof });
+        return (await r.EnsureSuccessStatusCode().Content.ReadFromJsonAsync<System.Text.Json.JsonElement>()).GetProperty("number").GetInt32();
+    }
     private async Task<HttpStatusCode> Phone(string id, string proof) => (await _browser.PostAsJsonAsync($"https://{_server.Address}/phone/api/login", new { id, proof })).StatusCode;
 
     [Fact]
@@ -122,22 +128,50 @@ public sealed class ServerLoginTests : IAsyncLifetime
         using var _ = ben;
         var start = await ben.BeginLogin(Logins.Google, true);
         Assert.Equal((HttpStatusCode)425, await Refused(ben.FinishLogin(start.Id, null)));
+        Assert.Empty((await ben.WaitLogin(start.Id)).Numbers);
         _logins.Who = "ben";
         var proof = await Proof(Logins.Google, Logins.Bound(ben.Pin!, start.Challenge, true), true);
         Assert.Equal(HttpStatusCode.Forbidden, await Phone(start.Id, "a.b.c"));
-        Assert.Equal(HttpStatusCode.OK, await Phone(start.Id, proof));
-        Assert.Equal("google", (await ben.FinishLogin(start.Id, null)).Login!.Mine.Single().Service);
+        var number = await Shows(start.Id, proof);
+        Assert.Equal(number, await Shows(start.Id, proof)); // It may not have heard the answer.
+        var offered = (await ben.WaitLogin(start.Id)).Numbers;
+        Assert.Equal((6, true), (offered.Distinct().Count(), offered.Contains(number)));
+        Assert.Equal((HttpStatusCode)425, await Refused(ben.FinishLogin(start.Id, null))); // Nothing counts before somebody has chosen.
+        Assert.Equal(HttpStatusCode.Gone, await Refused(ann.WaitLogin(start.Id)));
+        Assert.Equal("google", (await ben.FinishLogin(start.Id, null, number)).Login!.Mine.Single().Service);
         Assert.Equal(HttpStatusCode.Gone, await Phone(start.Id, proof));
 
         // Somebody could be talked into scanning, so that never makes anybody an admin.
         start = await ben.BeginLogin(Logins.Google, true);
         _logins.Who = "ann";
-        Assert.Equal(HttpStatusCode.OK, await Phone(start.Id, await Proof(Logins.Google, Logins.Bound(ben.Pin!, start.Challenge, true), true)));
-        Assert.Equal(HttpStatusCode.Forbidden, await Refused(ben.FinishLogin(start.Id, null)));
+        number = await Shows(start.Id, await Proof(Logins.Google, Logins.Bound(ben.Pin!, start.Challenge, true), true));
+        Assert.Equal(HttpStatusCode.Forbidden, await Refused(ben.FinishLogin(start.Id, null, number)));
         Assert.Equal(benId, (await ben.State()).Me);
         // A phone brings nothing for a try that is meant for a browser.
         var here = await ben.BeginLogin(Logins.Google, false);
         Assert.Equal(HttpStatusCode.Gone, await Phone(here.Id, await Proof(Logins.Google, Logins.Bound(ben.Pin!, here.Challenge, false), false)));
+    }
+
+    [Fact]
+    public async Task Whoever_scans_the_code_of_somebody_else_gets_nowhere()
+    {
+        using var ann = await Owner(_server);
+        var (ben, _) = await Come(_server, ann, "Ben", Level.Member);
+        using var __ = ben;
+        var start = await ben.BeginLogin(Logins.Google, true);
+        async Task<string> Of(string who) { _logins.Who = who; return await Proof(Logins.Google, Logins.Bound(ben.Pin!, start.Challenge, true), true); }
+        var number = await Shows(start.Id, await Of("eve"));
+        Assert.Equal(HttpStatusCode.Conflict, await Phone(start.Id, await Of("ben"))); // Ben's phone hears that another one was first.
+        var other = (await ben.WaitLogin(start.Id)).Numbers.First(n => n != number);
+        Assert.Equal(HttpStatusCode.Forbidden, await Refused(ben.FinishLogin(start.Id, null, other)));
+        // One wrong number ends it, so nobody can go through them.
+        Assert.Equal(HttpStatusCode.Gone, await Refused(ben.FinishLogin(start.Id, null, number)));
+        Assert.Empty((await ben.State()).Login!.Mine);
+        // None of them.
+        start = await ben.BeginLogin(Logins.Google, true);
+        await Shows(start.Id, await Of("eve"));
+        Assert.Equal(HttpStatusCode.Forbidden, await Refused(ben.FinishLogin(start.Id, null, 0)));
+        Assert.Empty((await ben.State()).Login!.Mine);
     }
 
     [Fact]
@@ -148,8 +182,8 @@ public sealed class ServerLoginTests : IAsyncLifetime
         // Eve sees the code on Ann's screen and signs in with an account of her own.
         var start = await ann.BeginLogin(Logins.Google, true);
         _logins.Who = "eve";
-        Assert.Equal(HttpStatusCode.OK, await Phone(start.Id, await Proof(Logins.Google, Logins.Bound(ann.Pin!, start.Challenge, true), true)));
-        await ann.FinishLogin(start.Id, null);
+        // Ann chooses the right number by chance.
+        await ann.FinishLogin(start.Id, null, await Shows(start.Id, await Proof(Logins.Google, Logins.Bound(ann.Pin!, start.Challenge, true), true)));
         var (eve, eveId) = await Come(_server, ann, "Eve", Level.Guest);
         using var _ = eve;
         Assert.Equal(HttpStatusCode.Forbidden, await Refused(SignIn(eve, Logins.Google, "eve")));
@@ -159,8 +193,7 @@ public sealed class ServerLoginTests : IAsyncLifetime
         using var abe = new ServerClient(_server.Address);
         await abe.Join("Abe's PC", (await ann.Invite(new InviteAsk(Level.Admin))).Code);
         start = await abe.BeginLogin(Logins.Discord, true);
-        Assert.Equal(HttpStatusCode.OK, await Phone(start.Id, await Proof(Logins.Discord, Logins.Bound(abe.Pin!, start.Challenge, true), true)));
-        await abe.FinishLogin(start.Id, null);
+        await abe.FinishLogin(start.Id, null, await Shows(start.Id, await Proof(Logins.Discord, Logins.Bound(abe.Pin!, start.Challenge, true), true)));
         await abe.Add(new("Abe", "owl", 1));
         Assert.Equal(HttpStatusCode.Forbidden, await Refused(SignIn(eve, Logins.Discord, "eve")));
 

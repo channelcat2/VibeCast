@@ -586,6 +586,7 @@ internal static class Dev
                 break;
             case "text": w.Home.Sheet?.OnText(arg); break;
             case "signin" when arg == "phone": await AccountScreen.Walk(AccountScreen.PhoneLink!, true); break; // As a phone that scanned the code. Only with VIBECAST_LOGIN_STANDIN.
+            case "signin" when arg == "number": await ((AccountScreen)w.Page!).Point(); break; // Then Select chooses the number on that phone.
             case "signin" when arg == "join": w.Open(new JoinScreen(w)); await Task.Delay(400); break;
             case "signin": w.Open(new AccountScreen(w.Link, VibeCast.Core.Logins.Of(arg)!, w.CloseScreen, w.CloseScreen)); await Task.Delay(400); break; // signin:google. Then Select uses the browser.
             case "rules": // rules:require, rules:group=Family, rules:allow=Family/party.start and rules:put=Family/Bo do that as an admin.

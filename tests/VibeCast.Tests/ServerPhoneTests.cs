@@ -248,6 +248,22 @@ public partial class ServerPhoneTests : ServerTestsShared
     }
 
     [Fact]
+    public async Task Ones_own_phone_hears_nothing_from_those_one_blocked()
+    {
+        var (ann, id, ben, _) = await Party();
+        using var a = ann; using var b = ben;
+        using var phone = new Browser(_server.Address);
+        Assert.Equal(HttpStatusCode.OK, await phone.Join((await ben.Phone(false)).Code));
+        using var live = await (await phone.Get("/phone/api/live")).Content.ReadAsStreamAsync();
+        await phone.Hear(live, s => Is(s, "state"));
+        await ben.Block(id, true);
+        await ann.Say(new(null, "One"));
+        await ben.Block(id, false);
+        await ann.Say(new(null, "Two"));
+        Assert.Equal("Two", (await phone.Hear(live, s => Is(s, "message"))).GetProperty("message").GetProperty("text").GetString());
+    }
+
+    [Fact]
     public async Task A_phone_gets_into_nothing_but_its_party()
     {
         var (ann, id, ben, _) = await Party();

@@ -163,8 +163,10 @@ public sealed class ServerClient : IDisposable
     public Task<ServerAdmin> SetLogin(LoginRules rules, CancellationToken ct = default) => Send<ServerAdmin>(HttpMethod.Put, "v1/login-rules", rules, ct);
     /// <summary>Begins to sign in. The page to open is made from this with <see cref="Logins"/>.</summary>
     public Task<LoginStart> BeginLogin(string service, bool phone, CancellationToken ct = default) => Send<LoginStart>(HttpMethod.Post, "v1/login", new LoginAsk(service, phone), ct);
-    /// <summary>Brings what the service gave, or asks with null whether a phone has. As long as it hasn't, this is refused with 425.</summary>
-    public Task<ServerState> FinishLogin(string id, string? proof, CancellationToken ct = default) => Send<ServerState>(HttpMethod.Post, $"v1/login/{Uri.EscapeDataString(id)}", new LoginProof(proof), ct, 45);
+    /// <summary>Brings what the service gave in the browser, or the number that was chosen for a phone.</summary>
+    public Task<ServerState> FinishLogin(string id, string? proof, int? number = null, CancellationToken ct = default) => Send<ServerState>(HttpMethod.Post, $"v1/login/{Uri.EscapeDataString(id)}", new LoginProof(proof, number), ct, 45);
+    /// <summary>Whether a phone has signed in already.</summary>
+    public Task<LoginWait> WaitLogin(string id, CancellationToken ct = default) => Send<LoginWait>(HttpMethod.Get, $"v1/login/{Uri.EscapeDataString(id)}", null, ct);
     public Task<ServerState> SignOut(string service, CancellationToken ct = default) => Send<ServerState>(HttpMethod.Delete, $"v1/login/{Uri.EscapeDataString(service)}", null, ct);
 
     /// <summary>Says which person uses this VibeCast.</summary>

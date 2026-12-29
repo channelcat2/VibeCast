@@ -68,8 +68,8 @@ public static class Logins
 
     /// <summary>The answer goes to this port of this PC, and only with these signs.</summary>
     public static string StateHere(int port, string signs) => $"{port}.{signs}";
-    /// <summary>The answer goes from the phone to the server, once whoever has it sees the same number on both screens.</summary>
-    public static string StatePhone(string id, int number, string server) => $"{id}.{number}.{server}";
+    /// <summary>The answer goes from the phone to the server. It counts once the number that the phone gets for it was chosen on the screen.</summary>
+    public static string StatePhone(string id, string server) => $"{id}.{server}";
 
     internal static string Text(byte[] b) => Convert.ToBase64String(b).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 }
@@ -78,8 +78,11 @@ public sealed record LoginAsk(string Service, bool Phone = false);
 /// <param name="Challenge">New for each try, see <see cref="Logins.Bound"/>.</param>
 /// <param name="Address">Where a phone reaches the server, such as home.duckdns.org:30053. Null where the VibeCast reaches it.</param>
 public sealed record LoginStart(string Id, string Challenge, int Seconds, string? Address);
-/// <param name="Proof">What the service gave. Null to ask whether a phone has brought it already.</param>
-public sealed record LoginProof(string? Proof);
+/// <param name="Proof">What the service gave in the browser of this PC. Null when a phone has brought it.</param>
+/// <param name="Number">The one that was chosen, which has to be the one on that phone. 0 for none of them.</param>
+public sealed record LoginProof(string? Proof, int? Number = null);
+/// <summary>How it goes with a phone. The numbers to choose from are there once one has signed in, and one of them is on that phone.</summary>
+public sealed record LoginWait(List<int> Numbers);
 
 /// <summary>An account that is connected to a profile. Neither its name nor its address is known.</summary>
 public sealed record LoginAccount(string Service, long Since);

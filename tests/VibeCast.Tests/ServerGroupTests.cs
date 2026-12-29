@@ -181,6 +181,25 @@ public class ServerGroupTests : ServerTestsShared
     }
 
     [Fact]
+    public void Nobody_pushes_out_the_devices_of_others()
+    {
+        var data = Directory.CreateTempSubdirectory("vibecast-devices").FullName;
+        try
+        {
+            var store = new global::VibeCast.Server.Store(data);
+            string Come(Level level, string? person = null) => store.Of(store.Admit("PC", level, person)!)!.Id;
+            store.Add(Come(Level.Member), new("Ann", "fox", 0));
+            var mia = Come(Level.Member);
+            store.Add(mia, new("Mia", "cat", 1));
+            var gus = store.Add(Come(Level.Guest), new("Gus", "owl", 2))!;
+            for (var i = 0; i < global::VibeCast.Server.Store.MostDevices + 5; i++) Come(Level.None, gus.Id);
+            Assert.Equal(global::VibeCast.Server.Store.MostDevices, store.Devices.Count);
+            Assert.NotNull(store.Device(mia));
+        }
+        finally { Directory.Delete(data, true); }
+    }
+
+    [Fact]
     public async Task Parties_have_guests_only_where_that_is_allowed()
     {
         using var owner = await Owner();

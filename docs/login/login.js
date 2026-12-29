@@ -33,7 +33,7 @@
     return;
   }
 
-  const [, id, number, server] = /^([0-9a-f]{32})\.(\d{2})\.((?:[a-z0-9.-]{1,253}|\[[0-9a-f:]{2,45}\]):\d{1,5})$/i.exec(state) || [];
+  const [, id, server] = /^([0-9a-f]{32})\.((?:[a-z0-9.-]{1,253}|\[[0-9a-f:]{2,45}\]):\d{1,5})$/i.exec(state) || [];
   if (!server) return invalid();
   if (wrong || !proof) return show('You aren’t signed in', 'Scan the code on your screen again to try once more.');
   // Only what was made for a phone may leave this device. See Logins.Bound.
@@ -43,10 +43,7 @@
       if (typeof said.nonce !== 'string' || !said.nonce.startsWith('p.')) return invalid();
     } catch { return invalid(); }
   }
-  const big = document.createElement('div');
-  big.className = 'number';
-  big.textContent = number;
-  show('Does your screen show this number?', `This connects your account to the VibeCast server at ${server}. Only continue if you just scanned the code on your own screen. If someone sent you a link, choose Cancel.`, big,
+  show('Did you just scan your own screen?', `This connects your account to the VibeCast server at ${server}. Only continue if you just scanned the code on your own screen. If someone sent you a link, choose Cancel.`,
     button('Yes, continue', () => location.replace(`https://${server}/phone/login#id=${id}&proof=${encodeURIComponent(proof)}`), true),
     button('Cancel', () => show('Canceled', 'Nothing was connected. You can close this page.')));
 })();

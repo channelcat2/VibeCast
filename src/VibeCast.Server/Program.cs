@@ -66,7 +66,7 @@ int Outer() => outside.Text?.Split(':') is [_, var p] && int.TryParse(p, out var
 web = new WebName(data, () => outside.Now, (host, print, stop) => WebName.Meets(host, Outer(), print, stop));
 var door = new Door(store, Convert.ToHexString(certificate.GetCertHash(HashAlgorithmName.SHA256)), data, () => anywhere, outside.Look);
 var reach = new Reach(outside.Look, () => outside.Text, Outer, (host, at, stop) => WebName.Meets(host, at, certificate.Thumbprint, stop));
-var parties = new Parties(data);
+var parties = new Parties(data) { Blocks = store.Blocks };
 var tips = new Tips(data);
 var logins = new LoginDesk(store.Id, Convert.ToHexString(certificate.GetCertHash(HashAlgorithmName.SHA256)));
 var relay = new Relay(parties.Plays);
@@ -271,13 +271,12 @@ app.MapPost("/v1/login", (HttpContext c, LoginAsk ask) =>
     var address = ask.Phone && anywhere && web.Link(WebName.Inside(c.Request.Host.Host), Outer()) is { } link ? link["https://".Length..] : null;
     return logins.Begin(Me(c), service, ask.Phone, address) is { } start ? Results.Json(start) : No(429, "Too many people are signing in right now. Try again in a moment.");
 });
+app.MapGet("/v1/login/{id}", (HttpContext c, string id) => logins.Waits(Me(c), id) is { } numbers ? Results.Json(new LoginWait(numbers)) : No(410, "This took too long. Start again."));
 app.MapPost("/v1/login/{id}", async (HttpContext c, string id, LoginProof proof) =>
 {
     if (proof.Proof is { } p && await logins.Prove(Me(c), id, p, c.RequestAborted) is { } wrong) return No(wrong.Status, wrong.Why);
-    var (known, service, key, phone) = logins.Take(Me(c), id);
-    if (!known) return No(410, "This took too long. Start again.");
-    if (key is null) return No(425, "Not signed in yet.");
-    return store.SignedIn(Me(c), service!, key, phone) is { } not ? No(not.Status, not.Why) : Done(c);
+    if (logins.Take(Me(c), id, proof.Number, out var who) is { } no) return No(no.Status, no.Why);
+    return store.SignedIn(Me(c), who.Service, who.Key, who.Phone) is { } not ? No(not.Status, not.Why) : Done(c);
 });
 app.MapDelete("/v1/login/{service}", (HttpContext c, string service) => store.SignOut(Me(c), service) is { } not ? No(not.Status, not.Why) : Done(c));
 

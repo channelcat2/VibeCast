@@ -161,8 +161,10 @@ internal sealed partial class Parties
         return Do(Self(phone), ask, _ => false, false);
     }
 
-    /// <summary>Something for all phones in the party of this person.</summary>
-    public void ToPhones(string person, object what) { lock (_gate) foreach (var p in Of(person)?.Phones ?? []) p.Say(what); }
+    /// <summary>Whether somebody wants nothing from another one, as <see cref="Store.Blocks"/> says it.</summary>
+    public Func<string, string, bool> Blocks { private get; set; } = (_, _) => false;
+    /// <summary>Something for all phones in the party of this person, except those of people who want nothing from them.</summary>
+    public void ToPhones(string person, object what) { lock (_gate) foreach (var p in Of(person)?.Phones ?? []) if (p.Of is not { } of || !Blocks(of, person)) p.Say(what); }
 
     public void TellPhones(List<Store.PersonRow> people, Func<string, bool> online)
     {

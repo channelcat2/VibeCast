@@ -365,7 +365,8 @@ internal sealed partial class Store
         lock (Gate)
         {
             if (person is not null && _all.People.All(p => p.Id != person)) return null;
-            if (_all.Devices.Count >= MostDevices && !_all.Devices.Remove(_all.Devices.Find(d => Highest(d) < Level.Admin)!)) return null;
+            // Whoever has the most makes room, so that nobody can push out those of others with more and more of their own.
+            if (_all.Devices.Count >= MostDevices && !_all.Devices.Remove(_all.Devices.Where(d => Highest(d) < Level.Admin).GroupBy(d => d.Mine.FirstOrDefault()).MaxBy(g => g.Count())?.First()!)) return null;
             _all.Devices.Add(new(NewId(), name, Hash(token), person) { Level = level, Groups = Custom(groups) });
             Save();
         }

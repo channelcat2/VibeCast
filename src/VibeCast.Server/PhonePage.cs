@@ -103,7 +103,7 @@ internal static class PhonePage
         page.MapPost("/api/login", async (HttpContext c, Signed signed) =>
         {
             if (signed is not { Id.Length: 32, Proof: { } proof }) return No(400, "That request isn't valid.");
-            return await logins.Prove(null, signed.Id, proof, c.RequestAborted) is { } not ? No(not.Status, not.Why) : Results.Json(new { });
+            return await logins.Prove(null, signed.Id, proof, c.RequestAborted) is { } not ? No(not.Status, not.Why) : Results.Json(new { number = logins.NumberOf(signed.Id, proof) });
         });
 
         // ---- What is going on, as it happens: one line for each thing ----
