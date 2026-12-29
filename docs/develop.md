@@ -8,7 +8,7 @@ description: Build it, try it without a Plex server, and publish a version.
 You need the [.NET 10 SDK](https://dotnet.microsoft.com/download) on Windows.
 
 ```powershell
-dotnet test
+dotnet test -c Release
 dotnet publish src/VibeCast -c Release -o dist/VibeCast
 .\dist\VibeCast\VibeCast.exe
 ```
