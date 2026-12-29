@@ -3,7 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
-- New plugin: Spotify. A full-screen player for the Spotify desktop app, in its best quality. The music continues while you browse VibeCast, and pauses for films, streaming apps and games
+- New plugin: Spotify, a full-screen player for the music in Spotify's desktop app
+- Music from Spotify continues while you browse, and pauses for films, streaming apps and games
 
 ## 0.1.319
 - Space plays and pauses films and videos in every app, also while a button, a list or the quick menu is highlighted
