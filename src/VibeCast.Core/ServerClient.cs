@@ -26,12 +26,15 @@ public sealed class ServerClient : IDisposable
     /// <summary>The SHA-256 of its certificate. Taken from the first answer when it was not known yet.</summary>
     public string? Pin { get; private set; }
 
+    /// <summary>Tests set more, because everything of theirs runs on one PC at the same time.</summary>
+    public static TimeSpan ConnectsWithin { get; set; } = TimeSpan.FromSeconds(4);
+
     public ServerClient(string address, string? pin = null, string? token = null)
     {
         (Address, Pin, _token) = (address, pin, token);
         _http = new HttpClient(new SocketsHttpHandler
         {
-            ConnectTimeout = TimeSpan.FromSeconds(4), PooledConnectionIdleTimeout = TimeSpan.FromMinutes(2),
+            ConnectTimeout = ConnectsWithin, PooledConnectionIdleTimeout = TimeSpan.FromMinutes(2),
             SslOptions = { RemoteCertificateValidationCallback = (_, c, _, _) => Trust(c) },
         }) { BaseAddress = new Uri($"https://{address}/"), Timeout = Timeout.InfiniteTimeSpan };
     }
