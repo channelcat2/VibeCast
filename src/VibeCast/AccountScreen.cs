@@ -23,7 +23,7 @@ internal sealed class AccountScreen : Screen
     private readonly LoginService _service;
     private readonly Action _done, _back;
     private readonly CancellationTokenSource _stop = new();
-    private readonly Border _code = new() { Width = Size, Height = Size, CornerRadius = new CornerRadius(22), Background = Theming.PanelHigh };
+    private readonly Border _code = new() { Width = Size, Height = Size, CornerRadius = new CornerRadius(22), Background = Theming.PanelHigh, Margin = new Thickness(0, 0, 50, 0) };
     private readonly TextBlock _title = Ui.Label(Scan, 32, bold: true), _say;
     private readonly ChipRow _do = new() { Active = true, HoverFocus = true, Margin = new Thickness(0, 30, 0, 0) };
     private CancellationTokenSource? _browser;
@@ -39,7 +39,7 @@ internal sealed class AccountScreen : Screen
         Ways();
         var words = Ui.Stack(_title, _say.Margin(0, 10, 0, 0), _do);
         words.VerticalAlignment = VerticalAlignment.Center;
-        var both = new StackPanel { Orientation = Orientation.Horizontal, Children = { _code, words.Margin(50, 0, 0, 0) } };
+        var both = new StackPanel { Orientation = Orientation.Horizontal, Children = { _code, words } };
         var all = Ui.Stack(Ui.Label($"Sign in with {service.Name}", 46, bold: true).Margin(0, 0, 0, 34), both, Ui.Label(Kept, 22, Theming.Dim, maxWidth: 1100).Margin(0, 34, 0, 0));
         (all.HorizontalAlignment, all.VerticalAlignment) = (HorizontalAlignment.Center, VerticalAlignment.Center);
         Children.Add(all);
@@ -71,9 +71,9 @@ internal sealed class AccountScreen : Screen
         _say.Text = _how = "Your phone shows one of these. If it doesn't, someone else may have scanned your code, so choose None of these.";
         _do.Clear();
         foreach (var n in numbers) _do.Add($"{n}", () => Take(n), 34);
-        _do.Add("None of these", () => Take(0), 26);
+        _do.Add("None of these", () => Take(0), 34);
 #if DEBUG
-        Offers = numbers;
+        (Offers, _choosing) = (numbers, _do);
 #endif
         await Task.WhenAny(choice.Task, Task.Delay(until > DateTime.UtcNow ? until - DateTime.UtcNow : TimeSpan.Zero, _stop.Token));
         return choice.Task.IsCompleted ? choice.Task.Result : 0;
@@ -246,11 +246,12 @@ internal sealed class AccountScreen : Screen
     /// <summary>The numbers that can be chosen, and the one that the phone got.</summary>
     private static List<int>? Offers { get; set; }
     private static int _given;
+    private static ChipRow? _choosing;
     /// <summary>Puts the focus on the number that the phone shows, as whoever holds both would.</summary>
-    internal async Task Point()
+    internal static async Task Point()
     {
         for (var began = Environment.TickCount64; Offers is null; await Task.Delay(50)) if (Environment.TickCount64 - began > 30_000) throw new TimeoutException("No numbers came.");
-        _do.Focus(Offers.IndexOf(_given));
+        _choosing!.Focus(Offers.IndexOf(_given));
         await Task.Delay(800); // As long as nothing counts yet.
     }
 
