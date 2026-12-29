@@ -53,7 +53,7 @@ internal sealed class StandInLogins : IDisposable
                     if (line.StartsWith("Authorization: Bearer ", StringComparison.OrdinalIgnoreCase)) bearer = line[22..];
                 }
                 var body = new char[length];
-                await r.ReadBlockAsync(body);
+                if (length > 0) await r.ReadBlockAsync(body); // With nothing to read it would wait for ever.
                 var (status, type, said) = Say(target, new string(body), bearer);
                 var bytes = Encoding.UTF8.GetBytes(type == "to" ? "" : said);
                 await s.WriteAsync(Encoding.Latin1.GetBytes($"HTTP/1.1 {status} x\r\n{(type == "to" ? "Location: " + said : "Content-Type: " + type)}\r\nContent-Length: {bytes.Length}\r\nConnection: close\r\n\r\n"));
