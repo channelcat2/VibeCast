@@ -147,6 +147,9 @@ internal sealed class Door
     /// <summary>Somebody was removed or may do something else now, so what they gave out counts no more.</summary>
     public void Forget(string person) { lock (_gate) { _open.RemoveAll(p => p.By == person || p.For == person); Keep(); } }
 
+    /// <summary>Whoever may invite nobody any more has invited nobody. A code for their own other device still counts.</summary>
+    public void Check(Func<string, bool> may) { lock (_gate) if (_open.RemoveAll(p => p.By is { } by && p.For is null && !may(by)) > 0) Keep(); }
+
     public async Task<(JoinAnswer? Answer, string? Why)> Join(JoinAsk ask, IPAddress from)
     {
         var name = ServerText.Clean(ask.Device, 60) ?? "VibeCast";

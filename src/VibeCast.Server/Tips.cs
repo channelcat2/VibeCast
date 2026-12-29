@@ -28,7 +28,8 @@ internal sealed class Tips
             var it = new Recommendation(Store.NewId(), from, item, note, Parties.Clock);
             _all.RemoveAll(r => r.To == to && r.What.From == from && r.What.Item.App == item.App && r.What.Item.Key == item.Key);
             _all.Add(new(to, it));
-            while (_all.Count(r => r.To == to) > Recommendation.Most) _all.Remove(_all.First(r => r.To == to));
+            // Whoever sent the most makes room, so that nobody can push out what others recommended.
+            while (_all.Where(r => r.To == to).ToList() is { Count: > Recommendation.Most } all) _all.Remove(all.GroupBy(r => r.What.From).MaxBy(g => g.Count())!.First());
             Save();
             return it;
         }

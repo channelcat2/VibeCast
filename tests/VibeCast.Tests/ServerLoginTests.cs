@@ -141,6 +141,35 @@ public sealed class ServerLoginTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Whoever_scans_the_code_of_an_admin_first_does_not_become_them()
+    {
+        using var ann = await Owner(_server);
+        var annId = (await ann.State()).Me;
+        // Eve sees the code on Ann's screen and signs in with an account of her own.
+        var start = await ann.BeginLogin(Logins.Google, true);
+        _logins.Who = "eve";
+        Assert.Equal(HttpStatusCode.OK, await Phone(start.Id, await Proof(Logins.Google, Logins.Bound(ann.Pin!, start.Challenge, true), true)));
+        await ann.FinishLogin(start.Id, null);
+        var (eve, eveId) = await Come(_server, ann, "Eve", Level.Guest);
+        using var _ = eve;
+        Assert.Equal(HttpStatusCode.Forbidden, await Refused(SignIn(eve, Logins.Google, "eve")));
+        Assert.Equal(eveId, (await eve.State()).Me);
+
+        // The same before there is a profile, on a device that an admin gets.
+        using var abe = new ServerClient(_server.Address);
+        await abe.Join("Abe's PC", (await ann.Invite(new InviteAsk(Level.Admin))).Code);
+        start = await abe.BeginLogin(Logins.Discord, true);
+        Assert.Equal(HttpStatusCode.OK, await Phone(start.Id, await Proof(Logins.Discord, Logins.Bound(abe.Pin!, start.Challenge, true), true)));
+        await abe.FinishLogin(start.Id, null);
+        await abe.Add(new("Abe", "owl", 1));
+        Assert.Equal(HttpStatusCode.Forbidden, await Refused(SignIn(eve, Logins.Discord, "eve")));
+
+        // Once Ann has shown it in the browser of her own PC, it opens her profile elsewhere.
+        Assert.Equal(annId, (await SignIn(ann, Logins.Google, "eve")).Me);
+        Assert.Equal(annId, (await SignIn(eve, Logins.Google, "eve")).Me);
+    }
+
+    [Fact]
     public async Task Signing_in_can_be_required()
     {
         using var ann = await Owner(_server);

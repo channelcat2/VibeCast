@@ -120,6 +120,7 @@ void Check_()
 {
     var devices = store.Devices;
     bool May(string person, Func<string, bool> may) => devices.Where(d => d.Person == person).ToList() is not { Count: > 0 } theirs || theirs.Exists(d => may(d.Id));
+    door.Check(p => store.Can(p, Permissions.Invite));
     parties.Check(p => May(p, d => store.Closed(d) is null), p => store.PartyGuests && May(p, d => store.Has(d, Permissions.PartyGuests)));
 }
 IResult Done(HttpContext c) { Check_(); relay.Check(); screens.Check(); hub.Tell(); return Results.Json(hub.State(Me(c))); }
@@ -337,7 +338,7 @@ var plugins = new Offers(offered);
 store.Offered = () => plugins.Permissions;
 app.MapGet("/" + ServerFiles.List, (HttpContext c) => Results.Text(plugins.List(id => store.Has(Me(c), Permissions.Offered(id))), "application/json"));
 app.MapGet("/" + ServerFiles.List + "/file", (HttpContext c, string path) => !ServerFiles.IsPath(path) || Path.Combine(offered, path) is var file && !File.Exists(file) ? No(404, "This file is no longer on the server.")
-    : plugins.Has(path.Split('/')[0]) && !store.Has(Me(c), Permissions.Offered(path.Split('/')[0])) ? No(403, "Your group can't use this plugin.")
+    : plugins.Of(path.Split('/')[0]) is { } plugin && !store.Has(Me(c), Permissions.Offered(plugin)) ? No(403, "Your group can't use this plugin.")
     : Results.File(Path.Combine(offered, path), "application/octet-stream", enableRangeProcessing: true));
 app.MapGet("/v1/games", (string? have) => have == games.Index.Rev ? Results.Json(new SharedIndex(games.Index.Rev, [])) : Results.Json(games.Index));
 app.MapGet("/v1/games/file", (string path) => games.Find(path) is { } file ? Results.File(file, "application/octet-stream", enableRangeProcessing: true) : No(404, "This game is no longer on the server."));
@@ -476,9 +477,13 @@ app.MapPost("/v1/party", (HttpContext c, PartyAsk ask) =>
 
 // ---- Friends, and what people decide about others ----
 
+// Each of these brings up a note on somebody's screen, so nobody may send them without end.
+var patience = new System.Collections.Concurrent.ConcurrentDictionary<string, Patience>();
+bool Patient(string person) => patience.GetOrAdd(person, _ => new(12, 5000)).Take(Environment.TickCount64);
+const string TooQuick = "That was too quick. Try again in a moment.";
 IResult As(HttpContext c, Func<string, (int Status, string Why)?> what) => store.User(Me(c)) is not { } me ? No(403, nobody) : what(me.Id) is { } wrong ? No(wrong.Status, wrong.Why) : Done(c);
 app.MapPut("/v1/social", (HttpContext c, SocialPrefs prefs) => As(c, me => { store.Set(me, prefs); hub.Rethink(me); return null; }));
-app.MapPut("/v1/friends/{id}", (HttpContext c, string id) => As(c, me => store.Befriend(me, id)));
+app.MapPut("/v1/friends/{id}", (HttpContext c, string id) => As(c, me => Patient(me) ? store.Befriend(me, id) : (429, TooQuick)));
 app.MapDelete("/v1/friends/{id}", (HttpContext c, string id) => As(c, me => { store.Unfriend(me, id); return null; }));
 app.MapPut("/v1/blocks/{id}", (HttpContext c, string id) => As(c, me =>
 {
@@ -503,6 +508,9 @@ app.MapPost("/v1/recommendations", (HttpContext c, RecommendAsk ask) =>
     if (ask.To is not { Count: > 0 and <= RecommendAsk.Most } || Parties.Good(ask.Item, me.Id) is not { } item || !PartyPlaces.IsTitle(item.App, item.Key)) return No(400, "That can't be recommended.");
     List<string> to = [.. ask.To.Distinct().Where(t => t != me.Id && store.Reaches(me.Id, t))];
     if (to.Count == 0) return No(403, NoWord);
+    if (!Patient(me.Id)) return No(429, TooQuick);
+    // It comes unasked, so its picture is never one of somebody's choice: loading that would tell them where the others are.
+    item = item with { Picture = item.App == "youtube" ? PhoneFind.Picture(item.Key) : null };
     foreach (var t in to)
         hub.To(t, new Live(Recommendation.Kind) { Data = System.Text.Json.JsonSerializer.SerializeToElement(tips.Add(me.Id, t, item, ServerText.Clean(ask.Note, Recommendation.NoteLength)), ServerClient.Json) });
     hub.Tell();

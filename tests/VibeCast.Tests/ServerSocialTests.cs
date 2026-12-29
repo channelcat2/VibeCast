@@ -73,6 +73,15 @@ public class ServerFriendTests : SocialTestsShared
         await No(ben.Befriend(c));
         await No(ben.Party(new(PartyDo.Invite, c)));
         Assert.Equal(HttpStatusCode.Conflict, await Refused(cat.Befriend(b)));
+        // Nor does it help to be nobody for a moment.
+        using (var wait = new CancellationTokenSource(60_000))
+        using (new LiveSocket(await cat.Open(wait.Token)))
+        {
+            await Until(async () => (await Sees(ann, c)).Online);
+            await ben.Use(null);
+            Assert.False((await Sees(ben, c)).Online);
+            await ben.Use(b);
+        }
         await cat.Block(b, false);
         Assert.Equal(Bond.None, (await Sees(cat, b)).Bond);
         await ben.Say(new(c, "Hi"));
@@ -134,6 +143,10 @@ public class ServerFriendTests : SocialTestsShared
             Assert.Equal(HttpStatusCode.BadRequest, await Refused(ann.Recommend(new([b], bad))));
         Assert.Equal(HttpStatusCode.BadRequest, await Refused(ann.Recommend(new([], Video))));
 
+        // A picture of somebody's choice would tell them where the others are.
+        await ann.Recommend(new([b], Video with { Picture = "https://example.com/who.png" }, "Again"));
+        Assert.Equal("https://i.ytimg.com/vi/dQw4w9WgXcQ/hq720.jpg", (all = await ben.Recommended())[0].Item.Picture);
+
         await ann.Dismiss(all[0].Id); // It isn't theirs.
         Assert.Equal(2, (await ben.State()).Recommended);
         Assert.Equal([all[1].Id], (await ben.Dismiss(all[0].Id)).Select(r => r.Id));
@@ -142,6 +155,11 @@ public class ServerFriendTests : SocialTestsShared
         Assert.Single(await ben.Recommended());
         await ann.Remove(c);
         Assert.Empty(await ben.Recommended());
+
+        // Each brings up a note, so there is an end to it.
+        var quick = 0;
+        for (var i = 0; i < 40 && quick == 0; i++) try { await ann.Recommend(new([b], Video)); } catch (ServerRefused e) when ((int)e.Status == 429) { quick++; }
+        Assert.Equal(1, quick);
     }
 }
 

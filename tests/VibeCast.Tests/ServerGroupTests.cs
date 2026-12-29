@@ -68,6 +68,12 @@ public class ServerGroupTests : ServerTestsShared
         // Admins are managed by the owner alone.
         await No(abe.SetGroups(abeId, []));
 
+        // What somebody gave out while they could counts no more, except for their own other device.
+        Assert.NotEmpty((await gus.Send<List<Invite>>(HttpMethod.Get, "v1/invites")));
+        await gus.Invite(new InviteAsk(Level.None, true));
+        await abe.Allow(family.Id, Permissions.Invite, false);
+        Assert.Equal([gusId], (await gus.Send<List<Invite>>(HttpMethod.Get, "v1/invites")).Select(i => i.For));
+
         // It can come with the invitation, and is gone with the group.
         using var new_ = new ServerClient(_server.Address);
         await new_.Join("New", (await abe.Invite(new InviteAsk(Level.Guest) { Groups = [family.Id] })).Code);
@@ -170,6 +176,7 @@ public class ServerGroupTests : ServerTestsShared
         Assert.Contains("other", list);
         Assert.DoesNotContain("mine", list);
         await No(mia.Read(ServerFiles.File("mine/piece")));
+        await No(mia.Read(ServerFiles.File("MINE/piece"))); // Windows finds it like that too.
         Assert.Equal("0123", await Text(owner, ServerFiles.File("mine/piece")));
     }
 

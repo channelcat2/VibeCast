@@ -22,7 +22,11 @@ internal sealed partial class Store
         public List<string> Blocked { get; init; } = [];
     }
     /// <summary>An account somebody signed in with. The key only tells whether it is the same one: neither who it is nor whether another server knows it.</summary>
-    public sealed record AccountRow(string Service, string Key, long Since);
+    public sealed record AccountRow(string Service, string Key, long Since)
+    {
+        /// <summary>A phone connected it. Anybody who sees the screen can scan its code, so this could be the account of somebody else.</summary>
+        public bool Phone { get; init; }
+    }
     /// <summary>What an admin decided about a group. All else is as the permission itself says.</summary>
     public sealed record GroupRow(string Id, string Name) { public Dictionary<string, bool> May { get; init; } = []; }
     public sealed record AddedRow(string Plugin, ServerPermission Permission, List<string> Covers);
@@ -293,7 +297,10 @@ internal sealed partial class Store
     /// Whoever uses this VibeCast has shown that an account is theirs. When it belongs to somebody on the server, this VibeCast is theirs from now on.
     /// Else it is connected to the profile in use, or waits for the first one.
     /// </summary>
-    /// <param name="phone">It came from a phone. A stranger could have been talked into that, so it is not enough for an admin's profile.</param>
+    /// <param name="phone">
+    /// It came from a phone. A stranger could have been talked into that, or could have scanned the code first with an account of their own. So neither
+    /// an account that comes from a phone now, nor one that a phone connected, opens the profile of an admin on another device.
+    /// </param>
     public (int Status, string Why)? SignedIn(string device, string service, string key, bool phone)
     {
         lock (Gate)
@@ -301,10 +308,17 @@ internal sealed partial class Store
             var at = _all.Devices.FindIndex(d => d.Id == device);
             if (at < 0) return (404, "This VibeCast is not connected to the server.");
             var d = _all.Devices[at];
-            var row = new AccountRow(service, key, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+            var row = new AccountRow(service, key, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()) { Phone = phone };
             if (_all.People.Find(p => p.Accounts.Exists(a => ServerCode.Same(a.Key, key))) is { } known)
             {
-                if (phone && known.Level >= Level.Admin && !d.Mine.Contains(known.Id)) return (403, "This account belongs to an admin. To connect it here, sign in with the browser on this PC, or use Invite people > Your other device.");
+                var kept = known.Accounts.Find(a => ServerCode.Same(a.Key, key))!;
+                if (known.Level >= Level.Admin && !d.Mine.Contains(known.Id))
+                {
+                    if (phone) return (403, "This account belongs to an admin. To connect it here, sign in with the browser on this PC, or use Invite people > Your other device.");
+                    if (kept.Phone) return (403, "This account belongs to an admin, who connected it with a phone. Sign in with the browser on a PC where you already use that profile first, or use Invite people > Your other device.");
+                }
+                // Now it is shown in the browser of a VibeCast that is theirs.
+                if (kept.Phone && !phone && d.Mine.Contains(known.Id)) Put(known with { Accounts = [.. known.Accounts.Select(a => a == kept ? a with { Phone = false } : a)] });
                 _all.Devices[at] = d with { Person = known.Id, Mine = d.Mine.Contains(known.Id) ? d.Mine : [.. d.Mine, known.Id], Account = null };
             }
             else if (_all.People.FindIndex(p => p.Id == d.Person) is >= 0 and var me)

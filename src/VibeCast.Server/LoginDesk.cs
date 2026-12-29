@@ -34,12 +34,15 @@ internal sealed class LoginDesk(string server, string pin, HttpMessageHandler? n
     private readonly List<Try_> _open = [];
     private readonly Dictionary<string, (Dictionary<string, JsonElement> Keys, DateTime At)> _keys = [];
     private readonly SemaphoreSlim _fetching = new(1);
+    /// <summary>Each try can make the server ask a service, so nobody may begin them without end.</summary>
+    private readonly Dictionary<string, Patience> _begun = [];
 
     public LoginStart? Begin(string device, LoginService service, bool phone, string? address)
     {
         lock (_gate)
         {
             _open.RemoveAll(t => t.Until < DateTime.UtcNow);
+            if (!(_begun.TryGetValue(device, out var p) ? p : _begun[device] = new(20, 30_000)).Take(Environment.TickCount64)) return null;
             while (_open.Where(t => t.Device == device).ToList() is { Count: >= MostOfDevice } mine) _open.Remove(mine[0]);
             if (_open.Count >= MostOpen) return null;
             var t = new Try_(device, service, phone);
@@ -69,7 +72,7 @@ internal sealed class LoginDesk(string server, string pin, HttpMessageHandler? n
         {
             var who = t.Service.Issuer is null ? await Ask(t.Service, proof, bound, t.Phone, stop) : await Read(t.Service, proof, bound, DateTime.UtcNow, stop);
             if (who is null) return (403, Bad);
-            lock (_gate) t.Key = KeyOf(t.Service.Id, who);
+            lock (_gate) t.Key ??= KeyOf(t.Service.Id, who); // The first counts, when two come at once.
             return null;
         }
         catch (Exception e) when (e is HttpRequestException or JsonException || e is OperationCanceledException && !stop.IsCancellationRequested) { return Away(t.Service.Name); }

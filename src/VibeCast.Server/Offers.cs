@@ -38,7 +38,8 @@ internal sealed class Offers(string folder)
     private static string? Text(JsonNode? of, string name) => (of as JsonObject)?[name] is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
     private static string? Id(JsonNode? of) => Text(of, "id") is { Length: > 0 } id ? id : null;
 
-    public bool Has(string id) { lock (_gate) { Look(false); return _all.Exists(a => a.Id == id); } }
+    /// <summary>The plugin a folder belongs to, as it is called in the list, or null. Windows finds the folder in capitals too, so that must not get around the permission.</summary>
+    public string? Of(string folder) { lock (_gate) { Look(false); return _all.Find(a => string.Equals(a.Id, folder, StringComparison.OrdinalIgnoreCase)).Id; } }
 
     public List<ServerPermission> Permissions
     {

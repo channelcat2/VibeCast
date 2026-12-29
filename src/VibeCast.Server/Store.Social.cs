@@ -9,6 +9,7 @@ internal sealed partial class Store
     private static SocialPrefs Prefs(PersonRow p) => p.Social ?? new();
     private static bool Apart(PersonRow a, PersonRow b) => a.Blocked.Contains(b.Id) || b.Blocked.Contains(a.Id);
     private bool Can(PersonRow p, string permission) => Granted(p).Contains(permission);
+    public bool Can(string person, string permission) { lock (Gate) return Who(person) is { } p && Can(p, permission); }
     /// <summary>A group that may have no friends has none, so that nothing meant for friends gets to it or from it.</summary>
     private bool Friends(PersonRow a, PersonRow b) => a.Friends.Contains(b.Id) && b.Friends.Contains(a.Id) && Can(a, Permissions.Friends) && Can(b, Permissions.Friends);
     private bool Fits(PersonRow of, PersonRow who, Audience a) => a == Audience.Everyone || a == Audience.Friends && Friends(of, who);
@@ -17,14 +18,15 @@ internal sealed partial class Store
     private bool Reaches(PersonRow from, PersonRow to) => !Apart(from, to) && Fits(to, from, Prefs(to).Messages) && Can(from, Permissions.Messages) && Can(to, Permissions.Messages);
 
     /// <summary>What somebody is told about another one.</summary>
+    /// <param name="mine">Everybody who uses the VibeCast that asks.</param>
     /// <param name="party">Who the host of their party is, and whether both are in it. Null when they are in none.</param>
-    public Person Shown(string? by, PersonRow p, bool online, Activity? doing, (string Host, bool Both)? party, bool manages)
+    public Person Shown(string? by, List<string> mine, PersonRow p, bool online, Activity? doing, (string Host, bool Both)? party, bool manages)
     {
         lock (Gate)
         {
             var row = new Person(p.Id, p.Name, p.Face, p.Colour) { Avatar = p.Avatar, Owner = p.Owner, Level = p.Level, Groups = manages ? p.Groups : null, Logins = manages ? [.. p.Accounts.Select(a => a.Service)] : null };
-            // Who has not said yet who they are sees that somebody is there, but only those who let everybody see it.
-            if (Who(by) is not { } me) return row with { Online = online && Prefs(p).Presence != Presence.Hidden };
+            // Who has not said yet who they are sees that somebody is there, but only those who let everybody see it. Whoever is blocked must not get around that so.
+            if (Who(by) is not { } me) return row with { Online = online && Prefs(p).Presence != Presence.Hidden && !mine.Exists(m => Who(m) is { } one && Apart(one, p)) };
             if (me.Id == p.Id) return row with { Online = online, Busy = Prefs(p).Presence == Presence.Busy, Doing = Told(p, doing)?.Text };
             // Those who are together have to know who is there, or their films would not stay in step.
             var seen = online && (Seen(p, me) || party is { Both: true });
