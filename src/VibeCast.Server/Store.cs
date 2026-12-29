@@ -6,13 +6,20 @@ using VibeCast.Core;
 namespace VibeCast.Server;
 
 /// <summary>Everybody on the server and every VibeCast that was let in, in one file. Each change is written before it is answered.</summary>
-internal sealed class Store
+internal sealed partial class Store
 {
     public sealed record PersonRow(string Id, string Name, string Face, int Colour, bool Owner, Level Level = Level.None, string? Avatar = null)
     {
         /// <summary>Those an admin put them in, beside the one of their role.</summary>
         public List<string> Groups { get; init; } = [];
         public List<AccountRow> Accounts { get; init; } = [];
+        /// <summary>Null until they decide something.</summary>
+        public SocialPrefs? Social { get; init; }
+        /// <summary>Both have each other in here.</summary>
+        public List<string> Friends { get; init; } = [];
+        /// <summary>Those who would like to be friends.</summary>
+        public List<string> Wishes { get; init; } = [];
+        public List<string> Blocked { get; init; } = [];
     }
     /// <summary>An account somebody signed in with. The key only tells whether it is the same one: neither who it is nor whether another server knows it.</summary>
     public sealed record AccountRow(string Service, string Key, long Since);
@@ -116,13 +123,20 @@ internal sealed class Store
         if (_all.Devices.Find(d => d.Id == device) is not { } row) return [];
         var who = User(device);
         var level = who?.Level ?? (row.Mine.Count > 0 ? Highest(row) : _all.People.Count == 0 ? Level.Owner : row.Level);
-        if (level >= Level.Admin) return who is null ? [Permissions.Use] : [.. Every.Select(p => p.Id)];
-        List<string> of = [level == Level.Guest ? Permissions.Guests : Permissions.Members, .. who?.Groups ?? row.Groups];
-        var groups = _all.Groups!.Where(g => of.Contains(g.Id)).ToList();
-        var all = Every.Where(p => groups.Exists(g => May(g, p))).Select(p => p.Id).ToHashSet();
+        if (who is not null) return Granted(who);
+        if (level >= Level.Admin) return [Permissions.Use];
+        var all = Granted(level, row.Groups);
         // Nobody starts anything as nobody.
-        if (who is null) all.ExceptWith([Permissions.Invite, Permissions.AddGames, Permissions.ShareSaves, Permissions.Party, Permissions.PartyGuests]);
+        all.ExceptWith([Permissions.Invite, Permissions.AddGames, Permissions.ShareSaves, Permissions.Party, Permissions.PartyGuests, Permissions.Messages, Permissions.Friends, Permissions.Activity]);
         return all;
+    }
+    private HashSet<string> Granted(PersonRow who) => Granted(who.Level, who.Groups);
+    private HashSet<string> Granted(Level level, List<string> more)
+    {
+        if (level >= Level.Admin) return [.. Every.Select(p => p.Id)];
+        List<string> of = [level == Level.Guest ? Permissions.Guests : Permissions.Members, .. more];
+        var groups = _all.Groups!.Where(g => of.Contains(g.Id)).ToList();
+        return Every.Where(p => groups.Exists(g => May(g, p))).Select(p => p.Id).ToHashSet();
     }
 
     /// <summary>Whether whoever uses this VibeCast has this permission.</summary>
@@ -405,6 +419,7 @@ internal sealed class Store
         lock (Gate)
         {
             _all.People.RemoveAll(p => p.Id == id);
+            ForgetIn(id);
             var gone = _all.Devices.Where(d => d.Mine is [var only] && only == id).Select(d => d.Id).ToList();
             _all.Devices.RemoveAll(d => gone.Contains(d.Id));
             _all.Devices = [.. _all.Devices.Select(d => d.Mine.Contains(id) ? d with { Mine = [.. d.Mine.Where(m => m != id)], Person = d.Person == id ? null : d.Person } : d)];

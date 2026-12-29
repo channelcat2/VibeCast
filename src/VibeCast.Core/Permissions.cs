@@ -24,7 +24,8 @@ public sealed record PluginPermissions(string Name, List<PluginPermission> All);
 
 public static class Permissions
 {
-    public const string Use = "server.use", Invite = "server.invite", Party = "party.start", PartyGuests = "party.guests", AddGames = "games.add", ShareSaves = "saves.share";
+    public const string Use = "server.use", Invite = "server.invite", Party = "party.start", PartyGuests = "party.guests", AddGames = "games.add", ShareSaves = "saves.share",
+        Messages = "social.messages", Friends = "social.friends", Activity = "social.activity";
     /// <summary>The groups that are always there. Everybody is in the one of their role.</summary>
     public const string Guests = "guests", Members = "members";
     public const int MostGroups = 20, NameLength = 30, MostOfPlugin = 10, MostPlugins = 20;
@@ -34,10 +35,13 @@ public static class Permissions
 
     public static readonly ServerPermission[] Own =
     [
-        new(Use, "Use this server", "Connect to the server, see who is on it and send messages. Without it, people keep their profile but can't do anything here.", true, true),
+        new(Use, "Use this server", "Connect to the server and see who is on it. Without it, people keep their profile but can't do anything here.", true, true),
         new(Invite, "Invite people", "Create codes that connect new members and guests.", false, false),
         new(Party, "Start parties", "Start a party and invite people to it. Everyone can join a party when invited.", false, true),
         new(PartyGuests, "Bring guests to parties", "Show a code that lets anyone join the party with their phone, without a profile on this server.", false, true),
+        new(Messages, "Messages and recommendations", "Send and receive private messages and recommendations. Messages in a party always work.", true, true) { Of = "People" },
+        new(Friends, "Friends", "Add friends on this server.", true, true) { Of = "People" },
+        new(Activity, "Share activity", "Show others what they're watching or playing. Off for everyone until they turn it on themselves.", true, true) { Of = "People" },
         new(AddGames, "Add games", "Copy their own retro games to the server.", false, true) { Of = "Games" },
         new(ShareSaves, "Use shared saves", "Play with saves that are shared on the server. Without it, people have only their own.", false, true) { Of = "Games" },
     ];
@@ -50,7 +54,7 @@ public static class Permissions
     {
         static bool Id(string? id) => id is { Length: > 0 and <= 40 } && id.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c == '-');
         // Those would look like the server's own.
-        if (!Id(plugin) || plugin is "server" or "party" or "games" or "saves" or "plugin" || said?.All is not { Count: <= MostOfPlugin } all || ServerText.Clean(said.Name, NameLength) is not { } of) return null;
+        if (!Id(plugin) || plugin is "server" or "party" or "social" or "games" or "saves" or "plugin" || said?.All is not { Count: <= MostOfPlugin } all || ServerText.Clean(said.Name, NameLength) is not { } of) return null;
         List<(ServerPermission, List<string>)> read = [];
         foreach (var p in all)
         {

@@ -130,6 +130,13 @@ public sealed record Person(string Id, string Name, string Face, int Colour)
     public List<string>? Logins { get; init; }
     /// <summary>Such as "Watching YouTube". Null when they keep it to themselves, or do nothing.</summary>
     public string? Doing { get; init; }
+    // All of this is as whoever asked may see it.
+    public bool Busy { get; init; }
+    public Bond Bond { get; init; }
+    /// <summary>They take no messages and recommendations, or no invitations, from whoever asked.</summary>
+    public bool NoMessages { get; init; }
+    public bool NoInvites { get; init; }
+    public Entry Entry { get; init; }
 }
 
 /// <summary>What somebody wants to be called and look like.</summary>
@@ -157,6 +164,10 @@ public sealed record ServerState(string Title, string Device, string? Me, List<P
     /// <summary>The party of this person, and those they are invited to.</summary>
     public Party? Party { get; init; }
     public List<PartyCall>? Calls { get; init; }
+    /// <summary>What this person decided about others. Null from an older server, which knows no friends.</summary>
+    public SocialPrefs? Social { get; init; }
+    /// <summary>How many recommendations wait for this person.</summary>
+    public int Recommended { get; init; }
     /// <summary>The server keeps what everybody in a party needs. An older one can't.</summary>
     public bool Prepares { get; init; }
     /// <summary>The server's clock when it said this, in milliseconds. 0 from one that knows no parties.</summary>

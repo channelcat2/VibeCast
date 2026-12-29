@@ -5,15 +5,17 @@ using VibeCast.Core;
 namespace VibeCast.Server;
 
 /// <summary>Every VibeCast that is connected right now, and what each is told as it happens.</summary>
-internal sealed class Hub(Store store, Parties parties, Func<string> title, Func<string?> outside)
+internal sealed class Hub(Store store, Parties parties, Tips tips, Func<string> title, Func<string?> outside)
 {
     private sealed class Line(string device, LiveSocket socket, CancellationTokenSource stop)
     {
         public string Device { get; } = device;
         public LiveSocket Socket { get; } = socket;
         public CancellationTokenSource Stop { get; } = stop;
-        /// <summary>What they are up to there, in their own words.</summary>
-        public string? Doing { get; set; }
+        /// <summary>What they watch or play there, while they share it.</summary>
+        public Activity? Doing { get; set; }
+        /// <summary>Each goes to everybody, so somebody who runs through a list must not keep the server busy.</summary>
+        public Patience Doings { get; } = new(10, 1000);
         public Patience Reactions { get; } = new(6, 350);
         /// <summary>Shots come quickly, so there may be a few more than VibeCast sends.</summary>
         public Patience Shots { get; } = new(Shot.Most + 4, Shot.EveryMs - 10);
@@ -45,9 +47,10 @@ internal sealed class Hub(Store store, Parties parties, Func<string> title, Func
         var me = store.Device(device)?.Person;
         var (party, calls) = parties.For(me);
         var (may, closed) = (store.May(device), store.Closed(device));
+        var hosts = parties.Hosts;
         // Whoever can't use the server sees only themselves, and why.
         return new(title(), device, me,
-            [.. store.People.Where(p => closed is null || p.Id == me).Select(p => new Person(p.Id, p.Name, p.Face, p.Colour) { Avatar = p.Avatar, Owner = p.Owner, Level = p.Level, Online = here.Contains(p.Id), Doing = here[p.Id].FirstOrDefault(d => d is not null), Groups = may.Manage && closed is null ? p.Groups : null, Logins = may.Manage && closed is null ? [.. p.Accounts.Select(a => a.Service)] : null })]) { Outside = outside(), Party = closed is null ? party : null, Calls = closed is null ? calls : [], Closed = closed, Login = store.LoginOf(device), Clock = Parties.Clock, Prepares = true, May = closed is null ? may : new(false, false, false, false, false, may.AddPerson) { All = [] }, Mine = store.Device(device)?.Mine };
+            [.. store.People.Where(p => closed is null || p.Id == me).Select(p => store.Shown(me, p, here.Contains(p.Id), here[p.Id].FirstOrDefault(d => d is not null), hosts.TryGetValue(p.Id, out var host) ? (host, party?.Members.Contains(p.Id) == true) : null, may.Manage && closed is null))]) { Outside = outside(), Party = closed is null ? party : null, Calls = closed is null ? calls : [], Closed = closed, Login = store.LoginOf(device), Clock = Parties.Clock, Prepares = true, Social = closed is null ? store.SocialOf(me) : null, Recommended = me is null || closed is not null ? 0 : tips.Count(me), May = closed is null ? may : new(false, false, false, false, false, may.AddPerson) { All = [] }, Mine = store.Device(device)?.Mine };
     }
 
     /// <summary>This VibeCast is connected right now.</summary>
@@ -59,13 +62,16 @@ internal sealed class Hub(Store store, Parties parties, Func<string> title, Func
     /// <summary>The same for everybody.</summary>
     public void All(Live message) { foreach (var l in _lines.Values) if (store.Closed(l.Device) is null) Say(l, message); }
 
+    /// <summary>They share less or more now. What was on is only known again once their VibeCast says it.</summary>
+    public void Rethink(string person) { foreach (var l in _lines.Values) if (store.Device(l.Device)?.Person == person) l.Doing = store.Kept(l.Device, l.Doing); }
+
     /// <summary>For every VibeCast that a person uses.</summary>
     public void To(string? person, Live message) { foreach (var l in _lines.Values) if (person is not null && store.Device(l.Device)?.Person == person && store.Closed(l.Device) is null) Say(l, message); }
 
     private static void Say(Line l, Live message) { if (!l.Out.Writer.TryWrite(message)) l.Stop.Cancel(); }
 
-    /// <summary>For everybody in a party who has it on a screen.</summary>
-    public void Party(string member, Live message) { foreach (var m in parties.For(member).Mine?.Members ?? []) To(m, message); }
+    /// <summary>For everybody in the party of somebody who has it on a screen, except those who want nothing from them.</summary>
+    public void Party(string member, Live message, bool others = false) { foreach (var m in parties.For(member).Mine?.Members ?? []) if (!(others && m == member) && !store.Blocks(m, member)) To(m, message); }
 
     /// <summary>Every VibeCast has to come in anew.</summary>
     public void DropAll() { foreach (var l in _lines.Values) l.Stop.Cancel(); }
@@ -111,7 +117,7 @@ internal sealed class Hub(Store store, Parties parties, Func<string> title, Func
     private void Shine(Laser laser)
     {
         var told = new Live(Laser.Kind) { Data = System.Text.Json.JsonSerializer.SerializeToElement(laser, ServerClient.Json) };
-        foreach (var m in parties.For(laser.From).Mine?.Members ?? []) if (m != laser.From) To(m, told);
+        Party(laser.From, told, true);
     }
 
     private void Heard(Line from, Live message)
@@ -120,20 +126,20 @@ internal sealed class Hub(Store store, Parties parties, Func<string> title, Func
         switch (message.Kind)
         {
             case "ping": Say(from, new Live("pong") { Text = $"{message.Text}/{Parties.Clock}" }); break;
-            case "doing" when ServerText.Clean(message.Text, 80) is var doing && doing != from.Doing: from.Doing = doing; Tell(); break;
+            case Activity.Kind when store.Kept(from.Device, message.Data is { } on ? Activity.Read(on) : null) is var doing && doing != from.Doing && from.Doings.Take(Environment.TickCount64): from.Doing = doing; Tell(); break;
             case Reaction.Kind when message.Text is { } what && Reaction.Is(what) && store.Device(from.Device)?.Person is { } me && !parties.Muted(me) && (what == Reaction.Gun ? from.Shots : from.Reactions).Take(Environment.TickCount64):
                 var meant = Reaction.For(message.Data) is { } single && parties.Reaches(me, single) ? single : null;
                 var told = new Live(Reaction.Kind) { Data = System.Text.Json.JsonSerializer.SerializeToElement(new Reaction(me, what, meant), ServerClient.Json) };
-                foreach (var m in parties.For(me).Mine?.Members ?? []) To(m, told);
+                Party(me, told);
                 parties.ToPhones(me, new { kind = Reaction.Kind, from = me, what, to = meant });
                 break;
             case Shot.Kind when message.Data is { } aimed && Shot.Read(aimed) is { } shot && store.Device(from.Device)?.Person is { } shooter && !parties.Muted(shooter) && from.Shots.Take(Environment.TickCount64):
                 var hit = new Live(Shot.Kind) { Data = System.Text.Json.JsonSerializer.SerializeToElement(shot with { From = shooter }, ServerClient.Json) };
-                foreach (var m in parties.For(shooter).Mine?.Members ?? []) To(m, hit);
+                Party(shooter, hit);
                 break;
             case Shot.Aiming when message.Data is { } pointed && Shot.Read(pointed) is { } aim && store.Device(from.Device)?.Person is { } aimer && !parties.Muted(aimer) && from.Aims.Take(Environment.TickCount64):
                 var points = new Live(Shot.Aiming) { Data = System.Text.Json.JsonSerializer.SerializeToElement(aim with { From = aimer }, ServerClient.Json) };
-                foreach (var m in parties.For(aimer).Mine?.Members ?? []) if (m != aimer) To(m, points);
+                Party(aimer, points, true);
                 break;
             case Laser.Kind when message.Data is { } light && Laser.Read(light) is { } laser && store.Device(from.Device)?.Person is { } holder:
                 // That it goes out is always passed on, or it would shine on for the others.
@@ -144,9 +150,9 @@ internal sealed class Hub(Store store, Parties parties, Func<string> title, Func
                 break;
             case PartyPopup.Kind when message.Data is { } card && PartyPopup.Read(card) is { } popup && store.Device(from.Device)?.Person is { } brings && !parties.Muted(brings) && from.Popups.Take(Environment.TickCount64):
                 var pops = new Live(PartyPopup.Kind) { Data = System.Text.Json.JsonSerializer.SerializeToElement(popup with { From = brings }, ServerClient.Json) };
-                foreach (var m in parties.For(brings).Mine?.Members ?? []) if (m != brings) To(m, pops);
+                Party(brings, pops, true);
                 break;
-            case Poke.Kind when message.Data is { } touch && Poke.Read(touch) is { } poke && store.Device(from.Device)?.Person is { } hand && parties.Reaches(hand, poke.To) && (Pokes.Of(poke.What)?.Thrown == true ? from.Throws : from.Pokes).Take(Environment.TickCount64):
+            case Poke.Kind when message.Data is { } touch && Poke.Read(touch) is { } poke && store.Device(from.Device)?.Person is { } hand && parties.Reaches(hand, poke.To) && !store.Blocks(poke.To, hand) && (Pokes.Of(poke.What)?.Thrown == true ? from.Throws : from.Pokes).Take(Environment.TickCount64):
                 poke = poke with { From = hand };
                 Party(hand, new Live(Poke.Kind) { Data = System.Text.Json.JsonSerializer.SerializeToElement(poke, ServerClient.Json) });
                 if (Pokes.Of(poke.What) is { } done) parties.ToPhones(hand, new { kind = Poke.Kind, poke.From, poke.To, done.Id, done.Emoji, done.Did });

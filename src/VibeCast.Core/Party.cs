@@ -139,7 +139,10 @@ public static class PartyMode
 
 public static class PartyDo
 {
-    public const string Invite = "invite", Join = "join", Decline = "decline", Leave = "leave", End = "end", Remove = "remove", Host = "host", Open = "open",
+    public const string Invite = "invite", Join = "join",
+        /// <summary>Into the party of the person that Id names, where its host lets them. With Wish the host is only asked.</summary>
+        Enter = "enter", Wish = "wish",
+        Decline = "decline", Leave = "leave", End = "end", Remove = "remove", Host = "host", Open = "open",
         /// <summary>The host lets everybody add to the queue, or not.</summary>
         Adds = "adds",
         /// <summary>The host lets everybody change what is on, or not.</summary>

@@ -30,8 +30,9 @@ public class ServerGroupTests : ServerTestsShared
         // As it was before there were groups.
         var admin = await owner.Admin();
         Assert.Equal([Permissions.Guests, Permissions.Members], admin.Groups!.Select(g => g.Id));
-        Assert.Equal([Permissions.Use], admin.Groups![0].May);
-        Assert.Equal([Permissions.Use, Permissions.Party, Permissions.PartyGuests, Permissions.AddGames, Permissions.ShareSaves], admin.Groups[1].May);
+        List<string> people = [Permissions.Messages, Permissions.Friends, Permissions.Activity];
+        Assert.Equal([Permissions.Use, .. people], admin.Groups![0].May);
+        Assert.Equal([Permissions.Use, Permissions.Party, Permissions.PartyGuests, .. people, Permissions.AddGames, Permissions.ShareSaves], admin.Groups[1].May);
         Assert.True(admin.PartyGuests);
 
         // Only admins see or change them.

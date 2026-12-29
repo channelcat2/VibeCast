@@ -135,6 +135,20 @@ public sealed class ServerClient : IDisposable
     public Task<Message> Say(MessageAsk ask, CancellationToken ct = default) => Send<Message>(HttpMethod.Post, "v1/messages", ask, ct);
     /// <summary>What was written with somebody, or in the party with null.</summary>
     public Task<List<Message>> Messages(string? with, CancellationToken ct = default) => Send<List<Message>>(HttpMethod.Get, "v1/messages" + (with is null ? "" : "?with=" + Uri.EscapeDataString(with)), null, ct);
+    // ---- Friends, and what somebody decides about others ----
+
+    public Task<ServerState> SetSocial(SocialPrefs prefs, CancellationToken ct = default) => Send<ServerState>(HttpMethod.Put, "v1/social", prefs, ct);
+    /// <summary>Asks somebody to be friends, or says yes when they have asked.</summary>
+    public Task<ServerState> Befriend(string person, CancellationToken ct = default) => Send<ServerState>(HttpMethod.Put, $"v1/friends/{Uri.EscapeDataString(person)}", null, ct);
+    /// <summary>They are no friends any more. It is also a no to somebody who asked, and takes back what was asked.</summary>
+    public Task<ServerState> Unfriend(string person, CancellationToken ct = default) => Send<ServerState>(HttpMethod.Delete, $"v1/friends/{Uri.EscapeDataString(person)}", null, ct);
+    public Task<ServerState> Block(string person, bool on, CancellationToken ct = default) => Send<ServerState>(on ? HttpMethod.Put : HttpMethod.Delete, $"v1/blocks/{Uri.EscapeDataString(person)}", null, ct);
+    /// <summary>Gives the recommendations that wait, the newest first.</summary>
+    public Task<List<Recommendation>> Recommended(CancellationToken ct = default) => Send<List<Recommendation>>(HttpMethod.Get, "v1/recommendations", null, ct);
+    /// <summary>Gives the people it has reached.</summary>
+    public Task<List<string>> Recommend(RecommendAsk ask, CancellationToken ct = default) => Send<List<string>>(HttpMethod.Post, "v1/recommendations", ask, ct);
+    public Task<List<Recommendation>> Dismiss(string recommendation, CancellationToken ct = default) => Send<List<Recommendation>>(HttpMethod.Delete, $"v1/recommendations/{Uri.EscapeDataString(recommendation)}", null, ct);
+
     // ---- Groups, permissions and signing in ----
 
     public Task<ServerAdmin> AddGroup(string name, CancellationToken ct = default) => Send<ServerAdmin>(HttpMethod.Post, "v1/groups", new GroupAsk(name), ct);

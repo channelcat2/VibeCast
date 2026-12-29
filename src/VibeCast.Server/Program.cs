@@ -67,10 +67,11 @@ web = new WebName(data, () => outside.Now, (host, print, stop) => WebName.Meets(
 var door = new Door(store, Convert.ToHexString(certificate.GetCertHash(HashAlgorithmName.SHA256)), data, () => anywhere, outside.Look);
 var reach = new Reach(outside.Look, () => outside.Text, Outer, (host, at, stop) => WebName.Meets(host, at, certificate.Thumbprint, stop));
 var parties = new Parties(data);
+var tips = new Tips(data);
 var logins = new LoginDesk(store.Id, Convert.ToHexString(certificate.GetCertHash(HashAlgorithmName.SHA256)));
 var relay = new Relay(parties.Plays);
 var screens = new Relay(parties.Sees, parties.Shows);
-hub = new Hub(store, parties, Title, () => anywhere ? outside.Text : null);
+hub = new Hub(store, parties, tips, Title, () => anywhere ? outside.Text : null);
 var games = new Games(Env("GAMES") ?? Path.Combine(data, "games"), data, () => hub.All(new Live("games")));
 var saves = new Saves(data);
 var shares = new NamedStore(data);
@@ -95,9 +96,10 @@ app.Use(async (c, next) =>
         return;
     }
     c.Items["device"] = device.Id;
+    // An address counts in capitals too, so it is looked at without them.
     // Groups and signing in: whoever can't use the server gets no further than what leads out of that. What plugins cover is checked here too, for all below it.
     var path = c.Request.Path;
-    var why = Always(c) ? null : store.Closed(device.Id) ?? (path.Value?.Split('/') is ["", "v1", var area, ..] && store.Lacks(device.Id, area.ToLowerInvariant()) is { } lacks ? $"Your group doesn't have the permission \"{lacks}\" on this server." : null);
+    var why = Always(c) ? null : store.Closed(device.Id) ?? (path.Value?.ToLowerInvariant().Split('/', StringSplitOptions.RemoveEmptyEntries) is ["v1", var area, ..] && store.Lacks(device.Id, area) is { } lacks ? $"Your group doesn't have the permission \"{lacks}\" on this server." : null);
     if (why is not null)
     {
         c.Response.StatusCode = 403;
@@ -109,6 +111,7 @@ app.Use(async (c, next) =>
 });
 
 static bool Always(HttpContext c) => c.Request.Path.Value is "/v1/state" or "/v1/live" or "/v1/use" or "/v1/people" or "/v1/device" || c.Request.Path.StartsWithSegments("/v1/login");
+const string NoWord = "They aren't taking messages from you right now.";
 const string nobody = "Choose a profile first in Settings > VibeCast > Server.";
 static string Me(HttpContext c) => (string)c.Items["device"]!;
 static IResult No(int status, string why) => Results.Json(new Refusal(why), statusCode: status);
@@ -194,6 +197,7 @@ app.MapDelete("/v1/people/{id}", (HttpContext c, string id) =>
     door.Forget(id);
     foreach (var gone in store.Remove(id)) hub.Drop(gone);
     parties.Forget(id);
+    tips.Forget(id);
     parties.Look(hub.Online, Known, DateTime.UtcNow);
     return Done(c);
 });
@@ -220,15 +224,17 @@ app.MapDelete("/v1/devices/{id}", (HttpContext c, string id) =>
     hub.Drop(id);
     return Done(c);
 });
-ServerAdmin Admin() => new(new(Title(), store.Options.MembersInvite, store.Options.MembersAddGames),
-    [.. store.Devices.Select(d => new ServerDevice(d.Id, d.Name, d.Mine, hub.Here(d.Id)))], Updater.Now.ToString(3), games.Index.Files.Count, games.Index.Files.Sum(f => f.Size)) { MayWebName = anywhere, WebName = web.State, Remote = anywhere, Groups = store.Groups().Groups, Permissions = store.Groups().Permissions,
+// Whoever looks as if they weren't there does so here too.
+bool Here(string? by, string device) => hub.Here(device) && (store.User(device) is not { } user || user.Id == by || store.Sees(by, user.Id) || parties.Hosts is var all && by is not null && all.TryGetValue(by, out var a) && all.TryGetValue(user.Id, out var b) && a == b);
+ServerAdmin Admin(HttpContext c) => new(new(Title(), store.Options.MembersInvite, store.Options.MembersAddGames),
+    [.. store.Devices.Select(d => new ServerDevice(d.Id, d.Name, d.Mine, Here(store.User(Me(c))?.Id, d.Id)))], Updater.Now.ToString(3), games.Index.Files.Count, games.Index.Files.Sum(f => f.Size)) { MayWebName = anywhere, WebName = web.State, Remote = anywhere, Groups = store.Groups().Groups, Permissions = store.Groups().Permissions,
         PartyGuests = store.PartyGuests, LoginRequired = store.LoginRequired, Logins = [.. Logins.All.Where(s => s.App.Length > 0).Select(s => s.Id)], LoginsOff = store.LoginsOff };
-app.MapGet("/v1/admin", (HttpContext c) => store.May(Me(c)).Manage ? Results.Json(Admin()) : No(403, "Only admins can see this."));
+app.MapGet("/v1/admin", (HttpContext c) => store.May(Me(c)).Manage ? Results.Json(Admin(c)) : No(403, "Only admins can see this."));
 app.MapPut("/v1/web-name", async (HttpContext c, WebNameAsk ask) =>
 {
     if (!store.May(Me(c)).Manage) return No(403, "Only admins can change the server settings.");
     if (!anywhere) return No(409, "This needs a server that can be reached from the internet.");
-    return await web.Set(ask.Name, ask.Token, c.RequestAborted) is { } wrong ? No(400, wrong) : Results.Json(Admin());
+    return await web.Set(ask.Name, ask.Token, c.RequestAborted) is { } wrong ? No(400, wrong) : Results.Json(Admin(c));
 });
 
 // ---- Groups and permissions ----
@@ -238,7 +244,7 @@ IResult Admins(HttpContext c, Func<(int Status, string Why)?> what)
     if (!store.May(Me(c)).Manage) return No(403, "Only admins can change the server settings.");
     if (what() is { } wrong) return No(wrong.Status, wrong.Why);
     Done(c);
-    return Results.Json(Admin());
+    return Results.Json(Admin(c));
 }
 app.MapPost("/v1/groups", (HttpContext c, GroupAsk ask) => Admins(c, () => store.Name(null, ask.Name)));
 app.MapPut("/v1/groups/{id}", (HttpContext c, string id, GroupAsk ask) => Admins(c, () => store.Name(id, ask.Name)));
@@ -296,12 +302,12 @@ app.MapPut("/v1/remote", (HttpContext c, RemoteAsk ask) =>
         if (ask.On != anywhere)
         {
             store.Remote = ask.On;
-            var after = Results.Json(Admin() with { MayWebName = ask.On, Remote = ask.On });
+            var after = Results.Json(Admin(c) with { MayWebName = ask.On, Remote = ask.On });
             reach.Forget();
             Remote(ask.On);
             return after;
         }
-    return Results.Json(Admin());
+    return Results.Json(Admin(c));
 });
 app.MapGet("/v1/remote", async (HttpContext c) =>
 {
@@ -316,7 +322,7 @@ app.MapDelete("/v1/web-name", (HttpContext c) =>
 {
     if (!store.May(Me(c)).Manage) return No(403, "Only admins can change the server settings.");
     web.Clear();
-    return Results.Json(Admin());
+    return Results.Json(Admin(c));
 });
 app.MapPut("/v1/admin", (HttpContext c, ServerOptions options) =>
 {
@@ -423,7 +429,7 @@ async Task<IResult> Change(HttpContext c, string game, Func<Store.PersonRow, Tas
     return Results.Json(new { });
 }
 app.MapGet("/v1/shared-saves/{game}", async (HttpContext c, string game) => Sharer(c) is not { } me ? No(403, members)
-    : await shares.List(game, me, store.People, hub.Here) is { } all ? Results.Json(all) : No(400, "There is no such game."));
+    : await shares.List(game, me, store.People, d => Here(me.Id, d)) is { } all ? Results.Json(all) : No(400, "There is no such game."));
 app.MapGet("/v1/shared-saves/{game}/{id}", (HttpContext c, string game, string id, string rev) => Sharer(c) is null ? No(403, members)
     : shares.Find(game, id, rev) is { } file ? Results.File(file, "application/octet-stream") : No(410, "This save was deleted from the server."));
 app.MapGet("/v1/shared-saves/{game}/{id}/picture", (HttpContext c, string game, string id, string rev) => Sharer(c) is null ? No(403, members)
@@ -455,7 +461,53 @@ app.MapPost("/v1/shared-saves/{game}/{id}/playing", (HttpContext c, string game,
 });
 
 bool Known(string person) => store.People.Any(p => p.Id == person);
-app.MapPost("/v1/party", (HttpContext c, PartyAsk ask) => store.Device(Me(c))?.Person is not { } me ? No(403, nobody) : parties.Do(me, ask, Known, store.May(Me(c)).Host) is { } wrong ? No(wrong.Status, wrong.Why) : Done(c));
+app.MapPost("/v1/party", (HttpContext c, PartyAsk ask) =>
+{
+    if (store.Device(Me(c))?.Person is not { } me) return No(403, nobody);
+    if (ask.Do == PartyDo.Wish)
+    {
+        var (host, not) = parties.Wish(me, ask.Id, h => store.Way(me, ask.Id!, h));
+        if (host is null) return No(not!.Value.Status, not.Value.Why);
+        hub.To(host, new Live(JoinWish.Kind) { Data = System.Text.Json.JsonSerializer.SerializeToElement(new JoinWish(me), ServerClient.Json) });
+        return Results.Json(hub.State(Me(c)));
+    }
+    return parties.Do(me, ask, Known, store.May(Me(c)).Host, to => store.MayInvite(me, to), (to, host) => store.Way(me, to, host)) is { } wrong ? No(wrong.Status, wrong.Why) : Done(c);
+});
+
+// ---- Friends, and what people decide about others ----
+
+IResult As(HttpContext c, Func<string, (int Status, string Why)?> what) => store.User(Me(c)) is not { } me ? No(403, nobody) : what(me.Id) is { } wrong ? No(wrong.Status, wrong.Why) : Done(c);
+app.MapPut("/v1/social", (HttpContext c, SocialPrefs prefs) => As(c, me => { store.Set(me, prefs); hub.Rethink(me); return null; }));
+app.MapPut("/v1/friends/{id}", (HttpContext c, string id) => As(c, me => store.Befriend(me, id)));
+app.MapDelete("/v1/friends/{id}", (HttpContext c, string id) => As(c, me => { store.Unfriend(me, id); return null; }));
+app.MapPut("/v1/blocks/{id}", (HttpContext c, string id) => As(c, me =>
+{
+    if (store.Block(me, id, true) is { } wrong) return wrong;
+    parties.Part(me, id);
+    tips.Part(me, id);
+    return null;
+}));
+app.MapDelete("/v1/blocks/{id}", (HttpContext c, string id) => As(c, me => store.Block(me, id, false)));
+app.MapGet("/v1/recommendations", (HttpContext c) => store.User(Me(c)) is { } me ? Results.Json(tips.For(me.Id)) : No(403, nobody));
+app.MapDelete("/v1/recommendations/{id}", (HttpContext c, string id) =>
+{
+    if (store.User(Me(c)) is not { } me) return No(403, nobody);
+    tips.Drop(me.Id, id);
+    hub.To(me.Id, new Live(Recommendation.Kind) { Text = id }); // Gone from their other screens too.
+    hub.Tell();
+    return Results.Json(tips.For(me.Id));
+});
+app.MapPost("/v1/recommendations", (HttpContext c, RecommendAsk ask) =>
+{
+    if (store.User(Me(c)) is not { } me) return No(403, nobody);
+    if (ask.To is not { Count: > 0 and <= RecommendAsk.Most } || Parties.Good(ask.Item, me.Id) is not { } item || !PartyPlaces.IsTitle(item.App, item.Key)) return No(400, "That can't be recommended.");
+    List<string> to = [.. ask.To.Distinct().Where(t => t != me.Id && store.Reaches(me.Id, t))];
+    if (to.Count == 0) return No(403, NoWord);
+    foreach (var t in to)
+        hub.To(t, new Live(Recommendation.Kind) { Data = System.Text.Json.JsonSerializer.SerializeToElement(tips.Add(me.Id, t, item, ServerText.Clean(ask.Note, Recommendation.NoteLength)), ServerClient.Json) });
+    hub.Tell();
+    return Results.Json(to);
+});
 app.MapPut("/v1/party/shelf", async Task<IResult> (HttpContext c) =>
 {
     if (store.Device(Me(c))?.Person is not { } me) return No(403, nobody);
@@ -499,14 +551,15 @@ async Task<IResult> IntoStore(HttpContext c, string name, int most)
     return Results.Json(new { });
 }
 
-app.MapGet("/v1/messages", (HttpContext c, string? with) => store.Device(Me(c))?.Person is not { } me ? No(403, nobody) : Results.Json(parties.Read(me, with)));
+app.MapGet("/v1/messages", (HttpContext c, string? with) => store.Device(Me(c))?.Person is not { } me ? No(403, nobody) : Results.Json(parties.Read(me, with).Where(m => with is not null || !store.Blocks(me, m.From))));
 app.MapPost("/v1/messages", (HttpContext c, MessageAsk ask) =>
 {
     if (store.Device(Me(c))?.Person is not { } me) return No(403, nobody);
     if (ask.To is null && parties.Muted(me)) return No(403, Parties.MutedYou);
+    if (ask.To is { } one && Known(one) && one != me && !store.Reaches(me, one)) return No(403, NoWord);
     if (parties.Say(me, ask, Known) is not { } said) return No(400, "That message can't be sent.");
     var told = new Live("message") { Data = System.Text.Json.JsonSerializer.SerializeToElement(said.Message, ServerClient.Json) };
-    foreach (var person in said.For) hub.To(person, told);
+    foreach (var person in said.For) if (!store.Blocks(person, me)) hub.To(person, told);
     if (ask.To is null) parties.ToPhones(me, new { kind = "message", message = said.Message });
     return Results.Json(said.Message);
 });

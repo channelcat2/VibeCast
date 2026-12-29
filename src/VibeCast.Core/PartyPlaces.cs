@@ -35,6 +35,10 @@ public static partial class PartyPlaces
     /// <summary>What Plex calls a film or an episode everywhere, so each finds it on the server they use.</summary>
     public static bool IsPlex(string? key) => key is not null && (Guid().IsMatch(key) || Shelf().IsMatch(key));
 
+    /// <summary>Something that can be recommended: all that a party can watch, and whole series in Plex.</summary>
+    public static bool IsTitle(string app, string key) => app == Plex ? IsPlex(key) || Series().IsMatch(key) : Address(app, key) is not null;
+    public static bool IsSeries(string key) => Series().IsMatch(key);
+
     /// <summary>What a party calls a title of Plex. One without a name of its own, such as a home video, can be found by those who use the same server.</summary>
     public static string? PlexKey(PlexItem item, string? server) => item.Type is not ("movie" or "episode") ? null
         : item.GuidUri is { } g && Guid().IsMatch(g) ? g : $"server/{server}/{item.RatingKey}" is var own && Shelf().IsMatch(own) ? own : null;
@@ -44,6 +48,7 @@ public static partial class PartyPlaces
 
     [GeneratedRegex(@"\Aserver/[0-9a-z]{3,64}/[0-9]{1,12}\z")] private static partial Regex Shelf();
 
+    [GeneratedRegex(@"\Aplex://show/[0-9a-f]{10,40}\z")] private static partial Regex Series();
     [GeneratedRegex(@"^plex://(movie|episode)/[0-9a-f]{10,40}$")] private static partial Regex Guid();
     [GeneratedRegex(@"^/watch\?(?:[^#]*&)?v=(?<id>[\w-]{11})(?:&|$)")] private static partial Regex YouTube();
     [GeneratedRegex(@"^/watch/(?<id>\d{1,12})(?:\?|$)")] private static partial Regex Netflix();
