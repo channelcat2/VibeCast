@@ -182,6 +182,11 @@ public sealed partial class MainWindow
     internal Rescue.Place? WasOn()
     {
         _keyLog.Say("NOTHING CAN BE DRAWN ANY MORE, so VibeCast starts again");
+        return IsOn();
+    }
+    /// <summary>What is on now, to come back to it.</summary>
+    private Rescue.Place? IsOn()
+    {
         if (_playback is { Active: true, Item: { } film }) return new(film.RatingKey, null, null, film.Title, 0); // Plex knows the place.
         if (_web.App is not { } app) return null;
         var seen = Together.Seen;
@@ -200,12 +205,17 @@ public sealed partial class MainWindow
         if (_closing || !_atHome || _playback.Active) return;
         Together.Restarted();
         if (Together.Party?.Now?.Item is { } on && on.App != PartyItem.Game || Rescue.Was is not { } was) return;
+        for (var i = 0; was.Plex is not null && i < 50 && !HasPlex && !_closing; i++) await Task.Delay(100);
+        await OpenAgain(was, () => _atHome && !_closing);
+    }
+
+    private async Task OpenAgain(Rescue.Place was, Func<bool> still)
+    {
         try
         {
             if (was.Plex is { } id)
             {
-                for (var i = 0; i < 50 && !HasPlex && !_closing; i++) await Task.Delay(100);
-                if (HasPlex && await Server.GetItemAsync(id) is { } film) await PlayFor(film, false, () => _atHome && !_closing);
+                if (HasPlex && await Server.GetItemAsync(id) is { } film) await PlayFor(film, false, still);
             }
             else if (WebApp.All.FirstOrDefault(a => a.Id == was.Web) is { } app)
             {

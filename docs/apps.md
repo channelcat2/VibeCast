@@ -54,6 +54,23 @@ When a video ends, its last picture dims and goes out of focus, and large recomm
 
 Shorts are left out.
 
+### Cast from your phone
+
+1. Turn on **Settings > Devices > Cast from phones**. Windows asks once whether to allow a change, which lets devices on your home network reach VibeCast. You need a mouse or keyboard to answer.
+2. Open YouTube or YouTube Music on a phone or tablet on the same network, and press the cast button.
+3. Choose **VibeCast**, followed by the name of your PC.
+
+What you cast opens in VibeCast's YouTube app, over whatever is on. The phone can pause, skip, change the volume and add to the queue, and your remote keeps working too. Several phones can share the queue. When you disconnect the last phone, VibeCast goes back to what was on before. If a phone only loses its connection, the video plays on.
+
+A few things to know:
+
+- Songs play as videos in the YouTube app, with the account you use there.
+- During a game nothing opens, and in a party the host decides who can choose what plays.
+- It works only on networks that Windows calls private. On a public one, such as in a hotel, VibeCast doesn't show up.
+- While the setting is on, VibeCast answers devices on your own network that look for a screen. It connects to YouTube's cast service only once a phone chooses it. YouTube sees the name VibeCast, and not the name of your PC.
+
+**VibeCast isn't in the list?** Check that the phone is on the same network, and not on a guest network or a VPN. Then turn the setting off and on again.
+
 ## Series, film and game pages
 
 On Crunchyroll and Netflix, the page of a series or film takes its colors, artwork and logo from that title. The page of a game on Twitch does the same with its box and what is live in it. Choose how these pages look in **Settings > Apps > Series, film and game pages**, or in the quick menu while the app is open.

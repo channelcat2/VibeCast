@@ -186,6 +186,17 @@ public sealed class Receivers
         }
     }
 
+    /// <summary>Goes to this share of the way at once, as the slider of a phone wants it. Never above where VibeCast stops.</summary>
+    public void SetShare(double share)
+    {
+        if (!Answers || Volume.Level is not { } at || _link is { Busy: true }) return;
+        const double quietest = -80, loudest = 11;
+        share = Math.Clamp(share, 0, 1);
+        var to = InDecibels ? quietest + share * (Math.Clamp(Limit, quietest + 1, loudest) - quietest) : share * Math.Max(1, Math.Min(Limit, Volume.Highest));
+        if (Math.Abs(to - at) >= Math.Max(0.1, Volume.Kind.Unit)) Act(Volume.Turn(Math.Sign(to - at), Math.Abs(to - at), Limit, Environment.TickCount64));
+        Show?.Invoke();
+    }
+
     // ---- Finding, adding and removing ----
 
     /// <summary>Asks everything on the network, or one address, who is there. Passes on each one as soon as it answers.</summary>

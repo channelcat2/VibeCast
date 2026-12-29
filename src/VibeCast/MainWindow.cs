@@ -124,6 +124,7 @@ public sealed partial class MainWindow : Window, IShell
     public string CecStatus => _cec.Status;
     public Remotes Remotes => _remotes;
     public Receivers Receivers { get; }
+    internal Casting Casting { get; }
     internal VolumeView VolumeView => _volume;
     internal Popups Popups { get; }
     internal VolumeKeys VolumeKeys => _volumeKeys;
@@ -275,6 +276,7 @@ public sealed partial class MainWindow : Window, IShell
         _playback.Follows = () => Together.HasNext;
         _web.MayFocus = () => _web.Active && !_web.InTrouble && !_home.Covering && !_escape.IsOpen && !Typing && !Together.Quick.IsOpen && !Together.Aim.IsOn && Over is not { IsOpen: true } && Trying is not { IsOpen: true } && Saver is not { On: true };
         Speech = new Speech(_http);
+        Casting = new Casting(this);
         Receivers = new Receivers(Settings) { Resting = () => Aside || Saver!.On };
         Receivers.Changed += () => { HoldVolumeKeys(); _escape.Refresh(); };
         _volume = new VolumeView(this, Receivers, OwnVolume = new OwnVolume(Dispatcher, Settings, () => _playback.Active ? Settings.AudioDevice : null));
@@ -422,6 +424,7 @@ public sealed partial class MainWindow : Window, IShell
                 if (Settings.VoiceSearch) Speech.Fetch();
             }
             Receivers.Start();
+            Casting.Start();
             CardMemory.Watch(InputLog.Note);
             KeepLean();
             Task.Run(ImageLoader.TrimDisk);

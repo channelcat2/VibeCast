@@ -290,6 +290,7 @@ internal sealed class OptionsPage : Screen
         shell.Updates.Changed += Updated;
         shell.Link.Changed += _list.Refresh;
         shell.MenuClosed += _list.Refresh;
+        shell.CastingChanged += _list.Refresh;
     }
 
     /// <summary>Shows these settings, and stays on the one with the same name.</summary>
@@ -374,7 +375,7 @@ internal sealed class OptionsPage : Screen
 
     public override void OnShown() { _list.Arrive(-40, 40); _onShown?.Invoke(); }
     public override void SetActive(bool active) => _list.Active = active;
-    public override void Close() { _shell.Updates.Changed -= Updated; _shell.Link.Changed -= _list.Refresh; _shell.MenuClosed -= _list.Refresh; }
+    public override void Close() { _shell.Updates.Changed -= Updated; _shell.Link.Changed -= _list.Refresh; _shell.MenuClosed -= _list.Refresh; _shell.CastingChanged -= _list.Refresh; }
     public override bool OnNav(Nav key) => key is not (Nav.PageUp or Nav.PageDown) && _list.OnNav(key);
 
     /// <summary>Highlights the first setting of this group.</summary>
@@ -546,6 +547,8 @@ internal sealed class OptionsPage : Screen
                 { Page = "Controllers", Value = () => Count(shell.Controllers.All.Count) },
             new(gear, MenuIcons.Receiver, "Receivers", () => "Control the volume of an audio receiver from VibeCast with your remote.")
                 { Page = "Receivers", Value = () => shell.Receivers.All.Count > 0 ? shell.Receivers.Status : "None" },
+
+            new(gear, Casting.Icon, "Cast from phones", () => shell.CastingHelp) { On = () => s.Casting, Do = shell.ToggleCasting },
 
             new(apps, MenuIcons.Home, "Edit home page", () => "Move, show or hide apps and rows.") { Do = shell.ArrangeHome },
             new(apps, HomeTheme.Icon, "Theme", () => "Choose the background of the home page.") { Value = () => HomeTheme.Of(s.Theme).Name, Do = shell.ChooseTheme },

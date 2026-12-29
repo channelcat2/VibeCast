@@ -41,6 +41,19 @@ public class YouTubeEndTests(HeadlessEdge edge) : AppProgressTestsShared(edge), 
     /// <summary>OK counts only a moment after the end, because until then it was meant for the film.</summary>
     private static Task Settled(SamplePage page) => page.Evaluate("window.since ??= performance.now()").ContinueWith(_ => page.Wait("performance.now() - since > 700")).Unwrap();
 
+    /// <summary>What comes next is on the phone. The recommendations only come when it never did.</summary>
+    [Fact]
+    public async Task TheQueueOfAPhoneGoesFirst()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await Open("youtube-film", "youtube", "https://www.youtube.com/watch?v=sample00001", Site, end.Token);
+        await page.Wait("window.__vibecastWatch && say().active");
+        Assert.Contains("sample00001", await page.Evaluate("__vibecastTv.cast(true).url"));
+        await page.Evaluate("window.from = performance.now(), window.shown = 0, setInterval(() => { if (!shown && say().mode === 'end') shown = performance.now() - from; }, 20), finish()");
+        await page.Wait("shown");
+        await page.Wait("shown >= 5900");
+    }
+
     [Fact]
     public async Task ArrowsReachEveryCardAndReplayIsAbove()
     {

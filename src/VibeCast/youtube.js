@@ -1461,6 +1461,10 @@
 
   const spoken = 'vibecast-search';
   const inStep = vibecastInStep({ film: () => document.querySelector('#movie_player video'), at: () => 0, key: () => location.search });
+  // While phones cast to this screen, the app asks every second. It hears at once when something happens to the film, and says whether the queue of a phone goes on after it.
+  let castUntil = 0, castMore = false;
+  const casts = () => performance.now() < castUntil;
+  for (const what of ['play', 'pause', 'seeked', 'ended', 'playing']) document.addEventListener(what, e => { if (casts() && e.target.closest?.('#movie_player')) send('cast'); }, true);
   Object.defineProperty(window, '__vibecastTv', { value: Object.freeze({
     get open() { return open; },
     get covering() { return covering; },
@@ -1497,6 +1501,9 @@
       return { url: new URL(watchUrl(about.video_id), location.href).href, title: about.title || '', by: about.author || '', image: `https://i.ytimg.com/vi/${about.video_id}/hq720.jpg`, at: Math.round(p.getCurrentTime() * 1000), length: live ? 0 : Math.round(p.getDuration() * 1000),
         paused: v.paused, ad: p.classList.contains('ad-showing'), paces: !p.classList.contains('ad-showing') && inStep.paces(), busy: p.classList.contains('ad-showing') || v.seeking || state === 3 || state === -1, goes: v.seeking && !p.classList.contains('ad-showing'), ended: state === 0, seek: !live };
     },
+    /** For the phones that cast to this screen: the film that is on. @param more Another one follows it, from the queue of a phone. */
+    cast(more) { [castUntil, castMore] = [performance.now() + 5000, more]; return this.now(); },
+    get follows() { return casts() && castMore; },
     put(paused, ms) {
       const p = document.querySelector('#movie_player');
       if (!p?.seekTo || p.classList.contains('ad-showing')) return;

@@ -37,6 +37,8 @@ public sealed class Settings
     public string? ProtectedDownloadsToken { get; set; }
     public List<string> DownloadsOutside { get; set; } = [];
 
+    /// <summary>Phones at home find VibeCast in the cast list of YouTube.</summary>
+    public bool Casting { get; set; }
     /// <summary>Send Dolby and DTS to the receiver or TV undecoded. Needed for Atmos.</summary>
     public bool Passthrough { get; set; }
     public string? AudioDevice { get; set; }
