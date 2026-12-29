@@ -82,7 +82,11 @@ async Task<(List<string>, List<(int, string)>)> Go(Journey j)
     var data = Folder(j.Name);
     if (j.Guest is null)
     {
-        var (wrong, stalls, trip) = await Copy(j, data, j.Steps, []);
+        using var phones = j.Phone is null ? null : new Phones(data);
+        // The phone belongs to somebody else, who does not wait for the app. The app ends once the phone has written that it is done.
+        var phone = phones is null ? Task.CompletedTask : Task.Run(() => phones.Run(j.Phone!));
+        var (wrong, stalls, trip) = await Copy(j, data, j.Steps, phones is null ? [] : new() { ["VIBECAST_CAST"] = $"{phones.Lounge.Api},{phones.Port}" });
+        try { await phone.WaitAsync(TimeSpan.FromSeconds(1)); } catch (Exception e) { wrong.Insert(0, "The phone: " + e.Message); }
         try { j.Check?.Invoke(trip); } catch (Exception e) { wrong.Add(e.Message); }
         return (wrong, stalls);
     }
@@ -91,8 +95,15 @@ async Task<(List<string>, List<(int, string)>)> Go(Journey j)
     var guest = Folder(j.Name + " guest");
     var link = new Dictionary<string, string> { ["VIBECAST_LINK"] = server.Address };
     if (j.Logins) link["VIBECAST_LOGIN_STANDIN"] = logins.Address;
-    var both = await Task.WhenAll(Copy(j, data, For(j.Steps), link), Copy(j, guest, For(j.Guest), new(link) { ["VIBECAST_BROWSER"] = sites.Guest }));
+    using var visitor = j.Phone is null ? null : new Phones(guest); // It casts to the guest.
+    var casts = visitor is null ? Task.CompletedTask : Task.Run(() => visitor.Run(j.Phone!));
+    var asGuest = new Dictionary<string, string>(link) { ["VIBECAST_BROWSER"] = sites.Guest };
+    if (visitor is not null) asGuest["VIBECAST_CAST"] = $"{visitor.Lounge.Api},{visitor.Port}";
+    var both = await Task.WhenAll(Copy(j, data, For(j.Steps), link), Copy(j, guest, For(j.Guest), asGuest));
+    string? said = null;
+    try { await casts.WaitAsync(TimeSpan.FromSeconds(1)); } catch (Exception e) { said = "The phone: " + e.Message; }
     var all = both[0].Wrong.Select(w => "host: " + w).Concat(both[1].Wrong.Select(w => "guest: " + w)).ToList();
+    if (said is not null) all.Insert(0, said);
     if (all.Count == 0) try { j.Both?.Invoke(both[0].Trip, both[1].Trip); } catch (Exception e) { all.Add(e.Message); }
     return (all, [.. both[0].Stalls, .. both[1].Stalls]);
 }

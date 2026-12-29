@@ -109,7 +109,7 @@ public sealed partial class MainWindow
         if (OverGame.HasScreen || Page is { Behind: true } && !InFront) return true; // The game of another program, whose buttons nobody tells of.
         if (InGame) return !_escape.IsOpen; // Its menu pauses it.
         if (Together.Corner.IsOpen && await Together.Corner.Now() is { Ended: false, Player.Paused: false }) return true;
-        return await _web.Plays();
+        return MusicInFront || await _web.Plays();
     }
 
     /// <summary>Nothing is on its way that the screensaver would come in between of.</summary>

@@ -37,6 +37,8 @@ public sealed class Settings
     public string? ProtectedDownloadsToken { get; set; }
     public List<string> DownloadsOutside { get; set; } = [];
 
+    /// <summary>Phones at home find VibeCast in the cast list of YouTube.</summary>
+    public bool Casting { get; set; }
     /// <summary>Send Dolby and DTS to the receiver or TV undecoded. Needed for Atmos.</summary>
     public bool Passthrough { get; set; }
     public string? AudioDevice { get; set; }
@@ -235,6 +237,10 @@ public sealed class Settings
     public string? SurroundToRestore { get; set; }
     public string? SurroundBefore { get; set; }
     public string? SurroundSet { get; set; }
+    /// <summary>The same for the format that music is made with.</summary>
+    public string? MusicToRestore { get; set; }
+    public string? MusicBefore { get; set; }
+    public string? MusicSet { get; set; }
 
     public static string Folder { get; } = Environment.GetEnvironmentVariable("VIBECAST_DATA") ?? FindFolder();
 

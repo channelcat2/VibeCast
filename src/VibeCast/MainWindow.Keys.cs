@@ -87,9 +87,10 @@ public sealed partial class MainWindow
         if (_playback.Active && _stage is { } room && key != Nav.Back) { room.OnNav(key); return; }
         if (_playback.Active) { _playback.OnNav(key); return; }
         if (Together.TakesNav(key)) return;
+        if (MusicTakes(key)) return;
         if (_atHome)
         {
-            if (_home.OnNav(key)) return;
+            if (_home.OnNav(key) || !_fromPad && MusicPlays(key)) return;
             if (key == Nav.Back && Together.Corner.IsOpen) Together.Go(); // One step back is the film that was left.
             else if (key is Nav.Back or Nav.Menu) OpenEscape();
             return;
@@ -104,7 +105,7 @@ public sealed partial class MainWindow
             else if (key == Nav.Menu) OpenEscape();
             return;
         }
-        if (_stack.Count == 0 || _stack.Peek().OnNav(key)) return;
+        if (_stack.Count == 0 || _stack.Peek().OnNav(key) || !_fromPad && MusicPlays(key)) return;
         if (key == Nav.Back) Back();
         else if (key == Nav.Menu) OpenEscape();
         else if (key == Nav.Up) FocusBar(true);

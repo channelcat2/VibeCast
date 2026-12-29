@@ -43,6 +43,11 @@ public interface IShell
     void ShowPluginNews();
     /// <summary>The list to move, hide and bring back the apps and rows of the home page.</summary>
     void ArrangeHome();
+    /// <summary>Phones at home can cast YouTube to it.</summary>
+    void ToggleCasting();
+    string CastingHelp { get; }
+    /// <summary>It was turned on or off, which takes a moment.</summary>
+    event Action? CastingChanged;
     /// <summary>The backgrounds of the home page, to choose from.</summary>
     void ChooseTheme();
     /// <summary>Removes the Plex sign-in. Plex asks for a code again the next time it is opened.</summary>

@@ -79,6 +79,10 @@ Films from Plex and games are filtered with `Create`. Videos of YouTube, Twitch 
 
 Most TVs and receivers get stereo from Windows. Since `api` 22, wait for `host.UseSurround(choice.Surround)` before the sound starts, and call `host.UseSurround(false)` when it is over. Windows is then set to 7.1 or 5.1 in between, where that is possible.
 
+## Music in the background
+
+Since `api` 51, `host.AddMusic(music)` tells VibeCast about music that continues behind its pages. An `IMusic` says whether it is `Playing`, gets the media buttons with `Press` where nothing else uses them, and has to be silent once `Rest` is over: VibeCast waits for that before a film, a streaming app, a game or another plugin's app. `host.UseMusicFormat(true)` before the music starts sets Windows to 24-bit, 44.1 kHz where the output supports it. VibeCast puts the usual format back.
+
 ## A page that follows how long a button is held
 
 A remote's buttons come to a page as `OnNav`, again and again while a direction is held. A game with a pointer needs more: since `api` 26, `host.HoldRemote((button, down) => ...)` tells it when each button goes down and when it is let go. Return true for the ones the page takes. Home, Menu and the volume stay with VibeCast, and remotes that only tell of presses go on with `OnNav`. Call it with null when the page closes.
@@ -119,7 +123,7 @@ What somebody watched is private. Don't send it, or what is on the screen, to a 
 
 ## Who can use it on a server
 
-Since `api` 49, a plugin can add permissions to the [groups](server.md#groups-and-permissions) of a VibeCast server:
+Since `api` 52, a plugin can add permissions to the [groups](server.md#groups-and-permissions) of a VibeCast server:
 
 ```csharp
 host.AddPermissions(new("My games", [new("library", "Use the library", "Browse and play the games on the server.") { Covers = ["games"] }]));

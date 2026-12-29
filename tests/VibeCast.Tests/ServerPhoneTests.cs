@@ -269,7 +269,8 @@ public partial class ServerPhoneTests : ServerTestsShared
 
         // It outlives a start of the server, as the party does, and ends with the party.
         var kept = Path.Combine(_server.Data, "parties.json");
-        for (var end = DateTime.UtcNow.AddMinutes(2); !File.Exists(kept) || !File.ReadAllText(kept).Contains("\"Cy\""); await Task.Delay(50)) Assert.True(DateTime.UtcNow < end, "The party was never written down.");
+        string Kept() { try { return File.ReadAllText(kept); } catch (IOException) { return ""; } } // Not there yet, or being written just now.
+        for (var end = DateTime.UtcNow.AddMinutes(2); !Kept().Contains("\"Cy\""); await Task.Delay(50)) Assert.True(DateTime.UtcNow < end, "The party was never written down.");
         await _server.Stop();
         await _server.Start();
         Assert.Equal(HttpStatusCode.OK, await phone.Status("say", new { Text = "Back again" }));

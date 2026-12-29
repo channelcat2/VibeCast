@@ -638,6 +638,7 @@ internal sealed class RunningPlugin(PluginManifest manifest, PluginContext conte
     public Func<IEnumerable<Option>>? Options { get; private set; }
     public Func<Screen>? Page { get; private set; }
     public Assistant? Helper { get; private set; }
+    public IMusic? Music { get; private set; }
 
     public PluginManifest Manifest => manifest;
     public string Folder => context.Folder;
@@ -659,6 +660,8 @@ internal sealed class RunningPlugin(PluginManifest manifest, PluginContext conte
     public void AddApp(PluginApp app) { Apps.Add(app); if (Started) all.Say(); }
     public void AddSettings(Func<IEnumerable<Option>> options) => Options = options;
     public void AddAssistant(Assistant assistant) => Helper = assistant;
+    public void AddMusic(IMusic music) => Music = music;
+    public Task UseMusicFormat(bool on) => window.UseMusicFormat(on);
     public IGuide Guide => window.Guide;
     public Action? Hold() => window.HoldAll();
     private Screen? _over;
@@ -696,7 +699,8 @@ internal sealed class RunningPlugin(PluginManifest manifest, PluginContext conte
         foreach (var d in _profileChanged?.GetInvocationList() ?? []) all.ProfileChanged -= (Action)d;
         _profileChanged = null;
         ShowOver(null);
-        (Downloads, Options, Page, Lines, Helper, _filtersChanged) = (null, null, null, null, null, null);
+        if (Music is not null) _ = window.UseMusicFormat(false);
+        (Downloads, Options, Page, Lines, Helper, Music, _filtersChanged) = (null, null, null, null, null, null, null);
         Apps.Clear();
         Filters.Clear();
         _services.Clear();

@@ -65,14 +65,20 @@ public sealed partial class MainWindow
     internal bool PlayPause(Nav key)
     {
         var paused = _playback.Active ? _playback.Paused : _webPaused;
-        if (paused is not { } still || _playback is { Active: true, Started: false }) return false;
+        if (paused is not { } still)
+        {
+            if (_playback.Active || _web.App is not null || !MusicPlays(key)) return false;
+            Later();
+            return true;
+        }
+        if (_playback is { Active: true, Started: false }) return false;
         if (key == Nav.Play && !still || key == Nav.Pause && still) return true;
         if (_playback.Active) _playback.TogglePause(key);
         else { _web.OnNav(Nav.PlayPause); _webPaused = !still; Later(); }
         _escape.Refresh();
         return true;
 
-        async void Later() { await Task.Delay(400); await LookUnder(); } // The page may have refused, as in a party.
+        async void Later() { await Task.Delay(400); if (_web.App is null) _escape.Refresh(); else await LookUnder(); } // The page may have refused, as in a party.
     }
 
     private IEnumerable<MenuItem> PlayItem => (_playback.Active ? _playback.Started ? _playback.Paused : (bool?)null : _webPaused) is { } paused

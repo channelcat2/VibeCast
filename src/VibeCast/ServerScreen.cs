@@ -214,7 +214,7 @@ public sealed class ServerScreen : Screen
         {
             if (p.Of != of) yield return MenuItem.Heading(p.Of ?? (group.Fixed ? "Server" : "Server, on top of their role"));
             of = p.Of;
-            yield return new(p.Name, () => Do(c => c.Allow(id, p.Id, Now()?.May.Contains(p.Id) != true)), Then.Stay) { Icon = p.Of switch { null => SettingsScreen.ServerIcon, "People" => MenuIcons.People, "Games" => MenuIcons.Pad, _ => MenuIcons.Plug }, On = () => Now()?.May.Contains(p.Id) == true, Help = p.Help };
+            yield return new(p.Name, () => Do(c => c.Allow(id, p.Id, Now()?.May.Contains(p.Id) != true)), Then.Stay) { Icon = p.Of switch { null => SettingsScreen.ServerIcon, "People" => MenuIcons.People, "Games" => MenuIcons.Pad, _ => MenuIcons.Settings }, On = () => Now()?.May.Contains(p.Id) == true, Help = p.Help };
         }
         yield return MenuItem.Heading("Group");
         if (group.Changed) yield return new("Reset permissions", () => { }) { Icon = MenuIcons.Reload, Help = group.Fixed ? "Sets all permissions of this group back to how they were at first." : "Turns off all permissions of this group.", Sub = () => Sure("Reset permissions", "What you changed for this group is undone.", c => c.ResetGroup(id)) };

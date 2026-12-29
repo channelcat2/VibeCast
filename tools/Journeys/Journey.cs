@@ -20,6 +20,8 @@ internal sealed record Journey(string Name, params string[] Steps)
     /// <summary>The server offers signing in, with a stand-in for the services.</summary>
     public bool Logins { get; init; }
     public Action<Trip, Trip>? Both { get; init; }
+    /// <summary>What somebody does with a phone meanwhile, that casts here through a stand-in for YouTube. "file:DATA/phone.txt" waits until that is over.</summary>
+    public Func<Phones, Task>? Phone { get; init; }
     /// <summary>Complaints in a log that only mean that the invented sites cannot answer everything.</summary>
     public string[] Allowed { get; init; } = [];
     /// <summary>Roughly how long it takes, in ms: what it waits for at least, and something for every other step.</summary>
@@ -69,6 +71,33 @@ internal sealed record Journey(string Name, params string[] Steps)
         if (apart.Count < 10) throw new InvalidOperationException("The guest did not come along.");
         if (apart.Order().ElementAt(apart.Count / 2) > (web ? 1500 : 1300)) throw new InvalidOperationException($"Host and guest were {apart.Order().ElementAt(apart.Count / 2)} ms apart.");
         if (!web && (!g[^1].Paused || Math.Abs(g[^1].At - h[^1].At) > 1500)) throw new InvalidOperationException($"The host paused at {h[^1].At} ms, and the guest was at {g[^1].At}, {(g[^1].Paused ? "paused" : "playing")}.");
+    }
+
+    /// <summary>
+    /// The player for Spotify, with a stand-in that plays invented songs without a sound. From the folder of its repository beside this one, once it is built there.
+    /// Media buttons work the music on every page, and anything else with a sound makes it pause, with the sound output put back first.
+    /// </summary>
+    private static IEnumerable<Journey> Music()
+    {
+        var root = AppContext.BaseDirectory;
+        while (root is not null && !File.Exists(Path.Combine(root, "VibeCast.slnx"))) root = Path.GetDirectoryName(root);
+        var built = Path.Combine(root ?? "", @"..\VibeCast-plugin-spotify\src\bin\Release\net10.0-windows10.0.19041.0");
+        if (!File.Exists(Path.Combine(built, "plugin.json"))) yield break;
+        const string page = "expect:where~page=PlayerScreen", on = "expect:music~playing=True format=True", off = "expect:music~playing=False";
+        Dictionary<string, string> As(string how) => new() { ["VIBECAST_PLUGIN_DEV"] = built, ["VIBECAST_SPOTIFY"] = how };
+        Action<Trip> Asked(params string[] all) => t =>
+        {
+            var said = File.ReadAllLines(Path.Combine(t.Folder, @"plugin-data\spotify\asked.txt"));
+            if (!said.Select(l => l.StartsWith("seek ") ? "seek" : l).SequenceEqual(all)) throw new InvalidOperationException($"Spotify was asked: {string.Join(", ", said)}");
+        };
+        yield return new("music", Begin, "plugin:open,spotify", page, "uncovered", "expect:music~playing=False format=True", "wait:900", "shot:player.png", "Select", on, "expect:music~infront=True", "Right", "Select", "wait:1100", "draw:next.png", "Up", "Right", "Right", "wait:900", "draw:seek.png",
+            "Down", "Right", "Select", "wait:300", "pad:PlayStation5,West", off, "pad:PlayStation5,West", on, "home", Home, "expect:music~playing=True format=True .*infront=False", "Next", "PlayPause", off, "PlayPause", on, "Escape", "expect:where~menu=True", "expect:menu~at=music card=\\[Pause, Next song, Previous song", "wait:700", "shot:menu.png", "Select", off, "PlayPause", on, "Escape", "expect:where~menu=False",
+            "plugin:open,discover", "expect:where~page=(?!none)", "wait:500", "expect:music~playing=True", "home", Home, "quit") { More = As("stand-in"), Check = Asked("play", "next", "seek", "repeat All", "pause", "play", "next", "pause", "play", "pause", "play") };
+        yield return new("music rests", Begin, "plugin:open,spotify", page, "uncovered", "Select", on, "home", Home, "Down", "expect:where~area=Rows", "Select", "expect:music~playing=False format=False owed=False", "playing", "expect:where~playing=True paused=False", "PlayPause", "expect:where~paused=True", "Back", Home, off,
+            "plugin:open,spotify", page, "uncovered", "Select", on, "home", Home, "choose:netflix", "expect:where~app=netflix pages=False home=False", "expect:music~playing=False format=False owed=False", "home", Home, "quit") { More = As("stand-in"), Check = Asked("play", "pause", "play", "pause"), Allowed = ["Netflix answered 404"] };
+        yield return new("music idle", Begin, "plugin:open,spotify", page, "uncovered", "wait:900", "shot:idle.png", "Select", "wait:200", "Back", Home, "quit") { More = As("idle"), Check = Asked("show") };
+        yield return new("music closed", Begin, "plugin:open,spotify", page, "uncovered", "wait:900", "shot:closed.png", "Select", "wait:1500", "shot:started.png", "PlayPause", on, "Back", Home, "quit") { More = As("closed"), Check = Asked("start", "play") };
+        yield return new("music missing", Begin, "plugin:open,spotify", page, "uncovered", "wait:900", "shot:missing.png", "Select", "Back", Home, "quit") { More = As("missing") };
     }
 
     private static Journey One(string name, List<(string Id, string Version)> all, string[] open, Dictionary<string, string> more) =>
@@ -138,6 +167,97 @@ internal sealed record Journey(string Name, params string[] Steps)
             "choose:netflix", "expect:where~app=netflix pages=False home=False", "expect:js:document.readyState === 'complete' && !!window.__vibecastTv~js true", "js:location.href = 'https://www.netflix.com/watch/81000001'", "expect:js:document.querySelector('video')?.paused~js false",
             "Escape", "expect:where~menu=True", "expect:menu~card=\\[Pause", "Down", "down:Space", "expect:js:document.querySelector('video')?.paused~js true", "expect:where~menu=True", "down:Space", "expect:js:document.querySelector('video')?.paused~js false", "Escape", "expect:where~menu=False", "home", Home, "quit") { Allowed = ["Netflix answered 404"] },
         // Popups of a plugin: they come at their time, make way for the menu, stay away once the film is left, and go on with it.
+        // YouTube on a phone: a video over the home page, everything the phone can do with it, the next ones of its queue, and back home. Then over a film of Plex, which is there again afterwards.
+        new("cast", Begin, "phone:home", "file:DATA/cast.txt", "expect:casting~video phones=1 plays=True", "expect:where~app=youtube pages=False home=False", "wait:1200", "shot:cast.png", "file:DATA/stopped.txt", Home,
+            "Down", "expect:where~area=Rows", "Select", "playing", "expect:state~state=Playing", "phone:film", "file:DATA/over.txt", "expect:where~app=youtube .*playing=False", "phone:seen", "file:DATA/phone.txt", "playing", "expect:where~app=none .*playing=True", "home", Home,
+            "castswitch", "expect:casting~off found=False on=False", "castswitch", "expect:casting~closed .*found=True on=True", "quit")
+        {
+            Allowed = ["YouTube answered 404"], Settings = { ["Casting"] = true },
+            Phone = async p =>
+            {
+                await p.Reach("home");
+                await p.Choose();
+                p.Lounge.Tell("setPlaylist", new { videoId = "aaaaaaaaaaa", videoIds = "aaaaaaaaaaa,sbbbbbbbbbb,ccccccccccc", currentIndex = "0", currentTime = "42", listId = "RQ1" });
+                await p.State("1", 42, 60);
+                p.Say("cast");
+                p.Lounge.Tell("pause");
+                await p.State("2", 42, 80);
+                p.Lounge.Tell("seekTo", new { newTime = "300" });
+                await p.State("2", 299, 301);
+                p.Lounge.Tell("play");
+                await p.State("1", 300, 320);
+                p.Lounge.Tell("setVolume", new { volume = "40", muted = "false" });
+                p.Lounge.Tell("getVolume");
+                await p.Lounge.Wait("onVolumeChanged", w => (w["volume"], w["muted"]) == ("40", "false"));
+                p.Lounge.Tell("next");
+                await p.Lounge.Wait("onStateChange", w => w["state"] == "1" && w["duration"] == "8");
+                await p.Lounge.Wait("nowPlaying", w => w["videoId"] == "ccccccccccc"); // By itself, once the short one is over.
+                await p.State("1", 0, 30);
+                p.Lounge.Leave("p1", true);
+                await p.Lounge.Wait("nowPlaying", w => w["videoId"] == "");
+                p.Say("stopped");
+                await p.Reach("film");
+                p.Lounge.Join("p1", "Pixel 9");
+                p.Lounge.Tell("setPlaylist", new { videoId = "ddddddddddd", videoIds = "ddddddddddd" });
+                await p.State("1", 0, 30);
+                p.Say("over");
+                await p.Reach("seen");
+                p.Lounge.Tell("stopVideo");
+                await p.Lounge.Wait("nowPlaying", w => w["videoId"] == "");
+            },
+        },
+        // Over a page of Plex, which is there again afterwards. A phone that is lost leaves the video on, and one paused under the screensaver goes on when the phone says so.
+        new("cast pages", Begin, "title:3", "expect:where~page=(?!HomeScreen|none)", "phone:page", "file:DATA/cast.txt", "expect:where~app=youtube", "phone:seen", "file:DATA/back.txt", "expect:where~app=none pages=True home=False .*page=(?!HomeScreen|none)",
+            "phone:again", "file:DATA/lost.txt", "wait:1500", "expect:where~app=youtube", "saver:1500", "expect:saver~on=True covers=True", "saver:0", "phone:sleeps", "file:DATA/phone.txt", "expect:saver~on=False", "home", Home, "native:0", "wait:800", "places:0,0", "phone:game", "file:DATA/refused.txt", "expect:where~app=none", "quit")
+        {
+            Allowed = ["YouTube answered 404"], Settings = { ["Casting"] = true },
+            Phone = async p =>
+            {
+                await p.Reach("page");
+                await p.Choose();
+                p.Lounge.Tell("setPlaylist", new { videoId = "aaaaaaaaaaa", videoIds = "aaaaaaaaaaa" });
+                await p.State("1", 0, 30);
+                p.Say("cast");
+                await p.Reach("seen");
+                p.Lounge.Tell("stopVideo");
+                await p.Lounge.Wait("nowPlaying", w => w["videoId"] == "");
+                p.Say("back");
+                await p.Reach("again");
+                p.Lounge.Tell("setPlaylist", new { videoId = "bbbbbbbbbbb", videoIds = "bbbbbbbbbbb" });
+                await p.State("1", 0, 30);
+                p.Lounge.Tell("pause");
+                await p.State("2", 0, 40);
+                p.Lounge.Leave("p1", false);
+                p.Say("lost");
+                await p.Reach("sleeps");
+                p.Lounge.Join("p1", "Pixel 9");
+                await p.Lounge.Wait("nowPlaying", w => w["videoId"] == "bbbbbbbbbbb");
+                await p.State("2", 0, 40);
+                p.Lounge.Tell("play");
+                await p.State("1", 0, 60);
+                p.Say("phone");
+                await p.Reach("game");
+                p.Lounge.Tell("setPlaylist", new { videoId = "ccccccccccc", videoIds = "ccccccccccc" });
+                await p.Lounge.Wait("nowPlaying", w => w["videoId"] == "ccccccccccc"); // A game is not left for it.
+                await p.Lounge.Wait("nowPlaying", w => w["videoId"] == "");
+                p.Say("refused");
+            },
+        },
+        // The guest of a party may not choose what plays, and neither may their phone. The film of the party stays.
+        new("cast party", Begin, "enter:CODE,Ana,cat,3", "expect:link~online=True me=Ana", "invite", @"expect:link~Bo\+", "party:invite,Bo", "expect:together~party=2", "allow:switches,off", "partyon:netflix,81000001,Sample", "expect:where~app=netflix", "file:HOST/../cast-party-guest/phone.txt", "wait:1000", "party:end", "wait:500", "quit")
+        {
+            Guest = [Begin, "file:HOST/code.txt", "enter:HOST/code.txt,Bo,fox,1", "expect:link~online=True me=Bo", "expect:together~calls=1", "party:join", "expect:together~party=2", "expect:where~app=netflix", "wait:3000", "phone:party", "file:DATA/phone.txt", "expect:where~app=netflix", "shot:refused.png", "quit"],
+            Allowed = ["Netflix answered 404"], Settings = { ["Casting"] = true },
+            Phone = async p =>
+            {
+                await p.Reach("party");
+                await p.Choose();
+                await p.Lounge.Wait("onVolumeChanged");
+                p.Lounge.Tell("setPlaylist", new { videoId = "aaaaaaaaaaa", videoIds = "aaaaaaaaaaa" });
+                await p.Lounge.Wait("nowPlaying", w => w["videoId"] == "aaaaaaaaaaa"); // It tries,
+                await p.Lounge.Wait("nowPlaying", w => w["videoId"] == ""); // and hears that it may not.
+            },
+        },
         new("popups", Begin, "Down", "expect:where~area=Rows", "Select", "playing", "expect:state~state=Playing", "popups:2", "expect:popups~open=True Fact .*Popup 1", "wait:1000", "shot:fact.png", "Escape", "expect:where~menu=True", "expect:popups~open=False", "Escape",
             "popup:Game|🍺|Somebody says a name|Take a sip.", "wait:900", "shot:game1.png", "wait:900", "shot:game2.png", "popup:Difference|📖|The letter|He reads it alone in the kitchen.|His uncle tears it up before he can read it.|In the film|In the series", "wait:1200", "shot:difference.png",
             "popup:Rules|🎲|Drinking game|🧙 Somebody casts a spell: one sip/🦉 An owl: two sips/🏆 Points for a house: cheers", "wait:1200", "shot:rules.png", "popup:Moment|🎉||", "wait:1000", "shot:moment.png",
@@ -182,6 +302,7 @@ internal sealed record Journey(string Name, params string[] Steps)
             Guest = [Begin, "file:HOST/code.txt", "enter:HOST/code.txt,Bo,fox,1", "expect:link~closed=This server needs you to sign in", "section:Server", "wait:900", "shot:closed.png", "home", "signin:join", "wait:600", "shot:services.png", "Down", "Select", "expect:where~page=JoinScreen", "wait:1500", "shot:phone.png", "signin:phone",
                 "expect:link~closed=no login=discord", "expect:where~page=none", "quit"],
         },
+        .. Music(),
         // Two at once. The guest comes in when the film runs already, the host skips and pauses, and the host's own film is never moved by the party.
         new("party", Begin, "enter:CODE,Ana,cat,3", "expect:link~online=True me=Ana", "invite", @"expect:link~Bo\+", "party:invite,Bo", "expect:together~party=2", "partyfilm:20", "partynext", "playing", "trace:24000",
             "expect:where~playing=True paused=False", "wait:1000", "popups:3", "expect:popups~open=True Fact .*Popup 1", "wait:500", "put:35", "wait:8000", "held:Select", "expect:where~paused=True", "wait:3000", "party:end", "wait:500", "quit")

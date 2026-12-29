@@ -84,7 +84,7 @@ To try it without an account, `VIBECAST_LOGIN_STANDIN` gives both the server and
 
 ## Variables
 
-Debug builds read `VIBECAST_SERVER` (a stand-in server's address), `VIBECAST_WINDOW` (such as `1280x720`, needed to start one: it runs on a Windows desktop that is never shown), `VIBECAST_DESKTOP` (`current` opens it on the desktop in use instead, and `first` on Desktop 1 when nobody is there), `VIBECAST_HDR` (a stand-in HDR screen), `VIBECAST_MOTION` (`1` keeps the home page moving over remote desktop) and `VIBECAST_SCRIPT` (see `Dev.cs`). Every build reads `VIBECAST_DATA` (settings folder), `VIBECAST_UPDATES` (a folder or address with releases, in place of GitHub) and `VIBECAST_LOG` (VLC log file, with tokens removed).
+Debug builds read `VIBECAST_SERVER` (a stand-in server's address), `VIBECAST_CAST` (a stand-in for YouTube's cast service and the port where phones ask, such as `http://127.0.0.1:5000/api/lounge/,5001`; without it a test copy can't be cast to), `VIBECAST_WINDOW` (such as `1280x720`, needed to start one: it runs on a Windows desktop that is never shown), `VIBECAST_DESKTOP` (`current` opens it on the desktop in use instead, and `first` on Desktop 1 when nobody is there), `VIBECAST_HDR` (a stand-in HDR screen), `VIBECAST_MOTION` (`1` keeps the home page moving over remote desktop) and `VIBECAST_SCRIPT` (see `Dev.cs`). Every build reads `VIBECAST_DATA` (settings folder), `VIBECAST_UPDATES` (a folder or address with releases, in place of GitHub) and `VIBECAST_LOG` (VLC log file, with tokens removed).
 
 A Debug build of the server only answers this PC, so that Windows does not ask about the firewall. Set `VIBECAST_SERVER_LOCAL` to `0` to reach it from other devices, or to `1` to keep any other build on this PC too.
 

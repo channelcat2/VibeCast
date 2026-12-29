@@ -77,8 +77,8 @@ public class AppScreenTests(HeadlessEdge edge) : IClassFixture<HeadlessEdge>
         await page.Wheel(0, -1, 0.5);
         await Task.Delay(100, end.Token);
         Assert.Equal("1", await page.Evaluate("JSON.parse(window.__vibecastTv.describe()).at"));
-        // On a busy PC the next half can come so late that the page has forgotten the one before, as it should. Then one more follows.
-        do { await page.Wheel(0, -1, 0.5); await Task.Delay(50, end.Token); }
+        // On a busy PC the next half can come so late that the page has forgotten the one before, as it should. So two follow, right after each other.
+        do { await Task.WhenAll(page.Wheel(0, -1, 0.5), page.Wheel(0, -1, 0.5)); await Task.Delay(50, end.Token); }
         while (await page.Evaluate("JSON.parse(window.__vibecastTv.describe()).at") != "0");
 
         await Task.Delay(450, end.Token);
@@ -2370,7 +2370,9 @@ public class CrunchyrollRefusalTests(HeadlessEdge edge) : CrunchyrollScreenTests
         Assert.Equal("\"/watch/E22\"", await page.Evaluate("location.pathname"));
         Assert.Equal("true", await page.Evaluate("Number(sessionStorage['vibecast-guest']) > Date.now()"));
         await page.Evaluate("clearInterval(polls), __vibecastTv.now(false, null, false), 0");
-        await page.Press("Enter", 13);
+        // The buttons go by themselves after a while, and OK would then pause.
+        if (await page.Evaluate("JSON.parse(__vibecastTv.describe()).mode") == "\"bar\"") await page.Press("Enter", 13);
+        else await NetflixScreenTestsShared.Choose(page, "Next episode");
         await page.Wait("location.pathname === '/watch/E23'");
         Assert.Empty(page.Errors);
     }
@@ -2681,7 +2683,8 @@ public class NetflixSlowTests(HeadlessEdge edge) : NetflixSeenTestsShared(edge),
     {
         using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         await using var page = await Open(Films, end.Token);
-        await page.Evaluate("localStorage.setItem('vibecast-refused', Date.now() - 86400000)");
+        // On a busy PC the first page may have read everything by now, and then the next one has nothing to ask for. So this one begins as if nothing was ever read.
+        await page.AddScript("if (location.search === '?again') { localStorage.removeItem('app'); localStorage.setItem('vibecast-refused', Date.now() - 86400000); }");
         await page.Go("https://www.netflix.com/browse?again");
         await page.Wait("location.search === '?again' && " + Noted("watched: Netflix refused something else, 0 read in 0 parts"));
         Assert.Equal("", await Parts(page));

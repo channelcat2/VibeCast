@@ -72,7 +72,7 @@ public sealed partial class Together
     internal long? Time => _clock.Known ? _clock.At(Environment.TickCount64) : null;
 
     /// <summary>The host has locked the party, so nobody else goes anywhere on their own.</summary>
-    private bool Held => !_moving && !_opens && Following && Locked && (Party?.Now is not null || Along);
+    internal bool Held => !_moving && !_opens && Following && Locked && (Party?.Now is not null || Along);
 
     /// <summary>A film of Plex, with the name that every server knows it by.</summary>
     internal async Task<PartyItem?> Named(PlexItem film) => Of(film) is null ? null : Of(await Whole(film));

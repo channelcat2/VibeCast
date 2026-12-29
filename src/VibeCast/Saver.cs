@@ -70,6 +70,7 @@ internal sealed class Saver
             }
             _timer.Interval = TimeSpan.FromMilliseconds(Every);
             var used = await _window.InUse();
+            _window.AwakeForMusic();
             var now = Environment.TickCount64;
             if (_idle.Look(now, Math.Max(_window.LastInput, Pressed(now)), used, After) && _window.MayRest) Start();
         }
