@@ -8,7 +8,7 @@ namespace VibeCast;
 /// <summary>
 /// Puts a filter on the films that VLC plays. VLC 3 has no way to add one, so this steps in where VLC hands each finished picture
 /// to Windows (IDXGISwapChain.Present), copies it, and lets the filter draw it anew in its place, on the graphics card and without a delay.
-/// Until somebody chooses a filter or a film is shown without its black bars nothing of this is in place, and without one every picture passes untouched.
+/// Until somebody chooses a filter, a film is shown without its black bars or one without HDR is made brighter, nothing of this is in place. Every other picture passes untouched.
 /// Other windows, the small previews and copy-protected apps never come through here.
 /// </summary>
 internal sealed unsafe class FilmFilter
@@ -27,8 +27,19 @@ internal sealed unsafe class FilmFilter
     /// <summary>The film has HDR. On a screen that shows HDR, VLC then draws with the PQ curve.</summary>
     public volatile bool HdrFilm;
 
-    /// <summary>VLC draws a film without HDR for a screen in HDR, with its white at <see cref="FilmLight.WhiteNits"/>.</summary>
-    public volatile bool Lit;
+    private volatile int _white;
+    /// <summary>VLC draws a film without HDR for a screen in HDR, with its white at <see cref="FilmLight.WhiteNits"/>. This is how bright it is to be, in nits. 0 for all other films.</summary>
+    public int White
+    {
+        get => _white;
+        set
+        {
+            _white = value;
+            if (value > FilmLight.WhiteNits && s_present is null) Install();
+        }
+    }
+    private bool Lit => _white > 0;
+    private bool _dim; // Making this film brighter failed, so it stays as VLC made it.
 
     private long _ownSize;
     /// <summary>The size of the film's own picture, as far as it is shown. VLC has it enlarged for the screen by the time a filter gets it.</summary>
@@ -52,7 +63,7 @@ internal sealed unsafe class FilmFilter
     /// <summary>The film is over. What was made for its device goes.</summary>
     public void Rest()
     {
-        lock (_lock) { Drop(); DropRows(); }
+        lock (_lock) { Drop(); DropRows(); _dim = false; }
     }
 
     // ---- Watching the edges of a film that is shown without its black bars ----
@@ -215,10 +226,11 @@ internal sealed unsafe class FilmFilter
     private void Picture(nint chain)
     {
         var wanted = _wanted;
+        var brighter = wanted is null && _white > FilmLight.WhiteNits && !_dim;
 #if DEBUG
-        if (wanted is null && _reached is null && _probe is null) return;
+        if (wanted is null && !brighter && _reached is null && _probe is null) return;
 #else
-        if (wanted is null && _reached is null) return;
+        if (wanted is null && !brighter && _reached is null) return;
 #endif
         SwapChainDesc d;
         if (((delegate* unmanaged[Stdcall]<nint, SwapChainDesc*, int>)(*(nint**)chain)[12])(chain, &d) < 0 || !IsChild(_window, d.Window)) return;
@@ -242,6 +254,16 @@ internal sealed unsafe class FilmFilter
                     _wanted = null;
                     Drop();
                     _failed(wanted.Filter, e);
+                }
+            }
+            else if (brighter && d.Format == 24)
+            {
+                try { Draw(chain, d, null); }
+                catch (Exception e)
+                {
+                    _dim = true;
+                    Drop();
+                    VlcEngine.Log($"the film can't be made brighter: {e.Message}");
                 }
             }
 #if DEBUG
@@ -285,7 +307,8 @@ internal sealed unsafe class FilmFilter
     }
 #endif
 
-    private void Draw(nint chain, SwapChainDesc d, Wanted wanted)
+    /// <param name="wanted">Null only makes a film without HDR brighter.</param>
+    private void Draw(nint chain, SwapChainDesc d, Wanted? wanted)
     {
         nint device = 0, buffer = 0, target = 0, before = 0;
         Guid device1 = Device1, texture2D = Texture2D;
@@ -295,7 +318,7 @@ internal sealed unsafe class FilmFilter
             if (device != _device) { Drop(); Prepare(device, chain); }
             Check(((delegate* unmanaged[Stdcall]<nint, uint, Guid*, nint*, int>)(*(nint**)chain)[9])(chain, 0, &texture2D, &buffer));
             if (_copy == 0 || _made.Width != d.Width || _made.Height != d.Height || _made.Format != d.Format) Copy(d);
-            if (_passOf != wanted.Filter)
+            if (wanted is not null && _passOf != wanted.Filter)
             {
                 _pass?.Dispose();
                 (_pass, _passOf) = (null, null);
@@ -308,6 +331,11 @@ internal sealed unsafe class FilmFilter
             try
             {
                 ((delegate* unmanaged[Stdcall]<nint, nint, nint, void>)(*(nint**)_context)[47])(_context, _copy, buffer);
+                if (wanted is null)
+                {
+                    (_plain ??= new(_device)).Brighten(_context, _view, target, (int)d.Width, (int)d.Height, _white);
+                    return;
+                }
                 var (lit, hdr) = (Lit && d.Format == 24, HdrFilm && _hdrScreen && d.Format == 24); // R10G10B10A2, which VLC takes for PQ.
                 // Filters treat a film with HDR in another way. So one without gets its own colours back first, and goes to the screen as HDR afterwards.
                 var plain = lit ? (_plain ??= new(_device)).Make(_context, _view, (int)d.Width, (int)d.Height) : _view;
@@ -316,7 +344,7 @@ internal sealed unsafe class FilmFilter
                     // VLC's own window is as large as the picture, without the black bars beside it.
                     Context = _context, Source = plain, SourceWidth = (int)d.Width, SourceHeight = (int)d.Height, SourceW = d.Width, SourceH = d.Height,
                     Target = target, TargetWidth = (int)d.Width, TargetHeight = (int)d.Height, W = d.Width, H = d.Height,
-                    From = hdr ? FrameColour.Pq : FrameColour.Sdr, To = hdr || lit ? FrameColour.Pq : FrameColour.Sdr, WhiteNits = lit ? FilmLight.WhiteNits : 203, PeakNits = _peak, Time = _clock.Elapsed.TotalSeconds, Number = Drawn,
+                    From = hdr ? FrameColour.Pq : FrameColour.Sdr, To = hdr || lit ? FrameColour.Pq : FrameColour.Sdr, WhiteNits = lit ? _white : 203, PeakNits = _peak, Time = _clock.Elapsed.TotalSeconds, Number = Drawn,
                     MadeWidth = Made.Width, MadeHeight = Made.Height,
                 };
                 _pass!.Draw(frame, wanted.Values);

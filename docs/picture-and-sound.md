@@ -7,7 +7,10 @@ description: Get HDR, Dolby Atmos and smooth motion from your TV and receiver.
 
 **Settings > Picture > Automatic HDR** is on from the start. It turns Windows HDR on for HDR films, and off again afterwards.
 
-- Films without HDR keep their own brightness when the screen stays in HDR. Windows would show them as bright as its **SDR content brightness** slider says, which is often far too bright. **Settings > Picture > Original brightness for SDR films** turns this off.
+- Films without HDR have a brightness of their own when the screen stays in HDR. Choose it under **Settings > Picture > SDR film brightness**:
+  - **Original (100 nits)** is how they were made, for a dark room.
+  - **Brighter (200 nits)** is the standard, for a room with some light. **Brightest (280 nits)** is for a bright room. Both keep the contrast of the film.
+  - **Same as Windows** follows Windows' **SDR content brightness** slider. Dark scenes can look washed out.
 - HDR10 and HLG play as they are.
 - Dolby Vision plays its HDR10 layer.
 - Dolby Vision profile 5 has no such layer and shows wrong colours. The film's page warns you about it.
