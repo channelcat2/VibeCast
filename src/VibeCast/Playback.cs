@@ -685,7 +685,7 @@ public sealed partial class Playback
     {
         if (Player is not { } p) return;
         var choice = _settings.FilmSound;
-        if (!choice.Active && _soundOn != p) return;
+        if (!choice.Active && !_settings.Passthrough && _soundOn != p) return; // Undecoded sound always needs it, or it begins late. See Play in vlc/vibecast.c.
         var normal = _settings.Passthrough ? 2 : 0;
         if (_soundOn != p) _sends = normal;
         var sends = choice.Active && _settings.ModesForDolby ? 0 : normal;
@@ -741,7 +741,7 @@ public sealed partial class Playback
             if (attempt == 0 && Environment.GetEnvironmentVariable("VIBECAST_DEAF") == "1") flows = false; // A check of what happens then.
 #endif
             var track = _heard ?? choice.CurrentAudio;
-            InputLog.Note($"Sound of the film: {track?.Codec ?? "no track"}, {track?.Channels} channels, {notes.Tell()}. {(flows ? "It plays" : "NO SOUND GOES OUT")}{(attempt > 0 ? ", after another start" : "")}. "
+            InputLog.Note($"Sound of the film: {track?.Codec ?? "no track"}, {track?.Channels} channels, {notes.Tell()}. {(flows ? "It plays" : "NO SOUND GOES OUT")}{(attempt > 0 ? ", after another start" : "")}{(flows && FilmSound.LateMs is { } late ? FormattableString.Invariant($", {Math.Abs(late):0} ms {(late < 0 ? "before" : "after")} the picture as it leaves this PC") : "")}. "
                 + $"Passthrough {(_settings.Passthrough ? "on" : "off")}, sound mode {(_settings.FilmSound.Active ? _settings.FilmSound.Name : "none")}, Windows' usual output has {await Task.Run(SurroundOutput.Tell)}, VibeCast's volume {(_window.OwnVolume.IsReceivers ? "is the receiver's" : _window.OwnVolume.Status)}");
             if (_window.OwnVolume.IsReceivers) _window.Receivers.NoteSignal("with a film", 0);
             if (flows || attempt > 0 || run != _run || p.AudioTrack is not (> -1 and var id)) return;

@@ -27,7 +27,14 @@ internal static unsafe class FilmSound
     private static readonly List<Run> Running = [];
     private static SoundChoice s_choice = new();
     private static delegate* unmanaged[Cdecl]<nint, int, int, int, int> s_use;
+    private static delegate* unmanaged[Cdecl]<int*, int> s_late;
     private static bool s_tried;
+
+    /// <summary>
+    /// How much later than the picture the sound of a film leaves this PC, in milliseconds by VLC's clock. Below 0 it is early. Null while nobody knows:
+    /// VLC only tells this part of it with a sound mode, or when Dolby and DTS go out undecoded. What a TV or receiver adds isn't in it.
+    /// </summary>
+    public static double? LateMs { get { int us; return s_late is not null && s_late(&us) != 0 ? us / 1000.0 : null; } }
 
     /// <summary>How many speakers the sound comes for and goes to, while a mode works on it. Null while none does.</summary>
     public static (int From, int To)? Now { get { lock (Gate) return Running.Count > 0 ? (Running[^1].Ins, Running[^1].Outs) : null; } }
@@ -65,6 +72,7 @@ internal static unsafe class FilmSound
                 NativeLibrary.GetExport(dll, "vibecast_connect");
             connect(&Open, &Work, &Flush, &Close);
             s_use = (delegate* unmanaged[Cdecl]<nint, int, int, int, int>)NativeLibrary.GetExport(dll, "vibecast_use");
+            s_late = (delegate* unmanaged[Cdecl]<int*, int>)NativeLibrary.GetExport(dll, "vibecast_late");
         }
         catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException) { VlcEngine.Log($"no sound modes: {e.Message}"); }
         return s_use is not null;

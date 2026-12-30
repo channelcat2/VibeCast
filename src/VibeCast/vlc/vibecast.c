@@ -41,6 +41,63 @@ __declspec(dllexport) void vibecast_connect(open_fn open, work_fn work, mark_fn 
 static int (*real_start)(audio_output_t *, audio_sample_format_t *);
 static volatile int speakers;
 
+/* Before a film begins and after a jump, VLC sends silence until the first sound is due. For what goes to a receiver undecoded in one of the
+ * large formats, it reckons the length of that with another rate than the output has: four times too long for Dolby TrueHD and DTS-HD, whose
+ * sound then stayed late for the whole film, and four times too short for Dolby Digital Plus. VLC's own output for Windows (wasapi.c) always
+ * plays these at 192000 frames a second. So the silence gets the length here that it was meant to have. tools/SoundSync measures it. */
+static void (*real_play)(audio_output_t *, block_t *);
+static volatile unsigned undecoded; /* The true rate, or 0 when VLC reckons with the right one. */
+
+/* How much later than its time in the film the sound leaves for the output, by VLC's clock, which the picture goes by too. In microseconds.
+ * What a TV or receiver adds after that is not in it. */
+static volatile LONG late;
+static volatile LONG measured;
+__declspec(dllexport) int vibecast_late(int *us) { *us = late; return measured; }
+
+static void Measure(audio_output_t *aout, const block_t *b)
+{
+    static vlc_tick_t last;
+    const vlc_tick_t now = mdate();
+    vlc_tick_t wait;
+    if (measured && now - last < CLOCK_FREQ / 2 || aout->time_get == NULL || b->i_pts <= VLC_TICK_INVALID || aout->time_get(aout, &wait) != 0) return;
+    last = now;
+    late = (LONG)(wait + now - b->i_pts);
+    measured = 1;
+}
+
+static void Play(audio_output_t *aout, block_t *b)
+{
+    static const uint8_t nothing[8];
+    const unsigned rate = undecoded, frames = b->i_nb_samples;
+    /* What holds undecoded sound begins with a mark of its own. */
+    const bool silent = b->i_buffer >= sizeof(nothing) && memcmp(b->p_buffer, nothing, sizeof(nothing)) == 0;
+    if (!silent) Measure(aout, b);
+    else if (rate != 0 && frames != 0 && b->i_length > 0)
+    {
+        const size_t frame = b->i_buffer / frames;
+        const unsigned right = (unsigned)(b->i_length * rate / CLOCK_FREQ);
+        if (right > frames)
+        {
+            block_t *longer = block_Alloc(right * frame);
+            if (longer != NULL)
+            {
+                memset(longer->p_buffer, 0, longer->i_buffer);
+                block_CopyProperties(longer, b);
+                block_Release(b);
+                b = longer;
+                b->i_nb_samples = right;
+            }
+        }
+        else if (right == 0) { block_Release(b); return; }
+        else
+        {
+            b->i_nb_samples = right;
+            b->i_buffer = right * frame;
+        }
+    }
+    real_play(aout, b);
+}
+
 static unsigned Count(unsigned mask) { unsigned n = 0; for (; mask != 0; mask &= mask - 1) n++; return n; }
 
 static int Start(audio_output_t *aout, audio_sample_format_t *fmt)
@@ -53,7 +110,13 @@ static int Start(audio_output_t *aout, audio_sample_format_t *fmt)
         fmt->i_chan_mode = 0;
         aout_FormatPrepare(fmt);
     }
-    return real_start(aout, fmt);
+    const vlc_fourcc_t film = fmt->i_format;
+    const bool large = AOUT_FMT_HDMI(fmt);
+    measured = 0;
+    const int result = real_start(aout, fmt);
+    /* DTS goes out in the large format or in the old one, which VLC reckons right. */
+    undecoded = result == VLC_SUCCESS && (large || film == VLC_CODEC_DTS && fmt->i_rate > 192000) ? 192000 : 0;
+    return result;
 }
 
 /* Puts the filter into the sound of a player, or takes it out, also while something plays. all are the speakers of the output, or 0.
@@ -76,6 +139,7 @@ __declspec(dllexport) int vibecast_use(void *player, int on, int all, int passth
         if (o->obj.object_type == NULL || strcmp(o->obj.object_type, "audio output")) continue;
         audio_output_t *aout = (audio_output_t *)o;
         if (aout->start != Start && (real_start == NULL || aout->start == real_start)) { real_start = aout->start; aout->start = Start; }
+        if (aout->play != Play && (real_play == NULL || aout->play == real_play)) { real_play = aout->play; aout->play = Play; }
         var_SetString(o, "audio-filter", chain); /* VLC sets its filters up again when this changes. */
         found++;
     }
