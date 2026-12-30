@@ -5,6 +5,8 @@ The app shows this list when a new version is ready, after an update, and under 
 ## Next
 - Plex: episodes that are not out yet show in their season with the release date, fainter than the others
 - Plex: the bar of watched episodes above the episode list is gone. The words, check marks and your place in an episode stay
+- Retro games: games that keep running a little late now play more smoothly, with fewer gaps in the sound
+- Retro games: in the game room, a game goes back to its shelf more calmly
 
 ## 0.1.322
 - Plex: Dolby TrueHD and DTS-HD sound that goes to a receiver no longer starts later than the picture
