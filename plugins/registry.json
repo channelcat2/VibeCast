@@ -185,21 +185,22 @@
       "id": "retro",
       "versions": [
         {
-          "version": "1.98.0",
+          "version": "1.98.1",
           "api": 52,
-          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.98.0/retro-1.98.0.zip",
-          "sha256": "ddba6516f26611757ea38898372d21e0a08aff26016e0548d860a401f870c218",
-          "size": 164258872,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.98.1/retro-1.98.1.zip",
+          "sha256": "0bdd708e78ec6348ce418c7ea1ba7d3b34a1461d793163d61e3509fd9afdc3fa",
+          "size": 164260887,
           "requires": {
             "filters": "1.2.2"
           },
           "changes": [
-            "On a VibeCast server, admins can choose which groups use the retro library, under Groups and permissions"
+            "Games that keep running a little late now play more smoothly, with fewer gaps in the sound",
+            "In the game room, a game goes back to its shelf more calmly"
           ],
           "small": {
-            "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.98.0/retro-1.98.0-update.zip",
-            "sha256": "0c3c9f3e3bbcab6ab104c817a74033e0258e60f7d20de9498ce7c789a4975dae",
-            "size": 20079859,
+            "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.98.1/retro-1.98.1-update.zip",
+            "sha256": "567e4f4b0587271f3ae118c5e35d6c5880a879bbfb73590c0662ea6fc0b6cb6d",
+            "size": 20081874,
             "parts": [
               {
                 "path": "blastem_libretro.dll",
@@ -336,6 +337,19 @@
               }
             ]
           }
+        },
+        {
+          "version": "1.98.0",
+          "api": 52,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.98.0/retro-1.98.0.zip",
+          "sha256": "ddba6516f26611757ea38898372d21e0a08aff26016e0548d860a401f870c218",
+          "size": 164258872,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "On a VibeCast server, admins can choose which groups use the retro library, under Groups and permissions"
+          ]
         },
         {
           "version": "1.97.0",
