@@ -331,7 +331,7 @@ public sealed partial class Playback
             UseSound(true);
             UseSubtitles();
             UseOutput(engine);
-            VlcLight.Use(engine.Player.NativeReference, _lit);
+            VlcLight.Use(engine.Player.NativeReference, _white > 0);
             engine.Player.Hwnd = _host.Handle;
 #if DEBUG
             Dev.Note("film opens");
@@ -649,7 +649,7 @@ public sealed partial class Playback
 #if DEBUG
     /// <summary>VLC goes over to another output by itself, as when the chosen one was away for a moment.</summary>
     internal async Task LoseOutput() => (await Engine()).Player.SetOutputDevice("{0.0.0.00000000}.{00000000-0000-0000-0000-000000000000}");
-    internal async Task<string> Light() => _filter is null ? "no film" : await Task.WhenAny(_filter.Probe(), Task.Delay(3000).ContinueWith(_ => "no picture came")).Unwrap() + $", lit {_lit}";
+    internal async Task<string> Light() => _filter is null ? "no film" : await Task.WhenAny(_filter.Probe(), Task.Delay(3000).ContinueWith(_ => "no picture came")).Unwrap() + $", lit {_white > 0}, white {_white}";
 #endif
 
     /// <summary>Some filters work on the film's own pixels, and not on those of the screen.</summary>
@@ -671,7 +671,7 @@ public sealed partial class Playback
         var choice = _settings.VideoFilters.Find(Watched).Choice;
         var filter = _window.Plugins.Filters.FirstOrDefault(f => f.Id == choice.Filter);
         _filter.HdrFilm = _choice?.Hdr is HdrKind.Hdr10 or HdrKind.Hlg or HdrKind.DolbyVision;
-        _filter.Lit = _lit;
+        _filter.White = _white;
         try { _filter.Use(filter, filter?.Values(choice)); }
         catch (Exception e) { _window.Filtering.FilterFailed(filter!, e); }
     }
@@ -883,7 +883,7 @@ public sealed partial class Playback
     internal bool Behind { get; set; }
     private const int BehindMs = 6000;
 
-    private bool _lit; // This film has no HDR, but goes to the screen as HDR. See FilmLight.
+    private int _white; // This film has no HDR, but goes to the screen as HDR, with its white at so many nits. 0 for all others. See FilmLight.
 
     private async Task PrepareDisplay(MediaChoice choice)
     {
@@ -915,8 +915,9 @@ public sealed partial class Playback
         // Asked at the very end, because the switches before may have changed it.
         var (on, white) = await Task.Run(() => Displays.GetHdr(device).On ? (true, Displays.White(device)) : (false, 0));
         if (run != _run) return;
-        _lit = on && _settings.FilmLight && choice.Hdr == HdrKind.Sdr && FilmLight.Knows(choice.Video?.ColorTrc);
-        InputLog.Note(FormattableString.Invariant($"A film begins: {choice.Hdr}, {(on ? $"the screen is in HDR, Windows shows white at {white:0} nits{(_lit ? $", this film at {FilmLight.WhiteNits}" : "")}" : "the screen is not in HDR")}, {choice.Media.Width}x{choice.Media.Height}, {choice.Video?.FrameRate:0.###} pictures a second, the screen went from {before} to {Displays.CurrentHz(device)} Hz. In ms: Atmos {sound}, speakers {speakers - sound}, HDR {hdr - speakers}, refresh rate {clock.ElapsedMilliseconds - hdr}"));
+        _white = on && choice.Hdr == HdrKind.Sdr && FilmLight.Knows(choice.Video?.ColorTrc) ? FilmLight.White(_settings.FilmNits, _settings.FilmLight) : 0;
+        if (_white > FilmLight.WhiteNits && !FilmLight.Sure(choice.Video?.ColorTrc, choice.Video?.BitDepth)) _white = FilmLight.WhiteNits;
+        InputLog.Note(FormattableString.Invariant($"A film begins: {choice.Hdr} (curve {choice.Video?.ColorTrc ?? "not named"}, {choice.Video?.BitDepth?.ToString() ?? "?"} bits), {(on ? $"the screen is in HDR, Windows shows white at {white:0} nits{(_white > 0 ? $", this film at {_white}" : "")}" : "the screen is not in HDR")}, {choice.Media.Width}x{choice.Media.Height}, {choice.Video?.FrameRate:0.###} pictures a second, the screen went from {before} to {Displays.CurrentHz(device)} Hz. In ms: Atmos {sound}, speakers {speakers - sound}, HDR {hdr - speakers}, refresh rate {clock.ElapsedMilliseconds - hdr}"));
     }
 
     private void OnPlaying(VlcEngine e)
@@ -2133,7 +2134,7 @@ public sealed partial class Playback
             HdrKind.Hdr10 => "HDR10",
             HdrKind.Hlg => "HLG",
             HdrKind.DolbyVision or HdrKind.DolbyVisionOnly => "Dolby Vision" + (v?.DoviProfile is { } profile ? $", profile {profile}" : ""),
-            _ => _lit ? "SDR, at its own brightness on an HDR screen" : "SDR",
+            _ => _white > 0 ? $"SDR, white at {_white} nits on an HDR screen" : "SDR",
         };
         var audio = c.CurrentAudio;
         var sound = AudioChoices().FirstOrDefault(t => t.Current)?.Label ?? audio?.ExtendedDisplayTitle ?? audio?.DisplayTitle ?? "None";

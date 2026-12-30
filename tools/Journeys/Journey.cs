@@ -30,6 +30,20 @@ internal sealed record Journey(string Name, params string[] Steps)
 
     private const string Home = "expect:where~home=True playing=False .*menu=False .*page=none", Begin = "expect:where~arriving=False .*rows=Continue watching";
 
+    private static Journey FilmLit(string name, Dictionary<string, object?> settings, int nits) =>
+        new(name, Begin, "Down", "Select", "playing", "wait:1500", $"expect:light~format 24, .*lit True, white {nits}", "light", "quit")
+        {
+            Sdr = true, Settings = settings, More = { ["VIBECAST_HDR"] = "on" },
+            Check = t =>
+            {
+                var said = t.Said.Split('\n').Last(l => l.StartsWith("light format"));
+                var most = System.Text.RegularExpressions.Regex.Matches(said, @"(\d+),(\d+),(\d+)").Max(m => m.Groups.Cast<System.Text.RegularExpressions.Group>().Skip(1).Max(g => int.Parse(g.Value)));
+                // The film is a JPEG, whose white VLC makes some 16% too bright.
+                var brightest = VibeCast.Core.FilmLight.Nits(most / 1023.0);
+                if (brightest < nits * 0.6 || brightest > nits * 1.2) throw new InvalidOperationException($"The brightest point of a film without HDR has {brightest:0} nits, and white is {nits}. {said}");
+            },
+        };
+
     private static IEnumerable<string> App(string id) =>
     [
         $"choose:{id}", $"expect:where~app={id} pages=False home=False", "wait:400",
@@ -329,17 +343,9 @@ internal sealed record Journey(string Name, params string[] Steps)
                 "js:Object.defineProperty(document.querySelector('video'), 'readyState', { configurable: true, get: () => 4 }).tagName", "wait:2500", "expect:js:document.querySelector('video')?.paused~js true", "quit"],
             Allowed = ["Netflix answered 404"],
         },
-        // As on 2026-12-26: a film without HDR on a screen that stays in HDR. Its white has to be 100 nits, which is 520 of 1023 there. The screen itself is only pretended.
-        new("film light", Begin, "Down", "Select", "playing", "wait:1500", "expect:light~format 24, .*lit True", "light", "quit")
-        {
-            Sdr = true, More = { ["VIBECAST_HDR"] = "on" },
-            Check = t =>
-            {
-                var said = t.Said.Split('\n').Last(l => l.StartsWith("light format"));
-                var most = System.Text.RegularExpressions.Regex.Matches(said, @"(\d+),(\d+),(\d+)").Max(m => m.Groups.Cast<System.Text.RegularExpressions.Group>().Skip(1).Max(g => int.Parse(g.Value)));
-                if (most is < 300 or > 540) throw new InvalidOperationException($"The brightest point of a film without HDR is {most} of 1023, and white is 520. {said}");
-            },
-        },
+        // As on 2026-12-26: a film without HDR on a screen that stays in HDR. Its white has to be as bright as in the settings: 593 of 1023 for the usual 200 nits, 520 for 100. The screen itself is only pretended.
+        FilmLit("film light", [], VibeCast.Core.FilmLight.UsualNits),
+        FilmLit("film light original", new() { ["FilmNits"] = VibeCast.Core.FilmLight.WhiteNits }, VibeCast.Core.FilmLight.WhiteNits),
         // As on 2026-12-27: a file that begins in Italian. Its second track, is the English one, and VLC counts from 1.
         new("language", Begin, $"watch:{VibeCast.Tests.FakePlex.Dubbed}", "expect:state~audio=2 ", "quit"),
         // VLC loses the chosen output while one episode plays. The next one follows without a stop, and has to go to the chosen one again. The tracks are silence, so nobody hears it.

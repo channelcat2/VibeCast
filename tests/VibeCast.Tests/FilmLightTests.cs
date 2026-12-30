@@ -22,6 +22,29 @@ public class FilmLightTests
     }
 
     [Theory]
+    [InlineData(null, true, FilmLight.UsualNits)]
+    [InlineData(null, false, FilmLight.Windows)] // Turned the old switch off, and keeps what that did.
+    [InlineData(100, true, 100)]
+    [InlineData(200, false, 200)] // Chose since, so the old switch no longer counts.
+    [InlineData(280, true, 280)]
+    [InlineData(0, true, FilmLight.Windows)]
+    [InlineData(-5, true, FilmLight.UsualNits)]
+    [InlineData(7, false, FilmLight.UsualNits)]
+    public void How_bright_white_is(int? chosen, bool original, int nits) => Assert.Equal(nits, FilmLight.White(chosen, original));
+
+    [Theory]
+    [InlineData("bt709", 10, true)]
+    [InlineData("bt709", null, true)]
+    [InlineData(null, 8, true)]
+    [InlineData(null, 10, false)] // May be HDR.
+    [InlineData("unknown", 10, false)]
+    [InlineData(null, null, false)]
+    public void Only_what_is_surely_without_hdr_gets_brighter(string? curve, int? bits, bool sure) => Assert.Equal(sure, FilmLight.Sure(curve, bits));
+
+    [Fact]
+    public void The_usual_white_can_be_chosen() => Assert.Contains(FilmLight.UsualNits, FilmLight.Whites);
+
+    [Theory]
     [InlineData(null, true)]
     [InlineData("bt709", true)]
     [InlineData("smpte170m", true)]

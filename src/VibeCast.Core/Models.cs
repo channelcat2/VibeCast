@@ -305,6 +305,7 @@ public sealed class PlexStream
     public int Channels { get; set; }
     public double FrameRate { get; set; }
     public string? ColorTrc { get; set; }
+    public int? BitDepth { get; set; }
     [JsonPropertyName("DOVIPresent")] public bool DoviPresent { get; set; }
     [JsonPropertyName("DOVIProfile")] public int? DoviProfile { get; set; }
 

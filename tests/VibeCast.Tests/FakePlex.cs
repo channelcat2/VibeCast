@@ -415,6 +415,8 @@ public sealed class FakePlex : IDisposable
     [ThreadStatic] private static bool t_sdr; // Of the one that answers now.
     [ThreadStatic] private static bool t_pictures; // Of the one that answers now.
     private static bool Plain => t_sdr;
+    /// <summary>FAKE_NO_CURVE=8 is a film without HDR whose file has 8 bits and says nothing of its colours.</summary>
+    private static readonly string? NoCurve = Environment.GetEnvironmentVariable("FAKE_NO_CURVE");
 
     private static object[] Media(bool english = false, int files = 0) =>
     [
@@ -422,7 +424,7 @@ public sealed class FakePlex : IDisposable
             Part = new[] { new { id = 1, key = "/library/parts/1/0/low.mkv" } } },
         new { videoResolution = "4k", width = 3840, height = 2160, bitrate = "60000", videoCodec = "hevc", audioCodec = "truehd", audioChannels = 8,
             Part = new[] { new { id = 2, key = "/library/parts/2/0/file.mkv", indexes = "sd", Stream = (object[])[
-                new { id = 10, streamType = 1, index = 0, codec = "hevc", colorTrc = Plain ? "bt709" : "smpte2084", DOVIPresent = Plain ? "0" : "1", DOVIProfile = Environment.GetEnvironmentVariable("FAKE_DV5") == "1" ? 5 : 8, frameRate = 23.976, selected = true },
+                new { id = 10, streamType = 1, index = 0, codec = "hevc", bitDepth = t_sdr && NoCurve is { } bits ? int.Parse(bits) : 10, colorTrc = Plain ? NoCurve is null ? "bt709" : null : "smpte2084", DOVIPresent = Plain ? "0" : "1", DOVIProfile = Environment.GetEnvironmentVariable("FAKE_DV5") == "1" ? 5 : 8, frameRate = 23.976, selected = true },
                 new { id = 11, streamType = 2, index = 1, codec = "truehd", channels = 8, displayTitle = "English (TRUEHD 7.1)", extendedDisplayTitle = "TrueHD Atmos 7.1 (English)", selected = english },
                 new { id = 12, streamType = 2, index = 2, codec = "ac3", channels = 6, displayTitle = "French (AC3 5.1)", selected = !english },
                 new { id = 13, streamType = 3, index = 3, codec = t_pictures ? "pgs" : "srt", languageCode = "eng", displayTitle = t_pictures ? "English (PGS)" : "English (SRT)" },
