@@ -21,7 +21,7 @@ public sealed partial class MainWindow
     /// <param name="start">Where it begins, in milliseconds, instead of where Plex has it.</param>
     internal async void Play(PlexItem item, bool fromStart, long? start)
     {
-        if (_playback.Active || _starting || _naming) return;
+        if (item.Comes is not null || _playback.Active || _starting || _naming) return;
         if (!Together.Asks) { PlayNow(item, null, fromStart, start); return; }
         var at = Chosen;
         (_naming, _choosing) = (true, item);
@@ -39,7 +39,7 @@ public sealed partial class MainWindow
     /// <param name="air">It is on a channel, and begins where that is.</param>
     internal async void PlayNow(PlexItem item, Airing? air, bool fromStart = false, long? start = null)
     {
-        if (!Together.MayLeave()) return;
+        if (item.Comes is not null || !Together.MayLeave()) return;
         if (_playback.Active || _starting) return;
         if (_smallFilm is not null && !fromStart && start is null && Together.Returns(item)) return;
         if (air is null && Stages(item, Together.ForAll, () => PlayNow(item, null, fromStart, start))) return;

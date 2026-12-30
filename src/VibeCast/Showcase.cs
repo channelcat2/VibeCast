@@ -157,8 +157,8 @@ public sealed class Showcase : Canvas
     /// <param name="named">The series is named beside it already.</param>
     internal static string Meta(PlexItem i, bool named = false) => string.Join("   ·   ", new[]
     {
-        i.Type == "episode" && named ? $"Season {i.ParentIndex}, episode {i.Index}" : i.Type == "episode" ? i.GrandparentTitle is null ? "" : $"{i.GrandparentTitle}, season {i.ParentIndex} episode {i.Index}" : i.Type == "season" ? i.Title : i.Year?.ToString() ?? "",
-        i.LeafCount is > 0 ? $"{i.LeafCount} episodes" : i.Duration > 0 ? Ui.Duration(i.Duration) : "", i.ContentRating ?? "", string.Join(", ", i.Genres.Take(3)),
+        i.Type is "episode" or Upcoming.Type && named ? $"Season {i.ParentIndex}, episode {i.Index}" : i.Type == "episode" ? i.GrandparentTitle is null ? "" : $"{i.GrandparentTitle}, season {i.ParentIndex} episode {i.Index}" : i.Type == "season" ? i.Title : i.Year?.ToString() ?? "",
+        i.Comes is { } day ? Upcoming.Words(day, DateOnly.FromDateTime(DateTime.Today)) : i.LeafCount is > 0 ? $"{i.LeafCount} episodes" : i.Duration > 0 ? Ui.Duration(i.Duration) : "", i.ContentRating ?? "", string.Join(", ", i.Genres.Take(3)),
     }.Where(t => t.Length > 0));
 
     private const int LookMs = 300; // Not for every title that is passed along a row.
@@ -181,7 +181,7 @@ public sealed class Showcase : Canvas
             Ui.Animate(_meta, OpacityProperty, 1, 260, 0);
             ShowArt(item, item.Art ?? item.Thumb);
         }
-        if (item.Found is not null || item.Catalog is not null || item.Web is not null || item.Type is "playlist" or "collection")
+        if (item.Found is not null || item.Catalog is not null || item.Web is not null || item.Comes is not null || item.Type is "playlist" or "collection")
         {
             // All there is to know came with it, and there is no file to preview.
             var about = item.Found?.Overview ?? item.Summary ?? item.Tagline ?? "";

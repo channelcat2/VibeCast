@@ -136,6 +136,8 @@ public sealed class PlexItem
     [JsonIgnore] public CatalogTitle? Catalog { get; set; }
     /// <summary>Set for the way into an app of VibeCast that has its card in a row of the home page, such as Discover. It is that app's id.</summary>
     [JsonIgnore] public string? Door { get; set; }
+    /// <summary>Set for an episode that is not out yet: the day it comes. See <see cref="Upcoming"/>.</summary>
+    [JsonIgnore] public DateOnly? Comes { get; set; }
     /// <summary>Such as "tmdb://603". Only there when asked for with includeGuids.</summary>
     [JsonPropertyName("Guid")] public List<PlexGuid>? Guids { get; set; }
     /// <summary>Plex's own name for the title, such as "plex://movie/5d77…", which is the same on every server and on plex.tv.</summary>
@@ -206,7 +208,7 @@ public sealed class PlexItem
     {
         _ when Found is { } f => f.Note,
         _ when Catalog is { } c => c.Note,
-        "episode" => $"S{ParentIndex} · E{Index} · {Title}",
+        "episode" or Upcoming.Type => $"S{ParentIndex} · E{Index} · {Title}",
         "season" => Title,
         "web" or "person" or "door" or "playlist" or "collection" => Tagline ?? "",
         "clip" => Subtype switch { "trailer" => "Trailer", "behindTheScenes" => "Behind the scenes", "deletedScene" => "Deleted scene", "interview" => "Interview", "featurette" => "Featurette", _ => "Extra" },
