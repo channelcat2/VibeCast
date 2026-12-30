@@ -82,6 +82,7 @@ public sealed partial class MainWindow : Window, IShell
     public Catalog Catalog { get; } = new();
     public TitleTalk Talk { get; } = new(new HttpClient(new SocketsHttpHandler { ConnectTimeout = TimeSpan.FromSeconds(6) }) { Timeout = TimeSpan.FromSeconds(20), DefaultRequestHeaders = { { "User-Agent", "VibeCast/1.0" } } });
     public PlexOnline Online { get; private set; } = null!;
+    public Upcoming Upcoming { get; private set; } = null!;
     public WebShelf Shelf => _shelf;
     /// <summary>What was watched in the streaming apps. It stays on this PC, unless the person allows the assistant plugin to send it.</summary>
     internal WatchHistory Seen => _history;
@@ -172,9 +173,11 @@ public sealed partial class MainWindow : Window, IShell
         UseLayoutRounding = true;
         _account = new PlexAccount(_http, Settings.ClientId);
         Online = new PlexOnline(_http, Settings.ClientId, () => Token);
+        var catalog = Online;
 #if DEBUG
-        if (Environment.GetEnvironmentVariable("VIBECAST_SERVER") is { } dev) _account = new PlexAccount(_http, Settings.ClientId, dev);
+        if (Environment.GetEnvironmentVariable("VIBECAST_SERVER") is { } dev) (_account, catalog) = (new PlexAccount(_http, Settings.ClientId, dev), new PlexOnline(_http, Settings.ClientId, () => Token, dev)); // The stand-in knows what is coming too.
 #endif
+        Upcoming = new Upcoming(catalog, System.IO.Path.Combine(Settings.Folder, "upcoming.json"));
         TitleRatings = new TitleRatings(Online, System.IO.Path.Combine(Settings.Folder, "ratings.json"));
         _web = new WebHost(_shelf) { PageScale = _scale, Watched = () => WindowState != WindowState.Minimized && !_closing && Saver is not { On: true }, Speakers = WebSurround, Listens = () => _ = LookForSurround(), Output = SurroundOutput.Tell, Sounds = () => Receivers?.NoteSignal("with a video on YouTube"), History = _history, Viewer = () => Settings.Now, Subtitles = Settings.Subtitles, TitleTheme = Settings.TitleTheme, Ratings = RatingsOn, RatingsOf = (t, ct) => TitleRatings.OfAsync(t, ct) };
         TellRatings();

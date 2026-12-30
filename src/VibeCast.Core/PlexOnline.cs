@@ -17,13 +17,15 @@ public sealed class PlexOnline(HttpClient http, string clientId, Func<string?> t
 
     private static string E(string s) => Uri.EscapeDataString(s);
 
-    private async Task<List<PlexItem>> Get(string path, CancellationToken ct)
+    private async Task<List<PlexItem>> Get(string path, CancellationToken ct) => (await Whole(path, ct).ConfigureAwait(false))?.Metadata ?? [];
+
+    private async Task<PlexContainer?> Whole(string path, CancellationToken ct)
     {
         using var req = PlexAccount.Request(HttpMethod.Get, discover + path, clientId, token());
         using var res = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
         res.EnsureSuccessStatusCode();
         var body = await res.Content.ReadFromJsonAsync(PlexJson.Default.PlexResponse, ct).ConfigureAwait(false);
-        return body?.MediaContainer?.Metadata ?? [];
+        return body?.MediaContainer;
     }
 
     /// <summary>For looking into the catalog while working on VibeCast.</summary>
@@ -120,6 +122,27 @@ public sealed class PlexOnline(HttpClient http, string clientId, Func<string?> t
             })).ConfigureAwait(false)) Take(list);
         }
         return found;
+    }
+
+    /// <summary>The episodes of a series that come out on this day or later. They are in the last seasons, so only two of them are looked at, one after the other. Specials are left out.</summary>
+    public async Task<List<UpcomingEpisode>> UpcomingAsync(string showId, DateOnly first, CancellationToken ct = default)
+    {
+        var found = new List<UpcomingEpisode>();
+        foreach (var s in (await Last(showId, ct).ConfigureAwait(false)).Where(s => s is { Type: "season", Index: > 0, RatingKey.Length: > 0, LeafCount: not 0 }).OrderByDescending(s => s.Index).Take(2))
+            found.AddRange(from e in await Last(IdOf(s.GuidUri) ?? s.RatingKey, ct).ConfigureAwait(false)
+                where e is { Type: "episode", Index: not null } && Upcoming.DayOf(e.OriginallyAvailableAt) >= first && (IdOf(e.GuidUri) ?? e.RatingKey).Length > 0
+                select new UpcomingEpisode(IdOf(e.GuidUri) ?? e.RatingKey, s.Index!.Value, s.Title is { Length: > 0 } t ? t : $"Season {s.Index}", e.Index!.Value, e.Title, e.OriginallyAvailableAt!, e.Summary, e.Thumb));
+        return found;
+    }
+
+    /// <summary>The last hundred parts of a series or season.</summary>
+    private async Task<List<PlexItem>> Last(string id, CancellationToken ct)
+    {
+        const int many = 100;
+        Task<PlexContainer?> From(int start) => Whole($"/library/metadata/{E(id)}/children?X-Plex-Container-Start={start}&X-Plex-Container-Size={many}", ct);
+        var first = await From(0).ConfigureAwait(false);
+        var all = first?.Metadata ?? [];
+        return first?.TotalSize is { } total && total > all.Count && all.Count > 0 ? (await From(Math.Max(0, total - many)).ConfigureAwait(false))?.Metadata ?? all : all;
     }
 
     private readonly Dictionary<string, TitleDetails> _details = [];

@@ -27,7 +27,7 @@ var folder = Given("keep") ?? Path.Combine(Path.GetTempPath(), $"vibecast-journe
 Directory.CreateDirectory(folder);
 
 var media = new Media(root);
-using var plex = new FakePlex(movies: 60, media: media.Film, image: media.Picture);
+using var plex = new FakePlex(movies: 60, media: media.Film, image: media.Picture) { Coming = true };
 using var sdr = new FakePlex(movies: 60, media: media.Sdr, image: media.Picture) { Sdr = true };
 using var pictures = new FakePlex(movies: 60, media: media.Film, image: media.Picture) { Pictures = Path.Combine(root, @"tests\VibeCast.Tests\Pages\pictures.mks") };
 using var logins = new StandInLogins();

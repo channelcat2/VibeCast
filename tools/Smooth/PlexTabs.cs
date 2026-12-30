@@ -225,6 +225,7 @@ internal static class PlexTabs
         public Together Together => null!;
         public IDownloadSource? Downloads => null;
         public PlexOnline Online { get; } = new(new System.Net.Http.HttpClient(), "smooth", () => null, "http://127.0.0.1:9"); // Nothing is asked for outside this PC.
+        public Upcoming Upcoming => throw new NotSupportedException();
         public WebShelf Shelf => throw new NotSupportedException();
         public void CloseScreen() { }
         public void PlayNow(PlexItem item, bool fromStart = false) { }

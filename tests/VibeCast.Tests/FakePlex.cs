@@ -27,6 +27,8 @@ public sealed class FakePlex : IDisposable
     public string MachineId { get; set; } = "machine-1";
     /// <summary>It also has a library of home movies, one among the films, and one that somebody is in the middle of. FAKE_HOME=1 does that too.</summary>
     public bool HomeMovies { get; set; } = Environment.GetEnvironmentVariable("FAKE_HOME") == "1";
+    /// <summary>As Plex's catalog online it knows of episodes of the series that are not out yet. FAKE_COMING=1 does that too.</summary>
+    public bool Coming { get; init; } = Environment.GetEnvironmentVariable("FAKE_COMING") == "1";
     private static object HomeMovie(int i, string guid) => new
     {
         ratingKey = $"{80_000 + i}", key = $"/library/metadata/{80_000 + i}", type = "movie", title = $"Home movie {i}", year = 2026, originallyAvailableAt = $"2026-12-{20 + i:00}", summary = "At the beach.",
@@ -162,6 +164,18 @@ public sealed class FakePlex : IDisposable
             case "/library/sections/2/all" when Series > 0:
                 int first = int.Parse(q["X-Plex-Container-Start"] ?? "0"), many = int.Parse(q["X-Plex-Container-Size"] ?? "50");
                 Container(c, new { totalSize = Series, Metadata = Enumerable.Range(3000, Series).Skip(first).Take(many).Select(i => Numbered(i, 0)).ToArray() });
+                return;
+            case "/library/metadata/5000/children" when Coming:
+                Container(c, new { totalSize = Seasons + 1, Metadata = Enumerable.Range(1, Seasons + 1).Select(s => (object)new { ratingKey = $"c{s}", guid = $"plex://season/c{s}", type = "season", title = $"Season {s}", index = s }).ToArray() });
+                return;
+            case var season when Coming && season.StartsWith("/library/metadata/c") && season.EndsWith("/children"):
+                // The last season goes on every week, beginning with one that is in the library, and the next one has two days and one episode without any.
+                var number = int.Parse(season.Split('/')[3][1..]);
+                Container(c, new { Metadata = (number <= Seasons ? new[] { (LastSeason, 0), (LastSeason + 1, 0), (LastSeason + 2, 5), (LastSeason + 3, 12) } : [(1, 75), (2, 82), (3, -1)]).Select(e => (object)new
+                {
+                    ratingKey = $"n{number}x{e.Item1}", guid = $"plex://episode/n{number}x{e.Item1}", type = "episode", title = number <= Seasons ? $"Part {e.Item1}" : new[] { "The new crew", "Low water", "Untitled" }[e.Item1 - 1], index = e.Item1, parentIndex = number,
+                    originallyAvailableAt = e.Item2 < 0 ? null : DateTime.Today.AddDays(e.Item2).ToString("yyyy-MM-dd"), summary = "The signal changes for the first time in sixty years.",
+                }).ToArray() });
                 return;
             case "/library/sections/2/all": Container(c, new { totalSize = 1, Metadata = new[] { Show() } }); return;
             case "/library/sections/1/genre" or "/library/sections/2/genre":

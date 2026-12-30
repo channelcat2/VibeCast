@@ -86,6 +86,8 @@ public interface IShell
     internal void Ordered(string type, int id, string option);
     /// <summary>Plex's catalog online, for Discover.</summary>
     PlexOnline Online { get; }
+    /// <summary>The episodes of a series that are still to come.</summary>
+    Upcoming Upcoming { get; }
     /// <summary>What was begun on YouTube and Netflix.</summary>
     WebShelf Shelf { get; }
     /// <summary>Closes the page in front, as Back does.</summary>

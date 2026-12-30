@@ -39,7 +39,9 @@ A series opens on the next episode you have not seen. All episodes are in one li
 
 With many seasons, small arrows show that the line of seasons goes on. You can click them.
 
-The bar above the episodes is the season, with a piece for each episode. What you have watched is filled in, the episode you are on has an outline, and the line below the bar marks the highlighted episode. The words above it say the same, such as *Episode 5 of 12, 7 left after this*, and how much of the whole series you have watched. With a mouse, click a piece to go to that episode. Beside it stands how good your copies of that season are, such as *4K*, *Dolby Vision* and *Dolby Atmos*.
+The line above the episodes says how far you are in the season, such as *Episode 5 of 12, 7 left after this*, and how much of the whole series you have watched. Beside it stands how good your copies of that season are, such as *4K*, *Dolby Vision* and *Dolby Atmos*.
+
+Episodes that are not out yet but have a release date are in their places too, fainter and with the date. They cannot be played, and do not count as unwatched. The dates come from Plex's online catalog, so they only show for a series that Plex has matched. An episode without a date is left out, and so are specials. The dates are those of the country the series is from.
 
 ## During a film
 

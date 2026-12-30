@@ -283,6 +283,10 @@ internal sealed record Journey(string Name, params string[] Steps)
             "popup:Fact|🦉|Look there|This owl was in three films.||||0.8|0.4", "effect:circle,0.8,0.4", "wait:900", "shot:place.png", "popup:Game|🍺|Take a sip|Somebody says a name.||||0.2|0.5", "effect:confetti", "wait:900", "shot:confetti.png", "Escape", "expect:popups~counts=none", "Escape", "expect:popups~counts=Sips=4",
             "filmframe:5,frame.jpg", "Back", Home, "expect:popups~counts=none", "quit"),
         new("plex pages", Begin, "Select", "expect:where~page=HomeScreen", "Back", Home, "title:3", "expect:where~page=(?!HomeScreen|none)", "Back", Home, "search", "expect:where~page=SearchScreen", "type:sample", "wait:500", "Back", "Back", "home", Home, "quit"),
+        // Episodes that are not out yet are in their places, and neither OK, Play nor Menu does anything with them.
+        new("upcoming", Begin, "title:5000", "expect:ways~on S2 · E2 .*coming S3 E11 .*S3 E13 .*S4 E1 .*S4 E2 ", "Up", "Right", "Right", "expect:ways~^2 episodes coming .*of 30 watched.*on S4 · E1 ", "Down", "Select", "expect:where~playing=False .*page=ShowScreen",
+            "Play", "expect:where~playing=False .*page=ShowScreen", "Menu", "expect:where~menu=True", "Escape", "expect:where~menu=False", "Left", "expect:ways~3 more coming.*on S3 · E13", "Left", "Left", "Left", "expect:ways~on S3 · E10", "Select", "playing", "expect:where~playing=True paused=False", "expect:state~state=Playing", "expect:state~ bar=False",
+            "Back", "expect:where~playing=False .*page=ShowScreen", "expect:ways~on S3 · E10", "quit"),
         new("menus", [Begin, "Escape", "expect:where~menu=True", "Right", "Right", "Left", "Escape", "expect:where~menu=False",
             .. new[] { "Playback", "Sound", "Picture", "Subtitles", "Remotes", "Controllers", "Plugins", "VibeCast" }.SelectMany(s => new[] { $"settings:{s}", "expect:where~sheet=Settings|page=Settings", "Down", "Down", "wait:200" }),
             "home", Home, "changes", "wait:400", "Back", Home, "quit"]),

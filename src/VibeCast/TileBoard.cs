@@ -166,6 +166,11 @@ public sealed class TileBoard : FrameworkElement
         _canvas.Children.Clear();
     }
 
+    internal const int AppearMs = 420;
+    private long _appeared = long.MinValue / 2;
+    /// <summary>What is not out yet was not on the page before, so its tiles come in gently, also when the rows are set again meanwhile.</summary>
+    internal void Appears() => _appeared = Environment.TickCount64;
+
     public void SetRows(List<BoardRow> rows, int row = 0, int column = 0)
     {
         Clear();
@@ -681,6 +686,7 @@ public sealed class TileBoard : FrameworkElement
         public async void SetItem(PlexItem item)
         {
             Item = item;
+            if (item.Comes is { } day) Ghost(day);
             if (_shape == TileShape.Door) { OpenDoor(item); return; }
             DrawLabels(item);
             var thumb = _shape is TileShape.Poster or TileShape.Story ? item.PosterThumb
@@ -696,6 +702,36 @@ public sealed class TileBoard : FrameworkElement
                 if (image is not null && !_cts.IsCancellationRequested) Draw(image, true);
             }
             catch (OperationCanceledException) { }
+        }
+
+        // ---- An episode that is not out yet ----
+
+        private const double Faint = 0.42, Clearer = 0.75, FaintWords = 0.7;
+        private SolidColorBrush? _faint, _faintWords; // Its picture and its words are seen through these.
+
+        /// <summary>It is faint, and says on its picture when it comes.</summary>
+        private void Ghost(DateOnly day)
+        {
+            if (_faint is not null) return;
+            (_faint, _faintWords) = (new SolidColorBrush(Colors.Black) { Opacity = Faint }, new SolidColorBrush(Colors.Black) { Opacity = FaintWords });
+            _picture.OpacityMask = _faint;
+            var plate = new DrawingVisual { Transform = _scale };
+            var text = _board.Format(Upcoming.Short(day, DateOnly.FromDateTime(DateTime.Today)), 19, Bold, Ui.Text, _size.Width - 60);
+            using (var dc = plate.RenderOpen())
+            {
+                var box = new Rect(12, _size.Height - 48, text.Width + 28, 36);
+                dc.DrawRoundedRectangle(Dark, null, box, 10, 10);
+                dc.DrawText(text, new Point(box.X + 14, box.Y + (box.Height - text.Height) / 2));
+            }
+            Visual.Children.Add(plate);
+            var since = Environment.TickCount64 - _board._appeared;
+            if (since >= AppearMs) return;
+            var (seen, left) = ((double)since / AppearMs, (int)(AppearMs - since));
+            var comes = new SolidColorBrush(Colors.Black);
+            plate.OpacityMask = comes;
+            Ui.Animate(comes, Brush.OpacityProperty, 1, left, seen);
+            Ui.Animate(_faint, Brush.OpacityProperty, Faint, left, Faint * seen);
+            Ui.Animate(_faintWords, Brush.OpacityProperty, FaintWords, left, FaintWords * seen);
         }
 
         // ---- The card of an app ----
@@ -968,7 +1004,7 @@ public sealed class TileBoard : FrameworkElement
             var sub = episodeRow
                 ? $"Episode {item.Index}{(item.Duration > 0 ? " · " + Ui.Duration(item.Duration) : "")}"
                 : item.DisplaySubtitle;
-            var labels = _labels ??= new DrawingVisual();
+            var labels = _labels ??= new DrawingVisual { OpacityMask = _faintWords };
             using (var dc = labels.RenderOpen())
             {
                 if (_shape == TileShape.Person)
@@ -1000,6 +1036,11 @@ public sealed class TileBoard : FrameworkElement
         public void SetFocus(bool on, bool animate)
         {
             _focused = on;
+            if (_faint is not null && _faintWords is not null)
+            {
+                Ui.Animate(_faint, Brush.OpacityProperty, on ? Clearer : Faint, animate ? 200 : 0);
+                Ui.Animate(_faintWords, Brush.OpacityProperty, on ? 1 : FaintWords, animate ? 200 : 0);
+            }
             if (!on && !_under) _left?.Cancel();
             if (_wide is not null) { Open(on, animate); return; }
             Rerate();

@@ -309,7 +309,7 @@ public sealed class MovieScreen : TitleScreen
     }
 }
 
-/// <summary>A series: all its episodes in one line, with the seasons over it to jump along.</summary>
+/// <summary>A series: all its episodes in one line, with the seasons over it to jump along. Those that are not out yet stand faintly in their places.</summary>
 public sealed class ShowScreen : TitleScreen
 {
     private sealed record Season(int Number, string Title, int First, int Count, SeasonProgress Progress);
@@ -324,13 +324,14 @@ public sealed class ShowScreen : TitleScreen
     private readonly Grid _ways = new();
     private readonly ListArrow _tabsBefore, _tabsAfter;
     private bool _lifted;
-    private List<PlexItem> _episodes = [];
+    private List<PlexItem> _own = [], _episodes = []; // Those of the library, and the same with those that are still to come.
+    private (string? Key, int Column) _on; // The episode in focus, or the last one that was.
     private List<Season> _seasons = [];
     private PlexItem? _show, _next;
     private string? _played;
     private bool _built;
 
-    public ShowScreen(IShell shell, string showKey, string title, int? season, PlexItem? known = null) : base(shell, 156, 414, true, 628)
+    public ShowScreen(IShell shell, string showKey, string title, int? season, PlexItem? known = null) : base(shell, 156, 414, true, EpisodesTop)
     {
         (_showKey, _name, _season, _show) = (showKey, title, season, known);
         _head.VerticalAlignment = VerticalAlignment.Top;
@@ -344,15 +345,15 @@ public sealed class ShowScreen : TitleScreen
         _ways.Children.Add(_tabsAfter = new ListArrow(1, 50, () => { if (_stripOf < _seasons.Count - 1) { ToSeason(_seasons[_stripOf + 1]); FocusRow(null); } }).Margin(0, 485, 14, 0));
         Children.Add(_ways);
         _tabBox.ScrollChanged += (_, _) => ShowWays();
-        _strip.Picked += i => { Board.Select(0, _seasons[_stripOf].First + i); FocusRow(null); };
         Status.Margin = new Thickness(70, 580, 0, 0);
-        Board.Margin = new Thickness(0, 628, 0, -Lift);
+        Board.Margin = new Thickness(0, EpisodesTop, 0, -Lift);
         Board.Active = true;
         Board.Activated += Play;
         _tabs.Clicked += () => FocusRow(_tabs);
     }
 
     protected override PlexItem? Title => _show;
+    internal override PlexItem? Choice => base.Choice is { Comes: null } c ? c : _show;
     internal override bool IsAbout(PlexItem item) => item.GrandparentRatingKey == _showKey;
 
     private string? _wanted; // The episode to open on.
@@ -366,7 +367,7 @@ public sealed class ShowScreen : TitleScreen
         return _ready.Task;
     }
     protected override IEnumerable<UIElement> Moving => base.Moving.Append(_tabBox).Append(_strip).Append(_head).Append(_ways);
-    private const double Lift = 128; // The rows below the episodes take the place of the seasons and the bar.
+    private const double EpisodesTop = 604, Lift = 104; // The rows below the episodes take the place of the seasons and the words under them.
     protected override double Rest(UIElement part) => part == Board && _built && !OnEpisodes ? -Lift : 0;
     private bool OnEpisodes => Board.Row == 0 && _episodes.Count > 0;
     protected override Rect PreviewArea => OnEpisodes ? base.PreviewArea : Rect.Empty;
@@ -383,6 +384,7 @@ public sealed class ShowScreen : TitleScreen
 
     private void Play(PlexItem item)
     {
+        if (item.Comes is { } day) { Shell.Together.Note.Show(null, "Not out yet", Upcoming.Words(day, Shell.Upcoming.Today), MenuIcons.Clock); return; }
         if (item.Type != "episode") { Details.Open(Shell, item); return; }
         _played = item.RatingKey;
         Shell.Play(item);
@@ -411,6 +413,7 @@ public sealed class ShowScreen : TitleScreen
         _tabBox.IsHitTestVisible = _strip.IsHitTestVisible = OnEpisodes;
         ShowWays();
         if (!OnEpisodes) return;
+        _on = (Board.Selected?.RatingKey, Board.Column);
         ShowStrip();
         var at = Math.Max(0, _seasons.FindLastIndex(s => Board.Column >= s.First));
         for (var i = 0; i < _tabs.Children.Count; i++) ((Chip)_tabs.Children[i]).Current = i == at;
@@ -428,10 +431,12 @@ public sealed class ShowScreen : TitleScreen
             await Task.WhenAll(episodes, show);
             _show = await show ?? _show;
             _head.Show(Shell, _show?.Title ?? _name, _show?.Logo);
-            _episodes = (await episodes).OrderBy(e => e.ParentIndex is 0 or null ? int.MaxValue : e.ParentIndex).ThenBy(e => e.Index ?? 0).ToList(); // Specials last.
+            _own = await episodes;
+            _episodes = Woven();
             FindSeasons();
-            var (row, column) = _built ? AfterPlaying() : (0, Start());
-            _next = _seasons.FirstOrDefault(s => s.Number != 0 && s.Progress.Watched < s.Count) is { } on ? _episodes[on.First + on.Progress.Current] : null;
+            var was = Board.Row == 0 && _built ? At(_on) : Board.Column; // Something may have come in before it.
+            var (row, column) = _built ? AfterPlaying(was) : (0, Start());
+            _next = _seasons.FirstOrDefault(s => s.Number != 0 && s.Progress.Watched < s.Progress.Count) is { } on ? _episodes[on.First + on.Progress.Current] : null;
             var rise = !_built;
             _built = true;
             BuildTabs();
@@ -443,6 +448,7 @@ public sealed class ShowScreen : TitleScreen
             LoadRelated();
             LookForBetter();
             LookCloser();
+            LookAhead();
         }
         catch (Exception e) when (Errors.IsNetwork(e))
         {
@@ -451,23 +457,46 @@ public sealed class ShowScreen : TitleScreen
         }
     }
 
+    private List<PlexItem> Woven() => Upcoming.Weave(_own, _show, Shell.Upcoming.AtHand(_show?.GuidUri), Shell.Upcoming.Today);
+
+    /// <summary>What is still to come is asked for once the page is there, and then appears in its place. The focus stays on its episode.</summary>
+    private async void LookAhead()
+    {
+        var of = _own;
+        await Shell.Upcoming.OfAsync(_show?.GuidUri);
+        if (Shell.Upcoming.Problem is { } problem) InputLog.Note($"Plex's catalog didn't say which episodes are coming: {problem}");
+        if (of != _own) return; // Read again meanwhile.
+        var now = Woven();
+        if (now.Select(e => (e.RatingKey, e.Title, e.Comes)).SequenceEqual(_episodes.Select(e => (e.RatingKey, e.Title, e.Comes)))) return;
+        var (row, column, seasons) = (Board.Row, Board.Column, _seasons.Select(s => s.Number).ToHashSet());
+        _episodes = now;
+        FindSeasons();
+        BuildTabs();
+        foreach (var (s, tab) in _seasons.Zip(_tabs.Children.OfType<Chip>())) if (!seasons.Contains(s.Number)) Ui.Animate(tab, OpacityProperty, 1, TileBoard.AppearMs, 0);
+        Board.Appears();
+        Board.SetRows(Rows(), row, row == 0 ? At(_on) : column);
+    }
+
+    /// <summary>Where that episode is now. One that has come out since has another name, and is in the same place.</summary>
+    private int At((string? Key, int Column) on) => _episodes.FindIndex(e => e.RatingKey == on.Key) is >= 0 and var i ? i : Math.Clamp(on.Column, 0, Math.Max(0, _episodes.Count - 1));
+
     private List<PlexItem> _asked = [];
 
     /// <summary>The list of episodes tells how many lines they have. HDR and the sound are only known of an episode that is asked for by itself.</summary>
     private async void LookCloser()
     {
-        var of = _episodes;
-        var asked = await Task.WhenAll(OwnCopies.ToAsk(of).Select(async e =>
+        var of = _own;
+        var asked = await Task.WhenAll(OwnCopies.ToAsk(_own).Select(async e =>
         {
             try { return await Shell.Server.GetItemAsync(e.RatingKey); }
             catch (Exception x) when (Errors.IsNetwork(x)) { return null; }
         }));
-        if (of != _episodes) return; // Read again meanwhile.
+        if (of != _own) return; // Read again meanwhile.
         _asked = [.. asked.OfType<PlexItem>()];
         ShowStrip();
     }
 
-    private List<BoardRow> Rows() => [new(null, TileShape.Landscape, _episodes.Count, i => _episodes[i]) { Peek = 96 }, .. Extras()];
+    private List<BoardRow> Rows() => [new(null, TileShape.Landscape, _episodes.Count, i => _episodes[i]) { Peek = 96, Column = At(_on) }, .. Extras()];
     protected override void BuildRows() { if (_built) Board.SetRows(Rows(), Board.Row, Board.Column); }
 
     private void FindSeasons()
@@ -475,21 +504,20 @@ public sealed class ShowScreen : TitleScreen
         var first = 0;
         _seasons = _episodes.GroupBy(e => e.ParentIndex ?? 0).Select(g =>
         {
-            var s = new Season(g.Key, (g.First().ParentTitle ?? $"Season {g.Key}") + (g.All(e => e.IsWatched) ? "  ✓" : ""), first, g.Count(), SeasonProgress.Of(g.ToList()));
+            var s = new Season(g.Key, (g.First().ParentTitle ?? $"Season {g.Key}") + (g.All(e => e.IsWatched || e.Comes is not null) && g.Any(e => e.Comes is null) ? "  ✓" : ""), first, g.Count(), SeasonProgress.Of(g.ToList()));
             first += s.Count;
             return s;
         }).ToList();
     }
 
-    /// <summary>The bar is about the season in focus, and marks the episode in focus.</summary>
+    /// <summary>The words are about the season in focus.</summary>
     private void ShowStrip()
     {
         if (!OnEpisodes) return;
         _stripOf = Math.Max(0, _seasons.FindLastIndex(s => Board.Column >= s.First));
         var season = _seasons[_stripOf];
-        _strip.Show(season.Number, _episodes.GetRange(season.First, season.Count), season.Progress, _episodes.Count(e => e.IsWatched), _episodes.Count);
+        _strip.Show(season.Progress, _own.Count(e => e.IsWatched), _own.Count);
         _strip.Quality(OwnCopies.OfSeason(_episodes.GetRange(season.First, season.Count), _asked));
-        _strip.Point(Buttons.Active || _tabs.Active ? null : Board.Column - season.First);
     }
 
     /// <summary>Where the line of seasons goes on out of sight. With the episodes, their own pictures at the edges show it.</summary>
@@ -501,7 +529,7 @@ public sealed class ShowScreen : TitleScreen
     }
 
 #if DEBUG
-    internal string Ways => $"{_strip.Describe()}; buttons {string.Join(", ", Buttons.Children.OfType<Chip>().Select(c => c.Label))}; seasons: more before {_tabsBefore.Shows}, more after {_tabsAfter.Shows}";
+    internal string Ways => $"{_strip.Describe()}; buttons {string.Join(", ", Buttons.Children.OfType<Chip>().Select(c => c.Label))}; seasons: more before {_tabsBefore.Shows}, more after {_tabsAfter.Shows}; on {Board.Selected?.DisplaySubtitle}; coming {string.Join(", ", _episodes.Where(e => e.Comes is not null).Select(e => $"S{e.ParentIndex} E{e.Index} {e.Comes:yyyy-MM-dd}"))}";
 #endif
 
     private void BuildTabs()
@@ -526,7 +554,7 @@ public sealed class ShowScreen : TitleScreen
         {
             AddQuality();
             AddTrailer();
-            Buttons.Add("About the series", () => Shell.Open(new AboutScreen(Shell, show, OwnCopies.OfSeries(_episodes, _asked)?.Words ?? "")), 22).Icon(MenuIcons.About);
+            Buttons.Add("About the series", () => Shell.Open(new AboutScreen(Shell, show, OwnCopies.OfSeries(_own, _asked)?.Words ?? "")), 22).Icon(MenuIcons.About);
             Buttons.Add(show.IsWatched ? "Mark all as unwatched" : "Mark all as watched", async () =>
             {
                 try { await Shell.Server.SetWatchedAsync(show, !show.IsWatched); }
@@ -539,12 +567,12 @@ public sealed class ShowScreen : TitleScreen
     }
 
     /// <summary>The focus moves on once the episode that was started has been watched, also when several played in a row.</summary>
-    private (int, int) AfterPlaying()
+    private (int, int) AfterPlaying(int was)
     {
         var i = _episodes.FindIndex(e => e.RatingKey == _played);
         _played = null;
-        if (i < 0 || !_episodes[i].IsWatched || _episodes[i].ViewOffset > 0) return (Board.Row, Board.Column);
-        var next = _episodes.FindIndex(i, e => !e.IsWatched);
+        if (i < 0 || !_episodes[i].IsWatched || _episodes[i].ViewOffset > 0) return (Board.Row, was);
+        var next = _episodes.FindIndex(i, e => e.Comes is null && !e.IsWatched);
         return (0, next < 0 ? i : next);
     }
 
@@ -552,7 +580,7 @@ public sealed class ShowScreen : TitleScreen
     private int Start()
     {
         if (_wanted is not null && _episodes.FindIndex(e => e.RatingKey == _wanted) is >= 0 and var at) return at;
-        if (_seasons.FirstOrDefault(s => s.Number == _season) is not { } wanted) return _seasons.FirstOrDefault(s => s.Progress.Watched < s.Count) is { } on ? Place(on) : 0;
+        if (_seasons.FirstOrDefault(s => s.Number == _season) is not { } wanted) return _seasons.FirstOrDefault(s => s.Progress.Watched < s.Progress.Count) is { } on ? Place(on) : 0;
         return Place(wanted);
     }
 

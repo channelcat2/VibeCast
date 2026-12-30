@@ -13,6 +13,7 @@ public static class TitleMenus
 
     public static async void Open(IShell shell, PlexItem item, Point? at, Action changed)
     {
+        if (item.Comes is not null) { shell.OpenMenu(); return; } // Nothing can be done with it yet.
         if (item.Found is not null) { Discover.Open(shell, item, false); return; } // Not in Plex: it has a page of its own.
         if (item.Catalog is { } c) { shell.Open(new FoundScreen(shell, c.Type == "show" ? "tv" : "movie", c.TmdbId ?? 0, null, c.ToItem(), false, c)); return; }
         PlexItem full;

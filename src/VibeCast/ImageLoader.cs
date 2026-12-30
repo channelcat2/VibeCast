@@ -25,7 +25,7 @@ public sealed class ImageLoader(PlexServer? server, string serverId)
 
     /// <summary>The loader for a title, and the address of one of its pictures.</summary>
     public static (ImageLoader From, string Key) For(PlexItem item, string picture, int width, int height, ImageLoader plex) =>
-        item.Web is null && item.Found is null && item.Catalog is null ? (plex, PlexServer.ImagePath(picture, width, height)) : (Web, picture);
+        item.Web is null && item.Found is null && item.Catalog is null && (item.Comes is null || !picture.StartsWith("https://", StringComparison.Ordinal)) ? (plex, PlexServer.ImagePath(picture, width, height)) : (Web, picture);
 
     private const long DiskLimit = 512L << 20;
     private static readonly string Folder = Path.Combine(Settings.Folder, "images");
