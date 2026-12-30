@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.322
 - Plex: Dolby TrueHD and DTS-HD sound that goes to a receiver no longer starts later than the picture
 
 ## 0.1.321
