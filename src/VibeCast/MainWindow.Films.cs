@@ -164,17 +164,17 @@ public sealed partial class MainWindow
         {
             // Plex is open with a film already, so it goes straight on to this one.
             if (!still()) return;
-            _escape.Close();
+            MenuGives();
             await _playback.GoOnWith(item, fromStart, at: start);
             return;
         }
-        if (Page is StoreScreen { Showing: true } && !_atHome && _crossing == 0) { _escape.Close(); PlayNow(item, null, fromStart, start); return; } // They have just seen it go into its player.
+        if (Page is StoreScreen { Showing: true } && !_atHome && _crossing == 0) { MenuGives(); PlayNow(item, null, fromStart, start); return; } // They have just seen it go into its player.
         // Over the page it was chosen on, the film opens as it does without a party.
         var here = PageStays && _crossing == 0 && !_home.Covering && key is not null && Wanted(PartyPlaces.Plex, key);
         if (!here && (_web.Active || _plugin is not null || _crossing != 0 || _home.Covering)) { await CrossTo(item, fromStart, still, start); return; }
         for (var i = 0; i < 100 && (_home.Moving || _home.Covering || _playback.Ending || _playback.Active) && !_closing; i++) await Task.Delay(50);
         if (!still()) return;
-        _escape.Close();
+        MenuGives();
         PlayNow(item, null, fromStart, start);
     }
 

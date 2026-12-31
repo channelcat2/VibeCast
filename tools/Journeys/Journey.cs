@@ -335,6 +335,15 @@ internal sealed record Journey(string Name, params string[] Steps)
             Guest = [Begin, "file:HOST/code.txt", "enter:HOST/code.txt,Bo,fox,1", "expect:link~online=True me=Bo", "expect:together~calls=1", "party:join", "expect:together~party=2", "expect:where~playing=True", "playing", "trace:24000", "expect:popups~open=True Fact .*Popup 1", "wait:12000", "quit"],
             Both = Together,
         },
+        // As on 2026-12-31: a guest opens the quick menu just before the party's film comes, which once closed it. It stays, with its highlight, and the film or website comes under it.
+        new("party menu", Begin, "enter:CODE,Ana,cat,3", "expect:link~online=True me=Ana", "invite", @"expect:link~Bo\+", "partyfilm:20", "partynext", "playing", "party:invite,Bo", "expect:together~party=2", "file:HOST/../party-menu-guest/film.png",
+            "partyon:netflix,81000001,Sample", "expect:where~app=netflix", "file:HOST/../party-menu-guest/web.png", "wait:500", "quit")
+        {
+            Guest = [Begin, "file:HOST/code.txt", "enter:HOST/code.txt,Bo,fox,1", "expect:link~online=True me=Bo", "expect:together~calls=1", "late:3000", "party:join", "expect:together~opens=True", "setup:party", "expect:menu~ on=Return to party ", "Down", "expect:menu~ on=People ",
+                "expect:where~playing=True", "playing", @"expect:menu~at=party card=\[(?!.*Return to party).* on=People ", "wait:500", "shot:film.png", "Escape", "expect:where~menu=False",
+                "expect:together~opens=True", "setup:party", "into:More", "expect:menu~level=2 title=More ", "expect:where~app=netflix", "expect:js:!!document.querySelector('video')~js true", "wait:1500", "expect:menu~level=2 title=More ", "shot:web.png", "Escape", "expect:where~menu=False", "quit"],
+            Allowed = ["Netflix answered 404"],
+        },
         // As on 2026-12-26 with Netflix: the guest gets a longer logo. The host's film may wait, but never goes back.
         new("party netflix", Begin, "enter:CODE,Ana,cat,3", "expect:link~online=True me=Ana", "invite", @"expect:link~Bo\+", "party:invite,Bo", "expect:together~party=2", "partyon:netflix,81000001,Sample",
             "expect:where~app=netflix", "expect:js:!!document.querySelector('video')~js true", "trace:22000", "wait:8000", "popups:3", "expect:popups~open=True Fact .*Popup 1", "wait:9000", "party:end", "wait:500", "quit")

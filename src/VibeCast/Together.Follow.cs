@@ -181,6 +181,8 @@ public sealed partial class Together
     private const int StartMs = 120_000;
     /// <summary>The party's film or game is on its way here.</summary>
     private bool _opens;
+    /// <summary>The same, and somebody else chose it. It comes when it is ready, so it takes no menu away that was opened here meanwhile.</summary>
+    internal bool Brings => _opens && !Host;
     private long _due;
     private string? _dueItem;
     /// <summary>What keeps the party's film or game from opening here, or null.</summary>

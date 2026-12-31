@@ -25,7 +25,7 @@ public sealed partial class MainWindow
         {
             _video.PointerVisible = true;
             _playback.MakeRoom(true);
-            OpenBar(() => { }, () => _playback.Active ? FilmSection() : null, section); // The film goes on. The bar has a button to pause it.
+            OpenBar(BarGone, OnBar, section); // The film goes on. The bar has a button to pause it.
             return;
         }
         if (_web.App is { } app)
@@ -35,12 +35,15 @@ public sealed partial class MainWindow
             _webPaused = null;
             _filtering.Forget();
             _ = LookUnder();
-            OpenBar(() => { if (!Typing) _web.FocusPage(); }, () => _web.App is { } a ? WebSection(a) : null, section);
+            OpenBar(BarGone, OnBar, section);
             return;
         }
         if (_atHome && Settings.AutoUpdate && Updates.Possible) Updates.LookUp(); // So that the line about updates knows the newest version.
-        OpenBar(() => { }, PageSection, section);
+        OpenBar(BarGone, OnBar, section);
     }
+    // Something else can come under the menu while it is open, see MenuGives.
+    private BarSection? OnBar() => _playback.Active ? FilmSection() : _web.App is { } app ? WebSection(app) : PageSection();
+    private void BarGone() { if (!_playback.Active && _web.App is not null && !Typing) _web.FocusPage(); }
 
     // ---- What plays under the quick menu ----
 

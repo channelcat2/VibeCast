@@ -50,7 +50,7 @@ public sealed partial class MainWindow
         _backToPage = !back && app is not null && (_keep || title is not null && Wanted(title.App, title.Id) || known is not null && Wanted(known.App, known.Key)) && PageStays;
         (_keep, _returns) = (false, false);
         var stays = _backToPage;
-        _escape.Close();
+        MenuGives();
         _upkeep.Close();
         _welcome?.Close(true);
         _whoPage.Close(true);
@@ -242,7 +242,7 @@ public sealed partial class MainWindow
         if (!_web.HasSmall && _smallFilm is null) return false;
         var stays = _plugin is not null && PageStays;
         _backToPage = false;
-        _escape.Close();
+        MenuGives();
         _upkeep.Close();
         _welcome?.Close(true);
         _whoPage.Close(true);
@@ -273,7 +273,7 @@ public sealed partial class MainWindow
     internal async Task<bool> GoesOnTo(WebApp app, PartyItem item, string url)
     {
         if (_web.App != app || _atHome || _playback.Active || _playback.Ending || _plugin is not null || _home.Covering) return false;
-        _escape.Close();
+        MenuGives();
         _keyboard.Close();
         return await _web.GoOn(url, item.Title, item.Picture);
     }

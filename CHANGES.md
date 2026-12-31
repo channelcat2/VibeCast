@@ -4,6 +4,7 @@ The app shows this list when a new version is ready, after an update, and under 
 
 ## Next
 - PC games: controllers work on the page that starts a game or waits behind it, and right away after the game closes
+- Party: the quick menu stays open when the party's film opens, and the film is in sync behind it
 
 ## 0.1.324
 - Retro games: Katamari Damacy on the PlayStation 2 spreads its work over more of the processor

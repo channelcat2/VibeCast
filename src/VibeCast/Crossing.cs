@@ -71,7 +71,7 @@ public partial class MainWindow
         {
             _partys = ++_turn;
             _backToPage = false;
-            _escape.Close();
+            MenuGives();
             _keyboard.Close();
             Together.Picked(Together.Of(item), start ?? (fromStart ? 0 : item.ViewOffset));
             var way = Hold();

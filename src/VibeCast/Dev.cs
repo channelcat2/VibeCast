@@ -641,6 +641,7 @@ internal static class Dev
                 break;
             }
             case "allow": Out($"allow {arg}: {await w.Link.Ask(c => c.Party(new VibeCast.Core.PartyAsk(arg.Split(',')[0], On: !arg.EndsWith(",off")))) ?? "done"}"); break; // allow:open, allow:adds,off or allow:switches, as the host.
+            case "late": w.Together.OpensLate = int.Parse(arg); break; // late:3000 lets what the party has on open so much later here, to do something meanwhile.
             case "polls": w.Together.OpenPolls(); await Task.Delay(400); break;
             case "poll": // poll:Who wins? Bo, Cy asks that, and pollvote:0, pollright:0, pollend and polldrop are about the last one.
                 var (askQ, askO) = VibeCast.Core.Poll.Read(arg)!.Value; Out(await w.Link.Ask(c => c.Party(new VibeCast.Core.PartyAsk(VibeCast.Core.PartyDo.Poll) { Text = askQ, Options = askO })) ?? "asked"); break;

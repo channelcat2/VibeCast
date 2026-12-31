@@ -22,6 +22,9 @@ public sealed partial class MainWindow
         else if (section is not null) _escape.To(section);
     }
 
+    /// <summary>The menu makes room for what opens. What the party brings opens under the quick menu instead: finding it can take seconds, in which somebody may have opened that.</summary>
+    private void MenuGives() { if (!_escape.Quick || !Together.Brings) _escape.Close(); }
+
     /// <summary>The first quick menu took much longer than all others, so it is made once before anybody asks for it, while the home page rests.</summary>
     private async void WarmBar()
     {
