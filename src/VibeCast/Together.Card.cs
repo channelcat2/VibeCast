@@ -90,7 +90,7 @@ public sealed partial class Together
 
     /// <summary>All on the server, with what there is to do with each.</summary>
     private IEnumerable<MenuItem> Everybody() => Sorted(_link.People.Where(p => p.Id != Me)).Select(p => new MenuItem(p.Name, () => { })
-        { Icon = p.Bond == Bond.Asks ? MenuIcons.Bell : MenuIcons.Person, Value = () => p.Bond == Bond.Asks ? "Friend request" : TitleMenus.Short(StatusOf(p)), Help = StatusOf(p) + (p.Bond == Bond.Friend ? ". You're friends." : "."), Sub = () => ForPerson(p.Id) });
+        { Icon = p.Bond == Bond.Asks ? MenuIcons.Bell : MenuIcons.Person, Face = p.Bond == Bond.Asks ? null : size => VibeCast.Faces.Of(p, size), FaceKey = $"{p}", Value = () => p.Bond == Bond.Asks ? "Friend request" : TitleMenus.Short(StatusOf(p)), Help = StatusOf(p) + (p.Bond == Bond.Friend ? ". You're friends." : "."), Sub = () => ForPerson(p.Id) });
 
     private BarSpot Person_(Person p) => new(new(p.Name, () => Invite(p.Id), Then.Stay) { Help = $"Invites {p.Name} to a party with you." }, SpotKind.Face)
     {
@@ -114,7 +114,7 @@ public sealed partial class Together
             });
         if (party.Queue.Count > next.Count) next.Add(new(new("All", () => { }) { Sub = QueueItems, Help = "The whole queue." }, SpotKind.Picture)
             {
-                Draw = () => new System.Windows.Controls.Border { Width = 204, Height = 114, CornerRadius = new(14), Background = Theming.PanelHigh, Child = QuickBar.Centred(MenuIcons.Rows, 46, Theming.Dim, 2.1) }, Key = "all", Note = $"{party.Queue.Count} titles",
+                Draw = () => new System.Windows.Controls.Border { Width = 204, Height = 114, CornerRadius = new(14), Background = Theming.PanelHigh, Child = QuickBar.Centred(MenuIcons.Episodes, 46, Theming.Dim, 2.1) }, Key = "all", Note = $"{party.Queue.Count} titles",
             });
         if (CanReact && !over)
         {
@@ -148,8 +148,8 @@ public sealed partial class Together
         if (Party is not { } party) yield break;
         if (Asked().Any()) yield return new("Invite", () => { }) { Icon = MenuIcons.Plus, Sub = Asked, Help = "Ask someone else to join the party." };
         foreach (var p in Crowd())
-            yield return new(Numbered(p.Id), () => { }) { Icon = IsGuest(p.Id) ? PartyPhones.Icon : MenuIcons.Person, Value = () => party.Host == p.Id && StateOf(p.Id) == PartyIs.Nothing ? "Host" : SayOf(p.Id), Sub = () => p.Id == Me ? Mine() : ForPerson(p.Id) };
-        foreach (var id in party.Invited.Where(i => !party.Members.Contains(i))) yield return new(Name(id), () => { }) { Icon = MenuIcons.Person, Value = () => "Invited", Sub = () => ForPerson(id) };
+            yield return new(Numbered(p.Id), () => { }) { Icon = IsGuest(p.Id) ? PartyPhones.Icon : MenuIcons.Person, Face = IsGuest(p.Id) ? null : size => VibeCast.Faces.Of(p, size), FaceKey = $"{p}", Value = () => party.Host == p.Id && StateOf(p.Id) == PartyIs.Nothing ? "Host" : SayOf(p.Id), Sub = () => p.Id == Me ? Mine() : ForPerson(p.Id) };
+        foreach (var id in party.Invited.Where(i => !party.Members.Contains(i))) yield return new(Name(id), () => { }) { Icon = MenuIcons.Person, Face = Who(id) is { } who ? size => VibeCast.Faces.Of(who, size) : null, FaceKey = $"{Who(id)}", Value = () => "Invited", Sub = () => ForPerson(id) };
     }
 
     /// <summary>What is wanted less often: what one can do, what the host decides, and what is only about oneself.</summary>

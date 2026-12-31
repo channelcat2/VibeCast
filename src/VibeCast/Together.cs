@@ -1365,7 +1365,7 @@ public sealed partial class Together
             foreach (var p in Invitable.Where(p => Party?.Members.Contains(p.Id) != true))
                 yield return new(p.Name, () => Invite(p.Id), Then.Stay)
                 {
-                    Icon = MenuIcons.Person, Value = () => Party?.Invited.Contains(p.Id) == true ? "Invited" : TitleMenus.Short(StatusOf(p)), Help = $"Invites {p.Name} to join{(Party is null ? " a party with you" : "")}.",
+                    Icon = MenuIcons.Person, Face = size => VibeCast.Faces.Of(p, size), FaceKey = $"{p}", Value = () => Party?.Invited.Contains(p.Id) == true ? "Invited" : TitleMenus.Short(StatusOf(p)), Help = $"Invites {p.Name} to join{(Party is null ? " a party with you" : "")}.",
                 };
         if (MayBringIn) yield return new("Invite someone new", () => _window.ShowSettings("Server"), Then.Leave) { Icon = MenuIcons.Plus, Help = "People who aren't on the server need a code first. Choose Invite people there." };
     }

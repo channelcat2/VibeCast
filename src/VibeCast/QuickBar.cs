@@ -77,7 +77,9 @@ internal sealed record BarCard(string Title, string About, params IReadOnlyList<
     }
 
     /// <summary>In a row Left and Right lead on, so what they turn is turned in a list.</summary>
-    private static BarSpot Tile(MenuItem i) => new(i.Adjust is null ? i : i with { Sub = () => [i] }) { Lands = i.Label is "Pause" or "Play" };
+    private static BarSpot Tile(MenuItem i) => new(i.Adjust is null ? i : i with { Sub = () => [i] }) { Lands = i.Label is "Pause" or "Play", Draw = i.Face is { } face ? () => face(Disc) : null, Key = i.FaceKey };
+    /// <summary>The round drawing of a tile.</summary>
+    internal const double Disc = 72;
 
     /// <summary>A short list of choices that each have a drawing is a card as well, and comes in the place of this one. Null for every other.</summary>
     public static BarCard? Of(MenuItem item)
@@ -489,7 +491,7 @@ internal sealed class QuickBar : Grid
                 (inside, wide, pad, bare) = (Ui.Stack(Centre(Icon(60)), Names(22, 150, true).Margin(0, 8, 0, 0)), 162, new Thickness(4, 14, 4, 8), true);
                 break;
             default:
-                var disc = new Grid { Width = 72, Height = 72, HorizontalAlignment = HorizontalAlignment.Center, Children = { new Ellipse { Fill = chip }, Centre(Icon(38)) } };
+                var disc = new Grid { Width = BarCard.Disc, Height = BarCard.Disc, HorizontalAlignment = HorizontalAlignment.Center, Children = { new Ellipse { Fill = chip }, Centre(Icon(38)) } };
                 (inside, wide, pad) = (Ui.Stack(disc, Names(22, most, true).Margin(0, 10, 0, 0)), double.NaN, new Thickness(12, 18, 12, 12));
                 break;
         }

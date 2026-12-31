@@ -25,6 +25,9 @@ public sealed record MenuItem(string Label, Action Do, Then Then = Then.Close, b
 {
     /// <summary>A drawing from <see cref="MenuIcons"/>.</summary>
     public string? Icon { get; init; }
+    /// <summary>Drawn instead of the icon where the lines are tiles, such as somebody's character. It is made anew whenever the key is another.</summary>
+    internal Func<double, FrameworkElement>? Face { get; init; }
+    internal string FaceKey { get; init; } = "";
     /// <summary>What it is set to now, shown at the right.</summary>
     public Func<string>? Value { get; init; }
     /// <summary>Draws a bar along the bottom, from 0 to 1. None while it is null.</summary>
@@ -175,6 +178,9 @@ public sealed class MenuList : Canvas
     private double Furthest => Math.Max(0, ContentHeight - View);
     /// <summary>There is more than fits.</summary>
     internal bool Scrolls => Furthest >= 1;
+    /// <summary>How high it is best in so much room: all of it, or with the last line cut in half, for anybody sees then that more follows. A heading at the edge would look like the end.</summary>
+    internal double Fits(double room) => ContentHeight <= room ? ContentHeight
+        : _rows.Where(r => !r.Item.IsHeading).Select(r => r.Top + r.Box.Height * 0.55).LastOrDefault(at => at <= room, room);
 
     /// <summary>The wheel moves the lines under the pointer, and the highlight goes to the one that comes to lie there. In a list that fits it goes from line to line.</summary>
     private void Wheel(int delta, Point at)

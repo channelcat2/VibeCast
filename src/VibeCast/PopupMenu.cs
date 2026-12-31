@@ -333,7 +333,7 @@ public sealed class PopupMenu
         if (!fades) Header(level.Title, small);
         var room = Room(small, help);
         _list.Fill(items, level.Index);
-        _list.Height = small || Low ? Math.Min(room, _list.ContentHeight) : room;
+        _list.Height = small ? Math.Min(room, _list.ContentHeight) : Low ? _list.Fits(room) : room;
         _list.Focus(_list.Index, moving: false); // Now that it knows how much is in view.
         _reading = false;
         PaintNotes();
