@@ -43,7 +43,7 @@ public sealed partial class Together
         if (_link is { Online: true, State.Closed: { } closed }) return new("Party", closed, [Do(_link.State.Login?.Needed == true ? "Sign in" : "Server settings", SettingsScreen.ServerIcon, () => _window.OpenAtHome(() => _link.State.Login?.Needed == true ? new JoinScreen(_window) : new SettingsScreen(_window).At("Server")), null, Then.Leave) with { First = true }]);
         if (!There) return _link.Online && _link.Me is null
             ? new("Party", "Choose a profile to use parties.", [Do("Choose profile", MenuIcons.Person, () => _window.OpenAtHome(() => new JoinScreen(_window)), null, Then.Leave) with { First = true }])
-            : new("Party", "The VibeCast server isn't responding.", [Do("Server settings", SettingsScreen.ServerIcon, () => _window.ShowSettings("Server"), null, Then.Leave)]);
+            : new("Party", "The VibeCast server isn't responding.", [Do("Server settings", SettingsScreen.ServerIcon, () => _window.ShowSettings("Server"), null, Then.Leave) with { First = true }]);
         return Party is { } party ? InParty(party) : Invited is { } call ? Called(call) : Alone_();
     }
 

@@ -324,7 +324,7 @@ internal sealed record Journey(string Name, params string[] Steps)
             "section:Server", "wait:900", "shot:owner.png", "invite", "expect:link~Bo.*Member", "wait:300", "rules:put=Family/Bo", "home", "section:Server", "wait:900", "shot:people.png", "Down", "Down", "Down", "Down", "Down", "Down", "Down", "Select", "wait:500", "shot:groups.png", "into:Family", "wait:300", "shot:group.png", "Back", "Back", "Up", "Up", "Select", "wait:500", "into:Groups", "wait:300", "shot:belongs.png", "wait:1500", "quit")
         {
             Logins = true,
-            Guest = [Begin, "file:HOST/code.txt", "enter:HOST/code.txt,Bo,fox,1", "expect:link~closed=This server needs you to sign in", "setup:party", @"expect:menu~at=party card=\[Sign in\] over=0 on=Sign in ", "wait:500", "shot:party.png", "Escape", "expect:where~menu=False", "section:Server", "wait:900", "shot:closed.png", "home", "signin:join", "wait:600", "shot:services.png", "Down", "Select", "expect:where~page=JoinScreen", "wait:1500", "shot:phone.png", "signin:phone", "signin:number", "shot:number.png", "Select",
+            Guest = [Begin, "file:HOST/code.txt", "enter:HOST/code.txt,Bo,fox,1", "expect:link~closed=This server needs you to sign in.* online=True", "setup:party", @"expect:menu~at=party card=\[Sign in\] over=0 on=Sign in ", "wait:500", "shot:party.png", "Escape", "expect:where~menu=False", "section:Server", "wait:900", "shot:closed.png", "home", "signin:join", "wait:600", "shot:services.png", "Down", "Select", "expect:where~page=JoinScreen", "wait:1500", "shot:phone.png", "signin:phone", "signin:number", "shot:number.png", "Select",
                 "expect:link~closed=no login=discord", "expect:where~page=none", "quit"],
         },
         .. Music(),
