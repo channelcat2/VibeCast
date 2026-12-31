@@ -4,17 +4,20 @@ Runs all tests of a plugin, one plugin after another, and notes which files pass
   .\tools\test.ps1 ..\VibeCast-plugin-retro-mybranch
   .\tools\test.ps1 ..\VibeCast-plugin-retro-mybranch -Again      also when these files passed already
   .\tools\test.ps1 ..\VibeCast-plugin-retro-mybranch -Built      they are built already, as plugin.ps1 does it
+  .\tools\test.ps1 ..\VibeCast-plugin-retro-mybranch -Busy       for a PC that other work keeps full: with normal priority, and less at a time. See turn.ps1
 
 What counts is what is committed. With changes that are not, the tests run, but nothing is noted.
 A plugin can have a tests\parts.txt. Its tests then run in several processes at once: see the one of Retro games.
 #>
-param([Parameter(Mandatory, ValueFromRemainingArguments)][string[]]$Folders, [switch]$Again, [switch]$Built)
+param([Parameter(Mandatory, ValueFromRemainingArguments)][string[]]$Folders, [switch]$Again, [switch]$Built, [switch]$Busy)
 
 $ErrorActionPreference = 'Stop'
+$env:VIBECAST_BUSY = if ($Busy) { '1' } else { $null } # For turn.ps1.
 . "$PSScriptRoot\turn.ps1"
 
 # When no test has ended for five minutes, one hangs. .NET then ends the run and names it.
 $Hang = '--blame-hang', '--blame-hang-timeout', '5m', '--blame-hang-dump-type', 'none'
+$Few = @(if ($Busy) { '--', 'xUnit.MaxParallelThreads=4' })
 
 # Every test is in exactly one part: in the first line that names it, or in the last part, which has all that no line names.
 function Read-Parts([string]$File) {
@@ -41,12 +44,14 @@ function Invoke-Parts([string]$Dir, [object[]]$Parts) {
         $i = 0
         foreach ($p in $Parts) {
             $i++
+            # With -Busy no more than four at a time, and the one with the most to compute alone, after them.
+            while ($Busy -and ($going = @($Parts | Where-Object { $_.run -and -not $_.run.HasExited })) -and ($p.last -or $going.Count -ge 4)) { Start-Sleep -Milliseconds 200 }
             $p.log = "$out\$i.txt"; $p.trx = "$out\$i.trx"
-            $given = "test `"$Dir\tests`" -c Release --nologo --no-build --filter `"$($p.filter)`" --logger `"trx;LogFileName=$($p.trx)`" $Hang --results-directory `"$out\$i`""
+            $given = "test `"$Dir\tests`" -c Release --nologo --no-build --filter `"$($p.filter)`" --logger `"trx;LogFileName=$($p.trx)`" $Hang --results-directory `"$out\$i`" $(if ($p.last) { $Few })"
             $p.run = Start-Process dotnet $given -NoNewWindow -PassThru -RedirectStandardOutput $p.log -RedirectStandardError "$out\$i.err.txt"
             [void]$p.run.Handle # Without it there is no exit code later.
             # Whoever uses the PC goes first. Then the parts that watch the clock, and last the one with the most to compute.
-            try { $p.run.PriorityClass = if ($p.last) { 'Idle' } else { 'BelowNormal' } } catch { }
+            try { $p.run.PriorityClass = if ($Busy) { 'Normal' } elseif ($p.last) { 'Idle' } else { 'BelowNormal' } } catch { }
         }
         foreach ($p in $Parts) { $p.run.WaitForExit() }
         $ids = @(); $failed = @()
@@ -86,7 +91,7 @@ foreach ($folder in $Folders) {
         }
         if (Test-Path "$dir\tests\parts.txt") { Invoke-Parts $dir @(Read-Parts "$dir\tests\parts.txt") }
         else {
-            if ($Built) { dotnet test "$dir\tests" -c Release --nologo --no-build @Hang } else { dotnet test "$dir\tests" -c Release --nologo @Hang }
+            if ($Built) { dotnet test "$dir\tests" -c Release --nologo --no-build @Hang @Few } else { dotnet test "$dir\tests" -c Release --nologo @Hang @Few }
             if ($LASTEXITCODE -ne 0) { throw "A test of $name failed." }
         }
         # Building can change files, such as compiled shaders. Then what passed is not what is committed.

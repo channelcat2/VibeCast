@@ -2,6 +2,7 @@
 Tests, builds and publishes a version of a plugin, and puts it in plugins/registry.json. The version is the one in its plugin.json.
 
   .\tools\plugin.ps1 ..\VibeCast-plugin-filters "One line that says what is new"
+  .\tools\plugin.ps1 ..\VibeCast-plugin-filters -Busy        for a PC that other work keeps full: with normal priority, and less at a time. See turn.ps1
   .\tools\plugin.ps1 ..\VibeCast-plugin-filters -DryRun      everything except publishing. The files are in its build folder, with a registry.json
                                                              to try them with: VIBECAST_PLUGINS=<that file>
 
@@ -10,9 +11,10 @@ Large files, such as emulators, are also put on GitHub one by one, once for all 
 The plugin's repository is the origin of its folder, so any worktree will do. Everything in it must be committed. Run it from a checkout of VibeCast
 that is on the newest main without commits of its own: registry.json is committed and pushed to main from there, and every VibeCast sees the new version.
 #>
-param([Parameter(Mandatory)][string]$Plugin, [Parameter(ValueFromRemainingArguments)][string[]]$Changes = @(), [switch]$DryRun)
+param([Parameter(Mandatory)][string]$Plugin, [Parameter(ValueFromRemainingArguments)][string[]]$Changes = @(), [switch]$DryRun, [switch]$Busy)
 
 $ErrorActionPreference = 'Stop'
+$env:VIBECAST_BUSY = if ($Busy) { '1' } else { $null } # For turn.ps1 and test.ps1.
 $here = Split-Path $PSScriptRoot
 $dir = (Resolve-Path $Plugin).Path.TrimEnd('\')
 $owner = 'channelcat2'
@@ -43,7 +45,7 @@ if (Test-Path "$dir\tests") {
     dotnet build "$dir\tests" -c Release --nologo -v q
     if ($LASTEXITCODE -ne 0) { throw 'The tests do not build. Nothing was published.' }
     # The tests run while it is packed. Nothing leaves this PC before they have passed, see below. Not again when exactly these files passed them already.
-    $tests = Start-Beside 'Test' powershell "-NoProfile -ExecutionPolicy Bypass -File `"$PSScriptRoot\test.ps1`" `"$dir`" -Built"
+    $tests = Start-Beside 'Test' powershell "-NoProfile -ExecutionPolicy Bypass -File `"$PSScriptRoot\test.ps1`" `"$dir`" -Built$(if ($Busy) { ' -Busy' })"
 }
 $bin = Get-ChildItem "$dir\src\bin\Release" -Directory | Where-Object { Test-Path "$($_.FullName)\$($m.assembly)" } | Sort-Object { (Get-Item "$($_.FullName)\$($m.assembly)").LastWriteTime } | Select-Object -Last 1
 if (-not $bin) { throw "$($m.assembly) was not built." }

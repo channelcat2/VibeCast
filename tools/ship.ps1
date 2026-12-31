@@ -4,15 +4,17 @@ Puts several finished branches into one release: merges them, runs all tests onc
   .\tools\ship.ps1 -Plugin ..\VibeCast-plugin-retro -Version 1.59.0 -Branches real-labels, room-sounds -Changes 'One line', 'Another line'
   .\tools\ship.ps1 -Branches season-bar, party-panel            VibeCast itself. What is new comes from CHANGES.md of the branches
   ... -DryRun                                                   everything except publishing
+  ... -Busy                                                     for a PC that other work keeps full: with normal priority, and less at a time. See turn.ps1
 
 Run it in the main VibeCast folder, on main. Name commits rather than branches (-Branches 28ae54d, 4b27296): a
 branch can move on between the decision and the release. Branches are taken from this PC, or from GitHub as origin/name. The merge is made in a folder of its own beside
 the repository, <name>-merge, which stays, so the next build there is short. When a merge needs a decision, the script stops: settle and commit it there,
 then run the same line again with -Continue.
 #>
-param([string]$Plugin, [string]$Version, [Parameter(Mandatory)][string[]]$Branches, [string[]]$Changes = @(), [switch]$Continue, [switch]$DryRun)
+param([string]$Plugin, [string]$Version, [Parameter(Mandatory)][string[]]$Branches, [string[]]$Changes = @(), [switch]$Continue, [switch]$DryRun, [switch]$Busy)
 
 $ErrorActionPreference = 'Stop'
+$env:VIBECAST_BUSY = if ($Busy) { '1' } else { $null } # For turn.ps1 and what is run from here.
 $app = Split-Path $PSScriptRoot
 . "$PSScriptRoot\turn.ps1"
 
@@ -77,12 +79,12 @@ if (git -C $dir grep -lE '^(<{7}|>{7}) ') { throw 'A file still has the marks of
 if (-not $Plugin) {
     $commit = git -C $dir rev-parse HEAD
     if ($DryRun) {
-        & "$dir\tools\release.ps1" -DryRun
+        & "$dir\tools\release.ps1" -DryRun -Busy:$Busy
         return
     }
     # release.ps1 tests what was merged before anything of it leaves this PC.
     Invoke-Git $app merge --quiet --ff-only $commit
-    if ($Version) { & "$app\tools\release.ps1" $Version } else { & "$app\tools\release.ps1" }
+    if ($Version) { & "$app\tools\release.ps1" $Version -Busy:$Busy } else { & "$app\tools\release.ps1" -Busy:$Busy }
     return
 }
 
@@ -99,8 +101,8 @@ if ($made) {
     Invoke-Git $dir add -- src/Room/shaders/compiled
     Invoke-Git $dir commit --quiet -m 'Shaders of the merged source'
 }
-if ($DryRun) { & "$PSScriptRoot\plugin.ps1" $dir -DryRun; return }
-& "$PSScriptRoot\plugin.ps1" $dir @Changes
+if ($DryRun) { & "$PSScriptRoot\plugin.ps1" $dir -DryRun -Busy:$Busy; return }
+& "$PSScriptRoot\plugin.ps1" $dir @Changes -Busy:$Busy
 
 $id = ($new | ConvertFrom-Json).name
 Write-Host "$id $Version is out, with $($Branches -join ', ')." -ForegroundColor Green
