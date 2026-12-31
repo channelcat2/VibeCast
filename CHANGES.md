@@ -3,6 +3,7 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- PC games: controllers work on the page that starts a game or waits behind it, and right away after the game closes
 
 ## 0.1.324
 - Retro games: Katamari Damacy on the PlayStation 2 spreads its work over more of the processor

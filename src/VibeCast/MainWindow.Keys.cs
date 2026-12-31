@@ -23,6 +23,7 @@ public sealed partial class MainWindow
         if (_closing || OverGame.Moving) return;
         _upkeep.Uncard();
         _keyLog.Took(Taker);
+        OverGame.Pressed();
         Pointer.Hide();
         if (_opening.Arriving) { _opening.Skip(); return; }
         if (Voice.OnNav(key)) return;

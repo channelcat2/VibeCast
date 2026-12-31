@@ -69,7 +69,7 @@ public sealed partial class MainWindow
         InHand.Take(Hand.Controller, pad.Style);
         if (Reacts(b)) return;
         if (b == PadButton.View && PadPlugin is not null && !InGame && !_escape.IsOpen) { View(); return; } // The pages of a plugin have no use for it.
-        if (PadPlugin is null && Page is { Busy: true } && KeyPage is not null) return; // It is in the middle of something and has not said what controllers are to it.
+        if (PadPlugin is null && Page is { Busy: true, Behind: false } && KeyPage is not null) return; // It is in the middle of something and has not said what controllers are to it. One that stands behind a game has buttons like any other page.
         Pad(this, () =>
         {
             if (RemoteActions.Wake()) return;

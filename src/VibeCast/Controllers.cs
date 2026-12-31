@@ -29,6 +29,11 @@ public sealed unsafe class Controllers : IDisposable
     private readonly Func<bool> _front;
     /// <summary>A game started from VibeCast is in front. Only the logo button is listened to then, and the rest is the game's.</summary>
     public Func<bool> Listens { get; init; } = () => false;
+    /// <summary>
+    /// A game is on its way to the front, or has just gone. The controllers stay open for that moment, and nothing on them means anything here. Letting go of
+    /// them and looking for them again can take seconds, and what is held would count as pressed once more when they are back.
+    /// </summary>
+    public Func<bool> Between { get; init; } = () => false;
     /// <summary>Something on a controller is held. On any thread.</summary>
     public bool Holding => _holding;
     private volatile bool _holding, _logoHeld;
@@ -180,7 +185,8 @@ public sealed unsafe class Controllers : IDisposable
             {
                 if (turn != 0 && Environment.TickCount64 is var now && now - turn > LateMs && now - told > 60_000) { told = now; InputLog.Note($"Controllers: looked at them {now - turn} ms after the last time, so a short tap may be lost"); }
                 var front = _front();
-                var listens = !front && Listens();
+                var hears = !front && Listens();
+                var listens = hears || !front && Between();
                 if (Environment.TickCount64 - looked > 400 || !front && !listens && _open.Count > 0) { looked = Environment.TickCount64; Look(front || listens, listens); Took("looking for them", looked); }
                 if (_open.Count > 0)
                 {
@@ -208,7 +214,7 @@ public sealed unsafe class Controllers : IDisposable
                         if (listens)
                         {
                             var logo = (state.Buttons & 1u << (int)PadButton.Guide) != 0;
-                            if (logo && !o.Logo && o.Listened) // Held from before, it was meant for something else.
+                            if (logo && !o.Logo && o.Listened && hears) // Held from before, it was meant for something else.
                             {
                                 LogoDown?.Invoke();
                                 _ui.BeginInvoke(() => { if (!_stop.IsSet) Logo(o.Info); });
@@ -277,6 +283,7 @@ public sealed unsafe class Controllers : IDisposable
             var ids = SDL_GetGamepads(&n);
             if (ids is not null) { for (var i = 0; i < n; i++) here.Add((uint)ids[i]); SDL_free(ids); }
         }
+        if (logo) foreach (var o in _open.Values) if (o.Info.Own == PadStyle.Switch) here.Remove(o.Info.Id);
         var changed = false;
         foreach (var gone in _open.Keys.Where(id => !here.Contains(id)).ToList()) { SDL_CloseGamepad(_open[gone].Pad); _open.Remove(gone); changed = true; }
         foreach (var id in here.Where(id => !_open.ContainsKey(id)))

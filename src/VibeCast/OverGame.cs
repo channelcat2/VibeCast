@@ -24,6 +24,37 @@ internal sealed class OverGame(MainWindow window, Func<bool> may)
     private volatile int _process;
     private long _openedAt = -10_000;
     private int _turn;
+    private const int BetweenMs = 1500;
+    private long _until = long.MinValue, _frontAt;
+    private bool _awaited;
+
+    /// <summary>A game from here is just coming to the front, or is just gone. On any thread.</summary>
+    public bool Between
+    {
+        get
+        {
+            if (Environment.TickCount64 < Volatile.Read(ref _until)) return true;
+            if (_game != 0) return false;
+            try { return window.Page is { Behind: true }; }
+            catch (InvalidOperationException) { return false; } // A page came or went at this moment.
+        }
+    }
+
+    /// <summary>VibeCast has come to the front. After a game it is written down how long the way back took.</summary>
+    public void InFront()
+    {
+        if (Game is null && !_awaited) return;
+        (_frontAt, _awaited) = (Environment.TickCount64, true);
+    }
+
+    /// <summary>A press has arrived. The first one after a game says how soon VibeCast answers again.</summary>
+    public void Pressed()
+    {
+        if (!_awaited || Game is not null) return;
+        _awaited = false;
+        var (came, front) = (Environment.TickCount64, _frontAt);
+        _ui.BeginInvoke(DispatcherPriority.Loaded, () => InputLog.Note($"After a game: the first press came {came - front} ms after VibeCast was in front, and was drawn {Environment.TickCount64 - came} ms later"));
+    }
 
     /// <summary>The game that was started from here and has a window of its own, whether or not it is in front.</summary>
     public GameUnder? Game { get; private set; }
@@ -56,8 +87,14 @@ internal sealed class OverGame(MainWindow window, Func<bool> may)
             var store = new string(name, 0, GetClassNameW(game.Window, name, name.Length)) == "ApplicationFrameWindow";
             _ = GetWindowThreadProcessId(game.Window, out var id);
             (_process, _game) = (store ? 0 : id, game.Window);
+            _awaited = false;
             Ready();
             return;
+        }
+        if (_game != 0)
+        {
+            Volatile.Write(ref _until, Environment.TickCount64 + BetweenMs);
+            if (!_awaited || Environment.TickCount64 - _frontAt > 5000) (_frontAt, _awaited) = (Environment.TickCount64, true);
         }
         (_process, _game) = (0, 0);
         window.Steam.OverGame = false;

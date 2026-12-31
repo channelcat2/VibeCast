@@ -413,6 +413,7 @@ internal static class Dev
                 w.Together.Places = ids.Zip(arg.Split('/'), (id, at) => (id, At: at.Split(','))).ToDictionary(p => p.id, p => new Point(double.Parse(p.At[0]), double.Parse(p.At[1])));
                 break;
             }
+            case "standing": (NativePage.Played, NativePage.Stood) = (arg != "", arg == "behind"); break; // standing:busy is a page in the middle of something, standing:behind one that stands behind the game of another program, and standing: neither.
             case "pressed": Out(NativePage.Heard); break; // The keys that page has got.
             case "tell": w.Upkeep.PretendUpdated(); break; // The card about what an update brought waits for its moment.
             case "notice": w.Upkeep.Card.Offer([new(News.Own, MenuIcons.Logo, Updates.Version, arg, ChangesPage.Own)]); break;
@@ -1421,8 +1422,9 @@ internal static class Dev
             Children.Add(host);
             Loaded += async (_, _) => { await Task.Delay(after); host.Visibility = Visibility.Visible; };
         }
-        internal static bool Played;
+        internal static bool Played, Stood;
         public override bool Busy => Played;
+        public override bool Behind => Stood;
         public override bool OnNav(Nav key) { Heard += $" {key}"; return key != Nav.Back; }
     }
 

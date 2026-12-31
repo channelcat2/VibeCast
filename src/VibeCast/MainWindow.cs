@@ -319,6 +319,7 @@ public sealed partial class MainWindow : Window, IShell
         _pads = new Controllers(() => _padsOn, OnPad)
         {
             Listens = () => !_closing && KeepsLogo && OverGame.HasScreen,
+            Between = () => !_closing && Settings.PadsMove && !OverGame.HasScreen && OverGame.Between,
             LogoDown = () =>
             {
                 if (OverGame.HasScreen) Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Send, () => { if (_closing || !OverGame.HasScreen) return; OverGame.Show(); if (MayHold) _steam!.Hold(); });
@@ -408,6 +409,7 @@ public sealed partial class MainWindow : Window, IShell
             _opening.Visibility = Visibility.Visible;
             _opening.Prepare();
         };
+        Activated += (_, _) => OverGame.InFront();
         Activated += (_, _) => { if (_web.Active && !_home.Covering && !_escape.IsOpen && !Typing) _web.FocusPage(); else { Keyboard.Focus(this); Dispatcher.BeginInvoke(TakeKeys); } }; // Windows only now gives the keyboard back to whatever had it last.
         Loaded += (_, _) =>
         {

@@ -365,6 +365,9 @@ internal sealed record Journey(string Name, params string[] Steps)
         {
             More = { ["VIBECAST_SILENT"] = "0" },
         },
+        // The page that stands behind the game of another program has buttons like any other. A page in the middle of something else hears nothing of a controller.
+        new("behind a game", Begin, "native:0", "expect:where~page=NativePage", "standing:busy", "pad:PlayStation5,Left", "expect:pressed~page got:$", "standing:behind", "pad:PlayStation5,Right", "expect:pressed~page got: Right$",
+            "pad:PlayStation5,South", "expect:pressed~page got: Right Select$", "pad:PlayStation5,East", "standing:", "home", Home, "quit"),
         new("updates", Begin, "tell", "expect:noticed~open True", "Back", "expect:noticed~open False", "changes", "expect:changed~open True", "Down", "Back", "expect:changed~open False",
             "ready:9.9.9", "expect:noticed~open True", "Back", "expect:noticed~open False", "Escape", "expect:where~menu=True", "Escape", "expect:where~menu=False", "restart", @"expect:noticed~restarted for VibeCast 9\.9\.9", "quit"),
         // One press for VibeCast and every plugin, and one restart.

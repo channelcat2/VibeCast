@@ -26,7 +26,8 @@ The first rows show what you played last, what you played the most and games tha
 - A game with an update says **Update and play**. You can look around while it loads. **Update now** only updates it.
 - The **logo button** of a controller (Xbox or PS) opens VibeCast's menu over the game, in place of the Game Bar or Steam. **Continue**, B or the logo button again leads back into the game. The menu also closes the game, or goes to the home page or another app while the game stays open. From there, the menu has a line that leads back.
 - **Home** on a remote brings VibeCast to the front while the game goes on. From there you go back to the game or close it.
-- After the game, VibeCast says when Steam is still sending your saved games to the cloud.
+- Leave the page while a game is starting, and it waits in the background. VibeCast tells you when it's ready. Only while Steam itself is still starting does leaving cancel the game.
+- After the game you are back on its page. It says when Steam is still sending your saved games to the cloud.
 
 Some things only Steam can ask, in its own window: to sign in, to accept a game's agreement, to choose between two saved games, or how to start a game that offers more than one way. VibeCast shows that window, says what it is about, and covers it again afterwards. Launchers of other companies, such as those of EA and Ubisoft, are windows of their own too. You may need a mouse for them.
 
