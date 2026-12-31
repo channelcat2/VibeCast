@@ -4,6 +4,7 @@ Tests, builds and publishes a VibeCast release from this PC. Installed copies th
   .\tools\release.ps1              the next small version, such as 0.1.2 after 0.1.1
   .\tools\release.ps1 0.2.0        this version
   .\tools\release.ps1 -DryRun      everything except pushing and publishing
+  .\tools\release.ps1 -Busy        for a PC that other work keeps full: with normal priority, and less at a time. See turn.ps1
   .\tools\release.ps1 -Again       runs the tests also when exactly these files have passed them, as after a release that failed later
 
 The files go to GitHub while the tests still run, as a draft that nobody else can see. It is made public when the tests and the journeys have passed, and
@@ -12,11 +13,12 @@ deleted when they have not. It is public as soon as what an update needs is ther
 Write what people will notice under "## Next" in CHANGES.md first. The app shows it, and so does the release page.
 Needs the .NET 10 SDK, and a Git sign-in that may write to the repository (or a token in GITHUB_TOKEN).
 #>
-param([string]$Version, [switch]$DryRun, [switch]$Again)
+param([string]$Version, [switch]$DryRun, [switch]$Again, [switch]$Busy)
 
 $ErrorActionPreference = 'Stop'
 $repo = 'https://github.com/channelcat2/VibeCast'
 Set-Location (Split-Path $PSScriptRoot)
+$env:VIBECAST_BUSY = if ($Busy) { '1' } else { $null } # For turn.ps1 and the journeys.
 . "$PSScriptRoot\turn.ps1"
 . "$PSScriptRoot\again.ps1"
 . "$PSScriptRoot\upload.ps1"
@@ -81,12 +83,17 @@ try {
 # A merge that was not finished must never go out. The pages' scripts are only text to the compiler, so it would not notice.
 if (git grep -lE '^(<{7}|>{7}) ') { throw 'A file still has the marks of an unfinished merge.' }
 Enter-Turn 'Tests'
-Invoke-Step 'Build what is tested' { dotnet build tools/build.proj --nologo -v q "-p:Version=$Version" }
+# Once, on a full PC, it failed without naming an error. Then build.log has more.
+New-Item -ItemType Directory -Force $out | Out-Null
+Invoke-Step 'Build what is tested' { dotnet build tools/build.proj --nologo -v q "-p:Version=$Version" "-flp:LogFile=$out\build.log;Verbosity=detailed" }
+# A test that hangs ends the run and is named, instead of holding it up for good. The longest one took seven minutes on a full PC.
+$how = '--blame-hang --blame-hang-timeout 15m --blame-hang-dump-type none'
+$few = if ($Busy) { '-- xUnit.MaxParallelThreads=4' } else { '' }
 if (-not $Again -and (Test-Tested (Get-Location) "tests $state")) { Write-Host 'Exactly these files passed all tests already.' -ForegroundColor Green }
 else {
     # The tests run while everything is built and packed. Nobody can get anything of it before they have passed, see below.
     Write-Host '== Test, beside the next steps' -ForegroundColor Cyan
-    $tests = Start-Beside 'Test' dotnet "test tests/VibeCast.Tests -c Release --nologo --no-build --logger `"trx;LogFileName=first.trx`" --results-directory `"$out\tests`""
+    $tests = Start-Beside 'Test' dotnet "test tests/VibeCast.Tests -c Release --nologo --no-build --logger `"trx;LogFileName=first.trx`" --results-directory `"$out\tests`" $how $few"
 }
 # Self-contained: brings .NET along, so a PC without it works too.
 Invoke-Step 'Build' { dotnet publish src/VibeCast -c Release --self-contained -o "$out\app" "-p:Version=$Version" }
@@ -170,7 +177,7 @@ if ($tests) {
     # Building and packing are over by now, so a test that only failed for want of time has the PC for itself. See again.ps1.
     Confirm-Tests $code "$out\tests\first.trx" "$out\tests\second.trx" {
         param($Filter, $File)
-        dotnet test tests/VibeCast.Tests -c Release --nologo --no-build --filter $Filter --logger "trx;LogFileName=$(Split-Path $File -Leaf)" --results-directory (Split-Path $File) | Out-Host
+        dotnet test tests/VibeCast.Tests -c Release --nologo --no-build --filter $Filter --logger "trx;LogFileName=$(Split-Path $File -Leaf)" --results-directory (Split-Path $File) $how.Split(' ') | Out-Host
         $LASTEXITCODE
     }
     Add-Tested (Get-Location) "tests $state"

@@ -5,7 +5,7 @@
 //   Journeys films apps                      those whose name contains one of these words
 //   Journeys profile films                   one, and what kept the page busy meanwhile
 //   ... exe=<path to VibeCast.exe>           another build. It has to know the steps of Dev.cs, so a Debug one
-//   ... beside=3                             how many at once, normally 8
+//   ... beside=3                             how many at once, normally 8, and 4 with VIBECAST_BUSY=1, for a PC that other work keeps full (tools/turn.ps1)
 //   ... again                                up to two that failed run once more, alone, as in tools/again.ps1
 //   ... keep=<folder>                        where the data folders go, with dev.txt, input.log and pictures. Normally a new one in TEMP, which stays when something failed
 //
@@ -34,13 +34,14 @@ using var logins = new StandInLogins();
 await using var sites = new Sites(Path.Combine(root, @"tests\VibeCast.Tests\Pages"));
 await sites.Start();
 // Whoever uses the PC goes first. What is started here gets the same.
-using (var self = Process.GetCurrentProcess()) self.PriorityClass = ProcessPriorityClass.BelowNormal;
+var busy = Environment.GetEnvironmentVariable("VIBECAST_BUSY") is { Length: > 0 };
+using (var self = Process.GetCurrentProcess()) self.PriorityClass = busy ? ProcessPriorityClass.Normal : ProcessPriorityClass.BelowNormal;
 
 var clock = Stopwatch.StartNew();
 var results = new List<(Journey Journey, double Seconds, List<string> Wrong, List<(int Ms, string What)> Stalls)>();
 // A copy with its browser needs some 700 MB. When Windows has little left to promise, other programs of whoever uses the PC would be the ones to fail.
 var left = (Memory.Left() >> 20) / 2000;
-using (var turns = new SemaphoreSlim((int)Math.Clamp(Math.Min(long.Parse(Given("beside") ?? "8"), left), 1, 8)))
+using (var turns = new SemaphoreSlim((int)Math.Clamp(Math.Min(long.Parse(Given("beside") ?? (busy ? "4" : "8")), left), 1, 8)))
     // The longest first, so that none of them is left over at the end.
     await Task.WhenAll(chosen.OrderByDescending(j => j.About).Select(async j =>
     {

@@ -37,10 +37,12 @@ internal sealed record Journey(string Name, params string[] Steps)
             Check = t =>
             {
                 var said = t.Said.Split('\n').Last(l => l.StartsWith("light format"));
-                var most = System.Text.RegularExpressions.Regex.Matches(said, @"(\d+),(\d+),(\d+)").Max(m => m.Groups.Cast<System.Text.RegularExpressions.Group>().Skip(1).Max(g => int.Parse(g.Value)));
-                // The film is a JPEG, whose white VLC makes some 16% too bright.
-                var brightest = VibeCast.Core.FilmLight.Nits(most / 1023.0);
-                if (brightest < nits * 0.6 || brightest > nits * 1.2) throw new InvalidOperationException($"The brightest point of a film without HDR has {brightest:0} nits, and white is {nits}. {said}");
+                // Of red, green and blue together, as an eye sees it. At the edge of something white that moves, blue alone can be a third brighter.
+                var brightest = System.Text.RegularExpressions.Regex.Matches(said, @"(\d+),(\d+),(\d+)").Max(m =>
+                    0.2627 * Light(m.Groups[1].Value) + 0.6780 * Light(m.Groups[2].Value) + 0.0593 * Light(m.Groups[3].Value));
+                static double Light(string code) => VibeCast.Core.FilmLight.Nits(int.Parse(code) / 1023.0);
+                // The film is a JPEG, whose white VLC makes some 16% too bright. The next choice in the settings is at least 40% away.
+                if (brightest < nits * 0.6 || brightest > nits * 1.3) throw new InvalidOperationException($"The brightest point of a film without HDR has {brightest:0} nits, and white is {nits}. {said}");
             },
         };
 

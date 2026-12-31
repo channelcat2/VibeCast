@@ -2,7 +2,8 @@
 # A turn ends with the PowerShell that has it, however that ends. Whoever has it already may take it again.
 $script:turns = @{}
 # Whoever uses the PC goes first, often with VibeCast itself. What is started from here gets the same.
-try { [Diagnostics.Process]::GetCurrentProcess().PriorityClass = 'BelowNormal' } catch { }
+# Where other work with normal priority keeps every core busy, that left nothing at all, and tests ran out of time. VIBECAST_BUSY=1 is for that.
+try { [Diagnostics.Process]::GetCurrentProcess().PriorityClass = if ($env:VIBECAST_BUSY) { 'Normal' } else { 'BelowNormal' } } catch { }
 # Something that takes a while, such as the tests, while this script goes on with what does not need its result. What it says is shown by Complete-Beside.
 function Start-Beside([string]$Name, [string]$Program, [string]$Given) {
     $out = [IO.Path]::GetTempFileName()

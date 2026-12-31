@@ -53,7 +53,7 @@ Whoever makes the change also releases it, from their own PC. Write what people 
 .\tools\release.ps1
 ```
 
-That runs the tests, builds the installer with [Velopack](https://velopack.io), pushes main and publishes the release with the next number. If any step fails, nothing is published. Add a number such as `0.2.0` to choose it yourself, or `-DryRun` to stop before pushing and publishing. It uses your Git sign-in for GitHub. Installed copies download only what changed since the version before.
+That runs the tests, builds the installer with [Velopack](https://velopack.io), pushes main and publishes the release with the next number. If any step fails, nothing is published. Add a number such as `0.2.0` to choose it yourself, or `-DryRun` to stop before pushing and publishing. `-Busy` is for a PC that other work keeps full: it runs with normal priority and fewer tests at once. It uses your Git sign-in for GitHub. Installed copies download only what changed since the version before.
 
 `tools/test.ps1 <folder>` runs all tests of a plugin and notes which files passed. `tools/plugin.ps1 <folder>` publishes a plugin, and does not repeat the tests when exactly those files passed them on this PC. `tools/ship.ps1` merges several finished branches, tests the result once and publishes it, for a plugin or for VibeCast. It says at its top how to run it. Releases and full test runs started with these scripts wait for each other, so two never run at once.
 
