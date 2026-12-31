@@ -1,0 +1,238 @@
+<#
+Starts a released VibeCast.exe, exactly as it is, and says whether it gets as far as a drawn window and closes again by itself. For release.ps1 and plugin.ps1.
+
+  . .\tools\starts.ps1; Confirm-Starts <folder>\VibeCast.exe <empty data folder>
+
+It runs on a Windows desktop that is never shown, with settings of its own, and with everything off that would change something on this PC: controllers,
+the TV, voice search and casting. An installed VibeCast and its settings are not touched, but only one VibeCast that was released can run at a time, so it
+refuses while another one is open.
+#>
+Add-Type -TypeDefinition @'
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading;
+public static class VibeCastStart
+{
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    struct Startup { public int Size; public string Reserved, Desktop, Title; public int X, Y, W, H, Cols, Rows, Fill, Flags; public short Show, R2; public IntPtr R3, In, Out, Err; }
+    [StructLayout(LayoutKind.Sequential)] struct Info { public IntPtr Process, Thread; public int Id, ThreadId; }
+    delegate bool Each(IntPtr window, IntPtr with);
+    [DllImport("user32", CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr CreateDesktopW(string name, IntPtr a, IntPtr b, int flags, uint access, IntPtr c);
+    [DllImport("user32")] static extern bool CloseDesktop(IntPtr d);
+    [DllImport("user32")] static extern bool EnumDesktopWindows(IntPtr desktop, Each each, IntPtr with);
+    [DllImport("user32")] static extern bool IsWindowVisible(IntPtr w);
+    [DllImport("user32")] static extern int GetWindowThreadProcessId(IntPtr w, out int id);
+    [DllImport("user32", CharSet = CharSet.Unicode)] static extern int GetWindowTextW(IntPtr w, StringBuilder text, int most);
+    [DllImport("user32", CharSet = CharSet.Unicode)] static extern int GetClassNameW(IntPtr w, StringBuilder text, int most);
+    [DllImport("user32")] static extern bool PostMessageW(IntPtr w, uint m, IntPtr a, IntPtr b);
+    [DllImport("kernel32", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool CreateProcessW(string app, StringBuilder line, IntPtr a, IntPtr b, bool inherit, int flags, IntPtr env, string dir, ref Startup s, out Info i);
+    [DllImport("kernel32", CharSet = CharSet.Unicode)] static extern IntPtr CreateJobObjectW(IntPtr a, string name);
+    [DllImport("kernel32")] static extern bool SetInformationJobObject(IntPtr job, int kind, byte[] info, int size);
+    [DllImport("kernel32")] static extern bool AssignProcessToJobObject(IntPtr job, IntPtr process);
+    [DllImport("kernel32")] static extern uint ResumeThread(IntPtr t);
+    [DllImport("kernel32")] static extern uint WaitForSingleObject(IntPtr h, uint ms);
+    [DllImport("kernel32")] static extern bool GetExitCodeProcess(IntPtr h, out uint code);
+    [DllImport("kernel32")] static extern bool CloseHandle(IntPtr h);
+
+    /// Null when all went well, or what went wrong. The time is only a limit for what never comes.
+    public static string Run(string exe, string crash, int seconds, int stays, string arrives, Func<bool> after)
+    {
+        var id = "check" + Guid.NewGuid().ToString("N");
+        var desktop = CreateDesktopW("VibeCastStart" + id, IntPtr.Zero, IntPtr.Zero, 0, 0x10000000, IntPtr.Zero);
+        if (desktop == IntPtr.Zero) throw new System.ComponentModel.Win32Exception();
+        var job = CreateJobObjectW(IntPtr.Zero, null); // Whatever it started, such as browsers, ends with this.
+        var limits = new byte[144]; BitConverter.GetBytes(0x2000).CopyTo(limits, 16);
+        SetInformationJobObject(job, 9, limits, limits.Length);
+        var i = new Info();
+        try
+        {
+            // VibeCast sets this once its window is drawn, for the update screen. It also does when it stops over an error, which is told apart by crash.txt.
+            using (var shown = new EventWaitHandle(false, EventResetMode.ManualReset, "VibeCast.Shown." + id))
+            {
+                var s = new Startup { Desktop = "WinSta0\\VibeCastStart" + id };
+                s.Size = Marshal.SizeOf(typeof(Startup));
+                if (!CreateProcessW(exe, new StringBuilder("\"" + exe + "\" --updated " + id), IntPtr.Zero, IntPtr.Zero, false, 4, IntPtr.Zero, System.IO.Path.GetDirectoryName(exe), ref s, out i))
+                    return "it can't be started: " + new System.ComponentModel.Win32Exception().Message;
+                AssignProcessToJobObject(job, i.Process);
+                ResumeThread(i.Thread);
+                for (var clock = System.Diagnostics.Stopwatch.StartNew(); !shown.WaitOne(100); )
+                {
+                    var wrong = Wrong(i, crash); if (wrong != null) return wrong;
+                    if (clock.Elapsed.TotalSeconds > seconds) return "no window was drawn in " + seconds + " seconds. Open: " + Windows(desktop, i.Id, false);
+                }
+            }
+            // What comes right after the first picture belongs to the start too.
+            for (var n = 0; n < stays * 10; n++) { var wrong = Wrong(i, crash); if (wrong != null) return wrong; Thread.Sleep(100); }
+            // An update that is on its way has this name once it is complete.
+            for (var clock = System.Diagnostics.Stopwatch.StartNew(); arrives != null; Thread.Sleep(200))
+            {
+                var wrong = Wrong(i, crash); if (wrong != null) return wrong;
+                if (System.IO.File.Exists(arrives)) { Thread.Sleep(3000); break; }
+                if (clock.Elapsed.TotalSeconds > seconds) return arrives + " did not come in " + seconds + " seconds";
+            }
+            if (Windows(desktop, i.Id, false).IndexOf("[VibeCast|HwndWrapper", StringComparison.Ordinal) < 0) return "its window is not there. Open: " + Windows(desktop, i.Id, false);
+            Windows(desktop, i.Id, true);
+            if (WaitForSingleObject(i.Process, 120000) != 0) return "it did not close.";
+            if (System.IO.File.Exists(crash)) return Crash(crash);
+            uint code; GetExitCodeProcess(i.Process, out code);
+            if (code != 0) return "it ended with code " + code.ToString("X8");
+            // The updater works on after VibeCast is gone, and would end with the job.
+            for (var clock = System.Diagnostics.Stopwatch.StartNew(); after != null && !after(); Thread.Sleep(200))
+                if (clock.Elapsed.TotalSeconds > seconds) return "the update did not go in";
+            return null;
+        }
+        finally { if (i.Thread != IntPtr.Zero) CloseHandle(i.Thread); if (i.Process != IntPtr.Zero) CloseHandle(i.Process); CloseHandle(job); CloseDesktop(desktop); }
+    }
+
+    static string Wrong(Info i, string crash)
+    {
+        if (System.IO.File.Exists(crash)) { Thread.Sleep(500); return Crash(crash); }
+        if (WaitForSingleObject(i.Process, 0) != 0) return null;
+        uint code; GetExitCodeProcess(i.Process, out code);
+        return "it ended by itself with code " + code.ToString("X8");
+    }
+    static string Crash(string file) { return "it stopped with an error: " + System.IO.File.ReadAllText(file); }
+
+    static string Windows(IntPtr desktop, int process, bool close)
+    {
+        var all = new List<string>();
+        EnumDesktopWindows(desktop, (w, _) =>
+        {
+            int of; GetWindowThreadProcessId(w, out of);
+            if (of != process || !IsWindowVisible(w)) return true;
+            StringBuilder title = new StringBuilder(200), kind = new StringBuilder(200);
+            GetWindowTextW(w, title, 200); GetClassNameW(w, kind, 200);
+            all.Add("[" + title + "|" + kind + "]");
+            if (close && title.ToString() == "VibeCast" && kind.ToString().StartsWith("HwndWrapper")) PostMessageW(w, 0x10, IntPtr.Zero, IntPtr.Zero);
+            return true;
+        }, IntPtr.Zero);
+        return all.Count == 0 ? "nothing" : string.Join(" ", all);
+    }
+}
+'@
+
+function Confirm-Free {
+    $one = $null
+    if ([Threading.Mutex]::TryOpenExisting('VibeCast.SingleInstance', [ref]$one)) { $one.Dispose(); throw 'A released VibeCast is open on this PC. Only one can run at a time, and this has to start the new one, so close it first.' }
+}
+# Throws when it does not start. $Plugins: folders of plugins that are to load with it, each with its plugin.json.
+function Confirm-Starts([string]$Exe, [string]$Data, [string[]]$Plugins = @(), [int]$Seconds = 300, [string]$Updates, [string]$Arrives, [scriptblock]$After) {
+    Confirm-Free
+    New-Item -ItemType Directory -Force $Data | Out-Null
+    $crash = Join-Path $Data 'crash.txt'
+    if (Test-Path $crash) { throw "$Data has a crash.txt already." }
+    $settings = Join-Path $Data 'settings.json'
+    if (-not (Test-Path $settings)) { [IO.File]::WriteAllText($settings, '{"PadsMove":false,"VoiceSearch":false,"Casting":false,"HomeStarts":false,"RemoteWakes":false,"AutoUpdate":' + $(if ($Updates) { 'true' } else { 'false' }) + ',"AutoSurround":false,"Fullscreen":false}') }
+    $states = [ordered]@{}
+    foreach ($p in $Plugins) {
+        $m = [IO.File]::ReadAllText("$p\plugin.json") | ConvertFrom-Json
+        $to = Join-Path $Data "plugins\$($m.id)\$($m.version)"
+        New-Item -ItemType Directory -Force $to | Out-Null
+        Copy-Item "$p\*" $to -Recurse -Force
+        $states[$m.id] = @{ version = $m.version; enabled = $true }
+    }
+    if ($Plugins) { [IO.File]::WriteAllText((Join-Path $Data 'plugins\plugins.json'), (@{ plugins = $states } | ConvertTo-Json -Depth 5)) }
+    $before = @{}
+    foreach ($n in @([Environment]::GetEnvironmentVariables().Keys | Where-Object { $_ -like 'VIBECAST_*' })) { $before[$n] = [Environment]::GetEnvironmentVariable($n); [Environment]::SetEnvironmentVariable($n, $null) }
+    try {
+        $env:VIBECAST_DATA = $Data
+        if (-not $Updates) { $Updates = Join-Path $Data 'no-updates'; New-Item -ItemType Directory -Force $Updates | Out-Null } # Never those on GitHub.
+        $env:VIBECAST_UPDATES = $Updates
+        $wrong = [VibeCastStart]::Run((Resolve-Path $Exe).Path, $crash, $Seconds, 5, $(if ($Arrives) { $Arrives } else { [NullString]::Value }), $After)
+    }
+    finally { $env:VIBECAST_DATA = $null; $env:VIBECAST_UPDATES = $null; foreach ($n in $before.Keys) { [Environment]::SetEnvironmentVariable($n, $before[$n]) } }
+    if ($wrong) { throw "$Exe does not start: $wrong" }
+    foreach ($id in $states.Keys) {
+        $log = if (Test-Path "$Data\plugins.log") { [IO.File]::ReadAllText("$Data\plugins.log") } else { '' }
+        if ($log -notmatch "(?m)\b$id\b.* started in \d+ ms" -or $log -match "(?m)\b$id\b.*(did not start|stopped over an error)") { throw "The plugin $id does not run in $Exe`: $log" }
+    }
+}
+
+# What the installer leaves on a PC, made from the package that is in it. With the mark for a copy without an installation, so that the updater leaves the
+# start menu, the desktop and the list of installed programs of this PC alone.
+function New-Install([string]$Package, [string]$Root) {
+    if (Test-Path $Root) { throw "$Root is there already." }
+    New-Item -ItemType Directory "$Root\packages" | Out-Null
+    [IO.File]::WriteAllText("$Root\.portable", '')
+    $z = [IO.Compression.ZipFile]::OpenRead((Resolve-Path $Package).ProviderPath)
+    try {
+        foreach ($e in $z.Entries) {
+            $n = [uri]::UnescapeDataString($e.FullName.Replace('\', '/'))
+            if (-not $n.StartsWith('lib/app/') -or $n.EndsWith('/')) { continue }
+            $n = $n.Substring(8)
+            $to = if ($n -eq 'Squirrel.exe') { "$Root\Update.exe" } elseif ($n -eq 'VibeCast_ExecutionStub.exe') { "$Root\VibeCast.exe" } else { "$Root\current\$n" }
+            New-Item -ItemType Directory -Force (Split-Path $to) | Out-Null
+            [IO.Compression.ZipFileExtensions]::ExtractToFile($e, $to)
+        }
+    }
+    finally { $z.Dispose() }
+    Copy-Item $Package "$Root\packages"
+}
+# The installed version in $Root finds the new one among the files in $Feed, fetches it and puts it in as it closes, all by itself. Then the new one has to
+# hold exactly the files of $App and to start, with the settings of the old one.
+function Confirm-Updates([string]$Root, [string]$Data, [string]$Feed, [string]$Version, [string]$App) {
+    $mark = "<version>$Version</version>"
+    $about = "$Root\current\sq.version"
+    if ([IO.File]::ReadAllText($about).Contains($mark)) { throw "$Root has $Version already." }
+    $after = { try { [IO.File]::ReadAllText($about).Contains($mark) -and -not (Get-Process Update -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$Root\*" }) } catch { $false } }.GetNewClosure()
+    Confirm-Starts "$Root\current\VibeCast.exe" $Data -Updates $Feed -Arrives "$Root\packages\VibeCastApp-$Version-full.nupkg" -After $after
+    Confirm-Same $App "$Root\current" $NotPacked
+    $was = ([IO.File]::ReadAllText("$Data\settings.json") | ConvertFrom-Json).ClientId
+    Confirm-Starts "$Root\current\VibeCast.exe" $Data
+    if (-not $was -or ([IO.File]::ReadAllText("$Data\settings.json") | ConvertFrom-Json).ClientId -ne $was) { throw 'The settings did not stay.' }
+}
+
+# What people get, tried in every way it comes to them. $Files is a folder with the downloads, $App what was built, $Old the version before.
+function Confirm-Release([string]$Files, [string]$Version, [string]$App, $Old, [string]$Work) {
+    $package = "$Files\VibeCastApp-$Version-full.nupkg"
+    Confirm-Intact $package
+    if (-not [Intact]::EndsWith("$Files\VibeCastApp-win-Setup.exe", $package)) { throw 'The installer does not hold the package.' }
+    # A new install.
+    New-Install $package "$Work\new"
+    Confirm-Same $App "$Work\new\current" $NotPacked
+    Confirm-Starts "$Work\new\current\VibeCast.exe" "$Work\new-data"
+    if (-not $Old) { return }
+    # The version before fetches it by itself, from the same list. With the small update if there is one, and otherwise the whole version.
+    New-Install $Old.file "$Work\old"
+    $feed = "$Work\feed"
+    New-Item -ItemType Directory $feed | Out-Null
+    $list = [IO.File]::ReadAllText("$Files\releases.win.json") | ConvertFrom-Json
+    foreach ($f in $list.Assets) { Copy-Item "$Files\$($f.FileName)" $feed }
+    Copy-Item "$Files\releases.win.json" $feed
+    $small = $list.Assets | Where-Object Type -eq 'Delta'
+    # The whole package is held back, so that the small update can't fail without anybody noticing.
+    if ($small) { Remove-Item "$feed\VibeCastApp-$Version-full.nupkg" }
+    Confirm-Updates "$Work\old" "$Work\old-data" $feed $Version $App
+    if (-not $small) { return }
+    Copy-Item $package $feed
+    $list.Assets = @($list.Assets | Where-Object Type -ne 'Delta')
+    [IO.File]::WriteAllText("$feed\releases.win.json", ($list | ConvertTo-Json -Depth 5 -Compress))
+    New-Install $Old.file "$Work\whole"
+    Confirm-Updates "$Work\whole" "$Work\whole-data" $feed $Version $App
+}
+
+# A packed plugin, with the plugins it needs from the list, in the VibeCast that people have.
+function Confirm-Plugin([string]$Zip, [string]$Registry, $Released, [string]$Work) {
+    New-Install $Released.file "$Work\app"
+    $list = ([IO.File]::ReadAllText($Registry) | ConvertFrom-Json).plugins
+    $folders = @("$Work\plugin")
+    [IO.Compression.ZipFile]::ExtractToDirectory($Zip, $folders[0])
+    Confirm-Intact $folders[0]
+    $known = @{}
+    for ($i = 0; $i -lt $folders.Count; $i++) {
+        $m = [IO.File]::ReadAllText("$($folders[$i])\plugin.json") | ConvertFrom-Json
+        $known[$m.id] = $true
+        foreach ($need in @($m.requires.PSObject.Properties.Name | Where-Object { $_ -and -not $known[$_] })) {
+            $known[$need] = $true
+            $v = ($list | Where-Object id -eq $need).versions | Sort-Object { [version]$_.version } | Select-Object -Last 1
+            if (-not $v) { throw "$($m.id) needs $need, which is not in the list." }
+            & "$env:SystemRoot\System32\curl.exe" -sSfL --retry 3 -o "$Work\$need.zip" $v.url
+            if ($LASTEXITCODE -ne 0 -or (Get-FileHash "$Work\$need.zip" -Algorithm SHA256).Hash -ne $v.sha256) { throw "$need could not be fetched." }
+            [IO.Compression.ZipFile]::ExtractToDirectory("$Work\$need.zip", "$Work\$need")
+            $folders += "$Work\$need"
+        }
+    }
+    Confirm-Starts "$Work\app\current\VibeCast.exe" "$Work\data" $folders
+}

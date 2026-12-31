@@ -92,6 +92,24 @@ public sealed class QuickPackageTests : IDisposable
         Assert.Throws<InvalidDataException>(() => QuickPackage.Build(old, [Changes()], At("result"), To(Long("after"))));
     }
 
+    /// <summary>As with 0.1.325, which was withdrawn: the changes were made for another version than the one that is installed, or that one is damaged.</summary>
+    [Fact]
+    public void The_result_holds_what_the_new_version_should()
+    {
+        const string list = "lib/app/files.sha256";
+        static string Line(string name, string text) => $"{Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)))} {name}\r\n";
+        string New(string name, string sums) => Zip(name, ("a.nuspec", "2"), ("lib/app/same.dll.diff", ""), ("lib/app/new.dll", "new"), (list, sums));
+        var good = Zip("good", ("a.nuspec", "1"), ("lib/app/same.dll", Long("same")));
+        var zeros = Zip("zeros", ("a.nuspec", "1"), ("lib/app/same.dll", new string('\0', Long("same").Length)));
+        var changes = New("new", Line("same.dll", Long("same")) + Line("new.dll", "new"));
+        QuickPackage.Build(good, [changes], At("result"), To(""));
+        Assert.Equal(Long("same"), Result()["lib/app/same.dll"]);
+        File.Delete(At("result"));
+        Assert.Throws<InvalidDataException>(() => QuickPackage.Build(zeros, [changes], At("result"), To("")));
+        Assert.Throws<InvalidDataException>(() => QuickPackage.Build(good, [New("less", Line("same.dll", Long("same")) + Line("gone.dll", "gone"))], At("result"), To("")));
+        Assert.False(File.Exists(At("result")));
+    }
+
     [Fact]
     public void A_cut_off_package_is_refused()
     {

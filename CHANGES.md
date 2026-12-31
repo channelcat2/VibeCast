@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Fixed: version 0.1.325 didn't start
+- Updates are checked file by file before they are installed
 
 ## 0.1.325
 - PC games: controllers work on the page that starts a game or waits behind it, and right away after the game closes

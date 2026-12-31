@@ -8,7 +8,10 @@ Tests, builds and publishes a VibeCast release from this PC. Installed copies th
   .\tools\release.ps1 -Again       runs the tests also when exactly these files have passed them, as after a release that failed later
 
 The files go to GitHub while the tests still run, as a draft that nobody else can see. It is made public when the tests and the journeys have passed, and
-deleted when they have not. It is public as soon as what an update needs is there. Then follow the installers, and the links to the newest release.
+deleted when they have not.
+
+Before that, what GitHub holds is fetched back and tried as people get it: installed and started, and put in by the version before as an update. Every file
+in it is checked too, see intact.ps1 and starts.ps1. When one of these checks fails, nothing is published, and there is no way around them.
 
 Write what people will notice under "## Next" in CHANGES.md first. The app shows it, and so does the release page.
 Needs the .NET 10 SDK, and a Git sign-in that may write to the repository (or a token in GITHUB_TOKEN).
@@ -22,6 +25,9 @@ $env:VIBECAST_BUSY = if ($Busy) { '1' } else { $null } # For turn.ps1 and the jo
 . "$PSScriptRoot\turn.ps1"
 . "$PSScriptRoot\again.ps1"
 . "$PSScriptRoot\upload.ps1"
+. "$PSScriptRoot\intact.ps1"
+. "$PSScriptRoot\starts.ps1"
+Confirm-Free # Now, and not after everything else is done.
 Enter-Turn 'Release'
 Enter-Turn 'Public' # Until this version is out. A plugin that is ready meanwhile comes after it, as it may need it.
 $clock = [Diagnostics.Stopwatch]::StartNew()
@@ -62,12 +68,12 @@ if ($changes -notmatch '(?ms)^## Next *\n(?:(?!^## ).)*?^- \S') {
 $token = if ($DryRun) { $env:GITHUB_TOKEN } else { Get-SignIn }
 
 $out = Join-Path (Get-Location) 'build\release'
-# The package of the last release is needed again, for the small update. It is usually still here.
-$before = "VibeCastApp-$last-full.nupkg"
+# The version that people have, which has to find and put in this one. One that was withdrawn, by marking it as a pre-release, does not count, and neither does
+# one with damaged files. It is usually still here from the last time.
 $keep = Join-Path (Get-Location) 'build\last'
-New-Item -ItemType Directory -Force $keep | Out-Null
-Get-ChildItem $keep | Where-Object Name -ne $before | Remove-Item
-if (Test-Path "$out\packages\$before") { Move-Item "$out\packages\$before" "$keep\$before" -Force }
+$old = $null
+if ($last -gt [version]'0.0.0') { Invoke-Step 'Get the last good version' { $script:old = Get-GoodRelease $repo $keep $token "$out\packages" } }
+if ($old) { Write-Host "The last good version is $($old.version)." }
 if (Test-Path $out) { Remove-Item $out -Recurse -Force }
 
 # What was Next is this version from here on. Put back below if anything fails.
@@ -75,7 +81,6 @@ $changes = $changes -replace '(?m)^## Next *\n', "## Next`n`n## $Version`n"
 [IO.File]::WriteAllText($list, $changes)
 $committed = $false
 $tests = $null
-$server = $null
 $draft = $null
 # These files, without the new number in the list of changes, which is the only thing that a release adds.
 $state = Get-TestedState (Get-Location)
@@ -85,6 +90,7 @@ if (git grep -lE '^(<{7}|>{7}) ') { throw 'A file still has the marks of an unfi
 Enter-Turn 'Tests'
 # Once, on a full PC, it failed without naming an error. Then build.log has more.
 New-Item -ItemType Directory -Force $out | Out-Null
+Clear-Built (Get-Location)
 Invoke-Step 'Build what is tested' { dotnet build tools/build.proj --nologo -v q "-p:Version=$Version" "-flp:LogFile=$out\build.log;Verbosity=detailed" }
 # A test that hangs ends the run and is named, instead of holding it up for good. The longest one took seven minutes on a full PC.
 $how = '--blame-hang --blame-hang-timeout 15m --blame-hang-dump-type none'
@@ -95,37 +101,32 @@ else {
     Write-Host '== Test, beside the next steps' -ForegroundColor Cyan
     $tests = Start-Beside 'Test' dotnet "test tests/VibeCast.Tests -c Release --nologo --no-build --logger `"trx;LogFileName=first.trx`" --results-directory `"$out\tests`" $how $few"
 }
-# Self-contained: brings .NET along, so a PC without it works too.
-Invoke-Step 'Build' { dotnet publish src/VibeCast -c Release --self-contained -o "$out\app" "-p:Version=$Version" }
-# The server is built while the app is packed. For a NAS or another PC that is always on: runs on anything with .NET, and fetches later versions of itself
-# from the releases. And the same as one file with .NET inside, which installs itself on Windows. One after the other, as they share their files in between.
-$server = Start-Beside 'Build the server' powershell ("-NoProfile -ExecutionPolicy Bypass -Command `"" + @"
-`$ErrorActionPreference = 'Stop'
-dotnet publish src/VibeCast.Server -c Release --nologo -v q -o '$out\server' -p:Version=$Version -p:UseAppHost=false; if (`$LASTEXITCODE) { exit 1 }
-Compress-Archive '$out\server\*' '$out\VibeCast.Server.zip'
-dotnet publish src/VibeCast.Server -c Release --nologo -v q -o '$out\server-win' -p:Version=$Version -p:ServerSetup=true; if (`$LASTEXITCODE) { exit 1 }
-Copy-Item '$out\server-win\VibeCast.Server.exe' '$out\VibeCastServer-win-Setup.exe'
-"@.Replace("`r", '').Replace("`n", '; ') + "`"")
-Invoke-Step 'Get the packaging tool' { dotnet tool restore }
-if ($last -gt [version]'0.0.0') {
-    # With the last release at hand, the new one includes a small update holding only what changed.
-    $same = $false
-    if (Test-Path "$keep\$before") {
-        # Only when it is exactly the file that people got.
-        try {
-            $asked = @{ Uri = "https://api.github.com/repos/channelcat2/VibeCast/releases/tags/v$last"; Headers = if ($token) { @{ Authorization = "Bearer $token" } } else { @{} } }
-            $sum = ((Invoke-RestMethod @asked).assets | Where-Object name -eq $before).digest
-            $same = $sum -eq "sha256:$((Get-FileHash "$keep\$before" -Algorithm SHA256).Hash)"
-        }
-        catch { Write-Host "The checksum of the last release could not be read: $($_.Exception.Message)" }
-    }
-    if ($same) {
-        Write-Host '== The last release is still here' -ForegroundColor Cyan
-        New-Item -ItemType Directory -Force "$out\packages" | Out-Null
-        Copy-Item "$keep\$before" "$out\packages"
-    }
-    else { Invoke-Step 'Download the last release' { dotnet vpk download github --repoUrl $repo -o "$out\packages" } }
+# Self-contained: brings .NET along, so a PC without it works too. Twice, each time from nothing but the source and the packages, because a PC that makes
+# mistakes makes them in another place the second time. The compiler gives the same files for the same source.
+foreach ($to in 'twice\', '') {
+    Clear-Built (Get-Location)
+    Invoke-Step 'Build' { dotnet publish src/VibeCast -c Release --self-contained -o "$out\${to}app" "-p:Version=$Version" }
+    if ($to -eq '') { Confirm-Packages 'src\VibeCast\obj\project.assets.json' (Join-Path (git rev-parse --path-format=absolute --git-common-dir) 'vibecast-packages.txt') @("vpk/$(((Get-Content dotnet-tools.json -Raw) | ConvertFrom-Json).tools.vpk.version)") }
+    # The server for a NAS or another PC that is always on: runs on anything with .NET, and fetches later versions of itself from the releases. And the same as
+    # one file with .NET inside, which installs itself on Windows.
+    Invoke-Step 'Build the server' { dotnet publish src/VibeCast.Server -c Release --nologo -v q -o "$out\${to}server" "-p:Version=$Version" -p:UseAppHost=false }
+    if ($to -eq '') { Confirm-Packages 'src\VibeCast.Server\obj\project.assets.json' (Join-Path (git rev-parse --path-format=absolute --git-common-dir) 'vibecast-packages.txt') }
+    Invoke-Step 'Build the installer of the server' { dotnet publish src/VibeCast.Server -c Release --nologo -v q -o "$out\${to}server-win" "-p:Version=$Version" -p:ServerSetup=true }
 }
+Invoke-Step 'Compare the two builds' { foreach ($d in 'app', 'server', 'server-win') { Confirm-Same "$out\twice\$d" "$out\$d"; Confirm-Intact "$out\$d" } }
+Remove-Item "$out\twice" -Recurse -Force
+# What an update compares its files with, see QuickPackage.cs.
+[IO.File]::WriteAllLines("$out\app\files.sha256", @(Get-ChildItem "$out\app" -Recurse -File | ForEach-Object { @{ name = $_.FullName.Substring("$out\app\".Length).Replace('\', '/'); file = $_.FullName } } | Where-Object { $_.name -notin $NotPacked } |
+    ForEach-Object { "$((Get-FileHash -LiteralPath $_.file -Algorithm SHA256).Hash) $($_.name)" }))
+Compress-Archive "$out\server\*" "$out\VibeCast.Server.zip"
+Confirm-Intact "$out\VibeCast.Server.zip"
+Copy-Item "$out\server-win\VibeCast.Server.exe" "$out\VibeCastServer-win-Setup.exe"
+Invoke-Step 'Get the packaging tool' { dotnet tool restore }
+New-Item -ItemType Directory -Force "$out\packages" | Out-Null
+# With the last release at hand, the new one includes a small update holding only what changed. Not after a version that was withdrawn: some PCs have that one,
+# and a small update would be put together from its files. All of them fetch the whole version then.
+$small = $old -and $old.version -eq $last
+if ($small) { Copy-Item $old.file "$out\packages" } else { Write-Host 'Without a small update: everybody fetches the whole version.' -ForegroundColor Yellow }
 # The last ten versions, because someone may have skipped a few.
 $notes = [regex]::Matches($changes, '(?ms)^## \d.*?(?=^## |\z)') | Select-Object -First 10 | ForEach-Object { $_.Value.TrimEnd() }
 [IO.File]::WriteAllText("$out\notes.md", ($notes -join "`n`n") + "`n")
@@ -146,12 +147,18 @@ try {
 }
 finally { $zip.Dispose() }
 if ($packed -ne (Get-FileHash src/VibeCast.Starter/VibeCast.exe -Algorithm SHA256).Hash) { throw 'The package does not have our own starter.' }
+Invoke-Step 'Look at every file in the package' {
+    Confirm-Intact "$out\packages\VibeCastApp-$Version-full.nupkg"
+    Confirm-Package "$out\packages\VibeCastApp-$Version-full.nupkg" "$out\app"
+    if (-not [Intact]::EndsWith("$out\packages\VibeCastApp-win-Setup.exe", "$out\packages\VibeCastApp-$Version-full.nupkg")) { throw 'The installer does not hold the package.' }
+}
 
 # What the updater looks for: the list of the files of this version alone. Those in the folder name the version before too.
 $feed = [IO.File]::ReadAllText("$out\packages\releases.win.json") | ConvertFrom-Json
 $feed.Assets = @($feed.Assets | Where-Object Version -eq $Version)
 $full = "VibeCastApp-$Version-full.nupkg"
 if (@($feed.Assets | Where-Object FileName -eq $full).Count -ne 1) { throw 'The list of files does not name the new version.' }
+if (@($feed.Assets | Where-Object Type -eq 'Delta').Count -ne [int]$small) { throw 'The small update is missing, or there is one that must not be.' }
 foreach ($f in $feed.Assets) { if ((Get-FileHash "$out\packages\$($f.FileName)" -Algorithm SHA256).Hash -ne $f.SHA256) { throw "$($f.FileName) is not what the list says." } }
 $send = Join-Path $out 'send'
 New-Item -ItemType Directory $send | Out-Null
@@ -168,7 +175,6 @@ if (-not $DryRun) {
     $forUpdates = Start-Upload $draft 'Send the update' $update
     $forInstalls = Start-Upload $draft 'Send the installer' @(@{ name = 'VibeCastApp-win-Setup.exe'; file = "$out\packages\VibeCastApp-win-Setup.exe" })
 }
-Invoke-Step 'Wait for the server' { Complete-Beside $server 'Nothing was published.' }
 if (-not $DryRun) { $forServers = Start-Upload $draft 'Send the server' @('VibeCast.Server.zip', 'VibeCastServer-win-Setup.exe' | ForEach-Object { @{ name = $_; file = "$out\$_" } }) }
 
 if ($tests) {
@@ -188,11 +194,22 @@ else {
     Invoke-Step 'Go through the app' { & .\tools\Journeys\bin\Release\net10.0\Journeys.exe again }
     Add-Tested (Get-Location) "journeys $state"
 }
+
+# As people get it. What is tried is what GitHub holds, and not what lies here.
+$tried = $send
+if ($DryRun) { foreach ($f in @($feed.Assets.FileName) + 'VibeCastApp-win-Setup.exe') { Copy-Item "$out\packages\$f" $send } }
+else {
+    foreach ($l in $forUpdates, $forInstalls, $forServers) { Invoke-Step 'Wait for the files to arrive at GitHub' { Complete-Beside $l 'Nothing was published.' } }
+    $tried = Join-Path $out 'back'
+    $all = @{ 'RELEASES' = "$send\RELEASES"; 'releases.win.json' = "$send\releases.win.json"; 'VibeCastApp-win-Setup.exe' = "$out\packages\VibeCastApp-win-Setup.exe"; 'VibeCast.Server.zip' = "$out\VibeCast.Server.zip"; 'VibeCastServer-win-Setup.exe' = "$out\VibeCastServer-win-Setup.exe" }
+    foreach ($f in $feed.Assets) { $all[$f.FileName] = "$out\packages\$($f.FileName)" }
+    Invoke-Step 'Fetch it back from GitHub' { Get-Back $draft $all $tried }
+}
+Invoke-Step 'Install it, start it, and update to it' { Confirm-Release $tried $Version "$out\app" $old "$out\tried" }
 Exit-Turn 'Tests'
 
 if ($DryRun) { Write-Host ("Dry run: VibeCast $Version is in $out\packages after {0:0} s. Nothing was published." -f $clock.Elapsed.TotalSeconds) -ForegroundColor Green; return }
 
-Invoke-Step 'Wait for the update to arrive at GitHub' { Complete-Beside $forUpdates 'Nothing was published.' }
 Invoke-Step 'Commit the list of changes' { git commit --quiet -m "Release $Version" -- CHANGES.md }
 $commit = git rev-parse HEAD
 # Fails if someone pushed in the meantime, before anything is published.
@@ -202,18 +219,12 @@ if ($LASTEXITCODE -ne 0) {
     throw 'Push to main failed. Nothing was published.'
 }
 $committed = $true
-# From here on every VibeCast finds it. The links for new installs go on leading to the version before, until the installers are there too.
-Publish-Draft $draft $commit $false
+# From here on every VibeCast finds it, and new installs get it.
+Publish-Draft $draft $commit $true
 Exit-Turn 'Public'
-Write-Host ('Updates to {0} are out after {1:0} s. The installers follow.' -f $Version, $clock.Elapsed.TotalSeconds) -ForegroundColor Green
-$missing = "Updates to $Version are out, but installers are missing at $repo/releases/tag/v$Version. Put them there from $out, then mark that release as the latest."
-Complete-Beside $forInstalls $missing
-Complete-Beside $forServers $missing
-Set-Latest $draft
 }
 finally {
     Stop-Beside $tests
-    Stop-Beside $server
     Close-Draft $draft
     if (-not $committed) { git reset --quiet -- CHANGES.md; git checkout --quiet -- CHANGES.md }
 }

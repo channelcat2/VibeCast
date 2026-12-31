@@ -283,7 +283,7 @@ public sealed class Updates
         Changed?.Invoke();
     }
 
-    /// <summary>Puts a new version together in a fraction of the time, see <see cref="QuickPackage"/>. Anything unexpected goes the updater's own way.</summary>
+    /// <summary>Puts a new version together in a fraction of the time, see <see cref="QuickPackage"/>. After anything unexpected the whole version is fetched.</summary>
     private sealed class Quick(IUpdateSource source) : UpdateManager(source)
     {
         protected override async Task DownloadAndApplyDeltaUpdates(UpdateInfo updates, string targetFile, Action<int> progress, CancellationToken cancelToken)
@@ -295,20 +295,13 @@ public sealed class Updates
                 await Source.DownloadReleaseEntry(Log, c, Here(c), _ => { }, cancelToken);
                 await VerifyPackageChecksumAsync(c);
             }));
-            try
-            {
-                var old = Here(updates.BaseRelease!);
-                var files = changes.Select(c => Here(c)).ToList();
-                var clock = System.Diagnostics.Stopwatch.StartNew();
-                await Task.Run(() => QuickPackage.Build(old, files, targetFile, Apply), cancelToken);
-                Log.Log(VelopackLogLevel.Information, $"Put together from {files.Count} changes in {clock.ElapsedMilliseconds} ms.", null);
-                progress(100);
-            }
-            catch (Exception e) when (!cancelToken.IsCancellationRequested)
-            {
-                Log.Log(VelopackLogLevel.Warning, "The quick way failed, so the updater does all of it.", e);
-                await base.DownloadAndApplyDeltaUpdates(updates, targetFile, progress, cancelToken);
-            }
+            // The updater's own way of putting it together does not compare the files that stay the same, so it is not tried after this one.
+            var old = Here(updates.BaseRelease!);
+            var files = changes.Select(c => Here(c)).ToList();
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            await Task.Run(() => QuickPackage.Build(old, files, targetFile, Apply), cancelToken);
+            Log.Log(VelopackLogLevel.Information, $"Put together from {files.Count} changes in {clock.ElapsedMilliseconds} ms.", null);
+            progress(100);
         }
 
         private string Here(VelopackAsset package) => Path.Combine(Locator.PackagesDir!, package.FileName);

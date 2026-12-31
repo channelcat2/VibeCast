@@ -9,12 +9,14 @@ namespace VibeCast.Core;
 /// <summary>
 /// Puts the package of a new version together from the installed one and the changes. The updater's own way unpacks everything and
 /// packs all of it again, which takes nearly the whole time, though only a few files differ. Here only those are worked on, and the
-/// rest is copied as it is, still packed. Everything is checked, and whatever does not fit throws, so that the updater's own way can
-/// be taken instead.
+/// rest is copied as it is, still packed. Everything is checked, and whatever does not fit throws, so that the whole version is
+/// fetched instead.
 /// </summary>
 public static class QuickPackage
 {
     private const string Same = ".diff", Differs = ".zsdiff", Sum = ".shasum";
+    /// <summary>The checksum of every file of a version, made by tools/release.ps1. It travels in the package itself.</summary>
+    private const string App = "lib/app/", Sums = App + "files.sha256";
 
     /// <param name="old">The package of the installed version.</param>
     /// <param name="changes">The packages with the changes, from the oldest to the newest.</param>
@@ -51,6 +53,7 @@ public static class QuickPackage
         var damaged = Partitioner.Create(kept.Values.OrderByDescending(f => f.Length), EnumerablePartitionerOptions.NoBuffering).AsParallel()
             .WithDegreeOfParallelism(Math.Clamp(Environment.ProcessorCount / 2, 1, 4)).FirstOrDefault(f => !before.IsWhole(f));
         if (damaged is not null) throw new InvalidDataException($"{damaged.Name} is damaged.");
+        Compare(names, made, kept, before);
 
         using var output = File.Create(result);
         var writer = new Writer(output);
@@ -59,6 +62,21 @@ public static class QuickPackage
             else writer.Add(name, made[name]);
         writer.End();
         output.Flush(true); // On the disk before it gets its real name, should the power fail.
+    }
+
+    /// <summary>
+    /// A file that stays the same is taken from the installed package, and the changes say nothing about what is in it. With the wrong package there, such as
+    /// of a version that was withdrawn, everything would fit and the result still not be the new version.
+    /// </summary>
+    private static void Compare(List<string> names, Dictionary<string, byte[]> made, Dictionary<string, Entry> kept, Packed before)
+    {
+        if (!names.Contains(Sums)) return; // Versions up to 0.1.325 have no list.
+        var list = Encoding.UTF8.GetString(made.TryGetValue(Sums, out var bytes) ? bytes : before.Read(kept[Sums])).Split('\n', StringSplitOptions.RemoveEmptyEntries)
+            .Select(l => l.Split(' ', 2)).ToDictionary(l => App + l[1].Trim('\r'), l => l[0]);
+        if (list.Keys.Except(names).FirstOrDefault() is { } missing) throw new InvalidDataException($"{missing} is missing.");
+        var wrong = Partitioner.Create(list, EnumerablePartitionerOptions.NoBuffering).AsParallel().WithDegreeOfParallelism(Math.Clamp(Environment.ProcessorCount / 2, 1, 4))
+            .Where(f => !Convert.ToHexString(SHA256.HashData(made.TryGetValue(f.Key, out var now) ? now : before.Read(kept[f.Key]))).Equals(f.Value, StringComparison.OrdinalIgnoreCase)).Select(f => f.Key).FirstOrDefault();
+        if (wrong is not null) throw new InvalidDataException($"{wrong} is not the one of the new version.");
     }
 
     private sealed record Entry(string Name, byte[] RawName, ushort Flags, ushort Method, uint Time, uint Crc, uint Size, uint Length, uint Attributes, uint At);
