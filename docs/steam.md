@@ -41,4 +41,15 @@ A game that says **Controller** can be played entirely with one. With the others
 
 Games you borrow from your Steam family aren't in the list yet.
 
+## Betas
+
+Some games offer other versions besides the normal one, such as a public beta or an older version. An installed game that has them shows **Betas** on its page and in its menu.
+
+- The list shows what each version is and when it was last updated. The one in use is marked. **None** is the normal version, as in Steam.
+- After you choose one, VibeCast opens the game's properties in Steam. Select **Betas** there, then the version. VibeCast returns by itself when Steam has made the change.
+- Steam downloads the other version, which can be large. Saved games may not work in both versions.
+- For a private beta, **Enter access code in Steam** opens the same window.
+
+You can't switch while the game is running or being updated.
+
 The source is in [VibeCast-plugin-steam](https://github.com/channelcat2/VibeCast-plugin-steam). Steam is a trademark of Valve, who has nothing to do with VibeCast.
