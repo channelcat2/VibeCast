@@ -185,22 +185,22 @@
       "id": "retro",
       "versions": [
         {
-          "version": "1.98.1",
+          "version": "1.98.2",
           "api": 52,
-          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.98.1/retro-1.98.1.zip",
-          "sha256": "0bdd708e78ec6348ce418c7ea1ba7d3b34a1461d793163d61e3509fd9afdc3fa",
-          "size": 164260887,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.98.2/retro-1.98.2.zip",
+          "sha256": "96fd222f646304eafefa881dcf183226581fbe575be68647048653042ed6e572",
+          "size": 164266840,
           "requires": {
             "filters": "1.2.2"
           },
           "changes": [
-            "Games that keep running a little late now play more smoothly, with fewer gaps in the sound",
-            "In the game room, a game goes back to its shelf more calmly"
+            "Katamari Damacy on the PlayStation 2 spreads its work over more of the processor",
+            "The log shows what a PlayStation 2 game and those of other later consoles were waiting for when they were slow"
           ],
           "small": {
-            "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.98.1/retro-1.98.1-update.zip",
-            "sha256": "567e4f4b0587271f3ae118c5e35d6c5880a879bbfb73590c0662ea6fc0b6cb6d",
-            "size": 20081874,
+            "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.98.2/retro-1.98.2-update.zip",
+            "sha256": "26d908545f623ed9584f85de85f80b3d2b829bcc88a180f308c4286d8c786ec9",
+            "size": 20087827,
             "parts": [
               {
                 "path": "blastem_libretro.dll",
@@ -337,6 +337,20 @@
               }
             ]
           }
+        },
+        {
+          "version": "1.98.1",
+          "api": 52,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.98.1/retro-1.98.1.zip",
+          "sha256": "0bdd708e78ec6348ce418c7ea1ba7d3b34a1461d793163d61e3509fd9afdc3fa",
+          "size": 164260887,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "Games that keep running a little late now play more smoothly, with fewer gaps in the sound",
+            "In the game room, a game goes back to its shelf more calmly"
+          ]
         },
         {
           "version": "1.98.0",
