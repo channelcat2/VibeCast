@@ -2632,6 +2632,18 @@
       "id": "steam",
       "versions": [
         {
+          "version": "1.3.0",
+          "api": 15,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-steam/releases/download/v1.3.0/steam-1.3.0.zip",
+          "sha256": "98527e38584c75e5c1977e72b44d1dc2df7442fd8ef6fb901abb8dda95b3f028",
+          "size": 199913,
+          "requires": {},
+          "changes": [
+            "VibeCast comes back sooner after a game closes, and its buttons work right away",
+            "Cancel answers at once while a game is starting"
+          ]
+        },
+        {
           "version": "1.2.1",
           "api": 15,
           "url": "https://github.com/channelcat2/VibeCast-plugin-steam/releases/download/v1.2.1/steam-1.2.1.zip",
