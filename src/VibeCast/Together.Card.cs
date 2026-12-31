@@ -171,7 +171,7 @@ public sealed partial class Together
         foreach (var rule in rules) yield return rule;
         yield return MenuItem.Heading("You");
         yield return new("Display and sounds", () => { }) { Icon = MenuIcons.Screen, Sub = OnScreen, Help = "People on screen, name tags and reaction sounds. Only affects your device." };
-        yield return new("Profile", () => { }) { Icon = MenuIcons.Person, Value = () => Name(Me), Help = "Change your character, name or clothes, or switch to someone else.", Sub = Mine };
+        yield return new("Profile", () => { }) { Icon = MenuIcons.Person, Value = () => Who(Me)?.Name ?? "", Help = "Change your character, name or clothes, or switch to someone else.", Sub = Mine };
     }
 
     // ---- Phones ----
