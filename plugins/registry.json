@@ -2529,6 +2529,18 @@
       "id": "xbox",
       "versions": [
         {
+          "version": "1.4.0",
+          "api": 15,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-xbox/releases/download/v1.4.0/xbox-1.4.0.zip",
+          "sha256": "381db09c2398d18f75affb72833974a93e788b7b21fc995a02394d8dfda7ce2d",
+          "size": 168143,
+          "requires": {},
+          "changes": [
+            "VibeCast comes back sooner after a game closes, and its buttons work right away",
+            "Cancel answers at once while a game is starting"
+          ]
+        },
+        {
           "version": "1.3.1",
           "api": 15,
           "url": "https://github.com/channelcat2/VibeCast-plugin-xbox/releases/download/v1.3.1/xbox-1.3.1.zip",
