@@ -12,6 +12,7 @@ public sealed class RunningServer : IAsyncLifetime
     public string Data { get; } = Directory.CreateTempSubdirectory("vibecast-server").FullName;
     public string Address { get; private set; } = "";
     private Process? _process;
+    public bool Runs => _process is not null;
     /// <summary>Open to the internet.</summary>
     public bool Open { get; init; }
     /// <summary>Instead of Google, Discord and Apple.</summary>
@@ -54,11 +55,34 @@ public sealed class RunningServer : IAsyncLifetime
         if (Open) info.Environment["VIBECAST_SERVER_ANYWHERE"] = "1";
         if (Logins is not null) info.Environment["VIBECAST_LOGIN_STANDIN"] = Logins;
         _process = Process.Start(info)!;
-        var line = await _process.StandardOutput.ReadLineAsync();
-        if (line?.Contains("is ready") == true) return;
-        var rest = await _process.StandardOutput.ReadToEndAsync();
+        var (ready, late, said) = await Hear(_process.StandardOutput, Patience);
+        if (ready) return;
         await Stop();
-        throw new IOException($"The server did not start: {line}\n{rest}");
+        if (!late) throw new IOException($"The server did not start: {said}");
+        throw new TimeoutException($"The server was not ready after {Patience.TotalSeconds:0} s, and was stopped. It said: {said}");
+    }
+
+    /// <summary>How long the server may take until it is ready.</summary>
+    public TimeSpan Patience { get; init; } = TimeSpan.FromMinutes(3);
+
+    /// <summary>
+    /// Reads until the server says that it is ready, ends, or has had its time. Something else may come before, such as a warning. Without a limit
+    /// a server that never got ready held up the whole run, and nobody saw which test it was.
+    /// </summary>
+    internal static async Task<(bool Ready, bool Late, string Said)> Hear(TextReader output, TimeSpan limit)
+    {
+        var (said, since) = (new List<string>(), Stopwatch.StartNew());
+        while (true)
+        {
+            var left = limit - since.Elapsed;
+            string? line;
+            // Reading itself can't be broken off here. It ends with the server.
+            try { line = await output.ReadLineAsync().WaitAsync(left > TimeSpan.Zero ? left : TimeSpan.Zero); }
+            catch (TimeoutException) { return (false, true, string.Join("\n", said)); }
+            if (line is null) return (false, false, string.Join("\n", said));
+            said.Add(line);
+            if (line.Contains("is ready")) return (true, false, string.Join("\n", said));
+        }
     }
 
     /// <summary>What somebody at the computer of the server asks it.</summary>
@@ -114,6 +138,42 @@ public sealed class RunningServer : IAsyncLifetime
         for (var tries = 0; ; tries++)
             try { Directory.Delete(Data, true); return; }
             catch (Exception e) when (tries < 20 && e is IOException or UnauthorizedAccessException && tries < 20) { await Task.Delay(100); }
+    }
+}
+
+/// <summary>The start of the server for the tests, which must never wait for good.</summary>
+public class RunningServerTests
+{
+    /// <summary>Says these lines, and then nothing more, as a program that goes on running.</summary>
+    private sealed class Quiet(params string[] lines) : TextReader
+    {
+        private int _next;
+        public override Task<string?> ReadLineAsync() => _next < lines.Length ? Task.FromResult<string?>(lines[_next++]) : new TaskCompletionSource<string?>().Task;
+    }
+
+    [Fact]
+    public async Task One_that_never_gets_ready_is_given_up()
+    {
+        var (ready, late, said) = await RunningServer.Hear(new Quiet("A warning", "Another"), TimeSpan.FromMilliseconds(300)).WaitAsync(TimeSpan.FromMinutes(2));
+        Assert.Equal((false, true), (ready, late));
+        Assert.Equal("A warning\nAnother", said);
+    }
+
+    [Fact]
+    public async Task Something_else_may_be_said_first() => Assert.Equal((true, false, "A warning\nIt is ready"), await RunningServer.Hear(new Quiet("A warning", "It is ready"), TimeSpan.FromMinutes(1)));
+
+    [Fact]
+    public async Task One_that_ends_is_not_ready() => Assert.Equal((false, false, "It can't start"), await RunningServer.Hear(new StringReader("It can't start"), TimeSpan.FromMinutes(1)));
+
+    [Fact]
+    public async Task The_real_one_is_stopped_when_its_time_is_up()
+    {
+        var server = new RunningServer { Patience = TimeSpan.Zero };
+        var e = await Assert.ThrowsAsync<TimeoutException>(server.InitializeAsync);
+        Assert.Contains("was stopped", e.Message);
+        Assert.False(server.Runs);
+        await server.DisposeAsync();
+        Assert.False(Directory.Exists(server.Data));
     }
 }
 
