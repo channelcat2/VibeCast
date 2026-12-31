@@ -4,7 +4,7 @@ The app shows this list when a new version is ready, after an update, and under 
 
 ## Next
 - Retro games: games of later consoles, such as the PlayStation 2, should stutter less in their first seconds in the game room
-- Retro games: gaps in the sound are no longer filled when there is none
+- Retro games: fewer short glitches in the sound, on all consoles
 
 ## 0.1.325
 - PC games: controllers work on the page that starts a game or waits behind it, and right away after the game closes
