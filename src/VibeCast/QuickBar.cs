@@ -187,10 +187,19 @@ internal sealed class QuickBar : Grid
         {
             if (_cardShown == value) return;
             _cardShown = value;
-            if (value) { _cardLayer.Visibility = Visibility.Visible; Fill(); Ui.Animate(_cardLayer, OpacityProperty, 1, 200, 0); Ui.Move(_cardMove, TranslateTransform.YProperty, 0, 260, from: 18); }
-            else _cardLayer.Visibility = Visibility.Hidden;
+            _cardLayer.IsHitTestVisible = value;
+            if (value) { _cardLayer.Visibility = Visibility.Visible; Fill(); Ui.Animate(_cardLayer, OpacityProperty, 1, 200); Ui.Move(_cardMove, TranslateTransform.YProperty, 0, 260, from: 18); }
+            else FadeCard();
             Paint();
         }
+    }
+
+    /// <summary>It goes while the list comes up over it.</summary>
+    private async void FadeCard()
+    {
+        Ui.Animate(_cardLayer, OpacityProperty, 0, 140);
+        await Task.Delay(160);
+        if (!_cardShown) _cardLayer.Visibility = Visibility.Hidden;
     }
 
     // ---- What it shows ----

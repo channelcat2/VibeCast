@@ -310,8 +310,12 @@ public sealed class PopupMenu
         var had = _pad is not null;
         _pad = null;
         var body = level.Writing is { } writing ? Keys(writing) : null;
+        var first = _bar is not null && _levels.Count == 1;
+        if (_fades) { _fades = false; Set(_panel, UIElement.OpacityProperty, 1); }
         // Only a film or a game is worth seeing. What a list leads to is about the same picture.
         level.Clear = _at is null && _window.VideoUnder && (items.Any(i => i.Pictured) || _levels.Count > 1 && _levels[^2].Clear);
+        // Back to the card the list fades as it is, while the card comes up in its place.
+        var fades = first && way < 0 && Low && !level.Clear && !had && _panel.Visibility == Visibility.Visible;
         if (level.Clear != _clear)
         {
             Clear(level.Clear);
@@ -326,7 +330,7 @@ public sealed class PopupMenu
         _list.Highlighted += i => { SayHelp(); ShowNotes(i.About); };
         _list.Chosen += Choose;
         _list.Pointed += () => Read(false);
-        Header(level.Title, small);
+        if (!fades) Header(level.Title, small);
         var room = Room(small, help);
         _list.Fill(items, level.Index);
         _list.Height = small || Low ? Math.Min(room, _list.ContentHeight) : room;
@@ -339,10 +343,12 @@ public sealed class PopupMenu
         if (body is not null) { body.Measure(new Size(_width, High)); _list.Height = body.DesiredSize.Height; }
         _height = small ? _list.Height + _top.Height + 2 * SmallPad + help : Low ? Pad - 8 + _top.Height + _list.Height + (body is null && items.Any(i => !string.IsNullOrEmpty(i.About) || !string.IsNullOrEmpty(i.Help)) ? LineHigh : Pad - 8) : High;
         // On the first level of the quick menu there is only its card.
-        var first = _bar is not null && _levels.Count == 1;
-        _panel.Visibility = first ? Visibility.Collapsed : Visibility.Visible;
+        _panel.IsHitTestVisible = !fades;
+        _panel.Visibility = first && !fades ? Visibility.Collapsed : Visibility.Visible;
         _barBox.Visibility = _bar is not null && _clear ? Visibility.Collapsed : Visibility.Visible;
         if (_bar is not null) _bar.CardShown = first;
+        var shown = ++_shows;
+        if (fades) { FadeList(shown); return; }
 
         _lists.Children.Clear();
         _panel.BeginAnimation(FrameworkElement.HeightProperty, null);
@@ -363,6 +369,23 @@ public sealed class PopupMenu
         }
         _lists.Children.Add(_shown);
         _panel.Height = _height;
+    }
+
+    /// <summary>Counts what was shown, and whether the last list is still on its way out.</summary>
+    private int _shows;
+    private bool _fades;
+
+    private async void FadeList(int shown)
+    {
+        _fades = true;
+        Ui.Animate(_panel, UIElement.OpacityProperty, 0, 140);
+        await Task.Delay(160);
+        if (shown != _shows || !IsOpen) return; // Something else is there by now, or all of it is on its way out.
+        _fades = false;
+        _panel.Visibility = Visibility.Collapsed;
+        Set(_panel, UIElement.OpacityProperty, 1);
+        _lists.Children.Clear();
+        _lists.Children.Add(_shown);
     }
 
     /// <summary>How much of the panel is left for the lines.</summary>

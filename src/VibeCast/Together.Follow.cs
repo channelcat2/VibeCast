@@ -67,12 +67,17 @@ public sealed partial class Together
     internal const string OpenLockIcon = "M6 11H18V20H6ZM8.5 11V7A3.5 3.5 0 0 1 15 5";
     internal static string FollowIcon => MenuIcons.People;
 
-    /// <summary>The lines about it for a menu.</summary>
-    private IEnumerable<MenuItem> FollowItems()
+    /// <summary>How much everybody does together, for a menu.</summary>
+    private IEnumerable<MenuItem> ModeLine()
     {
         if (Party is { Screens: true })
             yield return new("Party mode", () => { }) { Icon = ModeIcon, Value = () => ModeName(ModeOn), Sub = ModeItems, Help = "How much everyone does together: only the queue, the same apps, or everything the host does." };
         else if (CanLock) yield return new("Lock to host", () => Lock(!LockOn), Then.Stay) { Icon = LockIcon, On = () => LockOn, Help = "Everyone stays with what you select and play." };
+    }
+
+    /// <summary>For the others, to see what the host does.</summary>
+    private IEnumerable<MenuItem> FollowLine()
+    {
         if (CanFollow) yield return new("Follow host", () => Follow(!Following)) { Icon = FollowIcon, On = () => Following, Help = $"Shows what {Name(Party!.Host)} selects while they browse. Press Back to stop." };
     }
 

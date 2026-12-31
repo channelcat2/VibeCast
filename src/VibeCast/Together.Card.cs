@@ -35,14 +35,14 @@ public sealed partial class Together
 
     private BarCard Now()
     {
-        if (!_link.Joined && !There) return new("Watch together", "Everyone at home on their own screen, in the same moment.",
+        if (!_link.Joined && !There) return new("Watch together", "Watch and play in sync with friends.",
         [
-            Do("Enter invitation code", MenuIcons.Mail, () => _window.OpenAtHome(() => new JoinScreen(_window, code: true)), "You got one from a friend", Then.Leave) with { First = true },
+            Do("Enter invitation code", MenuIcons.Mail, () => _window.OpenAtHome(() => new JoinScreen(_window, code: true)), null, Then.Leave) with { First = true },
             Do("Set up a server", SettingsScreen.ServerIcon, () => _window.OpenAtHome(() => new JoinScreen(_window)), "Then you can invite others", Then.Leave),
         ]);
         if (_link is { Online: true, State.Closed: { } closed }) return new("Party", closed, [Do(_link.State.Login?.Needed == true ? "Sign in" : "Server settings", SettingsScreen.ServerIcon, () => _window.OpenAtHome(() => _link.State.Login?.Needed == true ? new JoinScreen(_window) : new SettingsScreen(_window).At("Server")), null, Then.Leave) with { First = true }]);
         if (!There) return _link.Online && _link.Me is null
-            ? new("Party", "Choose who you are first.", [Do("Choose profile", MenuIcons.Person, () => _window.OpenAtHome(() => new JoinScreen(_window)), null, Then.Leave) with { First = true }])
+            ? new("Party", "Choose a profile to use parties.", [Do("Choose profile", MenuIcons.Person, () => _window.OpenAtHome(() => new JoinScreen(_window)), null, Then.Leave) with { First = true }])
             : new("Party", "The VibeCast server isn't responding.", [Do("Server settings", SettingsScreen.ServerIcon, () => _window.ShowSettings("Server"), null, Then.Leave)]);
         return Party is { } party ? InParty(party) : Invited is { } call ? Called(call) : Alone_();
     }
@@ -68,14 +68,24 @@ public sealed partial class Together
         if (may && people.Count > MostAsked + 1) some.Add(new(new("More people", () => { }) { Icon = MenuIcons.People, Sub = Asked }));
         List<BarSpot> does = [.. Waits()];
         foreach (var p in Sorted(_link.People).Where(p => p.Entry == VibeCast.Core.Entry.Open).Take(2)) does.Add(Do($"Join {p.Name}'s party", MenuIcons.Check, () => Enter(p.Id), null, Then.Leave));
-        if (Recommended.Count > 0) does.Add(List("Recommended to you", MenuIcons.Film, TipItems, count: Recommended.Count));
-        if (_link.People.Count > 1) does.Add(List("People", MenuIcons.People, Everybody));
         if (may && Item() is { } mine) does.Add(Do("Watch together", MenuIcons.Play, () => PlayThis(mine, _here.Player.At), TitleMenus.Short(mine.Title), Then.Close));
         if (MayBegin) does.Add(Do("Start party", MenuIcons.People, () => _window.OpenAtHome(() => new PartyStartScreen(_window)), null, Then.Leave));
-        if (MayBringIn) does.Add(Do("Invite someone new", MenuIcons.Plus, () => _window.ShowSettings("Server"), null, Then.Leave));
-        if (may) does.Add(Do("Phones", PartyPhones.Icon, OpenPhones));
-        does.Add(List("Profile", MenuIcons.Person, Mine));
-        return new("Party", may ? people.Count > 0 ? "Pick someone to watch and play together." : "Invite someone to watch and play together." : "When someone invites you, it shows here.", some, does);
+        // Where nobody is on the server yet, there is nothing else to begin with.
+        if (MayBringIn && people.Count == 0) does.Add(new(BringIn, SpotKind.Button));
+        if (Recommended.Count > 0) does.Add(List("Recommended to you", MenuIcons.Film, TipItems, count: Recommended.Count));
+        if (_link.People.Count > 1) does.Add(List("People", MenuIcons.People, Everybody));
+        does.Add(MayBringIn && people.Count > 0 || may ? List("More", BarCard.Dots, Rarely) : List("Profile", MenuIcons.Person, Mine));
+        return new("Party", may ? people.Count > 0 ? "Choose someone to invite." : "Invite someone to watch and play together." : "Invitations appear here.", some, does);
+    }
+
+    private MenuItem BringIn => new("Invite someone new", () => _window.ShowSettings("Server"), Then.Leave) { Icon = MenuIcons.Plus, Help = "People who aren't on the server need a code first. Choose Invite people there." };
+
+    /// <summary>What is wanted less often while there is no party.</summary>
+    private IEnumerable<MenuItem> Rarely()
+    {
+        if (MayBringIn && Invitable.Any()) yield return BringIn;
+        if (_link.May.Host) yield return new("Phones", OpenPhones, Then.Stay) { Icon = PartyPhones.Icon };
+        yield return new("Profile", () => { }) { Icon = MenuIcons.Person, Sub = Mine };
     }
 
     /// <summary>All on the server, with what there is to do with each.</summary>
@@ -102,15 +112,18 @@ public sealed partial class Together
             {
                 Draw = () => Small(party, i), Key = $"{i.Id} {party.Thumbs(i.Id, true).Count()} {party.Thumbs(i.Id, false).Count()}", Note = i.By == Me ? "Added by you" : $"Added by {Name(i.By)}",
             });
-        if (party.Queue.Count > next.Count) next.Add(List("All", MenuIcons.Rows, QueueItems, $"{party.Queue.Count} titles"));
+        if (party.Queue.Count > next.Count) next.Add(new(new("All", () => { }) { Sub = QueueItems, Help = "The whole queue." }, SpotKind.Picture)
+            {
+                Draw = () => new System.Windows.Controls.Border { Width = 204, Height = 114, CornerRadius = new(14), Background = Theming.PanelHigh, Child = QuickBar.Centred(MenuIcons.Rows, 46, Theming.Dim, 2.1) }, Key = "all", Note = $"{party.Queue.Count} titles",
+            });
         if (CanReact && !over)
         {
-            foreach (var e in LastSent.Concat(Reaction.First).Distinct().Take(4)) does.Add(new(new($"Send {e}", () => Use(e), Then.Stay), SpotKind.Emoji) { Draw = () => Picture(e, 60), Key = e });
+            // Up from the bar leads to the one that was sent last.
+            foreach (var (n, e) in LastSent.Concat(Reaction.First).Distinct().Take(4).Index()) does.Add(new(new($"Send {e}", () => Use(e), Then.Stay), SpotKind.Emoji) { Draw = () => Picture(e, 60), Key = e, Lands = n == 0 });
             does.Add(new(new("More emojis", () => OpenQuick(), Then.Close) { Icon = MenuIcons.Plus }, SpotKind.Emoji));
             does.Add(new(new("Aim and fire", TakeAim, Then.Close), SpotKind.Emoji) { Draw = () => Picture(Shot.Aiming, 60), Key = Shot.Aiming });
         }
         does.Add(List(count == 1 ? "Invite" : "People", count == 1 ? MenuIcons.Plus : MenuIcons.People, count == 1 ? Asked : People) with { First = count == 1 && now.Count == 0 });
-        if (count > 1) does.Add(List("Invite", MenuIcons.Plus, Asked));
         if (CanReact && !over) does.Add(Do("Messages", MenuIcons.Mail, () => Write(null), null, Then.Close) with { Count = Unread });
         does.Add(List("More", BarCard.Dots, More));
         does.Add(new(Leave(party) with { Label = Host && party.Members.Count == 1 ? "End party" : "Leave" }, SpotKind.Button));
@@ -129,27 +142,35 @@ public sealed partial class Together
         return picture;
     }
 
-    /// <summary>Everybody in the party and how it goes for them.</summary>
+    /// <summary>Somebody else to ask, and then everybody in the party and how it goes for them.</summary>
     private IEnumerable<MenuItem> People()
     {
         if (Party is not { } party) yield break;
+        if (Asked().Any()) yield return new("Invite", () => { }) { Icon = MenuIcons.Plus, Sub = Asked, Help = "Ask someone else to join the party." };
         foreach (var p in Crowd())
             yield return new(Numbered(p.Id), () => { }) { Icon = IsGuest(p.Id) ? PartyPhones.Icon : MenuIcons.Person, Value = () => party.Host == p.Id && StateOf(p.Id) == PartyIs.Nothing ? "Host" : SayOf(p.Id), Sub = () => p.Id == Me ? Mine() : ForPerson(p.Id) };
         foreach (var id in party.Invited.Where(i => !party.Members.Contains(i))) yield return new(Name(id), () => { }) { Icon = MenuIcons.Person, Value = () => "Invited", Sub = () => ForPerson(id) };
     }
 
-    /// <summary>What is wanted less often.</summary>
+    /// <summary>What is wanted less often: what one can do, what the host decides, and what is only about oneself.</summary>
     private IEnumerable<MenuItem> More()
     {
         if (Party is not { } party) yield break;
-        foreach (var t in Tiles().Where(t => !t.Now)) yield return new(t.Label, t.Do, t.Then) { Icon = t.Icon, Sub = t.Sub, On = t.On, Value = t.Count > 0 ? () => $"{t.Count}" : t.Detail is { } d ? () => TitleMenus.Short(d) : null };
+        var rest = Tiles().Where(t => !t.Now).ToLookup(t => t.Opens, t => new MenuItem(t.Label, t.Do, t.Then) { Icon = t.Icon, Sub = t.Sub, On = t.On, Value = t.Count > 0 ? () => $"{t.Count}" : t.Detail is { } d ? () => TitleMenus.Short(d) : null });
+        foreach (var act in rest[false]) yield return act;
+        foreach (var follow in FollowLine()) yield return follow;
         if (party.Now?.Item is { App: not PartyItem.Game } && !With)
             yield return new("Picture-in-picture", () => { if (_noCorner) (_noCorner, _wanted) = (false, false); else _noCorner = true; if (!_noCorner && !_watch.Browsing) _watch.Browse(); _ = Look(); }, Then.Stay)
             {
                 Icon = MenuIcons.Screen, On = () => !_noCorner && _watch.Browsing, Help = "Shows what the party is watching in a corner while you browse. It turns on again the next time you leave the film.",
             };
-        yield return MenuItem.Heading("Party settings");
-        foreach (var rule in Rules()) yield return rule;
+        foreach (var way in rest[true]) yield return way;
+        foreach (var stop in StopLine()) yield return stop; // Not beside Pause, where it would be pressed by mistake.
+        var rules = ModeLine().Concat(ByHost()).ToList();
+        if (rules.Count > 0) yield return MenuItem.Heading(Host ? "Host controls" : "Party");
+        foreach (var rule in rules) yield return rule;
+        yield return MenuItem.Heading("You");
+        yield return new("Display and sounds", () => { }) { Icon = MenuIcons.Screen, Sub = OnScreen, Help = "People on screen, name tags and reaction sounds. Only affects your device." };
         yield return new("Profile", () => { }) { Icon = MenuIcons.Person, Value = () => Name(Me), Help = "Change your character, name or clothes, or switch to someone else.", Sub = Mine };
     }
 

@@ -1217,11 +1217,12 @@ public sealed partial class Together
 
     private async void Come(PartyAsk ask) { _wanted = true; _watch.Return(); await Try(ask); }
 
-    /// <summary>How the party goes.</summary>
-    internal IEnumerable<MenuItem> Rules()
+    /// <summary>How the party goes, all in one list.</summary>
+    private IEnumerable<MenuItem> Rules() => Party is null ? [] : [.. ModeLine(), .. FollowLine(), .. OnScreen(), .. ByHost(), .. StopLine()];
+
+    /// <summary>What one sees and hears of the others, on this device alone.</summary>
+    private IEnumerable<MenuItem> OnScreen()
     {
-        if (Party is not { } party) yield break;
-        foreach (var item in FollowItems()) yield return item;
         var set = _window.Settings;
         void Set(bool come, bool stay) { (set.PartyFaces, set.PartyStays) = (come, stay); set.Save(); if (come) ShowFaces(); else Gone(); }
         yield return new("Show people on screen", () => { })
@@ -1236,14 +1237,23 @@ public sealed partial class Together
         };
         yield return new("Name tags", () => { set.PartyNames = !set.PartyNames; set.Save(); }, Then.Stay) { Icon = MenuIcons.Person, On = () => set.PartyNames, Help = "Shows everyone's name under their character during films and on the home page. Only affects your screen." };
         yield return new("Reaction sounds", () => { set.PartySounds = !set.PartySounds; set.Save(); if (!set.PartySounds) Toys.Stop(); }, Then.Stay) { Icon = MenuIcons.Bell, On = () => set.PartySounds, Help = "Plays the sounds of the toy gun and of emojis such as beer and drums. Only affects your device." };
-        if (Host)
+    }
+
+    /// <summary>What the host lets the others do.</summary>
+    private IEnumerable<MenuItem> ByHost()
+    {
+        if (Host && Party is { } party)
         {
             yield return new("Everyone can pause", () => Ask(new(PartyDo.Open, On: Party?.Open != true)), Then.Stay) { Icon = MenuIcons.Pause, On = () => Party?.Open == true, Help = "Pause, resume and skip, for the whole party. When off, only you can." };
             if (party.Adds is not null) yield return new("Everyone can add to queue", () => Ask(new(PartyDo.Adds, On: Party?.Adds == false)), Then.Stay) { Icon = MenuIcons.Plus, On = () => Party?.Adds != false, Help = "When off, only you can add films, videos and games." };
             if (party.Switches is not null) yield return new("Everyone can switch videos", () => Ask(new(PartyDo.Switches, On: Party?.Switches != true)), Then.Stay) { Icon = MenuIcons.Next, On = () => Party?.Switches == true, Help = "Play another film or video, or skip to the next in the queue. When off, only you can. Games are always started by you." };
             if (!Shares) foreach (var item in OfApps()) yield return item; // Else they are under Game.
-            if (party.Now is not null) yield return new("Stop for everyone", () => Ask(new(PartyDo.Stop))) { Icon = MenuIcons.Stop, Help = "Ends shared playback but keeps the party. Everyone can continue watching on their own." };
         }
+    }
+
+    private IEnumerable<MenuItem> StopLine()
+    {
+        if (Host && Party?.Now is not null) yield return new("Stop for everyone", () => Ask(new(PartyDo.Stop))) { Icon = MenuIcons.Stop, Help = "Ends shared playback but keeps the party. Everyone can continue watching on their own." };
     }
 
     /// <summary>What the apps have for the host: for a game that runs here, who plays with which controller and how it gets to the others.</summary>
@@ -1271,7 +1281,8 @@ public sealed partial class Together
     /// <param name="Count">New messages and the like, shown on it.</param>
     /// <param name="On">It is a switch, and on.</param>
     /// <param name="Now">It belongs to this moment, so it is on the card itself. The rest is behind More.</param>
-    private sealed record QuickOne(string Label, string Icon, Action Do, bool First = false, int Count = 0, string? Detail = null, bool Now = false, Func<bool>? On = null, Then Then = Then.Close, Func<IEnumerable<MenuItem>>? Sub = null);
+    /// <param name="Opens">It leads to something else, so behind More it comes after what acts at once.</param>
+    private sealed record QuickOne(string Label, string Icon, Action Do, bool First = false, int Count = 0, string? Detail = null, bool Now = false, Func<bool>? On = null, Then Then = Then.Close, Func<IEnumerable<MenuItem>>? Sub = null, bool Opens = false);
 
     /// <summary>A list about something: in the quick menu while that is open, and otherwise at the side.</summary>
     internal void Over(Func<IEnumerable<MenuItem>> items, string title) { if (Shown) _window.Escape.Push(title, items); else { _window.ShowMenu(null, items, title); _window.Escape.Private = true; } }
@@ -1280,9 +1291,9 @@ public sealed partial class Together
     /// <summary>How the party goes, in one line.</summary>
     internal string Mood()
     {
-        if (Party is not { } party) return Calls.FirstOrDefault() is { } call ? $"{Name(call.From)} invites you." : _link.May.Host ? "Pick someone to watch and play together." : "When someone invites you, it shows here.";
+        if (Party is not { } party) return Calls.FirstOrDefault() is { } call ? $"{Name(call.From)} invites you." : _link.May.Host ? "Choose someone to invite." : "Invitations appear here.";
         if (Summary() is { Length: > 0 } how) return how;
-        if (!CanReact) return party.Invited.Count > 0 ? "Waiting for them to join." : "Pick someone to watch and play together.";
+        if (!CanReact) return party.Invited.Count > 0 ? "Waiting for them to join." : "Choose someone to invite.";
         return Host ? "What you play opens for everyone." : $"{Name(party.Host)} picks what plays.";
     }
 
@@ -1291,8 +1302,10 @@ public sealed partial class Together
     {
         if (Party is not { } party) yield break;
         var on = party.Now;
-        if (MayGo) yield return new(on!.Item.App == PartyItem.Game ? "Join game" : _watch.Browsing ? "Return to party" : "Watch with the party", on.Item.App == PartyItem.Game ? MenuIcons.Pad : MenuIcons.Play, Go, true, Now: true, Then: Then.Leave);
-        if (party.Needs is { Count: > 0 } || Host && party.Needs is not null) yield return new("Party setup", MenuIcons.Check, OpenSetup, Count: ToDo, Now: ToDo > 0);
+        if (MayGo) yield return new(on!.Item.App == PartyItem.Game ? "Join game" : "Return to party", on.Item.App == PartyItem.Game ? MenuIcons.Pad : MenuIcons.Play, Go, true, Now: true, Then: Then.Leave);
+        // It is on the card while somebody has something to do there.
+        var setup = party.Needs is { Count: > 0 } || Host && party.Needs is not null ? new QuickOne("Party setup", MenuIcons.Check, OpenSetup, Count: ToDo, Now: ToDo > 0, Opens: true) : null;
+        if (setup is { Now: true }) yield return setup;
         if (Shares) yield return new("Game", MenuIcons.Pad, () => { }, Now: true, Sub: OfApps);
         var others = party.Members.Where(m => m != Me).ToList();
         if (Host && With && others.Any(m => StateOf(m) == PartyIs.Off)) yield return new("Sync all", MenuIcons.Reload, SyncAll, Now: true, Then: Then.Stay);
@@ -1310,9 +1323,9 @@ public sealed partial class Together
         else if (MayAdd && Of(_chosen) is { } chosen && party.Queue.All(i => i.Key != chosen.Key)) yield return new("Add to queue", MenuIcons.Plus, () => Add(chosen), Detail: chosen.Title, Now: true, Then: Then.Stay);
         if (party.Queue is [var first, ..] && MayPut(first)) yield return new(on is null ? "Start queue" : "Skip to next", MenuIcons.Next, () => Start(first), on is null, Detail: first.Title, Now: on is null);
         if (MayPause && on is not null && !With) yield return new(on.Paused ? "Resume for everyone" : "Pause for everyone", on.Paused ? MenuIcons.Play : MenuIcons.Pause, TogglePause, Then: Then.Stay);
-        if (MayPoll) yield return new("Polls", PartyLook.Poll, () => { }, Count: party.Polls!.Count(p => !p.Ended && p.VoteOf(Me) is null), Sub: PollItems);
-        if (CanReact) yield return new("Hats and outfits", MenuIcons.Hat, OpenWardrobe);
-        yield return new("Phones", PartyPhones.Icon, OpenPhones, Then: Then.Stay);
+        if (MayPoll) yield return new("Polls", PartyLook.Poll, () => { }, Count: party.Polls!.Count(p => !p.Ended && p.VoteOf(Me) is null), Sub: PollItems, Opens: true);
+        yield return new("Phones", PartyPhones.Icon, OpenPhones, Then: Then.Stay, Opens: true);
+        if (setup is { Now: false }) yield return setup;
     }
 
     /// <summary>With the name that every Plex server knows it by, which lists can leave out.</summary>
@@ -1378,7 +1391,7 @@ public sealed partial class Together
             yield return new("Friends and privacy", () => { }) { Icon = MenuIcons.People, Sub = Privacy, Help = "Choose who can see what you're watching, message you and invite you." };
         }
         yield return new("Edit profile", () => ServerScreen.Edit(_window), Then.Leave) { Icon = MenuIcons.Settings, Help = "Change your name, character, clothes and colour. Everyone on the server sees the change." };
-        yield return new("Hats and outfits", OpenWardrobe, Then.Leave) { Icon = MenuIcons.Hat, Help = "Dress up your character. Everyone in the party sees it change." };
+        yield return new("Hats and outfits", OpenWardrobe, CanReact ? Then.Close : Then.Leave) { Icon = MenuIcons.Hat, Help = "Dress up your character. Everyone in the party sees it change." };
         if (viewers.Count < ViewerLooks.Most) yield return new("Add profile", _window.AddViewer, Then.Leave) { Icon = MenuIcons.Plus, Help = "For someone else who uses this VibeCast." };
         foreach (var p in _window.PlexPeople("Who's watching on Plex?")) yield return p;
         yield return MenuItem.Heading("More");

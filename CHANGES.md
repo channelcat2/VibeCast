@@ -5,6 +5,7 @@ The app shows this list when a new version is ready, after an update, and under 
 ## Next
 - Retro games: Katamari Damacy on the PlayStation 2 spreads its work over more of the processor
 - Retro games: the log shows what a PlayStation 2 game and those of other later consoles were waiting for when they were slow
+- Quick menu: Party is tidier. Invite is under People, More has groups for the host and for yourself, and lists fade in and out
 
 ## 0.1.323
 - Plex: films without HDR are twice as bright as before on a screen in HDR, with the same contrast. HDR films stay as they are
