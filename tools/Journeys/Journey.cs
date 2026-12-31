@@ -337,17 +337,19 @@ internal sealed record Journey(string Name, params string[] Steps)
         },
         // As on 2026-12-26 with Netflix: the guest gets a longer logo. The host's film may wait, but never goes back.
         new("party netflix", Begin, "enter:CODE,Ana,cat,3", "expect:link~online=True me=Ana", "invite", @"expect:link~Bo\+", "party:invite,Bo", "expect:together~party=2", "partyon:netflix,81000001,Sample",
-            "expect:where~app=netflix", "trace:22000", "wait:8000", "popups:3", "expect:popups~open=True Fact .*Popup 1", "wait:9000", "party:end", "wait:500", "quit")
+            "expect:where~app=netflix", "expect:js:!!document.querySelector('video')~js true", "trace:22000", "wait:8000", "popups:3", "expect:popups~open=True Fact .*Popup 1", "wait:9000", "party:end", "wait:500", "quit")
         {
-            Guest = [Begin, "file:HOST/code.txt", "enter:HOST/code.txt,Bo,fox,1", "expect:link~online=True me=Bo", "expect:together~calls=1", "party:join", "expect:together~party=2", "expect:where~app=netflix", "trace:22000", "wait:22000", "quit"],
+            Guest = [Begin, "file:HOST/code.txt", "enter:HOST/code.txt,Bo,fox,1", "expect:link~online=True me=Bo", "expect:together~calls=1", "party:join", "expect:together~party=2", "expect:where~app=netflix", "expect:js:!!document.querySelector('video')~js true", "trace:22000", "wait:22000", "quit"],
             Both = Together,
             Allowed = ["Netflix answered 404"],
         },
         // The guest's film loads for a while, so the host's stands still for that. Pause, pressed just then, once made it go on.
         new("party netflix held", Begin, "enter:CODE,Ana,cat,3", "expect:link~online=True me=Ana", "invite", @"expect:link~Bo\+", "party:invite,Bo", "expect:together~party=2", "partyon:netflix,81000001,Sample",
-            "expect:where~app=netflix", "wait:10000", "expect:js:document.querySelector('video')?.paused~js false", "expect:js:document.querySelector('video')?.paused~js true", "Select", "wait:9000", "expect:js:document.querySelector('video')?.paused~js true", "party:end", "wait:500", "quit")
+            "expect:where~app=netflix", "file:HOST/../party-netflix-held-guest/over.png", "expect:js:document.querySelector('video')?.paused~js false", "expect:js:document.querySelector('video')?.paused~js true", "Select", "wait:9000", "expect:js:document.querySelector('video')?.paused~js true", "party:end", "wait:500", "quit")
         {
-            Guest = [Begin, "file:HOST/code.txt", "enter:HOST/code.txt,Bo,fox,1", "expect:link~online=True me=Bo", "expect:together~calls=1", "party:join", "expect:together~party=2", "expect:where~app=netflix", "wait:14000",
+            Guest = [Begin, "file:HOST/code.txt", "enter:HOST/code.txt,Bo,fox,1", "expect:link~online=True me=Bo", "expect:together~calls=1", "party:join", "expect:together~party=2", "expect:where~app=netflix",
+                // Its logo is over, and so is the beginning, when a press means that it goes on. The picture tells the host.
+                "expect:js:document.querySelector('video')?.currentTime > 4~js true", "wait:3000", "shot:over.png", "wait:3000",
                 "js:Object.defineProperty(document.querySelector('video'), 'readyState', { configurable: true, get: () => 1 }).tagName", "wait:5000",
                 "js:Object.defineProperty(document.querySelector('video'), 'readyState', { configurable: true, get: () => 4 }).tagName", "wait:2500", "expect:js:document.querySelector('video')?.paused~js true", "quit"],
             Allowed = ["Netflix answered 404"],

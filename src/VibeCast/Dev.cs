@@ -517,8 +517,15 @@ internal static class Dev
             case "popups": // popups:3,9 begins some that come so many seconds from now.
                 if (arg == "") { Out(w.Popups.Describe()); break; }
                 await Expect(w, "where~playing=True|app=(?!none)");
-                if (await w.Popups.Begin("Test") is { } pops && await w.Guide.Now() is { } onNow)
-                    pops.Add(arg.Split(',').Select((s, i) => new VibeCast.Core.Popup(onNow.At + TimeSpan.FromSeconds(double.Parse(s)), (VibeCast.Core.PopupKind)(i % 2), "🎬", $"Popup {i + 1}")));
+                for (var tries = Stopwatch.StartNew(); ; await Task.Delay(100)) // An app is open some time before its film is there.
+                {
+                    if (await w.Popups.Begin("Test") is { } pops && await w.Guide.Now() is { } onNow)
+                    {
+                        pops.Add(arg.Split(',').Select((s, i) => new VibeCast.Core.Popup(onNow.At + TimeSpan.FromSeconds(double.Parse(s)), (VibeCast.Core.PopupKind)(i % 2), "🎬", $"Popup {i + 1}")));
+                        break;
+                    }
+                    if (tries.ElapsedMilliseconds > Patience) throw new TimeoutException($"EXPECTED popups:{arg}, and there was no film for them.");
+                }
                 break;
             case "popupgame": // A game with rules, a count and what comes true at these seconds of the film: popupgame:5,20,90
                 await Expect(w, "where~playing=True");
