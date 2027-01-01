@@ -632,6 +632,7 @@ internal static class Dev
                 break;
             }
             case "link": Out(w.Link.Describe()); break;
+            case "connecting": Out(w.Connecting.Describe()); break;
             case "pretend": // pretend:file.json is a message of a server that is not there.
                 w.Link.Pretend(System.Text.Json.JsonSerializer.Deserialize<VibeCast.Core.Live>(File.ReadAllText(Path.Combine(Settings.Folder, arg)), VibeCast.Core.ServerClient.Json)!); break;
             case "who": Out(w.Who.Describe() + $" now={w.Settings.Now?.Name ?? "nobody"} me={w.Link.Me?.Name ?? "nobody"}"); break;

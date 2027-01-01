@@ -26,7 +26,11 @@ public sealed record PlexSent(string Id, string To, string Email, bool Friend, b
 
 /// <summary>An invitation to somebody else's server that waits for an answer.</summary>
 /// <param name="Home">It would also make them a member of that Plex Home, which is more than watching together needs.</param>
-public sealed record PlexInvitation(string Id, string From, bool Friend, bool Home, List<string> Servers);
+public sealed record PlexInvitation(string Id, string From, bool Friend, bool Home, List<string> Servers)
+{
+    /// <summary>What they are called at Plex. Nobody else can have that, unlike the name in From.</summary>
+    public string? Username { get; init; }
+}
 
 /// <summary>
 /// Sharing a Plex server with somebody, and answering an invitation to one, as the settings of Plex do it. Only the owner of a server can share it.
@@ -115,7 +119,7 @@ public sealed class PlexSharing(HttpClient http, string clientId, string token, 
         (await Ask(HttpMethod.Get, "/api/invites/requests", null, ct).ConfigureAwait(false))!.Descendants("Invite")
             .Where(i => Of(i, "id").Length > 0)
             .Select(i => new PlexInvitation(Of(i, "id"), new[] { Of(i, "friendlyName"), Of(i, "username") }.FirstOrDefault(n => n.Length > 0) ?? "", Yes(i, "friend"), Yes(i, "home"),
-                [.. i.Descendants("Server").Select(s => Of(s, "name"))])).ToList();
+                [.. i.Descendants("Server").Select(s => Of(s, "name"))]) { Username = Of(i, "username") }).ToList();
 
     public Task AcceptAsync(PlexInvitation i, CancellationToken ct = default)
     {
@@ -126,6 +130,10 @@ public sealed class PlexSharing(HttpClient http, string clientId, string token, 
 
     /// <summary>The one to this server, by its name. One to a Plex Home doesn't count.</summary>
     public static PlexInvitation? For(IEnumerable<PlexInvitation> all, string serverName) => all.FirstOrDefault(i => !i.Home && i.Servers.Contains(serverName));
+
+    /// <summary>The one to this server from this account at Plex. Without the account nobody can say whose it is, so there is none.</summary>
+    public static PlexInvitation? From(IEnumerable<PlexInvitation> all, string serverName, string? account) =>
+        account is not { Length: > 0 } ? null : all.FirstOrDefault(i => !i.Home && i.Servers.Contains(serverName) && string.Equals(i.Username, account, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>What went wrong when sharing, for people.</summary>
     public static string Why(HttpStatusCode? status) => status switch

@@ -256,6 +256,8 @@ public sealed class FakePlex : IDisposable
     public string PinToken { get; set; } = Environment.GetEnvironmentVariable("FAKE_GUEST") == "1" ? Guest : "account-token";
     /// <summary>What the last invitation asked for.</summary>
     public string? Shared { get; private set; }
+    /// <summary>The libraries that the guest gets.</summary>
+    public List<long> GuestSees { get; private set; } = [];
     private enum Access { None, Invited, Accepted }
     private volatile Access _access;
 
@@ -283,6 +285,13 @@ public sealed class FakePlex : IDisposable
             // One share: other libraries, or none of it any more.
             lock (Friends)
             {
+                if (path.EndsWith("/5") && _access != Access.None && c.Request.HttpMethod is ("DELETE" or "PUT"))
+                {
+                    if (c.Request.HttpMethod == "DELETE") _access = Access.None;
+                    else { using var r = new StreamReader(c.Request.InputStream); GuestSees = Chosen(Shared = r.ReadToEnd()); }
+                    c.Response.Close();
+                    return;
+                }
                 if (Friends.Find(f => $"{f.Id}" == path[(MachineId.Length + 16)..]) is not { } friend) { c.Response.StatusCode = 404; c.Response.Close(); return; }
                 if (c.Request.HttpMethod == "DELETE") Friends.Remove(friend);
                 else if (c.Request.HttpMethod == "PUT")
@@ -308,11 +317,12 @@ public sealed class FakePlex : IDisposable
                 return;
             }
             if (_access != Access.None) { c.Response.StatusCode = 422; c.Response.Close(); return; }
-            _access = Access.Invited;
+            (_access, GuestSees) = (Access.Invited, Chosen(Shared));
         }
-        Xml(c, $"<MediaContainer size=\"1\">{(_access == Access.None ? "" : $"<SharedServer id=\"5\" username=\"{GuestName}\" email=\"bo@example.com\" accessToken=\"secret\" acceptedAt=\"{(_access == Access.Accepted ? "1700000000" : "")}\"/>")}{string.Concat(Friends.Select(Say))}</MediaContainer>");
+        Xml(c, $"<MediaContainer size=\"1\">{(_access == Access.None ? "" : $"<SharedServer id=\"5\" username=\"{GuestName}\" email=\"bo@example.com\" accessToken=\"secret\" acceptedAt=\"{(_access == Access.Accepted ? "1700000000" : "")}\">{Sections(GuestSees)}</SharedServer>")}{string.Concat(Friends.Select(Say))}</MediaContainer>");
 
-        static string Say(Friend f) => $"<SharedServer id=\"{f.Id}\" username=\"{f.Name}\" email=\"{f.Email}\" accessToken=\"secret\" acceptedAt=\"{(f.Accepted ? "1700000000" : "0")}\" allLibraries=\"{(f.All ? 1 : 0)}\">{string.Concat(new[] { 501L, 502, 503, 504 }.Select(l => $"<Section id=\"{l}\" key=\"{l - 500}\" shared=\"{(f.All || f.Libraries.Contains(l) ? 1 : 0)}\"/>"))}</SharedServer>";
+        static string Say(Friend f) => $"<SharedServer id=\"{f.Id}\" username=\"{f.Name}\" email=\"{f.Email}\" accessToken=\"secret\" acceptedAt=\"{(f.Accepted ? "1700000000" : "0")}\" allLibraries=\"{(f.All ? 1 : 0)}\">{Sections(f.All ? [501, 502, 503, 504] : f.Libraries)}</SharedServer>";
+        static string Sections(List<long> seen) => string.Concat(new[] { 501L, 502, 503, 504 }.Select(l => $"<Section id=\"{l}\" key=\"{l - 500}\" shared=\"{(seen.Contains(l) ? 1 : 0)}\"/>"));
         static List<long> Chosen(string body) => [.. JsonDocument.Parse(body).RootElement.GetProperty("shared_server").GetProperty("library_section_ids").EnumerateArray().Select(i => i.GetInt64())];
     }
 
@@ -370,7 +380,7 @@ public sealed class FakePlex : IDisposable
     private static void Xml(HttpListenerContext c, string text) => Bytes(c, Encoding.UTF8.GetBytes("<?xml version=\"1.0\" encoding=\"UTF-8\"?>" + text), "application/xml");
 
     private static object User(string id, string? token = null) =>
-        new { id = id[1] - '0', uuid = id, title = id == "u1" ? "Alex" : id == "u2" ? "Sam" : "Robin", thumb = "", @protected = id == "u3", admin = id == "u1", authToken = token };
+        new { id = id[1] - '0', uuid = id, title = id == "u1" ? "Alex" : id == "u2" ? "Sam" : "Robin", username = id == "u1" ? "alex" : null, thumb = "", @protected = id == "u3", admin = id == "u1", authToken = token };
 
     /// <summary>A film that is also in the catalogue of the services, as the search of the home page finds it.</summary>
     private static object Dune() => new

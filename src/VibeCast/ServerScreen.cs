@@ -38,8 +38,12 @@ public sealed class ServerScreen : Screen
         _list.Chosen += item => item.Do();
         _tick.Tick += (_, _) => { if (_made is { } m && Left(m) <= TimeSpan.Zero) { _made = null; _tick.Stop(); } Explain(); };
         _link.Changed += OnChanged;
+        if (Connecting is { } connecting) connecting.Changed += Refill;
         Fill(1);
     }
+
+    private Connecting? Connecting => (_shell as MainWindow)?.Connecting;
+    private void Refill() { if (_closed) return; Fill(_list.Index); _shell.Together.Refresh(); }
 
     private void OnChanged() { Fill(_list.Index); _ = Look(); }
 
@@ -52,8 +56,9 @@ public sealed class ServerScreen : Screen
         {
             var (invites, asked) = (await c.Invites(), DateTime.UtcNow);
             var admin = may.Manage ? await c.Admin() : null;
+            var connects = Shares ? await c.Connected() : null;
             if (_closed || turn != _turn) return;
-            (_invites, _asked, _admin) = (invites, asked, admin);
+            (_invites, _asked, _admin, _connects) = (invites, asked, admin, connects);
             if (_made is { } m && _invites.All(i => i.Id != m.Id)) _made = null;
             Fill(_list.Index);
             if (admin?.WebName?.Is != WebNameState.Working) return;
@@ -117,6 +122,13 @@ public sealed class ServerScreen : Screen
         if (_link.State?.May is null) yield return new("Invite people", () => Invite(new(Level.Member)), Then.Stay) { Icon = MenuIcons.Plus, Help = "Creates a code to connect another VibeCast to this server. Each code works once." };
         else if (_link.May.Invite) yield return new("Invite people", Choose, Then.Stay) { Icon = MenuIcons.Plus, Help = "Creates a code to connect another VibeCast. You choose who it's for and their permissions. Each code works once." };
         else if (_link.Me is not null) yield return new("Connect another device", () => Invite(new(Level.None, true)), Then.Stay) { Icon = MenuIcons.Plus, Help = "Creates a code to connect another of your devices with your profile and saves. The code works once." };
+        if (Shares && _connects is { } gives) yield return new("Plex and downloads", () => { _ = LoadShelves(); _shell.ShowMenu(null, Shared, "Plex and downloads"); }, Then.Open)
+        {
+            Icon = MenuIcons.Film, Value = () => (gives.Plex?.On, gives.Downloads) switch { (true, true) => "Shared", (true, _) => "Plex shared", (_, true) => "Downloads shared", _ => "Off" },
+            Help = "Let people on this server watch your Plex and use your Reelhound. You choose which groups. They connect with one press, and you can remove anyone's access.",
+        };
+        else if (Connecting is { Any: true } connecting) yield return new("Plex and downloads", () => _shell.ShowMenu(null, Mine, "Plex and downloads"), Then.Open)
+            { Icon = MenuIcons.Film, Value = () => string.Join(", ", Kinds.Where(k => connecting.Line(k) is not null).Select(k => $"{Connecting.NameOf(k)}: {connecting.Short(k).ToLowerInvariant()}")), Help = "What the owner of this server shares with you." };
         if (_invites.Count > 0) yield return MenuItem.Heading("Pending invitations");
         foreach (var i in _invites)
         {
@@ -214,13 +226,152 @@ public sealed class ServerScreen : Screen
         {
             if (p.Of != of) yield return MenuItem.Heading(p.Of ?? (group.Fixed ? "Server" : "Server, on top of their role"));
             of = p.Of;
-            yield return new(p.Name, () => Do(c => c.Allow(id, p.Id, Now()?.May.Contains(p.Id) != true)), Then.Stay) { Icon = p.Of switch { null => SettingsScreen.ServerIcon, "People" => MenuIcons.People, "Games" => MenuIcons.Pad, _ => MenuIcons.Settings }, On = () => Now()?.May.Contains(p.Id) == true, Help = p.Help };
+            if (Permissions.OwnersOnly(p.Id) && _link.Me is not { Owner: true }) { yield return new(p.Name, () => { }, Then.Stay) { Icon = MenuIcons.Film, Value = () => Now()?.May.Contains(p.Id) == true ? "On" : "Off", Help = p.Help }; continue; }
+            yield return new(p.Name, () => Do(c => c.Allow(id, p.Id, Now()?.May.Contains(p.Id) != true)), Then.Stay) { Icon = p.Of switch { null => SettingsScreen.ServerIcon, "People" => MenuIcons.People, "Games" => MenuIcons.Pad, "From the owner" => MenuIcons.Film, _ => MenuIcons.Settings }, On = () => Now()?.May.Contains(p.Id) == true, Help = p.Help };
         }
         yield return MenuItem.Heading("Group");
         if (group.Changed) yield return new("Reset permissions", () => { }) { Icon = MenuIcons.Reload, Help = group.Fixed ? "Sets all permissions of this group back to how they were at first." : "Turns off all permissions of this group.", Sub = () => Sure("Reset permissions", "What you changed for this group is undone.", c => c.ResetGroup(id)) };
         if (group.Fixed) yield break;
         yield return new("Rename", () => NameGroup(group), Then.Leave) { Icon = MenuIcons.About };
         yield return new($"Delete {group.Name}", () => { }) { Icon = MenuIcons.Trash, Help = "People in it stay on the server, with what their role allows.", Sub = () => Sure($"Delete {group.Name}", "People in it stay on the server, with what their role allows.", c => c.DeleteGroup(id)) };
+    }
+
+    // ---- What the owner shares ----
+
+    private static readonly string[] Kinds = Connects.All;
+    private ConnectAdmin? _connects;
+    private (PlexResource Server, string? Account, List<PlexShelf> Shelves, HashSet<string> Known)? _plex;
+    private string? _noPlex; // Why it can't be shared from here.
+    /// <summary>Whoever is here owns the server, which knows of this.</summary>
+    private bool Shares => _link is { Me.Owner: true, State: { Closed: null, Connect: not null } };
+
+    /// <summary>What there is to share, from the account that is signed in to Plex here.</summary>
+    private async Task LoadShelves()
+    {
+        if (_plex is not null || _shell is not MainWindow w) return;
+        try
+        {
+            if (!w.PlexSignedIn) _noPlex = "Sign in to Plex on this VibeCast first.";
+            else if (await w.OwnPlexAsync() is not { } server) _noPlex = "Only the owner of a Plex server can share it. Sign in to Plex with that account on this VibeCast.";
+            else if (w.Sharing() is not { } sharing) _noPlex = "Test copies never share a real server.";
+            else
+            {
+                var shelves = (await sharing.LibrariesAsync(server.ClientIdentifier)).Where(l => l.IsVideo).ToList();
+                var known = (await w.Server.GetLibrariesAsync()).Where(KnownTitles.Has).Select(l => l.Title).ToHashSet();
+                (_plex, _noPlex) = ((server, await w.PlexNameAsync(default), shelves, known), null);
+            }
+        }
+        catch (Exception e) when (Errors.IsNetwork(e)) { _noPlex = PlexSharing.Why((e as System.Net.Http.HttpRequestException)?.StatusCode); }
+        if (!_closed) _shell.Together.Refresh();
+    }
+
+    private async void Gives(Func<ServerClient, Task<ConnectAdmin>> what)
+    {
+        string? wrong = null;
+        try { if (_link.Client is { } c) _connects = await what(c); else wrong = "The server isn't responding."; }
+        catch (ServerRefused e) { wrong = e.Message; }
+        catch (Exception e) when (ServerLink.IsNetwork(e)) { wrong = "The server isn't responding. Check that it's on."; }
+        if (_closed) return;
+        Refill();
+        if (wrong is not null) _shell.Together.Say("Plex and downloads", wrong);
+    }
+
+    private async void SharePlex()
+    {
+        if (_connects?.Plex is { On: true } on) { Gives(c => c.SharePlex(on with { On = false })); return; }
+        await LoadShelves();
+        if (_plex is not { } p) { _shell.Together.Say("Can't share Plex", _noPlex ?? "Try again in a moment."); return; }
+        if (p.Account is not { Length: > 0 } account) { _shell.Together.Say("Can't share Plex", "Your Plex account has no username. Choose one at plex.tv first."); return; }
+        // What was chosen before, as far as it is still there. Personal videos are only shared when the owner turns them on.
+        var before = _connects?.Plex is { } b && b.Key == p.Server.ClientIdentifier ? p.Shelves.Where(l => b.Libraries.Contains(l.Id)).Select(l => l.Id).ToList() : [];
+        Gives(c => c.SharePlex(new(true, p.Server.ClientIdentifier, p.Server.Name, account, before.Count > 0 ? before : [.. p.Shelves.Where(l => p.Known.Contains(l.Title)).Select(l => l.Id)])));
+    }
+
+    private void ShareShelf(long id)
+    {
+        if (_connects?.Plex is not { } o) return;
+        List<long> now = o.Libraries.Contains(id) ? [.. o.Libraries.Where(l => l != id)] : [.. o.Libraries, id];
+        if (now.Count == 0) { _shell.Together.Say("Share at least one library", "To share none, turn off Share Plex."); return; }
+        Gives(c => c.SharePlex(o with { Libraries = now }));
+    }
+
+    private async void ShareDownloads()
+    {
+        if (_connects is not { } now) return;
+        if (!now.Downloads)
+        {
+            var wrong = _shell.Plugins.Downloads switch
+            {
+                null => "Add the Reelhound plugin in Settings > Plugins and connect it first.",
+                ISharedDownloads s => await s.WhyNotAsync(),
+                _ => "Update the Reelhound plugin in Settings > Plugins first.",
+            };
+            if (wrong is not null) { _shell.Together.Say("Can't share downloads", wrong); return; }
+        }
+        Gives(c => c.ShareDownloads(!now.Downloads));
+    }
+
+    private IEnumerable<MenuItem> Shared()
+    {
+        if (_connects is not { } now) yield break;
+        yield return MenuItem.Heading("Plex");
+        var on = now.Plex is { On: true };
+        yield return new("Share Plex", SharePlex, Then.Stay) { Icon = MenuIcons.Film, On = () => _connects?.Plex is { On: true }, Help = "When on, people in the groups you choose can connect to your Plex server. Each gets their own invitation to their own Plex account, without downloads, and you see their Plex username. Your sign-in is never shared.\n\nWhen you turn this off, everyone loses the access they got here." + (_noPlex is { } no ? "\n\n" + no : "") };
+        if (on)
+        {
+            yield return new("Libraries", () => { }) { Icon = MenuIcons.Folder, Value = () => _connects?.Plex?.Libraries.Count is 1 ? "1 library" : $"{_connects?.Plex?.Libraries.Count} libraries", Help = $"Choose what people see of {now.Plex!.Name}.",
+                Sub = () => _plex is { } p && p.Server.ClientIdentifier == _connects?.Plex?.Key ? p.Shelves.Select(l => new MenuItem(l.Title, () => ShareShelf(l.Id), Then.Stay) { Icon = MenuIcons.Film, On = () => _connects?.Plex?.Libraries.Contains(l.Id) == true, Help = p.Known.Contains(l.Title) ? null : "Personal videos." })
+                    : [new("Not available", () => { }, Then.Stay) { Icon = MenuIcons.About, Help = _noPlex ?? "This Plex server isn't the one in use here." }] };
+            yield return Who(Permissions.Plex, "Who can use Plex");
+        }
+        yield return MenuItem.Heading("Downloads");
+        yield return new("Share downloads", ShareDownloads, Then.Stay) { Icon = MenuIcons.Update, On = () => _connects?.Downloads == true, Help = "When on, people in the groups you choose can download films and series to your Plex with your Reelhound. Each device gets its own connection, without a code.\n\nWhen you turn this off, everyone loses the access they got here." };
+        if (now.Downloads) yield return Who(Permissions.Downloads, "Who can download");
+        if (now.People.Count > 0) yield return MenuItem.Heading("People");
+        foreach (var p in now.People.OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase).ThenByDescending(p => p.Kind))
+            yield return new(p.Name, () => { }) { Icon = MenuIcons.Person, Value = () => $"{Connecting.NameOf(p.Kind)}: {Stands(p)}", Help = About(p), Sub = () => Theirs(p) };
+        if (on || now.Downloads) yield return new("How it works", () => { }, Then.Stay) { Icon = MenuIcons.About, Help = "Access is given and removed while VibeCast is open here, signed in to your Plex and connected to your Reelhound. If it's closed, this happens the next time you open it.\n\nAdmins can use everything you share." };
+        if (Connecting?.Line(Connects.Downloads) is null || _shell.Plugins.Downloads is ISharedDownloads { Own: true }) yield break;
+        yield return MenuItem.Heading("On this VibeCast");
+        foreach (var item in Mine()) yield return item;
+    }
+
+    private MenuItem Who(string permission, string label) => new(label, () => { })
+    {
+        Icon = MenuIcons.People, Help = "Choose the groups. Admins always can.",
+        Value = () => _admin?.Groups?.Where(g => g.May.Contains(permission)).Select(g => g.Name).ToList() is { Count: > 0 } names ? TitleMenus.Short(string.Join(", ", names)) : "Admins only",
+        Sub = () => (_admin?.Groups ?? []).Select(g => new MenuItem(g.Name, () => Do(c => c.Allow(g.Id, permission, _admin?.Groups?.Find(n => n.Id == g.Id)?.May.Contains(permission) != true)), Then.Stay)
+            { Icon = MenuIcons.People, On = () => _admin?.Groups?.Find(n => n.Id == g.Id)?.May.Contains(permission) == true, Help = g.Id switch { Permissions.Guests => "Everyone with the role Guest. People who join a party with their phone never get it.", Permissions.Members => "Everyone with the role Member.", _ => "People in this group." } }),
+    };
+
+    private static string Stands(ConnectPerson p) => p switch { { Blocked: true } => "removed", { Is: Connects.Given } => "connected", { Is: Connects.Waits } => "connecting", { Is: Connects.Failed } => "not connected yet", { Is: Connects.Leaving } => "being removed", _ => "no access" };
+    private static string About(ConnectPerson p) => string.Join("\n\n", new[]
+    {
+        p.Account is { } a ? $"Plex username: {a}" : null, p.Why,
+        p.Before ? "Already had access to your Plex. It isn't changed or removed from here. You can do that on the Plex server page." : null,
+        p.Is == Connects.Leaving ? "Removed while VibeCast is open here." : null,
+    }.OfType<string>());
+
+    private IEnumerable<MenuItem> Theirs(ConnectPerson p) => p.Blocked
+        ? [new("Allow again", () => Gives(c => c.LetHave(p.Person, p.Kind, true))) { Icon = MenuIcons.Check, Help = $"{p.Name} connects again by themselves, if their group can use it." }, new("Cancel", () => { }) { Icon = MenuIcons.Previous }]
+        : Sure("Remove access", p.Before ? $"{p.Name} keeps the access you gave them in Plex yourself." : $"{p.Name} can no longer use your {(p.Kind == Connects.Plex ? "Plex" : "Reelhound")}, whatever their groups allow.", () => Gives(c => c.LetHave(p.Person, p.Kind, false)));
+
+    /// <summary>What whoever is here gets from the owner.</summary>
+    private IEnumerable<MenuItem> Mine()
+    {
+        if (Connecting is not { } c) yield break;
+        foreach (var kind in Kinds.Where(k => c.Line(k) is not null))
+            yield return new(c.Line(kind)?.Name ?? Connecting.NameOf(kind), () => { }) { Icon = kind == Connects.Plex ? MenuIcons.Film : MenuIcons.Update, Value = () => c.Short(kind), Help = c.Detail(kind), Sub = () => For(kind) };
+    }
+
+    private IEnumerable<MenuItem> For(string kind)
+    {
+        if (Connecting is not { } c || c.Line(kind) is not { } line) yield break;
+        if (!c.Wants(kind)) yield return new("Connect", () => c.Answer([kind], true), Then.Leave) { Icon = MenuIcons.Check, Help = kind == Connects.Plex ? "You need a Plex account, a free one is enough. The owner sees your Plex username." : "You don't need a code." };
+        else if (kind == Connects.Plex && c.Short(kind) == "Ready") yield return new($"Use {line.Name}", () => c.UsePlex(true), Then.Leave) { Icon = MenuIcons.Film, Help = "Shows this Plex server on the home page instead of yours." };
+        else if (kind == Connects.Plex && c.CanGoBack) yield return new("Use your own Plex server", () => c.UsePlex(false), Then.Leave) { Icon = MenuIcons.Film };
+        if (c.Wants(kind)) yield return new("Disconnect", () => c.GiveUp(kind)) { Icon = MenuIcons.Exit, Help = "You can connect again at any time." };
+        yield return new("Cancel", () => { }) { Icon = MenuIcons.Previous };
     }
 
     private void NameGroup(ServerGroup? group)
@@ -481,6 +632,6 @@ public sealed class ServerScreen : Screen
 
     public override void OnShown() { _list.Arrive(-40, 40); Fill(_list.Index); _ = Look(); }
     public override void SetActive(bool active) => _list.Active = active;
-    public override void Close() { _closed = true; _tick.Stop(); _link.Changed -= OnChanged; }
+    public override void Close() { _closed = true; _tick.Stop(); _link.Changed -= OnChanged; if (Connecting is { } connecting) connecting.Changed -= Refill; }
     public override bool OnNav(Nav key) => key is not (Nav.PageUp or Nav.PageDown) && _list.OnNav(key);
 }

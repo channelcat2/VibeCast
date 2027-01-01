@@ -214,7 +214,13 @@ public sealed class JoinScreen : StepsScreen
         }), back);
     }
 
-    private void Done() { if (!_closed) { Sounds.Play(Cue.Select); _shell.CloseScreen(); } }
+    private void Done()
+    {
+        if (_closed) return;
+        Sounds.Play(Cue.Select);
+        // What the owner shares comes last, in one question.
+        if (_shell is MainWindow w && ConnectScreen.Ask(w, _shell.CloseScreen) is { } ask) Show(ask); else _shell.CloseScreen();
+    }
 
     public override void Close()
     {

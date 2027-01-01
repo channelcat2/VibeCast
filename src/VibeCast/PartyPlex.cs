@@ -73,6 +73,39 @@ public sealed partial class MainWindow
         return PlexId == server && _connected;
     }
 
+    // ---- What the owner of the server shares, see Connecting ----
+
+    internal Connecting Connecting { get; private set; } = null!;
+    internal bool Closing_ => _closing;
+    internal bool PlexSignedIn => Token is not null;
+    internal string? PlexToken => Token;
+    internal async Task<List<PlexResource>> PlexServers() => Token is { } token ? await _account.GetServersAsync(token) : [];
+    internal async Task<bool> SeesPlex(string server) => (await PlexServers()).Exists(s => s.ClientIdentifier == server);
+    /// <summary>The home page is in front and nobody is doing anything, so a question may come up.</summary>
+    internal bool AtRest => HomeInFront && !InGame && !_whoPage.IsOpen && !_upkeep.Card.IsOpen && !_upkeep.List.IsOpen && _welcome is not { IsOpen: true } && Environment.TickCount64 - _lastInput > 1500;
+    /// <summary>Another Plex server closes the pages of Plex, so only while nobody is at one that says something.</summary>
+    internal bool MayChangePlex => Settings.PlexBefore is null && Shows && (_atHome || Page is MessageScreen);
+
+    internal void SignInToShared(Action then) => Open(new SignInScreen(_account, async t =>
+    {
+        Settings.ProtectedToken = Settings.Protect(t);
+        Settings.Save();
+        Connect(); // To their own server, when they have one.
+        await Settle();
+        if (_closing) return;
+        if (!_connected && !_atHome) GoHome();
+        then();
+    }));
+
+    /// <summary>Uses that Plex server from now on. Says whether it is there.</summary>
+    internal async Task<bool> UseShared(string server)
+    {
+        if (Settings.PlexBefore is not null) Settings.PlexBefore = server; // After the party.
+        else ChangePlex(server, null);
+        await Settle();
+        return _connected;
+    }
+
     /// <summary>The party is over, so their own server is back, unless a film of the other one is still on.</summary>
     internal void OwnPlexAgain()
     {
