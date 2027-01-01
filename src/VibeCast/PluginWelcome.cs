@@ -265,7 +265,7 @@ internal sealed class PluginWelcome : Grid
                 Go(true, false);
                 break;
             case Stage.Choosing:
-                Say("Welcome to VibeCast", "Video filters are included. Choose the plugins you want to add. You can change this any time in Settings > Plugins.", first);
+                Say("Welcome to VibeCast", "Video filters are included. Add any others you want, now or later in Settings > Plugins.", first);
                 _index = 0;
                 Place(0);
                 Offer();
