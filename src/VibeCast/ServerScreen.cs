@@ -122,7 +122,7 @@ public sealed class ServerScreen : Screen
         else if (_link.Me is not null) yield return new("Connect another device", () => Invite(new(Level.None, true)), Then.Stay) { Icon = MenuIcons.Plus, Help = "Creates a code to connect another of your devices with your profile and saves. The code works once." };
         if (_shell is MainWindow { Connecting: { } connecting } window && (connecting.Shares || connecting.Any)) yield return new("Sharing", () => _shell.Open(new SharedScreen(window)), Then.Open)
         {
-            Icon = MenuIcons.Film, Help = connecting.Shares ? "Let people on this server watch your Plex. You choose which groups. They connect with one press, and you can remove anyone's access." : "What the owner of this server shares with you.",
+            Icon = MenuIcons.Film, Help = connecting.Shares ? (connecting.Offers.Any() ? "Let people on this server watch your Plex and use what your plugins offer. You choose" : "Let people on this server watch your Plex. You choose") + " which groups. They connect with one press, and you can remove anyone's access." : "What the owner of this server shares with you.",
         };
         if (_invites.Count > 0) yield return MenuItem.Heading("Pending invitations");
         foreach (var i in _invites)
@@ -221,7 +221,7 @@ public sealed class ServerScreen : Screen
         {
             if (p.Of != of) yield return MenuItem.Heading(p.Of ?? (group.Fixed ? "Server" : "Server, on top of their role"));
             of = p.Of;
-            if (Permissions.OwnersOnly(p.Id) && _link.Me is not { Owner: true }) { yield return new(p.Name, () => { }, Then.Stay) { Icon = MenuIcons.Film, Value = () => Now()?.May.Contains(p.Id) == true ? "On" : "Off", Help = p.Help }; continue; }
+            if ((p.Owners || Permissions.OwnersOnly(p.Id)) && _link.Me is not { Owner: true }) { yield return new(p.Name, () => { }, Then.Stay) { Icon = p.Owners ? MenuIcons.Settings : MenuIcons.Film, Value = () => Now()?.May.Contains(p.Id) == true ? "On" : "Off", Help = p.Help }; continue; }
             yield return new(p.Name, () => Do(c => c.Allow(id, p.Id, Now()?.May.Contains(p.Id) != true)), Then.Stay) { Icon = p.Of switch { null => SettingsScreen.ServerIcon, "People" => MenuIcons.People, "Games" => MenuIcons.Pad, "From the owner" => MenuIcons.Film, _ => MenuIcons.Settings }, On = () => Now()?.May.Contains(p.Id) == true, Help = p.Help };
         }
         yield return MenuItem.Heading("Group");

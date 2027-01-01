@@ -354,16 +354,21 @@ public sealed class PluginManager
         async Task Ask() { await RefreshServed(); Changed?.Invoke(); }
     }
 
+    private async Task<PluginRegistry> ReadServed(string server)
+    {
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        await using var from = await ((IServer)_window.Link).Read(ServerFiles.List, ct: stop.Token);
+        using var text = new StreamReader(from);
+        return PluginRegistry.ReadServer(await text.ReadToEndAsync(stop.Token), server);
+    }
+
     /// <summary>Asks the server what it offers. When it is away, what it said last still stands.</summary>
     private async Task RefreshServed()
     {
         if (_window.Link is not { Online: true, Id: { } server }) return;
         try
         {
-            using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(20));
-            await using var from = await ((IServer)_window.Link).Read(ServerFiles.List, ct: stop.Token);
-            using var text = new StreamReader(from);
-            var list = PluginRegistry.ReadServer(await text.ReadToEndAsync(stop.Token), server);
+            var list = await ReadServed(server);
             if (_window.Link.Id == server) _served = list;
         }
         catch (ServerRefused e) when (e.Status == System.Net.HttpStatusCode.NotFound) { _served = new([]); } // An older server.
@@ -439,6 +444,67 @@ public sealed class PluginManager
         {
             if (Fetching is { } f && share - f.Share < 0.01) return;
             Fetching = (id, share);
+            Changed?.Invoke();
+        }
+    }
+
+    /// <summary>This server has it for whoever is here, also when a copy from the public list stands before it in <see cref="Registry"/>.</summary>
+    public bool Offers(string id, string? server) => server is not null && Served.Plugins.Exists(p => p.Id == id && p.Server == server);
+
+    /// <summary>The copy that is here, or would be, is the one of the public list. Ask before <see cref="AddServed"/>, and say that it is replaced.</summary>
+    public bool IsPublic(string id) => ServedPlugins.IsPublic(Store.States, _public, id);
+
+    /// <summary>
+    /// A newer version on the server of a plugin that came from the public list and is no longer there, so that it gets no updates any more. For as long as
+    /// the public list has it, nothing is offered in its place.
+    /// </summary>
+    public PluginRelease? MovedToServer(string id) => _public is { } listed && listed.Plugins.TrueForAll(p => p.Id != id) && !_dev.ContainsKey(id) && Store.States.Plugins.GetValueOrDefault(id) is { Server: null } had
+        && Served.Plugins.Find(p => p.Id == id)?.Newest(PluginApi.Oldest, PluginApi.Version) is { } r && Core.Plugins.Parse(r.Version) > Core.Plugins.Parse(had.Version) ? r : null;
+
+    /// <summary>
+    /// Adds a plugin that a server offers its people, or updates it, from that server and nowhere else. Only after somebody pressed something that says so.
+    /// What the plugin saved stays, and from then on its updates come from that server. Says in words for the screen why it didn't work, or null. Then
+    /// everything is as it was before.
+    /// </summary>
+    /// <param name="serverId">The server they were asked about. Not another one that this VibeCast is connected to by now.</param>
+    /// <param name="replacePublic">They were told that the copy from VibeCast's public list is replaced, see <see cref="IsPublic"/>. Without it, that one stays and this says so.</param>
+    public async Task<string?> AddServed(string id, string serverId, bool replacePublic = false)
+    {
+        const string gone = "VibeCast isn't connected to this server any more.", away = "The server isn't responding. Try again in a moment.";
+        if (Fetching is not null) return "Another plugin is downloading. Try again when it's finished.";
+        if (_dev.ContainsKey(id)) return $"{NameOf(id)} runs from a folder for developers.";
+        if (_window.Link.Id != serverId) return gone;
+        if (!_window.Link.Online) return away;
+        Fetching = (id, 0);
+        Changed?.Invoke();
+        try
+        {
+            if (_public is null) await RefreshPublic();
+            var list = await ReadServed(serverId);
+            if (_window.Link.Id != serverId) return gone;
+            _served = list;
+            var wasHere = Store.States.Plugins.ContainsKey(id);
+            if (await ServedPlugins.Add(Store, list, _public, id, serverId, replacePublic, PluginApi.Oldest, PluginApi.Version,
+                async (plugin, release) => await Fetch(release.Url, release.Size, n => Tell(plugin.Id, (double)n / release.Size), serverId)) is { } problem) { Log(id, $"not added from the server: {problem}"); return problem; }
+            Log(id, $"{Store.States.Plugins[id].Version} added from the server{(replacePublic ? ", in place of the public one" : "")}");
+            Turn(id, !wasHere || IsOn(id));
+            return null;
+        }
+        catch (Exception e) when (Errors.IsNetwork(e) || ServerLink.IsNetwork(e) || e is InvalidDataException or UnauthorizedAccessException or ServerRefused)
+        {
+            Log(id, $"not added from the server: {e.Message}");
+            return e is InvalidDataException or ServerRefused ? e.Message : e is UnauthorizedAccessException or IOException and not HttpIOException ? "Couldn't save the plugin. Check that there is enough free disk space." : away;
+        }
+        finally
+        {
+            Fetching = null;
+            Changed?.Invoke();
+        }
+
+        void Tell(string what, double share)
+        {
+            if (Fetching is { } f && f.Id == what && share - f.Share < 0.01) return;
+            Fetching = (what, share);
             Changed?.Invoke();
         }
     }

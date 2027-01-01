@@ -1032,9 +1032,10 @@ internal static class Dev
                 break;
             case "plugin":
             {
-                // plugin:add,steam adds one. The others are on, off, remove, delete (with its data), open for its app, and look, which also fetches an included one.
+                // plugin:add,steam adds one. plugin:serve,mine gets it from the server, and plugin:serve,mine,replace also in place of the public one. The others are on, off, remove, delete (with its data), open for its app, and look, which also fetches an included one.
                 var (order, id) = (arg.Split(',')[0], arg.Split(',')[1]);
                 if (order == "add") Out($"add {id}: {await w.Plugins.Add(id) ?? "done"}");
+                else if (order == "serve") Out($"serve {id}: {await w.Plugins.AddServed(id, w.Link.Id ?? "", arg.EndsWith(",replace", StringComparison.Ordinal)) ?? "done"}; from {(w.Plugins.Store.States.Plugins.GetValueOrDefault(id) is { } at ? $"{at.Version} {(at.Server is null ? "public" : "server")}" : "nowhere")}; moved {w.Plugins.MovedToServer(id)?.Version ?? "none"}");
                 else if (order == "look") { for (var i = 0; i < 200 && w.Undisturbed; i++) await Task.Delay(50); await w.Plugins.Look(); Out($"looked, {(w.Plugins.Store.Lacks(id) ? "still lacks" : w.Plugins.Store.States.Removed.Contains(id) ? "was told to leave out" : "has")} {id}"); } // What happens every quarter of an hour.
                 else if (order is "remove" or "delete") w.Plugins.Remove(id, order == "delete");
                 else if (order == "open") if (id == PlanesScreen.AppId) w.ChoosePlanes(); else w.OpenPlugin(w.PageApps.First(p => p.Id == id));

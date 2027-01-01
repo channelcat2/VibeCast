@@ -5,7 +5,7 @@ description: Watch a film or a YouTube video as on an old television, or play a 
 
 ![One film with five filters](pictures/filters.webp)
 
-Video filters are included in VibeCast, and no filter is on until you choose one. During a film, open the [quick menu](getting-started.md#the-quick-menu) with Menu, or hold Esc on a keyboard, and choose **Filter**. You can try them while the film goes on: Up and Down change the filter, Left and Right its preset. In the menu itself, Left and Right change the filter and its preset too, and OK shows the whole list of each. **Customize**, right below them, has every part of the filter. While you choose, the picture stays bright, so you see what each one does.
+Video filters are included in VibeCast. Films and videos look the same until you choose a filter, while [retro games](retro-games.md) start with the look of their time. During a film, open the [quick menu](getting-started.md#the-quick-menu) with Menu, or hold Esc on a keyboard, and choose **Filter**. You can try them while the film goes on: Up and Down change the filter, Left and Right its preset. In the menu itself, Left and Right change the filter and its preset too, and OK shows the whole list of each. **Customize**, right below them, has every part of the filter. While you choose, the picture stays bright, so you see what each one does.
 
 | Filter | What it does |
 | --- | --- |

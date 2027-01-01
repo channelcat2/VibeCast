@@ -382,7 +382,7 @@ public class ServerConnectTests : ServerTestsShared
             var all = new Connections(folder, store, _ => true, () => now);
             store.Offered = () => all.Offered;
             Assert.Null(all.Share(Queue, Jukebox));
-            Assert.Null(store.Allow(Permissions.Members, Connects.Permission(Queue), true));
+            Assert.Null(store.Allow(Permissions.Members, Connects.Permission(Queue), true, true));
             Assert.Null(all.Ask(two, Queue, null, Key));
             var job = Assert.Single(all.Work(one, All));
             Assert.Empty(all.Work(one, All));
@@ -399,12 +399,12 @@ public class ServerConnectTests : ServerTestsShared
     }
 
     [Fact]
-    public void What_plugins_offer_stays_hidden_until_they_can_be_installed_from_a_server()
+    public void What_plugins_offer_is_shown_beside_Plex()
     {
         ConnectState said = new([new(Connects.Plex, Connects.Offered), new(Queue, Connects.Offered)], 2);
-        Assert.False(Connects.Plugins);
         var shown = Connects.Shown(said)!;
-        Assert.Equal((Connects.Plex, 2), (Assert.Single(shown.Mine).Kind, shown.Work));
+        Assert.Equal([Connects.Plex, Queue], shown.Mine.Select(l => l.Kind));
+        Assert.Equal(2, shown.Work);
         Assert.Null(Connects.Shown(null));
     }
 

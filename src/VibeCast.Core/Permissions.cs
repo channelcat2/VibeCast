@@ -9,6 +9,8 @@ public sealed record ServerPermission(string Id, string Name, string Help, bool 
 {
     /// <summary>What it stands under in the settings. Null for the server's own.</summary>
     public string? Of { get; init; }
+    /// <summary>Only the owner of the server decides who has it, and not the admins.</summary>
+    public bool Owners { get; init; }
 }
 
 /// <summary>

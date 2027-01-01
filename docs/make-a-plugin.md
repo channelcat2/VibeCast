@@ -1,4 +1,4 @@
----
+﻿---
 title: Make a plugin
 description: Add an app, a video filter, a source of downloads or a page of settings to VibeCast.
 ---
@@ -131,6 +131,16 @@ host.AddPermissions(new("My games", [new("library", "Use the library", "Browse a
 
 An admin who has the plugin brings them to the server, and then chooses which groups have them. `Guests` and `Members` say how it is until then. Ask with `host.Server.Can("my-games.library")`, and look again when `host.Server.Changed` comes. It is true without a server and on an older one. With `Covers` the server itself refuses that part of what it offers, out of `games`, `art`, `saves` and `shared-saves`, so nobody gets around it.
 
+## Sharing something with the people on a server
+
+If your plugin connects to something of its user's, such as a recorder at home, the owner of a server can share that with the people on it. Implement `IServerAccess` and add it with `host.AddAccess(...)`. Since version 53.
+
+- `Offer` has the words people see. The owner turns it on and chooses the groups under **Settings > VibeCast > Server > Sharing**.
+- On the owner's VibeCast, `LetAsync` makes a credential for one device of one person, which works once and for a few minutes. `TakeBackAsync` ends what it gave. Both can be called again for the same device.
+- On the other VibeCast, `UseAsync` gets that credential and connects with it. Only that device can read it, the server can't. Keep what comes out of it in `ProfileData`, protected with `host.Protect`. `Drop` forgets it.
+
+Somebody's own connection always stays in use beside one from a server, so say with `Own` and `From` which there is.
+
 ## Trying one
 
 `VIBECAST_PLUGIN_DEV` names folders with built plugins, with `;` between them. They run instead of the ones that were added. `VIBECAST_PLUGINS` names another list, an address or a file. What goes wrong is in `plugins.log`, in VibeCast's data folder. When VibeCast stops while a plugin starts, that plugin is off the next time.
@@ -142,6 +152,8 @@ A plugin does not have to be in the public list. A [VibeCast server](server.md#p
 - Put its zip, with the files at its top, into `data/plugins/<id>` of the server, and list it in `data/plugins/registry.json`. That file looks like the public one. `url` is the path below `data/plugins`, such as `my-games/my-games-1.0.0.zip`, and `repo` and `small` are not needed.
 - Since `api` 48, the plugin can keep more files in the same folder, such as games, and read them with `host.Server.Read(ServerFiles.File("my-games/some/file"))`, in parts too. Paths are plain names of letters, digits and ` ._-+()`, and none begins with a dot.
 - Write the files first and the list last, and never change a file that is listed: the list names its SHA-256.
+- With `"restricted": true` beside its `id`, nobody but admins has it until the owner turns on **Use <its name>** for a group. Guests never get it. A server from before this existed offers it to everybody, so update the server first.
+- What is in the folder but not in the list is given to nobody.
 - An `id` that is in the public list is ignored. A plugin only gets updates from where it was added from.
 
 ## Publishing one

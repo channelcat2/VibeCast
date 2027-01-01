@@ -171,7 +171,7 @@ internal sealed class SharedScreen : Screen
         if (people.Count > 0) yield return MenuItem.Heading("People");
         foreach (var p in people.OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase).ThenByDescending(p => p.Kind))
             yield return new(p.Name, () => Menu($"{p.Name}: {NameOf(p.Kind)}", () => Theirs(p)), Then.Open) { Icon = MenuIcons.Person, Value = () => $"{NameOf(p.Kind)}: {Stands(p)}", Help = About(p) };
-        if (on || Connects.Plugins && now.Offers.Exists(o => o.Share.On)) yield return new("How it works", () => { }, Then.Stay) { Icon = MenuIcons.About, Help = "Access is given and removed while VibeCast is open here, signed in to your Plex. If it's closed, this happens the next time you open it.\n\nAdmins can use everything you share. They can also invite people and change who is in a group, so they decide with you who gets access." };
+        if (on || Connects.Plugins && now.Offers.Exists(o => o.Share.On)) yield return new("How it works", () => { }, Then.Stay) { Icon = MenuIcons.About, Help = $"Access is given and removed while VibeCast is open here{(on ? ", signed in to your Plex" : "")}{(Connects.Plugins && now.Offers.Exists(o => o.Share.On) ? ", with the plugins you share connected" : "")}. If it's closed, this happens the next time you open it.\n\nAdmins can use everything you share. They can also invite people and change who is in a group, so they decide with you who gets access." };
         // The owner can use on this PC what is connected on another one of theirs.
         if (!Kinds.Any(k => _window.Connecting.Access(k) is not { Own: true })) yield break;
         yield return MenuItem.Heading("On this VibeCast");

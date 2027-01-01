@@ -251,7 +251,7 @@ IResult Admins(HttpContext c, Func<(int Status, string Why)?> what)
 app.MapPost("/v1/groups", (HttpContext c, GroupAsk ask) => Admins(c, () => store.Name(null, ask.Name)));
 app.MapPut("/v1/groups/{id}", (HttpContext c, string id, GroupAsk ask) => Admins(c, () => store.Name(id, ask.Name)));
 app.MapDelete("/v1/groups/{id}", (HttpContext c, string id) => Admins(c, () => store.Delete(id)));
-app.MapPut("/v1/groups/{id}/permissions", (HttpContext c, string id, PermissionAsk ask) => Admins(c, () => Permissions_.OwnersOnly(ask.Id) && store.User(Me(c)) is not { Owner: true } ? (403, "Only the server owner can change this.") : store.Allow(id, ask.Id, ask.On)));
+app.MapPut("/v1/groups/{id}/permissions", (HttpContext c, string id, PermissionAsk ask) => Admins(c, () => store.Allow(id, ask.Id, ask.On, store.User(Me(c)) is { Owner: true })));
 app.MapDelete("/v1/groups/{id}/permissions", (HttpContext c, string id) => Admins(c, () => store.Reset(id, store.User(Me(c)) is { Owner: true })));
 app.MapPut("/v1/people/{id}/groups", (HttpContext c, string id, GroupsAsk ask) =>
 {
@@ -336,9 +336,10 @@ app.MapPut("/v1/admin", (HttpContext c, ServerOptions options) =>
 var offered = Path.Combine(data, ServerFiles.Folder);
 var plugins = new Offers(offered);
 store.Offered = () => plugins.Permissions.Concat(connections.Offered);
-app.MapGet("/" + ServerFiles.List, (HttpContext c) => Results.Text(plugins.List(id => store.Has(Me(c), Permissions.Offered(id))), "application/json"));
+app.MapGet("/" + ServerFiles.List, (HttpContext c) => Results.Text(plugins.List(id => plugins.May(store, connections, Me(c), id)), "application/json"));
 app.MapGet("/" + ServerFiles.List + "/file", (HttpContext c, string path) => !ServerFiles.IsPath(path) || Path.Combine(offered, path) is var file && !File.Exists(file) ? No(404, "This file is no longer on the server.")
-    : plugins.Of(path.Split('/')[0]) is { } plugin && !store.Has(Me(c), Permissions.Offered(plugin)) ? No(403, "Your group can't use this plugin.")
+    : plugins.Of(path.Split('/')[0]) is not { } plugin ? No(404, "This file is no longer on the server.") // Only what is in the list is offered.
+    : !plugins.May(store, connections, Me(c), plugin) ? No(403, "Your group can't use this plugin.")
     : Results.File(Path.Combine(offered, path), "application/octet-stream", enableRangeProcessing: true));
 app.MapGet("/v1/games", (string? have) => have == games.Index.Rev ? Results.Json(new SharedIndex(games.Index.Rev, [])) : Results.Json(games.Index));
 app.MapGet("/v1/games/file", (string path) => games.Find(path) is { } file ? Results.File(file, "application/octet-stream", enableRangeProcessing: true) : No(404, "This game is no longer on the server."));

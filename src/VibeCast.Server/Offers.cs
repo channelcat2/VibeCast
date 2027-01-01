@@ -5,7 +5,8 @@ using VibeCast.Core;
 
 namespace VibeCast.Server;
 
-/// <summary>The plugins that the server offers its own people, see <see cref="ServerFiles"/>, and a permission for each. At first everybody has it.</summary>
+/// <summary>The plugins that the server offers its own people, see <see cref="ServerFiles"/>, and a permission for each. At first everybody has it, except for
+/// those marked as "restricted" in the list: nobody has them until the owner says so.</summary>
 internal sealed class Offers(string folder)
 {
     private readonly Lock _gate = new();
@@ -14,7 +15,7 @@ internal sealed class Offers(string folder)
     private string _text = None;
     private DateTime _at;
     private long _looked = long.MinValue;
-    private List<(string Id, string Name)> _all = [];
+    private List<(string Id, string Name, bool Restricted)> _all = [];
 
     /// <summary>The list can be another one at any time. This is asked for a lot, so it is looked at once a second at most.</summary>
     private void Look(bool now)
@@ -27,8 +28,11 @@ internal sealed class Offers(string folder)
             var at = File.GetLastWriteTimeUtc(_file);
             if (at == _at) return;
             var text = File.ReadAllText(_file);
-            List<(string, string)> all = [];
-            foreach (var p in Plugins(JsonNode.Parse(text))) if (Id(p) is { } id && all.TrueForAll(a => a.Item1 != id)) all.Add((id, ServerText.Clean(Text(p, "name"), Permissions_.NameLength) ?? id));
+            List<(string Id, string Name, bool Restricted)> all = [];
+            var listed = Plugins(JsonNode.Parse(text)).ToList();
+            foreach (var p in listed)
+                if (Id(p) is { } id && all.TrueForAll(a => a.Id != id))
+                    all.Add((id, ServerText.Clean(Text(p, "name"), Permissions_.NameLength) ?? id, listed.Exists(o => string.Equals(Id(o), id, StringComparison.OrdinalIgnoreCase) && Restricted(o))));
             (_text, _all, _at) = (text, all, at);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { } // It is being written. What was known still stands.
@@ -38,12 +42,25 @@ internal sealed class Offers(string folder)
     private static string? Text(JsonNode? of, string name) => (of as JsonObject)?[name] is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
     private static string? Id(JsonNode? of) => Text(of, "id") is { Length: > 0 } id ? id : null;
 
+    /// <summary>Whatever else stands there than false was meant to close it.</summary>
+    private static bool Restricted(JsonNode? of) => (of as JsonObject)?["restricted"] is { } said && !(said is JsonValue v && v.TryGetValue<bool>(out var closed) && !closed);
+
+    /// <summary>Whether whoever uses this VibeCast may see a plugin of the list, and get its files.</summary>
+    public bool May(Store store, Connections connections, string device, string plugin)
+    {
+        bool restricted;
+        // Not while asking the store: it asks here for the permissions.
+        lock (_gate) { Look(false); if (_all.Find(a => a.Id == plugin) is not { Id: not null } p) return false; restricted = p.Restricted; }
+        return restricted ? store.ForRestricted(device, plugin) is var (who, has) && (has || connections.Gives(who, plugin)) : store.Has(device, Permissions_.Offered(plugin));
+    }
+
     /// <summary>The plugin a folder belongs to, as it is called in the list, or null. Windows finds the folder in capitals too, so that must not get around the permission.</summary>
     public string? Of(string folder) { lock (_gate) { Look(false); return _all.Find(a => string.Equals(a.Id, folder, StringComparison.OrdinalIgnoreCase)).Id; } }
 
     public List<ServerPermission> Permissions
     {
-        get { lock (_gate) { Look(false); return [.. _all.Select(a => new ServerPermission(Permissions_.Offered(a.Id), $"Use {a.Name}", $"Install {a.Name} from this server and get its updates.", true, true) { Of = "Plugins from this server" })]; } }
+        get { lock (_gate) { Look(false); return [.. _all.Select(a => new ServerPermission(Permissions_.Offered(a.Id), $"Use {a.Name}", $"Install {a.Name} from this server and get its updates.{(a.Restricted ? " Guests never get it. Only the owner can change this." : "")}", !a.Restricted, !a.Restricted)
+            { Of = "Plugins from this server", Owners = a.Restricted })]; } }
     }
 
     /// <summary>The list as it is in the file, without those that this person may not have.</summary>

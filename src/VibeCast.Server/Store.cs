@@ -146,6 +146,15 @@ internal sealed partial class Store
     /// <summary>Whether whoever uses this VibeCast has this permission.</summary>
     public bool Has(string device, string permission) { lock (Gate) return Granted(device).Contains(permission); }
 
+    /// <summary>
+    /// Whoever uses this VibeCast, when they may have a plugin that is not for everybody, and whether their group has it. What the plugin itself adds to the groups
+    /// doesn't count, as every admin can change that. Null for guests, who never get it, and for somebody without a profile.
+    /// </summary>
+    public (string Person, bool Has)? ForRestricted(string device, string plugin)
+    {
+        lock (Gate) return User(device) is { Level: >= Level.Member } who ? (who.Id, Granted(who).Contains(Permissions.Offered(plugin))) : null;
+    }
+
     /// <summary>A part of the server is closed to them because of what a plugin added. Gives the name of the permission that lacks.</summary>
     public string? Lacks(string device, string area)
     {
@@ -181,13 +190,18 @@ internal sealed partial class Store
     }
     private static bool Fixed(string id) => id is Permissions.Guests or Permissions.Members;
 
+    private const string OwnersOnly = "Only the server owner can change this.";
+
     /// <summary>These say what is wrong, or give null when it is done.</summary>
-    public (int Status, string Why)? Allow(string group, string permission, bool on)
+    /// <param name="owner">The owner of the server asks for it.</param>
+    public (int Status, string Why)? Allow(string group, string permission, bool on, bool owner)
     {
         lock (Gate)
         {
             if (_all.Groups!.Find(g => g.Id == group) is not { } g) return (404, NoGroup);
+            if (Permissions.OwnersOnly(permission) && !owner) return (403, OwnersOnly);
             if (Known(permission) is not { } p) return (404, "The server no longer knows this permission.");
+            if (p.Owners && !owner) return (403, OwnersOnly);
             Mind(g, permission, on, p);
             Save();
             return null;
@@ -200,7 +214,7 @@ internal sealed partial class Store
         lock (Gate)
         {
             if (_all.Groups!.Find(g => g.Id == group) is not { } g) return (404, NoGroup);
-            foreach (var id in g.May.Keys.Where(k => owner || !Permissions.OwnersOnly(k)).ToList()) g.May.Remove(id);
+            foreach (var id in g.May.Keys.Where(k => owner || !(Permissions.OwnersOnly(k) || Known(k) is { Owners: true })).ToList()) g.May.Remove(id);
             Save();
             return null;
         }

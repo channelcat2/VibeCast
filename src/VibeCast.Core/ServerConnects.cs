@@ -13,10 +13,10 @@ public static class Connects
     public const string Plex = "plex";
     public const int MostOffers = 20;
     /// <summary>
-    /// Whether what plugins offer shows at all, to the owner and to members. Off while a plugin can't be installed from a server, as its step could not be finished then.
-    /// To turn it on, change this and its test, and put plugins back into the texts of SharedScreen, ServerScreen and docs/server.md.
+    /// Whether what plugins offer shows at all, to the owner and to members. On since a plugin can be installed from a server. The texts about sharing name plugins
+    /// only when one here offers something.
     /// </summary>
-    public static bool Plugins => false;
+    public static bool Plugins => true;
     /// <summary>What of these is shown.</summary>
     public static ConnectState? Shown(ConnectState? said) => said is null || Plugins ? said : said with { Mine = [.. said.Mine.Where(l => l.Kind == Plex)] };
     public static bool OfPlugin(string? kind) => kind?.Split('.') is [var plugin, var offer] && Permissions.IsId(plugin) && Permissions.IsId(offer);

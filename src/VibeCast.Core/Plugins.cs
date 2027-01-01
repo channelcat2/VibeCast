@@ -325,10 +325,20 @@ public sealed class PluginStore
     }
 
     /// <summary>Puts a version to use that was placed here.</summary>
-    public void Enter(string id, string version, bool dependency, string? server = null)
+    public void Enter(string id, string version, bool dependency, string? server = null) => Enter([(id, version, dependency, server)]);
+
+    /// <summary>The same for several at once. When that can't be saved, everything stays as it was.</summary>
+    public void Enter(IReadOnlyList<(string Id, string Version, bool Dependency, string? Server)> placed)
     {
-        Use(id, version, dependency, server);
-        Save();
+        var (had, coming) = (new Dictionary<string, PluginState>(States.Plugins), new Dictionary<string, PluginState>(States.Coming));
+        foreach (var (id, version, dependency, server) in placed)
+        {
+            // What waits for a newer VibeCast would go back to where the plugin came from before. Those that came with it go too.
+            if (States.Coming.TryGetValue(id, out var later) && later.Server != server) States.Coming.Clear();
+            Use(id, version, dependency, server);
+        }
+        try { Save(); }
+        catch { (States.Plugins, States.Coming) = (had, coming); throw; }
     }
 
     private void Use(string id, string version, bool dependency, string? server)

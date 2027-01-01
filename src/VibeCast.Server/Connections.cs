@@ -79,6 +79,8 @@ internal sealed class Connections
     private bool On(string kind) => kind == Connects.Plex ? _all.Plex is { On: true } : _all.Offers.Exists(o => o.Kind == kind && o.Share.On);
     private bool May(string person, string kind) => On(kind) && !_all.Denied.Contains($"{kind} {person}") && _store.Gets(person, Connects.Permission(kind));
     private bool Should(Row r) => r.Want && May(r.Person, r.Kind) && (r.Kind == Connects.Plex ? !r.Given || r.Key == _all.Plex!.Key : _store.Device(r.Device!)?.Mine.Contains(r.Person) == true);
+    /// <summary>Whether somebody may have anything of this plugin right now, so that they may have the plugin for it too.</summary>
+    public bool Gives(string person, string plugin) { lock (_gate) return _all.Offers.Exists(o => Connects.PluginOf(o.Kind) == plugin && May(person, o.Kind)); }
     private static bool Same(Row a, Row b) => a != b && a.Kind == Connects.Plex && b.Kind == Connects.Plex && string.Equals(a.Account, b.Account, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Everything that changes without the owner's VibeCast. True when something did.</summary>

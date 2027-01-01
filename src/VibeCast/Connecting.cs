@@ -13,6 +13,8 @@ public sealed class ConnectChoice
     public List<string> Yes { get; set; } = [];
     /// <summary>The plugins that may be installed from the server, because that was said before they chose Connect.</summary>
     public List<string> Installs { get; set; } = [];
+    /// <summary>Those of them where it was said too that the copy from VibeCast's public list is replaced.</summary>
+    public List<string> Replaces { get; set; } = [];
     /// <summary>The Plex account it was asked for.</summary>
     public string? Account { get; set; }
     /// <summary>The Plex server of the owner, once it was there, and the one that was in use before they chose it.</summary>
@@ -91,14 +93,11 @@ internal sealed class Connecting
         + " Plugins have full access to this PC, so only connect if you trust its owner.";
     private bool Obtainable(string kind) => Here(kind) || Served(Connects.PluginOf(kind));
     /// <summary>This server has it. Nothing is installed from anywhere else because somebody's server offers it.</summary>
-    private bool Served(string plugin) => _window.Plugins.Registry?.Plugins.Exists(p => p.Id == plugin && p.Server is { } s && s == Link.Id) == true;
+    private bool Served(string plugin) => _window.Plugins.Offers(plugin, Link.Id);
     /// <summary>Installs it from this server. Gives why it didn't work, or null.</summary>
-    private async Task<string?> Fetch(string plugin)
-    {
-        await _window.Plugins.Refresh();
-        if (_window.Plugins.Installed.Any(p => p.Id == plugin) && !_window.Plugins.CameFrom(plugin, Link.Id)) return "Remove the one you have in Settings > Plugins first.";
-        return Served(plugin) ? await _window.Plugins.Add(plugin) : "This server doesn't have the plugin for you. Ask its owner.";
-    }
+    private async Task<string?> Fetch(string plugin) => Link.Id is { } server
+        ? await _window.Plugins.AddServed(plugin, server, Choice.Replaces.Contains(plugin) || _window.Plugins.Installed.All(p => p.Id != plugin))
+        : "VibeCast isn't connected to this server any more.";
 
     /// <summary>What they haven't been asked about yet.</summary>
     public List<ConnectLine> News => State?.Mine.Where(l => !Choice.Seen.Contains(l.Kind) && !Has(l) && Obtainable(l.Kind)).ToList() ?? [];
@@ -115,8 +114,11 @@ internal sealed class Connecting
             c.Yes.Remove(k);
             if (yes) c.Yes.Add(k);
             if (k == Connects.Plex) continue;
-            c.Installs.Remove(Connects.PluginOf(k));
-            if (yes && !Here(k)) c.Installs.Add(Connects.PluginOf(k));
+            var plugin = Connects.PluginOf(k);
+            c.Installs.Remove(plugin);
+            c.Replaces.Remove(plugin);
+            if (yes && !Here(k)) c.Installs.Add(plugin);
+            if (yes && !Here(k) && _window.Plugins.Installed.Any(p => p.Id == plugin)) c.Replaces.Add(plugin); // As Installs says.
             _says.Remove(k);
         }
         Settings.Save();
@@ -276,6 +278,8 @@ internal sealed class Connecting
         var (next, tries) = _wait.GetValueOrDefault(kind);
         if (!Wants(kind) || DateTime.UtcNow < next || Has(line)) return;
         void Again(DateTime? at = null) => _wait[kind] = (at ?? Later(ref tries), tries);
+        // The copy that runs until the restart can be the one from elsewhere. It isn't given anything.
+        if (Here(kind) && _window.Plugins.RunsStill(Connects.PluginOf(kind)) is not null) { Again(); Say(kind, $"Restart VibeCast to finish updating {PluginName(kind)}."); return; }
         if ((Here(kind) ? Access(kind) : null) is not { } access)
         {
             // Its plugin isn't here, turned off, or from before it could be shared.
@@ -290,6 +294,7 @@ internal sealed class Connecting
                 if (!Here(kind) || Access(kind) is null) { Say(kind, problem is null ? $"Restart VibeCast to finish updating {PluginName(kind)}." : $"Couldn't install {PluginName(kind)}. {problem}"); return; }
             }
             Choice.Installs.Remove(id);
+            Choice.Replaces.Remove(id);
             Settings.Save();
             _wait.Remove(kind);
             Say(kind, null);

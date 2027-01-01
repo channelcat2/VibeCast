@@ -27,20 +27,21 @@ With [profiles](profiles.md) in VibeCast, each one is a person of their own on t
 
 If the server is in another house, somebody who is connected sends you an invitation. Choose **Enter invitation code** and type it, or paste it with Ctrl+V. It knows by itself where the server is, and you need no VPN.
 
-If the owner [shares their Plex](#sharing) with you, VibeCast asks once whether to connect it.
+If the owner [shares something](#sharing) with you, VibeCast asks once whether to connect it.
 
 ## Sharing
 
-The owner of a server can share their Plex with the people on it. Nobody has to be invited on Plex by hand. It's off until the owner turns it on.
+The owner of a server can share their Plex with the people on it, and what some plugins offer. Nobody has to be invited on Plex by hand. Everything is off until the owner turns it on.
 
 **If you own the server**, open **Settings > VibeCast > Server > Sharing**:
 
 - **Share Plex** uses the Plex server this VibeCast is connected to, which has to be yours. Choose the **Libraries** people see, and the groups under **Who can use Plex**. Admins always can, and they decide with you who is in a group.
+- A plugin of yours that can be shared is listed below it, with its own switch and groups. Without one, there is only Plex.
 - **People** shows who is connected. Press OK on somebody to remove their access, or to allow it again.
 
-Your VibeCast gives and removes access, so it happens while it is open. Your Plex sign-in stays on your PC. Everybody gets their own invitation, and loses access when they leave the group or the server, or when you turn sharing off. Anybody you already shared with on Plex yourself keeps that, with the same libraries.
+Your VibeCast gives and removes access, so it happens while it is open. Your Plex sign-in stays on your PC. Everybody gets their own access, and loses it when they leave the group or the server, or when you turn sharing off. Anybody you already shared with on Plex yourself keeps that, with the same libraries.
 
-**If it's shared with you**, VibeCast asks once, after you connect to the server or later on the home page. Choose **Connect**. You sign in to Plex with your own account, a free one is enough, and the owner sees your Plex username. The rest happens by itself, as soon as the owner's VibeCast is open. If you have a Plex server of your own, it stays in use until you choose the other one. To connect later, change servers or disconnect, open **Settings > VibeCast > Server > Sharing**.
+**If it's shared with you**, VibeCast asks once, after you connect to the server or later on the home page. Choose **Connect**. For Plex you sign in with your own account, a free one is enough, and the owner sees your Plex username. The rest happens by itself, as soon as the owner's VibeCast is open. If it needs a plugin from the server, VibeCast tells you before it installs one. If you have a Plex server of your own, it stays in use until you choose the other one. To connect later, change servers or disconnect, open **Settings > VibeCast > Server > Sharing**.
 
 People who join a party from a phone without a profile get nothing of this.
 
@@ -123,6 +124,10 @@ PlayStation 3, Xbox 360 and Wii U games that are folders, and downloaded Xbox 36
 ## Plugins for everybody on the server
 
 The owner of a server can offer plugins that are only for the people on it. They are under **Settings > Plugins > Available plugins** with all others, and the text beside the list says which server they come from. Updates come from the server too, by themselves when automatic updates are on. After you leave the server, such a plugin stays as it is.
+
+The owner can keep a plugin for some people only. It is then off for everybody until the owner turns it on for a group, under **Settings > VibeCast > Server > Groups and permissions**. Guests never get it.
+
+When a plugin that you have leaves VibeCast's public list and your server offers a newer version of it, its page has a line that gets it from there. Its settings and saved files stay, and updates come from the server from then on.
 
 A plugin is a program with full access to your PC, so only add one if you trust whoever runs the server. New ones can only be put there by somebody with access to the server's own files, not over the network. [How to offer one](make-a-plugin.md#only-for-the-people-on-your-server).
 

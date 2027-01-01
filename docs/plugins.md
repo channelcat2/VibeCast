@@ -7,7 +7,7 @@ description: Games, downloads and more, added only if you want them. Video filte
 
 When VibeCast opens for the first time, it shows the plugins as cards. Those that suit your PC are picked already, such as Steam when it is installed. Left and Right move along the cards, OK picks one or leaves it out, and Down leads to the button that adds them. **Not now** or Back skips it.
 
-[Video filters](filters.md) are included: VibeCast downloads them in the background, and nothing looks different until you choose a filter. If you remove them or turn them off, they stay that way.
+[Video filters](filters.md) are included: VibeCast downloads them in the background, and films and videos look the same until you choose a filter. [Retro games](retro-games.md) start with the look of a picture tube or a handheld's screen. If you remove them or turn them off, they stay that way.
 
 ## Add one later
 
