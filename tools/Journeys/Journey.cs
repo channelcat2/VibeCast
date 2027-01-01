@@ -313,8 +313,8 @@ internal sealed record Journey(string Name, params string[] Steps)
             "expect:social~shares=nothing", "social:activity=Friends,join=Friends", "expect:social~shares=Watching", "social:tip=Bo", "partyfilm:20", "expect:together~party=2", "wait:500", "shot:joined.png", "expect:social~Bo: Offline", "wait:500", "quit")
         {
             Guest = [Begin, "file:HOST/code.txt", "enter:HOST/code.txt,Bo,fox,1", "expect:link~online=True me=Bo", "expect:social~note=Ana wants to be friends", "wait:400", "shot:asked.png", "social:friend=Ana", "expect:social~Ana: Watching .* Friend", "expect:social~tips=A sample video from Ana",
-                "expect:social~Ana: .* Friend Open", "wait:400", "shot:tip.png", "section:Server", "wait:600", "shot:server.png", "home", "person:Ana", "wait:400", "shot:person.png", "into:Join party", "expect:together~party=2", "wait:600", "shot:inside.png",
-                // The party in the quick menu, for a guest: its lowest row, where Up leads, and a list and back.
+                "expect:social~Ana: .* Friend Open", "wait:400", "shot:tip.png", "section:Server", "wait:600", "shot:server.png", "home", "person:Ana", "wait:400", "shot:person.png", "into:Join party", "expect:together~party=2", "expect:where~playing=True", "playing", "shot:inside.png",
+                // The party in the quick menu, for a guest: its lowest row, where Up leads, and a list and back. Only once the film is there: before that it begins with the way back to the party.
                 "setup:party", @"expect:menu~at=party card=\[.*Send .*, More emojis, Aim and fire, People, Messages, More, Leave\] over=0 on=\(bar\)", "wait:500", "shot:card.png", "Up", "expect:menu~ on=Send ", "into:More", "expect:menu~level=2 title=More ", "wait:400", "shot:more.png",
                 "Back", "expect:menu~level=1 .* on=More ", "wait:400", "shot:back.png", "into:People", "expect:menu~card=.*Ana.*over=1", "wait:400", "shot:people.png", "Back", "Back", "expect:where~menu=False",
                 "party:leave", "expect:together~!party=2", "social:block=Ana", "expect:social~Ana: Blocked", "section:Server", "wait:500", "shot:blocked.png", "quit"],
