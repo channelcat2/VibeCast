@@ -43,6 +43,7 @@ internal sealed class Curtain : Form
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private string _text = "";
     private double _bar, _last, _opened = -1, _leaving = -1, _sayingSince;
+    private double _stuckSince = -1;
     private Bitmap? _back;
     private bool _visible;
 
@@ -140,6 +141,7 @@ internal sealed class Curtain : Form
             return;
         }
         if (_watcher.Text != _text) Say(_watcher.Text);
+        if (_watcher.Stuck && _stuckSince < 0) _stuckSince = now;
         // Each stage has its part of the bar. Inside a stage the bar slows down towards the end of that part.
         var (goal, speed) = _watcher.Stage;
         _bar += (Math.Max(goal, _bar) - _bar) * (1 - Math.Exp(-speed * passed));
@@ -184,27 +186,9 @@ internal sealed class Curtain : Form
         var now = _clock.Elapsed.TotalSeconds;
         if (_back is not null) g.DrawImage(_back, e.ClipRectangle, e.ClipRectangle, GraphicsUnit.Pixel);
 
-        // The bar, with a soft light at its tip and a shine that runs along the part that is done.
-        var done = Bar(Math.Max(0.013, _bar));
-        Fill(g, Bar(1), Color.FromArgb(0x30, 255, 255, 255));
-        using (var halo = new GraphicsPath())
-        {
-            var tip = new RectangleF(done.Right - 24 * Unit, done.Y + done.Height / 2 - 24 * Unit, 48 * Unit, 48 * Unit);
-            halo.AddEllipse(tip);
-            using var glow = new PathGradientBrush(halo) { CenterColor = Color.FromArgb((int)(120 + 50 * Math.Sin(now * 4)), 0xFF, 0xB8, 0x2E), SurroundColors = new[] { Color.FromArgb(0, 0xE5, 0xA0, 0x0D) } };
-            g.FillPath(glow, halo);
-        }
-        Fill(g, done, Color.FromArgb(0xE5, 0xA0, 0x0D));
-        var shine = new RectangleF((float)(done.X + (now / 1.6 % 1 * 1.5 - 0.3) * Bar(1).Width), done.Y, 150 * Unit, done.Height);
-        var lit = RectangleF.Intersect(shine, done);
-        if (lit.Width > 1)
-        {
-            using var white = new LinearGradientBrush(RectangleF.Inflate(shine, 1, 1), Color.Transparent, Color.Transparent, 0f)
-            {
-                InterpolationColors = new ColorBlend { Colors = new[] { Color.FromArgb(0, 255, 240, 200), Color.FromArgb(200, 255, 240, 200), Color.FromArgb(0, 255, 240, 200) }, Positions = new[] { 0f, 0.5f, 1f } },
-            };
-            g.FillRectangle(white, lit);
-        }
+        // Nothing is going on any more once it has given up, so the bar goes and the mark stands still.
+        var busy = _stuckSince < 0 ? 1 : Math.Max(0, 1 - (now - _stuckSince) / 0.4);
+        if (busy > 0) Progress(g, now, busy);
 
         var state = g.Save();
         g.TranslateTransform(ClientSize.Width / 2f - 70 * Unit, 330 * Unit);
@@ -213,12 +197,39 @@ internal sealed class Curtain : Form
         // The two waves of the mark, around the point they spread from, lighting up one after the other.
         foreach (var (radius, late) in new[] { (12.7f, 0.0), (16f, 0.28) })
         {
-            using var thin = Line(1.8f, (int)(70 + 185 * Math.Pow((Math.Sin((now - late) * 3.2) + 1) / 2, 0.7)));
+            var lit = 70 + 185 * Math.Pow((Math.Sin((now - late) * 3.2) + 1) / 2, 0.7);
+            using var thin = Line(1.8f, (int)(255 + (lit - 255) * busy));
             g.DrawArc(thin, 12 - radius, 20 - radius, radius * 2, radius * 2, 248, 44);
         }
         g.Restore(state);
         Write(g, _watcher.Head, 46, FontStyle.Bold, Color.FromArgb(0xF2, 0xF3, 0xF5), 510);
         Write(g, _text, 25, FontStyle.Regular, Color.FromArgb((int)(255 * Math.Min(1, (now - _sayingSince) / 0.4)), 0xB4, 0xB9, 0xC3), 694);
+    }
+
+    /// <summary>The bar, with a soft light at its tip and a shine that runs along the part that is done.</summary>
+    private void Progress(Graphics g, double now, double strength)
+    {
+        int Seen(double alpha) => (int)(alpha * strength);
+        var done = Bar(Math.Max(0.013, _bar));
+        Fill(g, Bar(1), Color.FromArgb(Seen(0x30), 255, 255, 255));
+        using (var halo = new GraphicsPath())
+        {
+            var tip = new RectangleF(done.Right - 24 * Unit, done.Y + done.Height / 2 - 24 * Unit, 48 * Unit, 48 * Unit);
+            halo.AddEllipse(tip);
+            using var glow = new PathGradientBrush(halo) { CenterColor = Color.FromArgb(Seen(120 + 50 * Math.Sin(now * 4)), 0xFF, 0xB8, 0x2E), SurroundColors = new[] { Color.FromArgb(0, 0xE5, 0xA0, 0x0D) } };
+            g.FillPath(glow, halo);
+        }
+        Fill(g, done, Color.FromArgb(Seen(255), 0xE5, 0xA0, 0x0D));
+        var shine = new RectangleF((float)(done.X + (now / 1.6 % 1 * 1.5 - 0.3) * Bar(1).Width), done.Y, 150 * Unit, done.Height);
+        var lit = RectangleF.Intersect(shine, done);
+        if (lit.Width > 1)
+        {
+            using var white = new LinearGradientBrush(RectangleF.Inflate(shine, 1, 1), Color.Transparent, Color.Transparent, 0f)
+            {
+                InterpolationColors = new ColorBlend { Colors = new[] { Color.FromArgb(0, 255, 240, 200), Color.FromArgb(Seen(200), 255, 240, 200), Color.FromArgb(0, 255, 240, 200) }, Positions = new[] { 0f, 0.5f, 1f } },
+            };
+            g.FillRectangle(white, lit);
+        }
     }
 
     /// <summary>The lights of the home page, standing still. Worked out point by point with a little noise, so no bands show in the dark.</summary>
