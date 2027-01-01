@@ -212,3 +212,27 @@ function Confirm-Release([string]$Files, [string]$Version, [string]$App, $Old, [
     New-Install $Old.file "$Work\whole"
     Confirm-Updates "$Work\whole" "$Work\whole-data" $feed $Version $App
 }
+
+# A packed plugin, with the plugins it needs from the list, in the VibeCast that people have.
+function Confirm-Plugin([string]$Zip, [string]$Registry, $Released, [string]$Work) {
+    New-Install $Released.file "$Work\app"
+    $list = ([IO.File]::ReadAllText($Registry) | ConvertFrom-Json).plugins
+    $folders = @("$Work\plugin")
+    [IO.Compression.ZipFile]::ExtractToDirectory($Zip, $folders[0])
+    Confirm-Intact $folders[0]
+    $known = @{}
+    for ($i = 0; $i -lt $folders.Count; $i++) {
+        $m = [IO.File]::ReadAllText("$($folders[$i])\plugin.json") | ConvertFrom-Json
+        $known[$m.id] = $true
+        foreach ($need in @($m.requires.PSObject.Properties.Name | Where-Object { $_ -and -not $known[$_] })) {
+            $known[$need] = $true
+            $v = ($list | Where-Object id -eq $need).versions | Sort-Object { [version]$_.version } | Select-Object -Last 1
+            if (-not $v) { throw "$($m.id) needs $need, which is not in the list." }
+            & "$env:SystemRoot\System32\curl.exe" -sSfL --retry 3 -o "$Work\$need.zip" $v.url
+            if ($LASTEXITCODE -ne 0 -or (Get-FileHash "$Work\$need.zip" -Algorithm SHA256).Hash -ne $v.sha256) { throw "$need could not be fetched." }
+            [IO.Compression.ZipFile]::ExtractToDirectory("$Work\$need.zip", "$Work\$need")
+            $folders += "$Work\$need"
+        }
+    }
+    Confirm-Starts "$Work\app\current\VibeCast.exe" "$Work\data" $folders
+}
