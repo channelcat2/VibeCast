@@ -194,12 +194,13 @@ internal sealed partial class Store
         }
     }
     private const string NoGroup = "This group no longer exists.";
-    public (int Status, string Why)? Reset(string group)
+    /// <param name="owner">Anybody else leaves alone what only the owner decides.</param>
+    public (int Status, string Why)? Reset(string group, bool owner)
     {
         lock (Gate)
         {
             if (_all.Groups!.Find(g => g.Id == group) is not { } g) return (404, NoGroup);
-            g.May.Clear();
+            foreach (var id in g.May.Keys.Where(k => owner || !Permissions.OwnersOnly(k)).ToList()) g.May.Remove(id);
             Save();
             return null;
         }

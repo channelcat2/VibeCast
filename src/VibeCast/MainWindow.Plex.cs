@@ -52,6 +52,7 @@ public sealed partial class MainWindow
                 if (await _account.ProbeAsync(uri, id, quick.Token)) { Use(uri, st, id); return; }
             }
             var servers = await _account.GetServersAsync(token, ct);
+            if (servers.Count == 0 && Connecting.Wants(Connects.Plex) && Connecting.Line(Connects.Plex) is { Name: { } shared }) { Problem($"Waiting for {shared}", "It connects by itself once its owner's VibeCast is open. You don't need to do anything."); return; }
             if (servers.Count == 0) { Problem("No Plex servers found", "This Plex account doesn't have a server it can use."); return; }
             // Without a remembered server, take the first that answers: your own come before shared ones.
             foreach (var s in servers.OrderByDescending(s => s.ClientIdentifier == Settings.ServerId))
@@ -100,6 +101,7 @@ public sealed partial class MainWindow
         return done;
     }
 
+    private string? _refused; // The server that said so last.
     private async void Use(string uri, string token, string id)
     {
         Server = new PlexServer(_http, Settings.ClientId, uri, token)
@@ -113,7 +115,16 @@ public sealed partial class MainWindow
         var ct = _connecting.Token;
         try { libraries = await Server.GetLibrariesAsync(); }
         catch (Exception e) when (ct.IsCancellationRequested && Errors.IsNetwork(e)) { return; }
-        catch (HttpRequestException e) when (e.StatusCode == System.Net.HttpStatusCode.Unauthorized) { SignOut(); return; }
+        catch (HttpRequestException e) when (e.StatusCode == System.Net.HttpStatusCode.Unauthorized)
+        {
+            // Its owner may no longer share it. That is no reason to sign out of Plex: plex.tv says which servers there still are.
+            if (_refused == id) { SignOut(); return; }
+            _refused = id;
+            (Settings.ServerId, Settings.ServerUri, Settings.ProtectedServerToken) = (null, null, null);
+            Settings.Save();
+            Connect();
+            return;
+        }
         catch (Exception e) when (Errors.IsNetwork(e)) { Problem("Can't reach your Plex server", "It stopped responding."); return; }
         if (ct.IsCancellationRequested) return; // Somebody else is there by now.
 
@@ -129,7 +140,7 @@ public sealed partial class MainWindow
         foreach (Chip c in _bar.Children) (c.Rest, c.CornerRadius) = (Brushes.Transparent, new CornerRadius(14));
         WhoIsIt(_connecting.Token);
         TellParty();
-        _connected = true;
+        (_connected, _refused) = (true, null);
         _home.PlexConnected();
         ShowTab(_tabs[0], false);
         _ = _playback.Engine(); // Warm up VLC while the person is choosing.

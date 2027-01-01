@@ -266,6 +266,7 @@ public sealed partial class MainWindow : Window, IShell
         _keyboard = new OnScreenKeyboard(this, _web);
         _keyboard.Closed += _web.FocusPage;
         Together = new Together(this, Link, _shelf);
+        Connecting = new(this);
         Shop = new StoreParty(this);
         Together.Changed += () => { TellParty(); _home.BuildChips(); _escape.Refresh(); };
         Together.Aim.Closed += () => { if (_web.Active && !_home.Covering && !_escape.IsOpen && !Typing) _web.FocusPage(); };

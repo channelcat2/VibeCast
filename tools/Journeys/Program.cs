@@ -96,14 +96,35 @@ async Task<(List<string>, List<(int, string)>)> Go(Journey j)
     var guest = Folder(j.Name + " guest");
     var link = new Dictionary<string, string> { ["VIBECAST_LINK"] = server.Address };
     if (j.Logins) link["VIBECAST_LOGIN_STANDIN"] = logins.Address;
+    using var shared = j.Shares ? new FakePlex(movies: 60, media: media.Film, image: media.Picture) { MachineId = "machine1", ApprovedCode = j.Own ? 0 : 2, PinToken = FakePlex.Guest } : null;
+    if (shared is not null) (link["VIBECAST_SERVER"], link["VIBECAST_SERVER_ID"], link["VIBECAST_WRITE"]) = (shared.Url, "machine1", "1");
+    using var own = j.Own ? new FakePlex(movies: 60, media: media.Film, image: media.Picture) { MachineId = "machine-2" } : null;
+    if (own is not null) shared!.Own = own.Url;
     using var visitor = j.Phone is null ? null : new Phones(guest); // It casts to the guest.
     var casts = visitor is null ? Task.CompletedTask : Task.Run(() => visitor.Run(j.Phone!));
     var asGuest = new Dictionary<string, string>(link) { ["VIBECAST_BROWSER"] = sites.Guest };
+    if (shared is not null) asGuest["VIBECAST_SIGNIN"] = "1";
     if (visitor is not null) asGuest["VIBECAST_CAST"] = $"{visitor.Lounge.Api},{visitor.Port}";
-    var both = await Task.WhenAll(Copy(j, data, For(j.Steps), link), Copy(j, guest, For(j.Guest), asGuest));
+    using var done = new CancellationTokenSource(); // Once the second has ended, nothing more comes of it.
+    async Task<(List<string> Wrong, List<(int, string)> Stalls, Trip Trip)> First()
+    {
+        var all = await Copy(j, data, For(j.Steps), link);
+        foreach (var later in j.Later)
+        {
+            var sign = Path.Combine(guest, later[0]);
+            while (!File.Exists(sign) && !done.IsCancellationRequested) await Task.Delay(100);
+            if (!File.Exists(sign)) { all.Wrong.Add($"The second copy ended without {later[0]}."); break; }
+            var (wrong, stalls, trip) = await Copy(j, data, For(later[1..]), link, again: true);
+            all = ([.. all.Wrong, .. wrong], [.. all.Stalls, .. stalls], trip);
+        }
+        return all;
+    }
+    async Task<(List<string> Wrong, List<(int, string)> Stalls, Trip Trip)> Second() { try { return await Copy(j, guest, For(j.Guest), asGuest); } finally { done.Cancel(); } }
+    var both = await Task.WhenAll(First(), Second());
     string? said = null;
     try { await casts.WaitAsync(TimeSpan.FromSeconds(1)); } catch (Exception e) { said = "The phone: " + e.Message; }
     var all = both[0].Wrong.Select(w => "host: " + w).Concat(both[1].Wrong.Select(w => "guest: " + w)).ToList();
+    if (shared?.GuestHas == true) all.Add("It ended, and the share at Plex is still there.");
     if (said is not null) all.Insert(0, said);
     if (all.Count == 0) try { j.Both?.Invoke(both[0].Trip, both[1].Trip); } catch (Exception e) { all.Add(e.Message); }
     return (all, [.. both[0].Stalls, .. both[1].Stalls]);
@@ -117,13 +138,16 @@ string Folder(string name)
     return data;
 }
 
-async Task<(List<string> Wrong, List<(int, string)> Stalls, Trip Trip)> Copy(Journey j, string data, string[] steps, Dictionary<string, string> more)
+async Task<(List<string> Wrong, List<(int, string)> Stalls, Trip Trip)> Copy(Journey j, string data, string[] steps, Dictionary<string, string> more, bool again = false)
 {
     // As somebody who has used it for a while: no card about news, no look for updates, no sounds.
     var settings = new Dictionary<string, object?> { ["Sounds"] = false, ["AutoUpdate"] = false, ["LastVersion"] = "999.0.0" };
     foreach (var (k, v) in j.Settings) settings[k] = v;
-    File.WriteAllText(Path.Combine(data, "settings.json"), JsonSerializer.Serialize(settings));
-    j.Prepare?.Invoke(data);
+    if (!again)
+    {
+        File.WriteAllText(Path.Combine(data, "settings.json"), JsonSerializer.Serialize(settings));
+        j.Prepare?.Invoke(data);
+    }
     var start = new ProcessStartInfo(exe) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
     foreach (var (k, v) in new Dictionary<string, string>
     {
@@ -133,7 +157,7 @@ async Task<(List<string> Wrong, List<(int, string)> Stalls, Trip Trip)> Copy(Jou
         // What the app itself asks goes to a proxy that is not there. Only this PC is reached without one.
         ["HTTP_PROXY"] = "http://127.0.0.1:9", ["HTTPS_PROXY"] = "http://127.0.0.1:9", ["NO_PROXY"] = "127.0.0.1,localhost",
     }.Concat(j.More).Concat(more)) start.Environment[k] = v.Replace("DATA", data);
-    foreach (var no in new[] { "VIBECAST_DESKTOP", "VIBECAST_HDR", "VIBECAST_WRITE", "VIBECAST_LINK", "VIBECAST_LOGIN_STANDIN" }) if (!j.More.ContainsKey(no) && !more.ContainsKey(no)) start.Environment.Remove(no);
+    foreach (var no in new[] { "VIBECAST_DESKTOP", "VIBECAST_HDR", "VIBECAST_WRITE", "VIBECAST_LINK", "VIBECAST_LOGIN_STANDIN", "VIBECAST_SIGNIN", "VIBECAST_SERVER_ID" }) if (!j.More.ContainsKey(no) && !more.ContainsKey(no)) start.Environment.Remove(no);
 
     var wrong = new List<string>();
     using var app = Process.Start(start)!;

@@ -632,6 +632,13 @@ internal static class Dev
                 break;
             }
             case "link": Out(w.Link.Describe()); break;
+            case "connecting": Out(w.Connecting.Describe()); break;
+            case "pick": // pick:Plex and downloads chooses that line of the server settings, or of the page they lead to.
+                var found = Lines?.IndexOf(arg) is >= 0 and var line && Lines.IsVisible;
+                if (found) { Lines!.Focus(Lines.IndexOf(arg), moving: false); Lines.Selected!.Do(); }
+                Out($"pick {found}");
+                await Task.Delay(300);
+                break;
             case "pretend": // pretend:file.json is a message of a server that is not there.
                 w.Link.Pretend(System.Text.Json.JsonSerializer.Deserialize<VibeCast.Core.Live>(File.ReadAllText(Path.Combine(Settings.Folder, arg)), VibeCast.Core.ServerClient.Json)!); break;
             case "who": Out(w.Who.Describe() + $" now={w.Settings.Now?.Name ?? "nobody"} me={w.Link.Me?.Name ?? "nobody"}"); break;
@@ -1000,7 +1007,8 @@ internal static class Dev
                 await File.WriteAllBytesAsync(Path.Combine(Settings.Folder, arg.Split(',')[1]), await w.Server.GetImageAsync(arg.Split(',')[0], default));
                 break;
             case "online": Out(await w.Online.RawAsync(arg)); break; // The JSON of Plex's catalog online, such as online:/library/metadata/5d77...
-            case "type": // Letters typed on a real keyboard, to the page in front, such as type:dune.
+            case "type": // Letters typed on a real keyboard, to the page in front, such as type:dune. type:@code.txt types what is in a file.
+                if (arg.StartsWith('@')) arg = File.ReadAllText(arg[1..]).Trim().Replace(" ", "");
                 foreach (var c in arg)
                 {
                     if (w.Page is { } page && !(char.IsAsciiLetter(c) ? Do(() => page.OnLetter(char.ToUpperInvariant(c))) : page.OnText(c.ToString()))) Out($"type: {c} not taken");
@@ -1105,6 +1113,9 @@ internal static class Dev
     }
 
     private const int Patience = 20_000;
+    /// <summary>The page with lines that was opened last, for "pick".</summary>
+    internal static MenuList? Lines { get; set; }
+
     private static async Task Expect(MainWindow w, string arg)
     {
         var (ask, wanted) = arg.Split('~', 2) is [var a, var b] ? (a, b) : throw new FormatException($"expect:{arg} needs a step, ~ and what it has to say.");

@@ -5,6 +5,9 @@ The app shows this list when a new version is ready, after an update, and under 
 ## Next
 - New plugin: Spotify, a full-screen player for the music in Spotify's desktop app
 - Music from Spotify continues while you browse, and pauses for films, streaming apps and games
+- Server owners can share their Plex with the people on their VibeCast server, for the groups they choose
+- If a server's owner shares their Plex with you, one press connects it. You only need your own free Plex account
+- Fixed: VibeCast signed out of Plex when a shared Plex server was no longer shared with you
 
 ## 0.1.327
 - If a new version doesn't open, VibeCast goes back to the last one that worked, with your settings

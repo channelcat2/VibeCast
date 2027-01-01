@@ -71,7 +71,8 @@ var tips = new Tips(data);
 var logins = new LoginDesk(store.Id, Convert.ToHexString(certificate.GetCertHash(HashAlgorithmName.SHA256)));
 var relay = new Relay(parties.Plays);
 var screens = new Relay(parties.Sees, parties.Shows);
-hub = new Hub(store, parties, tips, Title, () => anywhere ? outside.Text : null);
+var connections = new Connections(data, store, d => hub?.Here(d) == true);
+hub = new Hub(store, parties, tips, Title, () => anywhere ? outside.Text : null, connections);
 var games = new Games(Env("GAMES") ?? Path.Combine(data, "games"), data, () => hub.All(new Live("games")));
 var saves = new Saves(data);
 var shares = new NamedStore(data);
@@ -250,8 +251,8 @@ IResult Admins(HttpContext c, Func<(int Status, string Why)?> what)
 app.MapPost("/v1/groups", (HttpContext c, GroupAsk ask) => Admins(c, () => store.Name(null, ask.Name)));
 app.MapPut("/v1/groups/{id}", (HttpContext c, string id, GroupAsk ask) => Admins(c, () => store.Name(id, ask.Name)));
 app.MapDelete("/v1/groups/{id}", (HttpContext c, string id) => Admins(c, () => store.Delete(id)));
-app.MapPut("/v1/groups/{id}/permissions", (HttpContext c, string id, PermissionAsk ask) => Admins(c, () => store.Allow(id, ask.Id, ask.On)));
-app.MapDelete("/v1/groups/{id}/permissions", (HttpContext c, string id) => Admins(c, () => store.Reset(id)));
+app.MapPut("/v1/groups/{id}/permissions", (HttpContext c, string id, PermissionAsk ask) => Admins(c, () => Permissions_.OwnersOnly(ask.Id) && store.User(Me(c)) is not { Owner: true } ? (403, "Only the server owner can change this.") : store.Allow(id, ask.Id, ask.On)));
+app.MapDelete("/v1/groups/{id}/permissions", (HttpContext c, string id) => Admins(c, () => store.Reset(id, store.User(Me(c)) is { Owner: true })));
 app.MapPut("/v1/people/{id}/groups", (HttpContext c, string id, GroupsAsk ask) =>
 {
     if (Below(c, id) is { } not) return not;
@@ -334,7 +335,7 @@ app.MapPut("/v1/admin", (HttpContext c, ServerOptions options) =>
 // What the owner put into the folder for plugins, see ServerFiles. It can only be read from here.
 var offered = Path.Combine(data, ServerFiles.Folder);
 var plugins = new Offers(offered);
-store.Offered = () => plugins.Permissions;
+store.Offered = () => plugins.Permissions.Concat(connections.Offered);
 app.MapGet("/" + ServerFiles.List, (HttpContext c) => Results.Text(plugins.List(id => store.Has(Me(c), Permissions.Offered(id))), "application/json"));
 app.MapGet("/" + ServerFiles.List + "/file", (HttpContext c, string path) => !ServerFiles.IsPath(path) || Path.Combine(offered, path) is var file && !File.Exists(file) ? No(404, "This file is no longer on the server.")
     : plugins.Of(path.Split('/')[0]) is { } plugin && !store.Has(Me(c), Permissions.Offered(plugin)) ? No(403, "Your group can't use this plugin.")
@@ -515,6 +516,35 @@ app.MapPost("/v1/recommendations", (HttpContext c, RecommendAsk ask) =>
     hub.Tell();
     return Results.Json(to);
 });
+// ---- What the owner shares ----
+
+// Each step of it can start something on the owner's VibeCast, so nobody may ask without end.
+app.MapPut("/v1/connect/plex", (HttpContext c, PlexAsk ask) => As(c, me => !Patient(me) ? (429, TooQuick) : Connects.Account(ask.Account) is not { } account ? (400, "That Plex username can't be used.") : connections.Ask(Me(c), Connects.Plex, account)));
+app.MapPut("/v1/connect/{kind}", (HttpContext c, string kind, AccessAsk ask) => As(c, me => !Patient(me) ? (429, TooQuick) : !Connects.OfPlugin(kind) || !Seals.IsKey(ask.Key) ? (400, "That can't be asked for.") : connections.Ask(Me(c), kind, null, ask.Key)));
+app.MapDelete("/v1/connect/{kind}", (HttpContext c, string kind) => As(c, _ => { connections.GiveUp(Me(c), kind); return null; }));
+app.MapPost("/v1/connect/{kind}/pass", (HttpContext c, string kind) => Taken(connections.Take(Me(c), kind)) is { } pass ? Results.Json(pass) : No(404, "There is nothing for this VibeCast. Ask again."));
+SealedPass? Taken(SealedPass? pass) { if (pass is not null) hub.Tell(); return pass; } // Whoever looks at it sees that it is there now.
+IResult Owners(HttpContext c, Func<IResult> what) => store.User(Me(c)) is { Owner: true } ? what() : No(403, "Only the server owner can see and change this.");
+IResult Shares(HttpContext c, Func<(int Status, string Why)?> what) => Owners(c, () =>
+{
+    if (what() is { } wrong) return No(wrong.Status, wrong.Why);
+    hub.Tell();
+    return Results.Json(connections.Admin());
+});
+app.MapGet("/v1/connect", (HttpContext c) => Owners(c, () => Results.Json(connections.Admin())));
+app.MapPut("/v1/connect/offer/plex", (HttpContext c, PlexOffer offer) => Shares(c, () => connections.Share(offer)));
+app.MapPut("/v1/connect/offer/{kind}", (HttpContext c, string kind, AccessShare share) => Shares(c, () => connections.Share(kind, share)));
+app.MapPut("/v1/connect/people/{id}/{kind}", (HttpContext c, string id, string kind, SwitchAsk ask) => Shares(c, () => connections.Let(id, kind, ask.On)));
+app.MapPost("/v1/connect/work", (HttpContext c, WorkAsk ask) => Owners(c, () => Results.Json(connections.Work(Me(c), ask))));
+app.MapPut("/v1/connect/work/{id}", (HttpContext c, string id, ConnectDone how) => Owners(c, () =>
+{
+    var wanted = connections.Worked(Me(c), id, how);
+    if (how.Is != ConnectDone.Making) hub.Tell();
+    return Results.Json(new SwitchAsk(wanted));
+}));
+
+// ---- What a party has of its host ----
+
 app.MapPut("/v1/party/shelf", async Task<IResult> (HttpContext c) =>
 {
     if (store.Device(Me(c))?.Person is not { } me) return No(403, nobody);
@@ -648,6 +678,7 @@ _ = Task.Run(async () =>
         {
             if (parties.Look(hub.Online, Known, DateTime.UtcNow)) { relay.Check(); screens.Check(); hub.Tell(); }
             parties.Save();
+            if (connections.Due()) hub.Tell();
             await First(); // Another one, when the last was tried too often.
         }
     }

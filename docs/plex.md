@@ -76,6 +76,8 @@ Open the [quick menu](getting-started.md#the-quick-menu) on a Plex page. The car
 - **Libraries** shows how much is in each one. Press OK to scan it for new files or refresh its metadata.
 - **Watch history** is what was watched last, by everyone or one person.
 
+To share with everybody on your VibeCast server at once, see [Sharing](server.md#sharing).
+
 Removing access only stops sharing this server. The person stays your friend on Plex. **Refresh metadata** is also in the menu of a title.
 
 Only the owner of a server can invite, stop, scan and refresh. Everyone else sees the server, its libraries and their own watch history.

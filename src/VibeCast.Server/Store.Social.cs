@@ -43,6 +43,15 @@ internal sealed partial class Store
     /// <summary>What a VibeCast says of itself is only kept when somebody may see it.</summary>
     public Activity? Kept(string device, Activity? doing) { lock (Gate) return User(device) is { } p && Can(p, Permissions.Activity) ? Told(p, doing) : null; }
 
+    /// <summary>
+    /// Whether somebody may have what the owner shares. What lasts hangs on it, so being signed out for a while doesn't count, but whoever can't use the server
+    /// or is blocked by the owner has nothing.
+    /// </summary>
+    public bool Gets(string person, string permission)
+    {
+        lock (Gate) return Who(person) is { } p && (p.Owner || Can(p, permission) && Can(p, Permissions.Use) && Owner?.Blocked.Contains(person) != true);
+    }
+
     private bool MayInvite(PersonRow from, PersonRow to) => !Apart(from, to) && Fits(to, from, Prefs(to).Invites);
     public bool MayInvite(string from, string to) { lock (Gate) return Who(from) is { } a && Who(to) is { } b && MayInvite(a, b); }
     public bool Reaches(string from, string to) { lock (Gate) return Who(from) is { } a && Who(to) is { } b && Reaches(a, b); }

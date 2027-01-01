@@ -19,6 +19,12 @@ internal sealed record Journey(string Name, params string[] Steps)
     public string[]? Guest { get; init; }
     /// <summary>The server offers signing in, with a stand-in for the services.</summary>
     public bool Logins { get; init; }
+    /// <summary>The first copy owns a Plex server of its own, and the second signs in as somebody who has none. Both may share there, which is a stand-in.</summary>
+    public bool Shares { get; init; }
+    /// <summary>The first copy is closed after its steps, and opened again with the same data once the second has written that file. Each is the file and then the steps.</summary>
+    public string[][] Later { get; init; } = [];
+    /// <summary>The second has a Plex server of their own as well.</summary>
+    public bool Own { get; init; }
     public Action<Trip, Trip>? Both { get; init; }
     /// <summary>What somebody does with a phone meanwhile, that casts here through a stand-in for YouTube. "file:DATA/phone.txt" waits until that is over.</summary>
     public Func<Phones, Task>? Phone { get; init; }
@@ -331,6 +337,31 @@ internal sealed record Journey(string Name, params string[] Steps)
             Logins = true,
             Guest = [Begin, "file:HOST/code.txt", "enter:HOST/code.txt,Bo,fox,1", "expect:link~closed=This server needs you to sign in.* online=True", "setup:party", @"expect:menu~at=party card=\[Sign in\] over=0 on=Sign in ", "wait:500", "shot:party.png", "Escape", "expect:where~menu=False", "section:Server", "wait:900", "shot:closed.png", "home", "signin:join", "wait:600", "shot:services.png", "Down", "Select", "expect:where~page=JoinScreen", "wait:1500", "shot:phone.png", "signin:phone", "signin:number", "shot:number.png", "Select",
                 "expect:link~closed=no login=discord", "expect:where~page=none", "quit"],
+        },
+        // The owner shares Plex with members. Somebody who is on the server already is asked once, and then it connects by itself. Then the owner takes it back.
+        new("server plex", Begin, "enter:CODE,Ana,cat,3", "expect:link~online=True me=Ana", "section:Server", "wait:900", "expect:pick:Sharing~True", "expect:where~page=SharedScreen", "wait:700", "draw:off.png",
+            "expect:pick:Share Plex~True", "expect:pick:Who can use Plex~True", "expect:menu~open=True", "into:Members", "wait:600", "shot:groups.png", "Escape", "expect:where~menu=False", "expect:pick:Libraries~True", "wait:500", "shot:libraries.png", "Escape", "expect:where~menu=False", "invite", @"expect:link~Bo.*Member", "file:HOST/../server-plex-guest/there.png",
+            "expect:connecting~work=0", "expect:pick:Bo~True", "expect:menu~open=True", "wait:400", "shot:remove.png", "Escape", "expect:where~menu=False", "wait:400", "draw:owner.png", "expect:pick:Bo~True", "into:Remove access", "wait:500", "expect:connecting~work=0", "draw:removed.png", "file:HOST/../server-plex-guest/gone.png", "quit")
+        {
+            Shares = true,
+            Guest = [Home, "file:HOST/code.txt", "signin:join", "wait:3000", "Select", "wait:900", "type:@HOST/code.txt", "wait:2500", "write:Bo", "wait:300", "Down", "Down", "Down", "Right", "Right", "Right", "Right", "wait:300", "Select", "wait:900", "Down", "Down", "Down", "Down", "Down", "wait:300", "draw:profile.png", "Select", "expect:link~online=True me=Bo", "expect:where~page=JoinScreen", "expect:connecting~news=plex", "wait:1200", "draw:asked.png", "Select", "expect:connecting~plex:given:Connected .*plex=machine1 up=True",
+                "expect:where~page=HomeScreen", "wait:600", "draw:there.png", "expect:connecting~connect  work=0", "wait:300", "shot:gone.png", "quit"],
+        },
+        // The owner's VibeCast is closed when somebody connects, and when they disconnect. Each is done by itself the next time it opens.
+        new("server plex closed", Begin, "enter:CODE,Ana,cat,3", "expect:link~online=True me=Ana", "section:Server", "wait:900", "expect:pick:Sharing~True", "expect:where~page=SharedScreen", "wait:700", "expect:pick:Share Plex~True", "expect:pick:Who can use Plex~True", "expect:menu~open=True", "into:Members", "wait:600", "Escape", "expect:where~menu=False", "invite", @"expect:link~Bo.*Member", "draw:left.png", "quit")
+        {
+            Shares = true,
+            Later = [["waits.png", Begin, "expect:link~online=True me=Ana", "expect:connecting~work=0", "file:HOST/../server-plex-closed-guest/there.png", "quit"], ["ended.png", Begin, "expect:link~online=True me=Ana", "expect:connecting~work=0", "quit"]],
+            Guest = [Home, "file:HOST/code.txt", "enter:HOST/code.txt,Bo,fox,1", "expect:link~online=True me=Bo", "expect:where~page=ConnectScreen", "file:HOST/left.png", @"expect:link~Ana(?!\+)", "wait:1200", "Select", "expect:where~page=(?!ConnectScreen)", "expect:connecting~plex:waits:Connecting", "wait:600", "draw:waits.png",
+                "expect:connecting~plex:given:Connected .*plex=machine1 up=True", "draw:there.png", @"expect:link~Ana(?!\+)", "section:Server", "wait:900", "expect:pick:Sharing~True", "expect:where~page=SharedScreen", "expect:pick:Alex's server~True", "expect:menu~open=True", "into:Disconnect", "expect:connecting~plex:offered:Not-connected", "draw:ended.png", "quit"],
+        },
+        // Somebody with a Plex server of their own keeps it. The owner's comes beside it, and they change between them.
+        new("server plex own", Begin, "enter:CODE,Ana,cat,3", "expect:link~online=True me=Ana", "section:Server", "wait:900", "expect:pick:Sharing~True", "expect:where~page=SharedScreen", "wait:700", "expect:pick:Share Plex~True", "expect:pick:Who can use Plex~True", "expect:menu~open=True", "into:Members", "wait:600", "Escape", "expect:where~menu=False", "invite", @"expect:link~Bo.*Member", "file:HOST/../server-plex-own-guest/back.png", "expect:pick:Bo~True", "into:Remove access", "expect:connecting~work=0", "draw:removed.png", "quit")
+        {
+            Shares = true, Own = true,
+            Guest = [Home, "expect:connecting~plex=machine-2 up=True", "file:HOST/code.txt", "enter:HOST/code.txt,Bo,fox,1", "expect:link~online=True me=Bo", "expect:where~page=ConnectScreen", "wait:1200", "Select", "expect:connecting~plex:given:Ready .*plex=machine-2 up=True", "wait:600", "draw:ready.png",
+                "section:Server", "wait:900", "expect:pick:Sharing~True", "expect:where~page=SharedScreen", "expect:pick:Alex's server~True", "expect:menu~open=True", "into:Use Alex's server", "expect:connecting~plex=machine1 up=True", "draw:theirs.png",
+                "section:Server", "wait:900", "expect:pick:Sharing~True", "expect:where~page=SharedScreen", "expect:pick:Alex's server~True", "expect:menu~open=True", "into:Use your own Plex server", "expect:connecting~plex=machine-2 up=True", "draw:back.png", "expect:connecting~connect  work=0 .*plex=machine-2 up=True", "file:HOST/removed.png", "quit"],
         },
         .. Music(),
         // Two at once. The guest comes in when the film runs already, the host skips and pauses, and the host's own film is never moved by the party.

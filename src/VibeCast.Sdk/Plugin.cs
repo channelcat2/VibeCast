@@ -9,7 +9,7 @@ namespace VibeCast;
 public static class PluginApi
 {
     /// <summary>Goes up when something is added.</summary>
-    public const int Version = 52;
+    public const int Version = 53;
     /// <summary>Goes up when something is changed or taken away, which leaves older plugins behind.</summary>
     public const int Oldest = 1;
 }
@@ -67,6 +67,8 @@ public interface IPluginHost
     /// an admin who has this plugin. Until then, and on an older server, everybody may do all of it. Ask with <see cref="IServer.Can"/>. Since version 52.
     /// </summary>
     void AddPermissions(PluginPermissions permissions);
+    /// <summary>Something that the owner of a VibeCast server can share with the people on it, under Settings > VibeCast > Server > Sharing. Since version 53.</summary>
+    void AddAccess(IServerAccess access);
     /// <summary>What a plugin this one requires has provided, or null.</summary>
     T? Get<T>() where T : class;
 
@@ -320,4 +322,40 @@ public interface IDownloadSource
     Task<string?> ActAsync(string type, int id, string option, CancellationToken ct = default);
     /// <summary>What went wrong, in words for the screen.</summary>
     string Why(Exception e);
+}
+
+/// <summary>Something a plugin does for the owner of a VibeCast server, which they can share with the people on it. Since version 53.</summary>
+/// <param name="Id">For the plugin alone, of small letters, digits and "-". It has to stay the same.</param>
+/// <param name="Name">What it is, in one or two words, such as "Recordings".</param>
+/// <param name="Help">Tells the owner what people can do with it.</param>
+/// <param name="Ask">Tells somebody on the server what they get, before they connect to it.</param>
+public sealed record AccessOffer(string Id, string Name, string Help, string Ask);
+
+/// <summary>
+/// Lets the people of a VibeCast server use what its owner has connected this plugin to, each with a connection of their own that can be taken back. VibeCast
+/// asks for it and the server says who may have it, so the plugin only makes and uses the credentials. The same plugin is at work on both sides.
+/// Everything here is called on the interface thread. Since version 53.
+/// </summary>
+public interface IServerAccess
+{
+    AccessOffer Offer { get; }
+
+    /// <summary>Why this VibeCast can't let others in, in words for the screen, or null when it can.</summary>
+    Task<string?> WhyNotAsync(CancellationToken ct = default);
+    /// <summary>
+    /// Makes a credential that lets one device of one person in, once and only for some minutes. VibeCast doesn't read it, and only that device can. 4 KB at
+    /// most, and nothing may write it down.
+    /// </summary>
+    Task<string> LetAsync(string person, string device, string name, CancellationToken ct = default);
+    /// <summary>Takes back what one device of a person was given, or all of theirs. It is no error when there is nothing.</summary>
+    Task TakeBackAsync(string person, string? device, CancellationToken ct = default);
+
+    /// <summary>The id of the server that the person here was let in by, or null. Somebody's own connection stays in use beside it.</summary>
+    string? From { get; }
+    /// <summary>Connected by the person here, without a server.</summary>
+    bool Own { get; }
+    /// <summary>Connects with a credential from that server. Gives why it didn't work, or null.</summary>
+    Task<string?> UseAsync(string credential, string server, string serverName, CancellationToken ct = default);
+    /// <summary>Forgets what the server gave. Somebody's own connection stays.</summary>
+    void Drop();
 }

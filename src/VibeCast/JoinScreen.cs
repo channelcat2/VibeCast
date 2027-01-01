@@ -214,7 +214,15 @@ public sealed class JoinScreen : StepsScreen
         }), back);
     }
 
-    private void Done() { if (!_closed) { Sounds.Play(Cue.Select); _shell.CloseScreen(); } }
+    private async void Done()
+    {
+        if (_closed) return;
+        Sounds.Play(Cue.Select);
+        // What the owner shares comes last, in one question. The list of plugins may not have been read yet, but nobody waits long for it.
+        if (_shell is MainWindow { Connecting: var c }) await Task.WhenAny(c.Prepare(), Task.Delay(4000));
+        if (_closed) return;
+        if (_shell is MainWindow w && ConnectScreen.Ask(w, _shell.CloseScreen) is { } ask) Show(ask); else _shell.CloseScreen();
+    }
 
     public override void Close()
     {

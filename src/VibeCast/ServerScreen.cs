@@ -39,6 +39,9 @@ public sealed class ServerScreen : Screen
         _tick.Tick += (_, _) => { if (_made is { } m && Left(m) <= TimeSpan.Zero) { _made = null; _tick.Stop(); } Explain(); };
         _link.Changed += OnChanged;
         Fill(1);
+#if DEBUG
+        Dev.Lines = _list;
+#endif
     }
 
     private void OnChanged() { Fill(_list.Index); _ = Look(); }
@@ -117,6 +120,10 @@ public sealed class ServerScreen : Screen
         if (_link.State?.May is null) yield return new("Invite people", () => Invite(new(Level.Member)), Then.Stay) { Icon = MenuIcons.Plus, Help = "Creates a code to connect another VibeCast to this server. Each code works once." };
         else if (_link.May.Invite) yield return new("Invite people", Choose, Then.Stay) { Icon = MenuIcons.Plus, Help = "Creates a code to connect another VibeCast. You choose who it's for and their permissions. Each code works once." };
         else if (_link.Me is not null) yield return new("Connect another device", () => Invite(new(Level.None, true)), Then.Stay) { Icon = MenuIcons.Plus, Help = "Creates a code to connect another of your devices with your profile and saves. The code works once." };
+        if (_shell is MainWindow { Connecting: { } connecting } window && (connecting.Shares || connecting.Any)) yield return new("Sharing", () => _shell.Open(new SharedScreen(window)), Then.Open)
+        {
+            Icon = MenuIcons.Film, Help = connecting.Shares ? "Let people on this server watch your Plex. You choose which groups. They connect with one press, and you can remove anyone's access." : "What the owner of this server shares with you.",
+        };
         if (_invites.Count > 0) yield return MenuItem.Heading("Pending invitations");
         foreach (var i in _invites)
         {
@@ -214,7 +221,8 @@ public sealed class ServerScreen : Screen
         {
             if (p.Of != of) yield return MenuItem.Heading(p.Of ?? (group.Fixed ? "Server" : "Server, on top of their role"));
             of = p.Of;
-            yield return new(p.Name, () => Do(c => c.Allow(id, p.Id, Now()?.May.Contains(p.Id) != true)), Then.Stay) { Icon = p.Of switch { null => SettingsScreen.ServerIcon, "People" => MenuIcons.People, "Games" => MenuIcons.Pad, _ => MenuIcons.Settings }, On = () => Now()?.May.Contains(p.Id) == true, Help = p.Help };
+            if (Permissions.OwnersOnly(p.Id) && _link.Me is not { Owner: true }) { yield return new(p.Name, () => { }, Then.Stay) { Icon = MenuIcons.Film, Value = () => Now()?.May.Contains(p.Id) == true ? "On" : "Off", Help = p.Help }; continue; }
+            yield return new(p.Name, () => Do(c => c.Allow(id, p.Id, Now()?.May.Contains(p.Id) != true)), Then.Stay) { Icon = p.Of switch { null => SettingsScreen.ServerIcon, "People" => MenuIcons.People, "Games" => MenuIcons.Pad, "From the owner" => MenuIcons.Film, _ => MenuIcons.Settings }, On = () => Now()?.May.Contains(p.Id) == true, Help = p.Help };
         }
         yield return MenuItem.Heading("Group");
         if (group.Changed) yield return new("Reset permissions", () => { }) { Icon = MenuIcons.Reload, Help = group.Fixed ? "Sets all permissions of this group back to how they were at first." : "Turns off all permissions of this group.", Sub = () => Sure("Reset permissions", "What you changed for this group is undone.", c => c.ResetGroup(id)) };
