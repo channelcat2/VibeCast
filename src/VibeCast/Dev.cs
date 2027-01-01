@@ -1024,10 +1024,11 @@ internal static class Dev
                 break;
             case "plugin":
             {
-                // plugin:add,reelhound adds one. The others are on, off, remove, and open for its app.
+                // plugin:add,steam adds one. The others are on, off, remove, delete (with its data), open for its app, and look, which also fetches an included one.
                 var (order, id) = (arg.Split(',')[0], arg.Split(',')[1]);
                 if (order == "add") Out($"add {id}: {await w.Plugins.Add(id) ?? "done"}");
-                else if (order == "remove") w.Plugins.Remove(id, false);
+                else if (order == "look") { for (var i = 0; i < 200 && w.Undisturbed; i++) await Task.Delay(50); await w.Plugins.Look(); Out($"looked, {(w.Plugins.Store.Lacks(id) ? "still lacks" : w.Plugins.Store.States.Removed.Contains(id) ? "was told to leave out" : "has")} {id}"); } // What happens every quarter of an hour.
+                else if (order is "remove" or "delete") w.Plugins.Remove(id, order == "delete");
                 else if (order == "open") if (id == PlanesScreen.AppId) w.ChoosePlanes(); else w.OpenPlugin(w.PageApps.First(p => p.Id == id));
                 else w.Plugins.Turn(id, order == "on");
                 await Task.Delay(300);
@@ -1050,6 +1051,7 @@ internal static class Dev
                 w.Filtering.SetFilter(new() { Filter = arg.Split(',')[0] is { Length: > 0 } chosen ? chosen : null, Preset = arg.Split(',').ElementAtOrDefault(1) });
                 Out($"filtered {w.Playback.Filtered}");
                 break;
+            case "filtered": Out($"filtered {w.Playback.Filtered}"); break; // What happens to the film's pictures, without choosing anything.
             case "sound": // sound:cinema,1,night for a mode, clearer voices and the night. sound: alone says what is on.
                 if (arg.Length > 0) w.Playback.SetSound(new() { Mode = arg.Split(',')[0], Voices = int.Parse(arg.Split(',').ElementAtOrDefault(1) ?? "0"), Night = arg.EndsWith("night", StringComparison.Ordinal) });
                 await Task.Delay(300);

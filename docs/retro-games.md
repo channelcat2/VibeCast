@@ -5,7 +5,7 @@ description: Play the console, arcade, DOS and Macintosh games you own from the 
 
 ![The list of games](pictures/games.webp)
 
-1. Add **Retro games** under **Settings > Plugins**. The [video filters](filters.md) come with it.
+1. Add **Retro games** under **Settings > Plugins**. It uses the [video filters](filters.md), which are included in VibeCast.
 2. Open it on the home page and choose the folder with your games.
 
 It looks in the folders inside it as well, and knows the console by the file. No games come with it.

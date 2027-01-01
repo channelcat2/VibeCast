@@ -63,10 +63,17 @@ public sealed class PluginManager
         {
             if (_window.Undisturbed) { _timer.Interval = TimeSpan.FromMinutes(1); return; }
             _timer.Interval = TimeSpan.FromMinutes(15);
-            await Refresh();
-            if (_window.Settings.AutoUpdate) await UpdateAll();
-            await BringDownloads();
+            await Look();
         };
+    }
+
+    /// <summary>What happens every quarter of an hour while nothing plays.</summary>
+    internal async Task Look()
+    {
+        await Refresh();
+        if (_window.Settings.AutoUpdate) await UpdateAll();
+        await BringDownloads();
+        await BringIncluded();
     }
 
     // ---- What there is ----
@@ -554,8 +561,8 @@ public sealed class PluginManager
         _problems.Remove(id);
         _kept.Remove(id);
         // What came along only for it goes too, unless something else needs it.
-        foreach (var (other, state) in Store.States.Plugins.ToList())
-            if (state.Dependency && !Installed.Any(m => m.Requires.ContainsKey(other))) { Turn(other, false); Store.Remove(other); }
+        foreach (var other in Store.States.Plugins.Keys.ToList())
+            if (Store.GoesAlong(other) && !Installed.Any(m => m.Requires.ContainsKey(other))) { Turn(other, false); Store.Remove(other); }
         if (saved)
             try { foreach (var data in _window.Settings.Viewers.Select(v => DataOf(id, v)).Append(DataOf(id)).Distinct()) if (Directory.Exists(data)) Directory.Delete(data, true); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log(id, $"what it saved could not be deleted: {e.Message}"); }
@@ -587,6 +594,43 @@ public sealed class PluginManager
         }
         (s.DownloadsAddress, s.DownloadsPin, s.ProtectedDownloadsToken, s.DownloadsOutside) = (null, null, null, []);
         s.Save();
+    }
+
+    private DateTime _notBefore;
+    private int _failed;
+
+    /// <summary>
+    /// Fetches the plugins that everybody has, in the background and without a word. Nothing waits for it. Without the internet there is no list, and the next
+    /// look tries again. When the list is there and the download fails, the next try is an hour later, then two, up to a day.
+    /// </summary>
+    internal async Task BringIncluded()
+    {
+#if DEBUG
+        if (OtherList is not { Length: > 0 }) return; // Checks start with an empty folder, and must not fetch anything from the internet each time.
+#endif
+        foreach (var id in Core.Plugins.Included)
+        {
+            if (!Store.Lacks(id) || _dev.ContainsKey(id)) continue;
+            if (await Task.Run(() => LeftBehind(id)))
+            {
+                Log(id, "was removed before, so it stays away");
+                try { Store.NoteRemoved(id); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log("VibeCast", $"plugins.json could not be saved: {e.Message}"); }
+                continue;
+            }
+            // The page for new people has them wait until somebody has chosen. And never from a server, which could name any code like that.
+            if (_public?.Plugins.Any(p => p.Id == id) != true || Fetching is not null || _window.Welcoming && _window.Settings.WelcomeDue || _window.Undisturbed || DateTime.UtcNow < _notBefore) continue;
+            if (await Add(id) is null) { _failed = 0; continue; } // Why not is in the log.
+            _notBefore = DateTime.UtcNow.AddHours(Math.Min(24, 1 << Math.Min(_failed++, 5)));
+        }
+    }
+
+    /// <summary>Whether a plugin that is not here once was: each has a folder for its data from its first start on, and a line in the log.</summary>
+    private static bool LeftBehind(string id)
+    {
+        if (Directory.Exists(DataOf(id))) return true;
+        try { lock (Logging) return File.Exists(LogFile) && Core.Plugins.WasHere(File.ReadLines(LogFile), id); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
     }
 
     private void Save()

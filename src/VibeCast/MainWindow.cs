@@ -381,7 +381,7 @@ public sealed partial class MainWindow : Window, IShell
         {
             _ = Plugins.Refresh(); // While the opening plays.
             _welcome = new PluginWelcome(Plugins, layer => _home.LogoOn(layer), (title, text) => Together.Note.Show(null, title, text, MenuIcons.Plugin),
-                () => { Settings.WelcomeDue = false; Settings.Save(); }, () => { _home.Enter(); PrepareWeb(); }) { LayoutTransform = _scale };
+                () => { Settings.WelcomeDue = false; Settings.Save(); _ = Plugins.BringIncluded(); }, () => { _home.Enter(); PrepareWeb(); }) { LayoutTransform = _scale };
             _root.Children.Insert(_root.Children.IndexOf(_opening), _welcome);
         }
 

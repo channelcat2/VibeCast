@@ -5,7 +5,7 @@ description: Watch a film or a YouTube video as on an old television, or play a 
 
 ![One film with five filters](pictures/filters.webp)
 
-Add **Video filters** under **Settings > Plugins**. During a film, open the [quick menu](getting-started.md#the-quick-menu) with Menu, or hold Esc on a keyboard, and choose **Filter**. You can try them while the film goes on: Up and Down change the filter, Left and Right its preset. In the menu itself, Left and Right change the filter and its preset too, and OK shows the whole list of each. **Customize**, right below them, has every part of the filter. While you choose, the picture stays bright, so you see what each one does.
+Video filters are included in VibeCast, and no filter is on until you choose one. During a film, open the [quick menu](getting-started.md#the-quick-menu) with Menu, or hold Esc on a keyboard, and choose **Filter**. You can try them while the film goes on: Up and Down change the filter, Left and Right its preset. In the menu itself, Left and Right change the filter and its preset too, and OK shows the whole list of each. **Customize**, right below them, has every part of the filter. While you choose, the picture stays bright, so you see what each one does.
 
 | Filter | What it does |
 | --- | --- |
@@ -71,5 +71,6 @@ Choose a preset, change what you like under **Customize**, then choose **Save as
 - LG's OLED televisions have the colours in each pixel in another order than most screens. If yours is one, choose **Red, white, blue, green** in **Settings > Plugins > Video filters > Subpixel layout**.
 - On curved glass the phosphors stay straight, so that bright scenes show no curved lines. **Curve the mask** curves them too, as on a real tube.
 - Without a filter, nothing touches the picture.
+- VibeCast downloads the filters shortly after its first start, while nothing is playing. Without the internet it does so later. If **Filter** is missing in the quick menu, look under **Settings > Plugins**: you can turn **Video filters** on there, or add them again after removing them.
 
 The source is in [VibeCast-plugin-filters](https://github.com/channelcat2/VibeCast-plugin-filters).

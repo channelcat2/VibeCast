@@ -123,6 +123,59 @@ internal sealed record Journey(string Name, params string[] Steps)
         yield return new("music missing", Begin, "plugin:open,spotify", page, "uncovered", "wait:900", "shot:missing.png", "Select", "Back", Home, "quit") { More = As("missing") };
     }
 
+    /// <summary>
+    /// The filters that everybody gets without asking, from a list on the disk that has the ones of this PC. The steps "plugin:look,filters" do what happens every quarter of an hour.
+    /// </summary>
+    private static IEnumerable<Journey> Included()
+    {
+        var from = Path.Combine(Installed, "filters");
+        if (!Directory.Exists(from) || Directory.GetDirectories(from).Where(d => File.Exists(Path.Combine(d, "plugin.json"))).MaxBy(d => Version.TryParse(Path.GetFileName(d), out var v) ? v : new()) is not { } newest) yield break;
+        var version = Path.GetFileName(newest);
+        string[] film = ["Down", "expect:where~area=Rows", "Select", "playing", "expect:state~state=Playing", "wait:1000", "filtered", "home", Home, "Up"];
+        string[] here = ["plugin:look,filters", $"expect:plugins~filters {version.Replace(".", "\\.")} runs .*filters crt"];
+        const string none = "expect:plugins~plugins . apps";
+        // kept: what plugins.json says before. late: the list only appears once the app has written this picture, and until then there is no internet.
+        Journey Of(string name, string[] steps, string? kept = null, Action<string>? before = null, string? late = null, Action<Trip>? check = null) => new(name, [.. steps, "quit"])
+        {
+            More = { ["VIBECAST_PLUGINS"] = @"DATA\list.json", ["VIBECAST_WELCOME"] = name.Contains("new PC") ? "1" : "" }, Check = check,
+            Prepare = data =>
+            {
+                var file = Path.Combine(data, "filters.zip");
+                System.IO.Compression.ZipFile.CreateFromDirectory(newest, file);
+                var whole = File.ReadAllBytes(file);
+                var api = (int)System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(newest, "plugin.json")))!["api"]!;
+                var list = System.Text.Json.JsonSerializer.Serialize(new { plugins = new[] { (Id: "filters", Name: "Video filters"), (Id: "games", Name: "Old games") }.Select(p => new { id = p.Id, name = p.Name, description = "Invented", repo = "https://github.com/nobody/nothing",
+                    versions = new[] { new { version, api, url = file, sha256 = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(whole)), size = whole.Length, requires = new { } } } }) });
+                before?.Invoke(data);
+                if (kept is not null)
+                {
+                    Directory.CreateDirectory(Path.Combine(data, "plugins"));
+                    File.WriteAllText(Path.Combine(data, @"plugins\plugins.json"), kept);
+                }
+                if (late is null) File.WriteAllText(Path.Combine(data, "list.json"), list);
+                else _ = Task.Run(async () =>
+                {
+                    for (var i = 0; i < 1200 && !File.Exists(Path.Combine(data, late)); i++) await Task.Delay(100);
+                    File.WriteAllText(Path.Combine(data, "list.tmp"), list);
+                    File.Move(Path.Combine(data, "list.tmp"), Path.Combine(data, "list.json"));
+                });
+            },
+        };
+        // The same film without the plugin and with it, and no filter chosen: VibeCast does not step in between VLC and the screen, and nothing is drawn.
+        yield return Of("included filters", [Begin, none, .. film, .. here, .. film, "plugin:remove,filters", "plugin:look,filters", none, "plugin:add,filters", "expect:plugins~filters .* runs", "plugin:off,filters", "plugin:look,filters", "expect:plugins~filters [\\d.]+ stopped"], check: t =>
+        {
+            var said = t.Said.Split('\n').Where(l => l.StartsWith("filtered ")).ToList();
+            if (said.Count != 2 || said.Any(l => !l.StartsWith("filtered nothing in place, 0 pictures"))) throw new InvalidOperationException($"Without a filter a film is not to be touched: {string.Join(" / ", said)}");
+        });
+        yield return Of("included filters offline", [Begin, "plugin:look,filters", "expect:plugins~plugins . apps.*list Can't reach", "shot:offline.png", "file:DATA/list.json", .. here], late: "offline.png");
+        // Removed or turned off in a version that did not remember that, and the same with its data deleted, which only the log still tells.
+        yield return Of("included filters removed before", [Begin, "plugin:look,filters", none, "plugin:look,filters", none], """{ "plugins": {} }""", d => Directory.CreateDirectory(Path.Combine(d, @"plugin-data\filters")));
+        yield return Of("included filters deleted before", [Begin, "plugin:look,filters", none], """{ "plugins": {} }""", d => File.WriteAllText(Path.Combine(d, "plugins.log"), "2026-12-26 19:13:39 filters: 1.4.0 started in 11 ms\n"));
+        // While somebody new chooses, nothing is fetched, and the filters are not among the choices. Then they come without a look.
+        yield return Of("included filters new PC", ["expect:welcome~open=True Choosing .*buttons Continue, games \"", "plugin:look,filters", none, "wait:1000" /* Presses right at the start are for the opening. */, "shot:welcome.png", "Down", "expect:welcome~on button Continue", "Select", "expect:welcome~open=False", "expect:plugins~plugins filters [\\d.]+ runs"],
+            before: d => File.Delete(Path.Combine(d, "settings.json")));
+    }
+
     private static Journey One(string name, List<(string Id, string Version)> all, string[] open, Dictionary<string, string> more) =>
         new(name, [Begin, .. all.Select(p => $"expect:plugins~{p.Id} {p.Version.Replace(".", "\\.")} runs"), .. open, "quit"])
         {
@@ -313,6 +366,7 @@ internal sealed record Journey(string Name, params string[] Steps)
             "home", Home, "changes", "wait:400", "Back", Home, "quit"]),
         new("own pages", [Begin, .. new[] { "planes", "cable", "discover" }.SelectMany(p => new[] { $"plugin:open,{p}", "expect:where~sheet=(?!none)|page=(?!none)", "wait:1500", "Right", "Down", "Escape", "expect:where~menu=True", "Escape", "expect:where~menu=False", "home", Home }), "quit"]) { Settings = { ["Place"] = new { Name = "Harbour City", Latitude = 45, Longitude = -120 } } },
         .. Plugins(),
+        .. Included(),
         // Friends: a request answered from its note, what a friend watches, a recommendation, and a party joined without an invitation. Then somebody is blocked.
         new("friends", Begin, "enter:CODE,Ana,cat,3", "expect:link~online=True me=Ana", "invite", @"expect:link~Bo\+", "social:friend=Bo", "expect:social~Bo: .* Friend", "wait:400", "shot:friends.png", "Down", "expect:where~area=Rows", "Menu", "expect:where~menu=True", "wait:500", "into:Recommend", "wait:300", "shot:title.png", "Back", "Back", "expect:where~menu=False", "expect:where~area=Rows", "Select", "playing", "wait:500",
             "expect:social~shares=nothing", "social:activity=Friends,join=Friends", "expect:social~shares=Watching", "social:tip=Bo", "partyfilm:20", "expect:together~party=2", "wait:500", "shot:joined.png", "expect:social~Bo: Offline", "wait:500", "quit")

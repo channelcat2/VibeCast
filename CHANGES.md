@@ -3,6 +3,7 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Video filters now come with VibeCast. Nothing changes until you pick one, and if you removed them, they stay removed
 
 ## 0.1.327
 - If a new version doesn't open, VibeCast goes back to the last one that worked, with your settings

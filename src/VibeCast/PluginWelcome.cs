@@ -110,7 +110,6 @@ internal sealed class PluginWelcome : Grid
     {
         ["steam"] = new("Play your Steam games from the couch, and install more.", "Added to your home page.", 0x0B1A33, 0x2A78B8, 0x3FB6E0, 1, HasSteam, "Steam is on this PC"),
         ["xbox"] = new("Your PC games from the Xbox app, and all of Game Pass.", "Added to your home page.", 0x0B3D0B, 0x2E9E2E, 0x9BE09B, 2, HasXboxGames, "Xbox games are on this PC"),
-        ["filters"] = new("Visual effects for films and online videos, such as a CRT television or cinema colours.", "Choose Filter in the menu while a film or a YouTube video plays.", 0x3A0F3F, 0xC23A78, 0xF2A03D, 3, () => true, "Good with every film"),
         ["retro"] = new("Your own classic games, in a game room with the real consoles.", "Open it on the home page and choose the folder with your games.", 0x2B1B5A, 0x7E62C9, 0xB9A7EE, 4),
         ["assistant"] = new("Say what you're in the mood for, and Claude, ChatGPT, Gemini or Grok helps you choose.", "Choose who answers in Settings > Plugins.", 0x1B1030, 0x6C5CE7, 0xF2A65C, 5),
         ["reelhound"] = new("Downloads into Plex, for those who run the Reelhound bot.", "Connect it in Settings > Plugins.", 0x052C3A, 0x12A596, 0x2C6BE0, 100),
@@ -206,7 +205,7 @@ internal sealed class PluginWelcome : Grid
         if (!IsOpen) return;
         if (_stage is Stage.Looking or Stage.Failed)
         {
-            if (_all.Registry is not null) { Fill(); if (_picks.Count == 0) Close(); else Show(Stage.Choosing); }
+            if (_all.Registry is not null) { Fill(); if (_picks.Count == 0) Leave(); else Show(Stage.Choosing); }
             else if (_all.ListProblem is not null) Show(Stage.Failed);
             return;
         }
@@ -215,7 +214,7 @@ internal sealed class PluginWelcome : Grid
 
     private void Fill()
     {
-        foreach (var (p, about) in _all.Registry!.Plugins.Where(p => p.Newest(PluginApi.Oldest, PluginApi.Version) is not null && _all.Installed.All(m => m.Id != p.Id))
+        foreach (var (p, about) in _all.Registry!.Plugins.Where(p => !Plugins.Included.Contains(p.Id) && p.Newest(PluginApi.Oldest, PluginApi.Version) is not null && _all.Installed.All(m => m.Id != p.Id))
                      .Select(p => (p, About: Known.GetValueOrDefault(p.Id) ?? new About(p.Description, "It's ready to use.", 0x1B2333, 0x4A5F8C, 0xE5A00D, 50))))
         {
             // Only what can really be had, together with what it needs.
@@ -266,7 +265,7 @@ internal sealed class PluginWelcome : Grid
                 Go(true, false);
                 break;
             case Stage.Choosing:
-                Say("Welcome to VibeCast", "Choose the plugins you want. You can change this any time in Settings > Plugins.", first);
+                Say("Welcome to VibeCast", "Video filters are included. Choose the plugins you want to add. You can change this any time in Settings > Plugins.", first);
                 _index = 0;
                 Place(0);
                 Offer();
@@ -328,7 +327,7 @@ internal sealed class PluginWelcome : Grid
     private void Offer()
     {
         var chosen = _picks.Where(p => p.Wanted).ToList();
-        Chips(chosen.Count == 0 ? [("Continue without plugins", () => Leave())]
+        Chips(chosen.Count == 0 ? [("Continue", () => Leave())]
             : [(chosen.Count == 1 ? $"Add {chosen[0].Title}" : $"Add {chosen.Count} plugins", () => Fetch()), ("Not now", () => Leave())]);
     }
 

@@ -52,7 +52,7 @@ internal sealed unsafe class FilmFilter
     /// <summary>Pictures that a filter drew, for checks.</summary>
     public long Drawn { get; private set; }
 
-    public string Describe() => $"{Drawn} pictures, {_made.Width}x{_made.Height}, format {_made.Format}, {(Lit ? "SDR in PQ" : HdrFilm && _hdrScreen ? "PQ" : "SDR")}, peak {_peak}";
+    public string Describe() => $"{(s_present is null ? "nothing in place" : "in place")}, {Drawn} pictures, {_made.Width}x{_made.Height}, format {_made.Format}, {(Lit ? "SDR in PQ" : HdrFilm && _hdrScreen ? "PQ" : "SDR")}, peak {_peak}";
 
     public void Use(VideoFilter? filter, IReadOnlyDictionary<string, double>? values)
     {
