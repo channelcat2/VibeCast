@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.328
 - New plugin: Spotify, a full-screen player for the music in Spotify's desktop app
 - Music from Spotify continues while you browse, and pauses for films, streaming apps and games
 - Server owners can share their Plex with the people on their VibeCast server, for the groups they choose
