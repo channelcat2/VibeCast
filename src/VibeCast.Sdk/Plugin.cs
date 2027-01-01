@@ -9,7 +9,7 @@ namespace VibeCast;
 public static class PluginApi
 {
     /// <summary>Goes up when something is added.</summary>
-    public const int Version = 52;
+    public const int Version = 53;
     /// <summary>Goes up when something is changed or taken away, which leaves older plugins behind.</summary>
     public const int Oldest = 1;
 }
@@ -320,4 +320,26 @@ public interface IDownloadSource
     Task<string?> ActAsync(string type, int id, string option, CancellationToken ct = default);
     /// <summary>What went wrong, in words for the screen.</summary>
     string Why(Exception e);
+}
+
+/// <summary>
+/// A downloader whose owner can let the people of their VibeCast server in, each with a connection of their own that can be taken back. VibeCast asks for it,
+/// with what the server says, so the plugin only makes and uses the passes. Everything here is called on the interface thread. Since version 53.
+/// </summary>
+public interface ISharedDownloads : IDownloadSource
+{
+    /// <summary>Why this VibeCast can't let others in, in words for the screen, or null when it can.</summary>
+    Task<string?> WhyNotAsync(CancellationToken ct = default);
+    /// <summary>Makes a pass that lets one device of one person in, once and soon. It must not be written down anywhere.</summary>
+    Task<DownloadPass> LetAsync(string person, string device, string name, CancellationToken ct = default);
+    /// <summary>Takes back what one device of a person was given, or all of theirs. It is no error when there is nothing.</summary>
+    Task TakeBackAsync(string person, string? device, CancellationToken ct = default);
+    /// <summary>The id of the server that the person here was let in by, or null. Somebody's own connection stays in use beside it.</summary>
+    string? From { get; }
+    /// <summary>Connected by the person here, without a server.</summary>
+    bool Own { get; }
+    /// <summary>Connects with a pass from that server. Gives why it didn't work, or null.</summary>
+    Task<string?> UseAsync(DownloadPass pass, string server, string serverName, CancellationToken ct = default);
+    /// <summary>Forgets what the server gave. Somebody's own connection stays.</summary>
+    void Drop();
 }
