@@ -113,13 +113,21 @@ public static class VibeCastStart
 }
 '@
 
+# Only one released VibeCast can be open at a time, and several threads work on this PC. So each waits until the other one has closed its own, see turn.ps1.
+if (-not (Get-Command Enter-Turn -ErrorAction SilentlyContinue)) { . "$PSScriptRoot\turn.ps1" } # Once: it holds the turns that are taken.
+function Use-Released([scriptblock]$What) {
+    if ($script:turns['released app']) { & $What; return }
+    Enter-Turn 'released app' 45
+    try { & $What } finally { Exit-Turn 'released app' }
+}
 function Confirm-Free {
-    $one = $null
-    if ([Threading.Mutex]::TryOpenExisting('VibeCast.SingleInstance', [ref]$one)) { $one.Dispose(); throw 'A released VibeCast is open on this PC. Only one can run at a time, and this has to start the new one, so close it first.' }
+    Use-Released {
+        $one = $null
+        if ([Threading.Mutex]::TryOpenExisting('VibeCast.SingleInstance', [ref]$one)) { $one.Dispose(); throw 'A released VibeCast is open on this PC. Only one can run at a time, and this has to start the new one, so close it first.' }
+    }
 }
 # Throws when it does not start. $Plugins: folders of plugins that are to load with it, each with its plugin.json.
 function Confirm-Starts([string]$Exe, [string]$Data, [string[]]$Plugins = @(), [int]$Seconds = 300, [string]$Updates, [string]$Arrives, [scriptblock]$After) {
-    Confirm-Free
     New-Item -ItemType Directory -Force $Data | Out-Null
     $crash = Join-Path $Data 'crash.txt'
     if (Test-Path $crash) { throw "$Data has a crash.txt already." }
@@ -140,7 +148,7 @@ function Confirm-Starts([string]$Exe, [string]$Data, [string[]]$Plugins = @(), [
         $env:VIBECAST_DATA = $Data
         if (-not $Updates) { $Updates = Join-Path $Data 'no-updates'; New-Item -ItemType Directory -Force $Updates | Out-Null } # Never those on GitHub.
         $env:VIBECAST_UPDATES = $Updates
-        $wrong = [VibeCastStart]::Run((Resolve-Path $Exe).Path, $crash, $Seconds, 5, $(if ($Arrives) { $Arrives } else { [NullString]::Value }), $After)
+        $wrong = Use-Released { Confirm-Free; [VibeCastStart]::Run((Resolve-Path $Exe).Path, $crash, $Seconds, 5, $(if ($Arrives) { $Arrives } else { [NullString]::Value }), $After) }
     }
     finally { $env:VIBECAST_DATA = $null; $env:VIBECAST_UPDATES = $null; foreach ($n in $before.Keys) { [Environment]::SetEnvironmentVariable($n, $before[$n]) } }
     if ($wrong) { throw "$Exe does not start: $wrong" }

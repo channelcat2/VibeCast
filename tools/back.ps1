@@ -119,3 +119,25 @@ function Step-Open($Desk, [string]$Root, [string]$Version, [int]$Seconds = 180) 
     $Desk.Windows() -join '  '
 }
 function Step-Close($Desk, [string]$Root) { [void]$Desk.Windows($true); Wait-Until 'VibeCast closes' 60 { -not (Test-Runs $Root VibeCast) } ; Wait-Until 'nothing is left open' 60 { -not (Test-Runs $Root 'VibeCast.Updating*') } }
+
+# Whether this very version would be back after a next one that does not open. The same two files are emptied that kept 0.1.325 from opening.
+function Confirm-Back([string]$Package, [string]$Version, [string]$App, [string]$Work) {
+    Use-Released {
+        Confirm-Free
+        $v = [version]$Version; $next = "$($v.Major).$($v.Minor).$($v.Build + 1)"
+        New-Install $Package "$Work\app"
+        $empty = @{}; foreach ($f in 'Microsoft.Windows.SDK.NET.dll', 'WinRT.Runtime.dll') { $empty[$f] = New-Object byte[] (Get-Item "$Work\app\current\$f").Length }
+        New-Feed $Package $next $empty "$Work\feed"
+        $desk = [VibeCastDesk]::new()
+        try {
+            Step-Update $desk "$Work\app" "$Work\data" "$Work\feed" $next
+            if ((Get-Installed "$Work\app") -ne $next) { throw 'The broken version did not go in, so this check proves nothing.' }
+            [void](Step-Open $desk "$Work\app" $Version)
+            Confirm-Same $App "$Work\app\current" $NotPacked
+            if (([IO.File]::ReadAllText("$Work\data\settings.json") | ConvertFrom-Json).ClientId -ne 'kept-1234') { throw 'The settings did not stay.' }
+            Step-Close $desk "$Work\app"
+        }
+        catch { throw "Going back from a broken version: $($_.Exception.Message) $(if (Test-Path "$Work\data\updates.log") { [IO.File]::ReadAllText("$Work\data\updates.log") })" }
+        finally { $desk.Dispose(); $env:VIBECAST_DATA = $null; $env:VIBECAST_UPDATES = $null }
+    }
+}

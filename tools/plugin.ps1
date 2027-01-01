@@ -5,13 +5,19 @@ Tests, builds and publishes a version of a plugin, and puts it in plugins/regist
   .\tools\plugin.ps1 ..\VibeCast-plugin-filters -Busy        for a PC that other work keeps full: with normal priority, and less at a time. See turn.ps1
   .\tools\plugin.ps1 ..\VibeCast-plugin-filters -DryRun      everything except publishing. The files are in its build folder, with a registry.json
                                                              to try them with: VIBECAST_PLUGINS=<that file>
+  .\tools\plugin.ps1 ..\VibeCast-plugin-filters -Only 1a2b...   publishes only when the package is exactly the one with this SHA-256, such as one that
+                                                             was tried after a dry run
+
+Every file is checked, see intact.ps1. Then what GitHub holds is fetched back, and started in the VibeCast that people have, see starts.ps1. When one of
+these checks fails, nothing is published, and there is no way around them.
 
 Large files, such as emulators, are also put on GitHub one by one, once for all versions that have the same ones. An update then only fetches what is new.
 
 The plugin's repository is the origin of its folder, so any worktree will do. Everything in it must be committed. Run it from a checkout of VibeCast
 that is on the newest main without commits of its own: registry.json is committed and pushed to main from there, and every VibeCast sees the new version.
 #>
-param([Parameter(Mandatory)][string]$Plugin, [Parameter(ValueFromRemainingArguments)][string[]]$Changes = @(), [switch]$DryRun, [switch]$Busy)
+[CmdletBinding(PositionalBinding = $false)]
+param([Parameter(Mandatory, Position = 0)][string]$Plugin, [Parameter(ValueFromRemainingArguments)][string[]]$Changes = @(), [switch]$DryRun, [switch]$Busy, [string]$Only)
 
 $ErrorActionPreference = 'Stop'
 $env:VIBECAST_BUSY = if ($Busy) { '1' } else { $null } # For turn.ps1 and test.ps1.
@@ -58,8 +64,8 @@ if (-not (Test-Path "$($bin.FullName)\plugin.json")) { throw 'plugin.json is not
 # A folder of an older target framework can still be there, with an old build in it.
 $built = ([IO.File]::ReadAllText("$($bin.FullName)\plugin.json") | ConvertFrom-Json).version
 if ($built -ne $version) { throw "$($bin.Name) holds version $built, not $version. Delete src\bin\Release and try again." }
-
 Confirm-Intact $bin.FullName
+
 # One zip with the files at its top, and the licence.
 New-Item -ItemType Directory -Force "$dir\build" | Out-Null
 $file = "$dir\build\$($m.id)-$version.zip"
@@ -101,6 +107,8 @@ Copy-Item $file "$pack\last.zip" -Force
 $hash = (Get-FileHash $file -Algorithm SHA256).Hash.ToLowerInvariant()
 $size = (Get-Item $file).Length
 Write-Host "$file, $size bytes, $hash"
+Confirm-Intact $file
+if ($Only -and $hash -ne $Only) { throw "This is not the package $Only. Nothing was published." }
 
 # ---- For updates: the same without its large files, and those one by one ----
 $url = "$repo/releases/download/$tag/$($m.id)-$version.zip"
@@ -117,6 +125,8 @@ if ($large) {
     try { foreach ($f in $large) { $zip.GetEntry($f.path).Delete() } } finally { $zip.Dispose() }
     $zip = [IO.Compression.ZipFile]::OpenRead($less)
     try { if ($zip.Entries.Count + $large.Count -ne $files.Count) { throw "$less does not hold what it should." } } finally { $zip.Dispose() }
+
+    Confirm-Intact $less
 
     # Where the ones are that an earlier version brought. Only what GitHub still has, in the size it should have.
     $known = @{}
@@ -149,11 +159,11 @@ if ($large) {
 $smallFile = "$dir\build\small.json"
 [IO.File]::WriteAllText($smallFile, $(if ($small) { $small | ConvertTo-Json -Depth 5 } else { 'null' }))
 
-# In the VibeCast that people have, from the finished zip, on a desktop nobody sees.
-function Confirm-Runs {
+# In the VibeCast that people have, from a finished zip, on a desktop nobody sees.
+function Confirm-Runs([string]$Zip) {
     $work = Join-Path ([IO.Path]::GetTempPath()) "vibecast-plugin-$([guid]::NewGuid().ToString('N'))"
     New-Item -ItemType Directory $work | Out-Null
-    try { Confirm-Plugin $file "$here\plugins\registry.json" (Get-GoodRelease "https://github.com/$owner/VibeCast" "$here\build\last" $token) $work }
+    try { Confirm-Plugin $Zip "$here\plugins\registry.json" (Get-GoodRelease "https://github.com/$owner/VibeCast" "$here\build\last" $token) $work }
     finally { Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue }
     Write-Host "$($m.name) $version starts in the released VibeCast."
 }
@@ -167,18 +177,18 @@ if ($DryRun) {
     if ($small) { $local = $local.Replace($small.url, $less.Replace('\', '/')) }
     [IO.File]::WriteAllText($smallFile, $local)
     python -X utf8 "$PSScriptRoot\register.py" "$dir\build\registry.json" "$dir\plugin.json" $repo $file.Replace('\', '/') $hash $size $smallFile @Changes
-    try { Confirm-Runs } catch { throw "Nothing was published, and as it is it would be refused. When it needs a VibeCast that is not out yet, release that first. $($_.Exception.Message)" }
+    try { Confirm-Runs $file } catch { throw "Nothing was published, and as it is it would be refused. When it needs a VibeCast that is not out yet, release that first. $($_.Exception.Message)" }
     Write-Host 'Dry run: nothing was published.' -ForegroundColor Green
     return
 }
 
-# The files go up while the tests still run, as a draft that nobody else can see. An update needs the small package and what is new. The whole package is
-# for new installs and may arrive later: until then VibeCast puts a new install together from the parts.
+# The files go up while the tests still run, as a draft that nobody else can see.
 $draft = New-Draft $token "$owner/$name" $tag "$($m.name) $version" (($Changes | ForEach-Object { "- $_" }) -join "`n")
 $whole = Start-Upload $draft 'Send the whole package' @(@{ name = "$($m.id)-$version.zip"; file = $file })
 $first = if ($small) { Start-Upload $draft 'Send the update' (@($new) + @{ name = (Split-Path $less -Leaf); file = $less }) } else { $whole }
 if ($tests) { Complete-Beside $tests 'Nothing was published.' }
 Complete-Beside $first 'Nothing was published.'
+if ($small) { Complete-Beside $whole 'Nothing was published.' }
 
 # One at a time from here. A release of VibeCast that began before is out first, as this version may need it.
 Enter-Turn 'Public'
@@ -187,7 +197,13 @@ if ($LASTEXITCODE -ne 0) { throw 'GitHub cannot be reached. Nothing was publishe
 git -C $here merge --quiet --ff-only origin/main
 if ($LASTEXITCODE -ne 0 -or (git -C $here rev-parse HEAD) -ne (git -C $here rev-parse origin/main)) { throw "$here is not on the newest main. Bring it there first. Nothing was published." }
 if (git -C $here status --porcelain -- plugins/registry.json) { throw "registry.json in $here has changes that are not committed. Nothing was published." }
-Confirm-Runs
+# As people get it: what GitHub holds, and not what lies here.
+$back = Join-Path $dir 'build\back'
+if (Test-Path $back) { Remove-Item $back -Recurse -Force }
+$sent = @{ "$($m.id)-$version.zip" = $file }
+if ($small) { $sent[(Split-Path $less -Leaf)] = $less; foreach ($n in $new) { $sent[$n.name] = $n.file } }
+Get-Back $draft $sent $back
+Confirm-Runs "$back\$($m.id)-$version.zip"
 git -C $dir push --quiet origin HEAD:refs/heads/main
 if ($LASTEXITCODE -ne 0) { throw "The push to $repo failed. Nothing was published." }
 Publish-Draft $draft (git -C $dir rev-parse HEAD) $true
@@ -205,10 +221,6 @@ for ($i = 0; ; $i++) {
     if ($LASTEXITCODE -ne 0) { git -C $here rebase --abort; Write-Host "registry.json was changed elsewhere meanwhile. Bring it together in $here and push main." -ForegroundColor Red; $unlisted = $true; break }
 }
 Exit-Turn 'Public'
-if ($small) {
-    if (-not $unlisted) { Write-Host "Updates to $version are out. The whole package follows." -ForegroundColor Green }
-    Complete-Beside $whole "The whole package is missing at $repo/releases/tag/$tag, and older VibeCasts can't add the plugin. Upload exactly this file there: $file"
-}
 if ($unlisted) { throw "$version is not in the list yet, see above." }
 Write-Host "$repo/releases/tag/$tag is out, and in the list." -ForegroundColor Green
 }

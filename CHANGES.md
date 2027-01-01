@@ -4,6 +4,8 @@ The app shows this list when a new version is ready, after an update, and under 
 
 ## Next
 - Updates are checked file by file before they are installed
+- Retro games: games of later consoles, such as the PlayStation 2, should stutter less in their first seconds in the game room
+- Retro games: fewer short glitches in the sound, on all consoles
 
 ## 0.1.326
 - Fixed: version 0.1.325 didn't start

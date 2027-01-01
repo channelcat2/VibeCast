@@ -27,6 +27,7 @@ $env:VIBECAST_BUSY = if ($Busy) { '1' } else { $null } # For turn.ps1 and the jo
 . "$PSScriptRoot\upload.ps1"
 . "$PSScriptRoot\intact.ps1"
 . "$PSScriptRoot\starts.ps1"
+. "$PSScriptRoot\back.ps1"
 Confirm-Free # Now, and not after everything else is done.
 Enter-Turn 'Release'
 Enter-Turn 'Public' # Until this version is out. A plugin that is ready meanwhile comes after it, as it may need it.
@@ -206,6 +207,8 @@ else {
     Invoke-Step 'Fetch it back from GitHub' { Get-Back $draft $all $tried }
 }
 Invoke-Step 'Install it, start it, and update to it' { Confirm-Release $tried $Version "$out\app" $old "$out\tried" }
+# The next version may be one that does not open, whatever is checked here. So this one has to come back by itself then.
+Invoke-Step 'Follow it with a broken version, and see it come back' { Confirm-Back "$tried\VibeCastApp-$Version-full.nupkg" $Version "$out\app" "$out\back-again" }
 Exit-Turn 'Tests'
 
 if ($DryRun) { Write-Host ("Dry run: VibeCast $Version is in $out\packages after {0:0} s. Nothing was published." -f $clock.Elapsed.TotalSeconds) -ForegroundColor Green; return }
