@@ -6,6 +6,9 @@ The app shows this list when a new version is ready, after an update, and under 
 - Fixed: version 0.1.325 didn't start
 - Updates are checked file by file before they are installed
 
+## 0.1.326
+- Fixed: version 0.1.325 didn't start
+
 ## 0.1.325
 - PC games: controllers work on the page that starts a game or waits behind it, and right away after the game closes
 - Party: the quick menu stays open when the party's film opens, and the film is in sync behind it

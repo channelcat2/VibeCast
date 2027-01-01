@@ -191,7 +191,7 @@ if ($tests) {
 # The tests look at parts. This starts the app itself, on a desktop that nobody sees, and goes through it. Nothing else is computed meanwhile, as it is about what a person would notice.
 if (-not $Again -and (Test-Tested (Get-Location) "journeys $state")) { Write-Host 'Exactly these files passed all journeys already.' -ForegroundColor Green }
 else {
-    Invoke-Step 'Go through the app' { & .\tools\Journeys\bin\Release\net10.0\Journeys.exe again }
+    Invoke-Step 'Go through the app' { & .\tools\Journeys\bin\Release\net10.0\Journeys.exe again $(if ($Busy) { 'beside=2' }) }
     Add-Tested (Get-Location) "journeys $state"
 }
 

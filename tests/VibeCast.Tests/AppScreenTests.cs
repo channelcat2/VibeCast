@@ -3024,8 +3024,15 @@ public sealed class SamplePage(ClientWebSocket socket, string id, CancellationTo
     /// <summary>Waits until something is so on the page.</summary>
     public async Task Wait(string condition)
     {
-        for (var clock = Stopwatch.StartNew(); await Evaluate($"!!({condition})") != "true"; await Task.Delay(50, end))
+        for (var clock = Stopwatch.StartNew(); await Holds(condition) is false; await Task.Delay(50, end))
             if (clock.Elapsed > TimeSpan.FromSeconds(20)) throw new Xunit.Sdk.XunitException($"{id} never came to: {condition}\nIt told: {await Evaluate("window.__vibecastTv?.describe()")}\nErrors: {string.Join("\n", Errors)}");
+    }
+
+    /// <summary>A page that goes on to another one just then answers nothing, and the next one is asked.</summary>
+    private async Task<bool> Holds(string condition)
+    {
+        try { return await Evaluate($"!!({condition})") == "true"; }
+        catch (InvalidOperationException e) when (e.Message.Contains("Inspected target navigated or closed")) { return false; }
     }
 
     /// <summary>Waits until what the screen tells about itself is as wanted.</summary>
