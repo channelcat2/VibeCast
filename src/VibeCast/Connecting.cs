@@ -76,7 +76,7 @@ internal sealed class Connecting
     /// <summary>What plugins here can share, as far as that is shown.</summary>
     public IEnumerable<string> Offers => Connects.Plugins ? _window.Plugins.Accesses.Select(a => a.Kind) : [];
     public string PluginName(string kind) => _window.Plugins.NameOf(Connects.PluginOf(kind));
-    private string Owner => Link.People.FirstOrDefault(p => p.Owner)?.Name ?? "The server owner";
+    public string Owner => Link.People.FirstOrDefault(p => p.Owner)?.Name ?? "The server owner";
 
     // ---- For whoever gets it ----
 
@@ -137,8 +137,11 @@ internal sealed class Connecting
         if (await Link.Ask(c => c.GiveUp(kind)) is { } wrong) Tell($"Couldn't disconnect {NameOf(kind)}", wrong);
     }
 
+    /// <summary>They said that they don't want it. It can still be there until the owner's VibeCast takes it back.</summary>
+    private bool Refused(string kind) => Choice.Seen.Contains(kind) && !Wants(kind);
+
     /// <summary>How it stands, for the settings.</summary>
-    public string Short(string kind) => Line(kind) is not { } l ? "Not available" : Has(l) ? "Connected" : !Wants(kind) ? "Not connected" : _says.ContainsKey(kind) || l.Is == Connects.Failed ? "Not connected yet"
+    public string Short(string kind) => Line(kind) is not { } l ? "Not available" : Has(l) && !Refused(kind) ? "Connected" : !Wants(kind) ? "Not connected" : _says.ContainsKey(kind) || l.Is == Connects.Failed ? "Not connected yet"
         : kind == Connects.Plex && Choice.Used == l.Key ? "Ready" : "Connecting";
     public string Detail(string kind)
     {

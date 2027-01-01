@@ -5,6 +5,7 @@
 //   Journeys films apps                      those whose name contains one of these words
 //   Journeys profile films                   one, and what kept the page busy meanwhile
 //   ... exe=<path to VibeCast.exe>           another build. It has to know the steps of Dev.cs, so a Debug one
+//   ... server=<VibeCast.Server.dll>         another server, such as one of an older version. exe= and this together show whether old and new go with each other
 //   ... beside=3                             how many at once, normally 8, and 4 with VIBECAST_BUSY=1, for a PC that other work keeps full (tools/turn.ps1)
 //   ... again                                up to two that failed run once more, alone, as in tools/again.ps1
 //   ... keep=<folder>                        where the data folders go, with dev.txt, input.log and pictures. Normally a new one in TEMP, which stays when something failed
@@ -91,7 +92,7 @@ async Task<(List<string>, List<(int, string)>)> Go(Journey j)
         try { j.Check?.Invoke(trip); } catch (Exception e) { wrong.Add(e.Message); }
         return (wrong, stalls);
     }
-    using var server = await Server.Start(Folder(j.Name + " server"), j.Logins ? logins.Address : null);
+    using var server = await Server.Start(Folder(j.Name + " server"), j.Logins ? logins.Address : null, Given("server"));
     string[] For(string[] steps) => [.. steps.Select(s => s.Replace("HOST", data.Replace('\\', '/')).Replace("CODE", server.Code.Replace('\\', '/')))];
     var guest = Folder(j.Name + " guest");
     var link = new Dictionary<string, string> { ["VIBECAST_LINK"] = server.Address };

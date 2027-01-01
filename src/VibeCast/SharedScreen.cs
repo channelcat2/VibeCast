@@ -227,7 +227,7 @@ internal sealed class SharedScreen : Screen
         if (!c.Wants(kind)) yield return new("Connect", () => c.Answer([kind], true)) { Icon = MenuIcons.Check, Help = kind == Connects.Plex ? "You need a Plex account, a free one is enough. The owner sees your Plex username." : c.Installs(kind) ?? "The owner sees that you use it." };
         else if (kind == Connects.Plex && c.Short(kind) == "Ready") yield return new($"Use {line.Name}", () => c.UsePlex(true), Then.Close) { Icon = MenuIcons.Film, Help = "Shows this Plex server on the home page instead of yours." };
         else if (kind == Connects.Plex && c.CanGoBack) yield return new("Use your own Plex server", () => c.UsePlex(false), Then.Close) { Icon = MenuIcons.Film };
-        if (c.Wants(kind)) yield return new("Disconnect", () => c.GiveUp(kind)) { Icon = MenuIcons.Exit, Help = "You can connect again at any time." };
+        if (c.Wants(kind)) yield return new("Disconnect", () => c.GiveUp(kind)) { Icon = MenuIcons.Exit, Help = $"Your access ends as soon as VibeCast is open at {c.Owner}'s. You can connect again at any time." };
         yield return new("Cancel", () => { }) { Icon = MenuIcons.Previous };
     }
 }

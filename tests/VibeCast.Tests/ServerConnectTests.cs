@@ -1,5 +1,6 @@
 using System.Net;
 using VibeCast.Core;
+using VibeCast.Server;
 using Xunit;
 
 namespace VibeCast.Tests;
