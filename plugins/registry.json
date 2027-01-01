@@ -185,22 +185,22 @@
       "id": "retro",
       "versions": [
         {
-          "version": "1.98.2",
+          "version": "1.98.3",
           "api": 52,
-          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.98.2/retro-1.98.2.zip",
-          "sha256": "96fd222f646304eafefa881dcf183226581fbe575be68647048653042ed6e572",
-          "size": 164266840,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.98.3/retro-1.98.3.zip",
+          "sha256": "5c428ad56ab4bdb689839c60f133f79c7882e1b7187a8114a0fa752a6e436a1a",
+          "size": 164267213,
           "requires": {
             "filters": "1.2.2"
           },
           "changes": [
-            "Katamari Damacy on the PlayStation 2 spreads its work over more of the processor",
-            "The log shows what a PlayStation 2 game and those of other later consoles were waiting for when they were slow"
+            "Games of later consoles, such as the PlayStation 2, should stutter less in their first seconds in the game room",
+            "Fewer short glitches in the sound, on all consoles"
           ],
           "small": {
-            "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.98.2/retro-1.98.2-update.zip",
-            "sha256": "26d908545f623ed9584f85de85f80b3d2b829bcc88a180f308c4286d8c786ec9",
-            "size": 20087827,
+            "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.98.3/retro-1.98.3-update.zip",
+            "sha256": "52ac63247dc22f3a4df4cf82a1d5190593bf5b1cf27c835142943c92806019fb",
+            "size": 20088200,
             "parts": [
               {
                 "path": "blastem_libretro.dll",
@@ -337,6 +337,20 @@
               }
             ]
           }
+        },
+        {
+          "version": "1.98.2",
+          "api": 52,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.98.2/retro-1.98.2.zip",
+          "sha256": "96fd222f646304eafefa881dcf183226581fbe575be68647048653042ed6e572",
+          "size": 164266840,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "Katamari Damacy on the PlayStation 2 spreads its work over more of the processor",
+            "The log shows what a PlayStation 2 game and those of other later consoles were waiting for when they were slow"
+          ]
         },
         {
           "version": "1.98.1",
