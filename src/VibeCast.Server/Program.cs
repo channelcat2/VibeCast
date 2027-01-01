@@ -71,7 +71,8 @@ var tips = new Tips(data);
 var logins = new LoginDesk(store.Id, Convert.ToHexString(certificate.GetCertHash(HashAlgorithmName.SHA256)));
 var relay = new Relay(parties.Plays);
 var screens = new Relay(parties.Sees, parties.Shows);
-hub = new Hub(store, parties, tips, Title, () => anywhere ? outside.Text : null);
+var connections = new Connections(data, store, d => hub?.Here(d) == true);
+hub = new Hub(store, parties, tips, Title, () => anywhere ? outside.Text : null, connections);
 var games = new Games(Env("GAMES") ?? Path.Combine(data, "games"), data, () => hub.All(new Live("games")));
 var saves = new Saves(data);
 var shares = new NamedStore(data);
@@ -250,7 +251,7 @@ IResult Admins(HttpContext c, Func<(int Status, string Why)?> what)
 app.MapPost("/v1/groups", (HttpContext c, GroupAsk ask) => Admins(c, () => store.Name(null, ask.Name)));
 app.MapPut("/v1/groups/{id}", (HttpContext c, string id, GroupAsk ask) => Admins(c, () => store.Name(id, ask.Name)));
 app.MapDelete("/v1/groups/{id}", (HttpContext c, string id) => Admins(c, () => store.Delete(id)));
-app.MapPut("/v1/groups/{id}/permissions", (HttpContext c, string id, PermissionAsk ask) => Admins(c, () => store.Allow(id, ask.Id, ask.On)));
+app.MapPut("/v1/groups/{id}/permissions", (HttpContext c, string id, PermissionAsk ask) => Admins(c, () => Permissions_.OwnersOnly(ask.Id) && store.User(Me(c)) is not { Owner: true } ? (403, "Only the server owner can change this.") : store.Allow(id, ask.Id, ask.On)));
 app.MapDelete("/v1/groups/{id}/permissions", (HttpContext c, string id) => Admins(c, () => store.Reset(id)));
 app.MapPut("/v1/people/{id}/groups", (HttpContext c, string id, GroupsAsk ask) =>
 {
@@ -515,6 +516,34 @@ app.MapPost("/v1/recommendations", (HttpContext c, RecommendAsk ask) =>
     hub.Tell();
     return Results.Json(to);
 });
+// ---- What the owner shares ----
+
+// Each step of it can start something on the owner's VibeCast, so nobody may ask without end.
+app.MapPut("/v1/connect/plex", (HttpContext c, PlexAsk ask) => As(c, me => !Patient(me) ? (429, TooQuick) : Connects.Account(ask.Account) is not { } account ? (400, "That Plex username can't be used.") : connections.Ask(Me(c), Connects.Plex, account)));
+app.MapPut("/v1/connect/downloads", (HttpContext c) => As(c, me => !Patient(me) ? (429, TooQuick) : connections.Ask(Me(c), Connects.Downloads, null)));
+app.MapDelete("/v1/connect/{kind}", (HttpContext c, string kind) => As(c, _ => { connections.GiveUp(Me(c), kind); return null; }));
+app.MapPost("/v1/connect/pass", (HttpContext c) => connections.Take(Me(c)) is { } pass ? Results.Json(pass) : No(404, "There is no pass for this VibeCast. Ask for a new one."));
+IResult Owners(HttpContext c, Func<IResult> what) => store.User(Me(c)) is { Owner: true } ? what() : No(403, "Only the server owner can see and change this.");
+IResult Shares(HttpContext c, Func<(int Status, string Why)?> what) => Owners(c, () =>
+{
+    if (what() is { } wrong) return No(wrong.Status, wrong.Why);
+    hub.Tell();
+    return Results.Json(connections.Admin());
+});
+app.MapGet("/v1/connect", (HttpContext c) => Owners(c, () => Results.Json(connections.Admin())));
+app.MapPut("/v1/connect/offer/plex", (HttpContext c, PlexOffer offer) => Shares(c, () => connections.Share(offer)));
+app.MapPut("/v1/connect/offer/downloads", (HttpContext c, SwitchAsk ask) => Shares(c, () => { connections.ShareDownloads(ask.On); return null; }));
+app.MapPut("/v1/connect/people/{id}/{kind}", (HttpContext c, string id, string kind, SwitchAsk ask) => Shares(c, () => connections.Let(id, kind, ask.On)));
+app.MapPost("/v1/connect/work", (HttpContext c, WorkAsk ask) => Owners(c, () => Results.Json(connections.Work(Me(c), ask))));
+app.MapPut("/v1/connect/work/{id}", (HttpContext c, string id, ConnectDone how) => Owners(c, () =>
+{
+    var wanted = connections.Worked(Me(c), id, how);
+    if (how.Is != ConnectDone.Making) hub.Tell();
+    return Results.Json(new SwitchAsk(wanted));
+}));
+
+// ---- What a party has of its host ----
+
 app.MapPut("/v1/party/shelf", async Task<IResult> (HttpContext c) =>
 {
     if (store.Device(Me(c))?.Person is not { } me) return No(403, nobody);
@@ -648,6 +677,7 @@ _ = Task.Run(async () =>
         {
             if (parties.Look(hub.Online, Known, DateTime.UtcNow)) { relay.Check(); screens.Check(); hub.Tell(); }
             parties.Save();
+            if (connections.Due()) hub.Tell();
             await First(); // Another one, when the last was tried too often.
         }
     }

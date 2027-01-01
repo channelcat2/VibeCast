@@ -25,7 +25,10 @@ public sealed record PluginPermissions(string Name, List<PluginPermission> All);
 public static class Permissions
 {
     public const string Use = "server.use", Invite = "server.invite", Party = "party.start", PartyGuests = "party.guests", AddGames = "games.add", ShareSaves = "saves.share",
-        Messages = "social.messages", Friends = "social.friends", Activity = "social.activity";
+        Messages = "social.messages", Friends = "social.friends", Activity = "social.activity",
+        Plex = "connect.plex", Downloads = "connect.downloads";
+    /// <summary>These are about what belongs to the owner, who alone decides them.</summary>
+    public static bool OwnersOnly(string id) => id is Plex or Downloads;
     /// <summary>The groups that are always there. Everybody is in the one of their role.</summary>
     public const string Guests = "guests", Members = "members";
     public const int MostGroups = 20, NameLength = 30, MostOfPlugin = 10, MostPlugins = 20;
@@ -44,6 +47,8 @@ public static class Permissions
         new(Activity, "Share activity", "Show others what they're watching or playing. Off for everyone until they turn it on themselves.", true, true) { Of = "People" },
         new(AddGames, "Add games", "Copy their own retro games to the server.", false, true) { Of = "Games" },
         new(ShareSaves, "Use shared saves", "Play with saves that are shared on the server. Without it, people have only their own.", false, true) { Of = "Games" },
+        new(Plex, "Use the owner's Plex", "Watch the Plex libraries that the owner chose, with their own Plex account. Only works while the owner shares Plex. Only the owner can change this.", false, false) { Of = "From the owner" },
+        new(Downloads, "Use the owner's Reelhound", "Download films and series into the owner's Plex. Only works while the owner shares downloads. Only the owner can change this.", false, false) { Of = "From the owner" },
     ];
 
     /// <summary>For a plugin that the server itself offers.</summary>
@@ -54,7 +59,7 @@ public static class Permissions
     {
         static bool Id(string? id) => id is { Length: > 0 and <= 40 } && id.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c == '-');
         // Those would look like the server's own.
-        if (!Id(plugin) || plugin is "server" or "party" or "social" or "games" or "saves" or "plugin" || said?.All is not { Count: <= MostOfPlugin } all || ServerText.Clean(said.Name, NameLength) is not { } of) return null;
+        if (!Id(plugin) || plugin is "server" or "party" or "social" or "games" or "saves" or "plugin" or "connect" || said?.All is not { Count: <= MostOfPlugin } all || ServerText.Clean(said.Name, NameLength) is not { } of) return null;
         List<(ServerPermission, List<string>)> read = [];
         foreach (var p in all)
         {

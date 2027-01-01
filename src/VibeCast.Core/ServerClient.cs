@@ -172,6 +172,24 @@ public sealed class ServerClient : IDisposable
     public Task<LoginWait> WaitLogin(string id, CancellationToken ct = default) => Send<LoginWait>(HttpMethod.Get, $"v1/login/{Uri.EscapeDataString(id)}", null, ct);
     public Task<ServerState> SignOut(string service, CancellationToken ct = default) => Send<ServerState>(HttpMethod.Delete, $"v1/login/{Uri.EscapeDataString(service)}", null, ct);
 
+    // ---- What the owner shares, see Connects ----
+
+    /// <summary>Asks for a share of the owner's Plex. They see this name.</summary>
+    public Task<ServerState> AskPlex(string account, CancellationToken ct = default) => Send<ServerState>(HttpMethod.Put, "v1/connect/plex", new PlexAsk(account), ct);
+    public Task<ServerState> AskDownloads(CancellationToken ct = default) => Send<ServerState>(HttpMethod.Put, "v1/connect/downloads", null, ct);
+    /// <summary>They don't want it any more.</summary>
+    public Task<ServerState> GiveUp(string kind, CancellationToken ct = default) => Send<ServerState>(HttpMethod.Delete, $"v1/connect/{kind}", null, ct);
+    /// <summary>Only once, and only for this VibeCast.</summary>
+    public Task<DownloadPass> TakePass(CancellationToken ct = default) => Send<DownloadPass>(HttpMethod.Post, "v1/connect/pass", null, ct);
+    public Task<ConnectAdmin> Connected(CancellationToken ct = default) => Send<ConnectAdmin>(HttpMethod.Get, "v1/connect", null, ct);
+    public Task<ConnectAdmin> SharePlex(PlexOffer offer, CancellationToken ct = default) => Send<ConnectAdmin>(HttpMethod.Put, "v1/connect/offer/plex", offer, ct);
+    public Task<ConnectAdmin> ShareDownloads(bool on, CancellationToken ct = default) => Send<ConnectAdmin>(HttpMethod.Put, "v1/connect/offer/downloads", new SwitchAsk(on), ct);
+    /// <summary>Takes it from one person, whatever their groups say, or lets them have it again.</summary>
+    public Task<ConnectAdmin> LetHave(string person, string kind, bool on, CancellationToken ct = default) => Send<ConnectAdmin>(HttpMethod.Put, $"v1/connect/people/{Uri.EscapeDataString(person)}/{kind}", new SwitchAsk(on), ct);
+    public Task<List<ConnectJob>> Work(WorkAsk ask, CancellationToken ct = default) => Send<List<ConnectJob>>(HttpMethod.Post, "v1/connect/work", ask, ct);
+    /// <summary>Gives whether it is still wanted.</summary>
+    public Task<SwitchAsk> Worked(string job, ConnectDone how, CancellationToken ct = default) => Send<SwitchAsk>(HttpMethod.Put, $"v1/connect/work/{Uri.EscapeDataString(job)}", how, ct);
+
     /// <summary>Says which person uses this VibeCast.</summary>
     public Task<ServerState> Use(string? person, CancellationToken ct = default) => Send<ServerState>(HttpMethod.Put, "v1/use", new UseAsk(person), ct);
     /// <summary>Adds a person, who then uses this VibeCast.</summary>
