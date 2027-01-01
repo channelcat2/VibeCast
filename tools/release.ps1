@@ -28,7 +28,6 @@ $env:VIBECAST_BUSY = if ($Busy) { '1' } else { $null } # For turn.ps1 and the jo
 . "$PSScriptRoot\intact.ps1"
 . "$PSScriptRoot\starts.ps1"
 . "$PSScriptRoot\back.ps1"
-Confirm-Free # Now, and not after everything else is done.
 Enter-Turn 'Release'
 Enter-Turn 'Public' # Until this version is out. A plugin that is ready meanwhile comes after it, as it may need it.
 $clock = [Diagnostics.Stopwatch]::StartNew()
@@ -74,7 +73,10 @@ $out = Join-Path (Get-Location) 'build\release'
 $keep = Join-Path (Get-Location) 'build\last'
 $old = $null
 if ($last -gt [version]'0.0.0') { Invoke-Step 'Get the last good version' { $script:old = Get-GoodRelease $repo $keep $token "$out\packages" } }
-if ($old) { Write-Host "The last good version is $($old.version)." }
+if ($old) {
+    Write-Host "The last good version is $($old.version)."
+    if (-not (Test-OwnNames $old.file)) { Confirm-Free } # It is started further below, and can't be beside another one. Now, and not after everything else is done.
+}
 if (Test-Path $out) { Remove-Item $out -Recurse -Force }
 
 # What was Next is this version from here on. Put back below if anything fails.

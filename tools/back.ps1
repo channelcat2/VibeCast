@@ -95,7 +95,8 @@ function Wait-Until([string]$What, [int]$Seconds, [scriptblock]$Is) {
     for ($c = [Diagnostics.Stopwatch]::StartNew(); -not (& $Is); Start-Sleep -Milliseconds 200) { if ($c.Elapsed.TotalSeconds -gt $Seconds) { throw "In $Seconds seconds this did not happen: $What" } }
 }
 function Get-Installed([string]$Root) { try { [regex]::Match([IO.File]::ReadAllText("$Root\current\sq.version"), '<version>([^<]*)').Groups[1].Value } catch { '' } }
-function Test-Runs([string]$Root, [string]$Name) { [bool](Get-Process $Name -ErrorAction SilentlyContinue | Where-Object { $Name -eq 'VibeCast.Updating*' -or $_.Path -like "$Root\*" }) }
+# The update screen runs from the temporary folder, so that has to be one of its own. Otherwise this takes the person's for it.
+function Test-Runs([string]$Root, [string]$Name) { $from = if ($Name -eq 'VibeCast.Updating*') { $env:TEMP } else { $Root }; [bool](Get-Process $Name -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$from\*" }) }
 
 # An installed version finds the one in the feed, and it goes in at the end, or with -AtStart at the next start with the update screen.
 function Step-Update($Desk, [string]$Root, [string]$Data, [string]$Feed, [string]$Version, [switch]$AtStart, [switch]$Refused) {
@@ -116,6 +117,7 @@ function Step-Update($Desk, [string]$Root, [string]$Data, [string]$Feed, [string
 function Step-Open($Desk, [string]$Root, [string]$Version, [int]$Seconds = 180) {
     [void]$Desk.Start("$Root\current\VibeCast.exe", '')
     Wait-Until "version $Version is open" $Seconds { (Get-Installed $Root) -eq $Version -and $Desk.Open -and -not (Test-Runs $Root 'VibeCast.Updating*') }
+    Confirm-Apart $env:VIBECAST_DATA $Root
     $Desk.Windows() -join '  '
 }
 function Step-Close($Desk, [string]$Root) { [void]$Desk.Windows($true); Wait-Until 'VibeCast closes' 60 { -not (Test-Runs $Root VibeCast) } ; Wait-Until 'nothing is left open' 60 { -not (Test-Runs $Root 'VibeCast.Updating*') } }
@@ -123,12 +125,14 @@ function Step-Close($Desk, [string]$Root) { [void]$Desk.Windows($true); Wait-Unt
 # Whether this very version would be back after a next one that does not open. The same two files are emptied that kept 0.1.325 from opening.
 function Confirm-Back([string]$Package, [string]$Version, [string]$App, [string]$Work) {
     Use-Released {
-        Confirm-Free
+        if (-not (Test-OwnNames $Package)) { throw "$Version has no names of its own, so it would get in the way of the person's VibeCast." }
         $v = [version]$Version; $next = "$($v.Major).$($v.Minor).$($v.Build + 1)"
         New-Install $Package "$Work\app"
         $empty = @{}; foreach ($f in 'Microsoft.Windows.SDK.NET.dll', 'WinRT.Runtime.dll') { $empty[$f] = New-Object byte[] (Get-Item "$Work\app\current\$f").Length }
         New-Feed $Package $next $empty "$Work\feed"
         $desk = [VibeCastDesk]::new()
+        $temp = $env:TEMP, $env:TMP
+        $env:TEMP = $env:TMP = (New-Item -ItemType Directory -Force "$Work\temp").FullName
         try {
             Step-Update $desk "$Work\app" "$Work\data" "$Work\feed" $next
             if ((Get-Installed "$Work\app") -ne $next) { throw 'The broken version did not go in, so this check proves nothing.' }
@@ -138,6 +142,6 @@ function Confirm-Back([string]$Package, [string]$Version, [string]$App, [string]
             Step-Close $desk "$Work\app"
         }
         catch { throw "Going back from a broken version: $($_.Exception.Message) $(if (Test-Path "$Work\data\updates.log") { [IO.File]::ReadAllText("$Work\data\updates.log") })" }
-        finally { $desk.Dispose(); $env:VIBECAST_DATA = $null; $env:VIBECAST_UPDATES = $null }
+        finally { $desk.Dispose(); $env:TEMP, $env:TMP = $temp; $env:VIBECAST_DATA = $null; $env:VIBECAST_UPDATES = $null }
     }
 }

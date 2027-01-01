@@ -61,7 +61,7 @@ internal sealed class Watcher
         try
         {
             // Two of them must not go back at the same time. The one that came first is done soon.
-            using var turn = new Mutex(false, "VibeCast.Watcher");
+            using var turn = new Mutex(false, Names.Of("VibeCast.Watcher"));
             var mine = false;
             if (_for != "watch") try { mine = turn.WaitOne(HangsMs); } catch (AbandonedMutexException) { mine = true; }
             try { Work(); }
@@ -95,13 +95,7 @@ internal sealed class Watcher
     private void Install()
     {
         for (var clock = Stopwatch.StartNew(); clock.ElapsedMilliseconds < 600_000; Thread.Sleep(100))
-            if (!Process.GetProcessesByName("Update").Any(p => PathOf(p).StartsWith(_root, StringComparison.OrdinalIgnoreCase)) && (LastGood.VersionIn(_last.Current) == _version || clock.ElapsedMilliseconds > 3000)) return;
-    }
-
-    private static string PathOf(Process p)
-    {
-        try { return p.MainModule.FileName; }
-        catch (Exception) { return ""; }
+            if (!Names.From(_root, "Update").Any() && (LastGood.VersionIn(_last.Current) == _version || clock.ElapsedMilliseconds > 3000)) return;
     }
 
     /// <summary>Whether it gets as far as its own first line, without opening anything. For an update that goes in while nobody waits.</summary>
@@ -167,7 +161,10 @@ internal sealed class Watcher
         (_head, _text, _stuck, _shows) = ("VibeCast couldn't open", "Your settings are kept. Press OK to close this, then restart the PC or install VibeCast again.", true, true);
     }
 
-    private System.Collections.Generic.IEnumerable<Process> Others() => Process.GetProcessesByName("VibeCast").Where(p => PathOf(p).StartsWith(_last.Current, StringComparison.OrdinalIgnoreCase));
+    private System.Collections.Generic.IEnumerable<Process> Others() => Names.From(_last.Current, "VibeCast");
+
+    /// <summary>Those that may get the keyboard from the update screen.</summary>
+    public System.Collections.Generic.IEnumerable<Process> Opened => Names.From(_last.Current, "VibeCast", unknown: !Names.Apart);
 
     private IntPtr Start(string arguments)
     {

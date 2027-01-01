@@ -40,7 +40,7 @@ public static class Program
             return;
         }
 #endif
-        var single = new Mutex(true, "VibeCast.SingleInstance", out var first);
+        var single = new Mutex(true, Names.Of("VibeCast.SingleInstance"), out var first);
         if (FromRemote) LightScreen();
         if (!first && !GoodBye.WaitFor(single, 40_000)) { ShowOther(); return; }
         var settings = Settings.Load();
@@ -68,10 +68,10 @@ public static class Program
     /// <summary>Open again after closing.</summary>
     public static bool StartAgain { get; set; }
 
-    /// <summary>Started twice: brings the one that is already open to the front.</summary>
+    /// <summary>Started twice: brings the one that is already open to the front. Only one from the same folder, as the names of both are the same then.</summary>
     private static void ShowOther()
     {
-        foreach (var p in Process.GetProcessesByName("VibeCast"))
+        foreach (var p in Names.From(AppContext.BaseDirectory, "VibeCast", unknown: !Names.Apart))
         {
             if (p.Id == Environment.ProcessId || p.MainWindowHandle == 0) continue;
             if (IsIconic(p.MainWindowHandle)) ShowWindow(p.MainWindowHandle, 9);

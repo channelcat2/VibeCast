@@ -6,7 +6,6 @@ using System.Security.Principal;
 using System.Text;
 using System.Threading.Channels;
 using System.Windows.Threading;
-using Microsoft.Win32;
 
 namespace VibeCast;
 
@@ -17,7 +16,7 @@ namespace VibeCast;
 public sealed class RemoteHelper
 {
     private const int Version = 4; // Older ones work too. 1 loses the press that wakes a remote, 2 forgets the remote when VibeCast restarts, and 3 cannot start VibeCast or let the remote wake the PC.
-    private const string Service = "VibeCastRemote", Pipe = "VibeCast.Remote", Program = "VibeCast.RemoteHelper.exe";
+    private const string Pipe = "VibeCast.Remote", Program = "VibeCast.RemoteHelper.exe";
 
     private readonly Dispatcher _ui = Dispatcher.CurrentDispatcher;
     private CancellationTokenSource? _wanted;
@@ -45,11 +44,7 @@ public sealed class RemoteHelper
     /// <summary>How many milliseconds a press waited here until somebody had time for it.</summary>
     public event Action<long>? Waited;
 
-    private static bool Find()
-    {
-        using var key = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\" + Service);
-        return key is not null;
-    }
+    private static bool Find() => HelperService.IsOurs(Names.Apart, HelperService.IsThere);
 
     // ---- Turning it on and off ----
 
@@ -89,6 +84,7 @@ public sealed class RemoteHelper
     private async Task<string?> Run(string program, string arguments)
     {
         if (_busy) return "A change is already in progress.";
+        if (Names.Apart) return "This VibeCast has its own settings folder, so it leaves the helper alone.";
         _busy = true;
         Changed?.Invoke();
         try
@@ -130,7 +126,7 @@ public sealed class RemoteHelper
         for (var tries = 1; !end.IsCancellationRequested; tries++)
         {
 #if DEBUG
-            if (Installed || Dev.Size is not null)
+            if (Installed || Dev.Size is not null && !HelperService.IsThere) // A check only has one that plays packets, and the real one would answer by the same name.
 #else
             if (Installed)
 #endif

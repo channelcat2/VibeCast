@@ -7,9 +7,9 @@ Confirm-Back in tools/back.ps1 is the one of these that every release runs. This
   .\tools\GoingBack\cases.ps1 zeros-exit,missing          runs these, one after the other, one to two minutes each. Without names: all
   .\tools\GoingBack\cases.ps1 -Dry                        only makes the install and the broken version of each case, and starts nothing
 
-It starts released copies, on a desktop that is never shown, with folders of their own for the app, its settings and temporary files. But a released VibeCast
-shares some names with every other one of the same Windows user: while one of these is open, the person's own VibeCast would not open, and the other way
-round one of these would bring theirs to the front. So this refuses on a PC that has one installed. See CLAUDE.md before changing that.
+It starts released copies, on a desktop that is never shown, with folders of their own for the app, its settings and temporary files. With settings of their
+own they also have names of their own (Names.cs), so the person's VibeCast can be open, and opened, meanwhile. Nothing is started when the trial version has not
+got that, and each case looks at the names of what is open. The released versions up to 0.1.326 have not. None of them is started here.
 A power cut is only played: all that the case started is ended in the middle of it.
 #>
 param([string[]]$Only, [switch]$Prepare, [switch]$List, [switch]$Dry)
@@ -151,7 +151,10 @@ foreach ($ms in 300, 1500, 2600, 3400, 3800, 4200, 5000) {
 if ($List) { $cases.Keys; return }
 $names = @(if ($Only) { $Only -split ',' } else { $cases.Keys }); foreach ($n in $names) { if (-not $cases.Contains($n)) { throw "There is no case $n. -List says which there are." } }
 if (-not (Test-Path "$built\api.txt")) { throw 'The trial versions are not built yet. Run this with -Prepare first.' }
-if (-not $Dry -and (Test-Path "$env:LOCALAPPDATA\VibeCastApp\current")) { throw 'Somebody has VibeCast installed on this PC, and it would not open while a case runs. Nothing was started.' }
+if (-not $Dry) {
+    if (-not (Test-OwnNames "$built\base.nupkg")) { throw 'The trial version has no names of its own, so the VibeCast of the person would not open while a case runs. Nothing was started.' }
+    foreach ($f in @($faults.Keys) + 'newer-VibeCast') { if (-not (Test-Marked ([IO.File]::ReadAllBytes("$built\faults\$f.dll")))) { throw "$f.dll has no names of its own. Nothing was started." } }
+}
 $work = "$built\work-$([guid]::NewGuid().ToString('N').Substring(0, 6))"
 $temp = $env:TEMP, $env:TMP
 $failed = @()
@@ -164,7 +167,6 @@ try {
         if ($Dry) { Write-Host "made $n, $([int]$clock.Elapsed.TotalSeconds) s: $(Get-Installed $r), $((Get-Item "$f\*.nupkg").Name)"; Remove-Item "$work\$n" -Recurse -Force; continue }
         # One turn for each case, so that a release that waits gets in between.
         Use-Released {
-            Confirm-Free
             $desk = [VibeCastDesk]::new()
             # The watcher is put into the temporary folder, by a name that an installed one may have too.
             $env:TEMP = $env:TMP = "$work\$n\temp"

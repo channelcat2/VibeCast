@@ -4,8 +4,8 @@ Starts a released VibeCast.exe, exactly as it is, and says whether it gets as fa
   . .\tools\starts.ps1; Confirm-Starts <folder>\VibeCast.exe <empty data folder>
 
 It runs on a Windows desktop that is never shown, with settings of its own, and with everything off that would change something on this PC: controllers,
-the TV, voice search and casting. An installed VibeCast and its settings are not touched, but only one VibeCast that was released can run at a time, so it
-waits while another one is open, and gives up after 20 minutes.
+the TV, voice search and casting. An installed VibeCast and its settings are not touched, and can be open meanwhile. Only a version up to 0.1.326 has the same
+names as that one (see Names.cs). Before such a version is started, this waits until no other one is open, and gives up after 20 minutes.
 #>
 Add-Type -TypeDefinition @'
 using System;
@@ -113,12 +113,47 @@ public static class VibeCastStart
 }
 '@
 
-# Only one released VibeCast can be open at a time, and several threads work on this PC. So whoever starts one takes a turn for as long as it needs it, see turn.ps1.
+# Up to 0.1.326 only one released VibeCast could be open at a time, and several threads work on this PC. So whoever starts one takes a turn for as long as it needs it, see turn.ps1.
 if (-not (Get-Command Enter-Turn -ErrorAction SilentlyContinue)) { . "$PSScriptRoot\turn.ps1" } # Once: it holds the turns that are taken.
 function Use-Released([scriptblock]$What) {
     if ($script:turns['released app']) { & $What; return }
     Enter-Turn 'released app' 45
     try { & $What } finally { Exit-Turn 'released app' }
+}
+# The name that a VibeCast has with these settings, see Names.cs, which makes the same.
+function Get-OwnName([string]$Name, [string]$Data) {
+    $sha = [Security.Cryptography.SHA256]::Create()
+    $sum = $sha.ComputeHash([Text.Encoding]::UTF8.GetBytes('Names of a VibeCast apart: ' + [IO.Path]::GetFullPath($Data).TrimEnd('\', '/').ToUpperInvariant()))
+    $sha.Dispose()
+    "$Name." + [BitConverter]::ToString($sum, 0, 8).Replace('-', '')
+}
+# Whether a version, as a folder with the app or as a package, has names of its own when it has settings of its own. Read from its files, as starting one that
+# has not would already get in the way of the person's VibeCast. In both programs that use the names.
+function Test-Marked([byte[]]$Bytes) {
+    $one = [Text.Encoding]::GetEncoding(28591) # One letter for each byte, so that text can be looked for.
+    $one.GetString($Bytes).IndexOf($one.GetString([Text.Encoding]::Unicode.GetBytes('Names of a VibeCast apart: ')), [StringComparison]::Ordinal) -ge 0
+}
+function Test-OwnNames([string]$App) {
+    $zip = if (Test-Path $App -PathType Leaf) { [IO.Compression.ZipFile]::OpenRead((Resolve-Path $App).ProviderPath) }
+    try {
+        foreach ($f in 'VibeCast.dll', 'VibeCast.Updating.exe') {
+            if ($zip) {
+                $e = $zip.GetEntry("lib/app/$f"); if (-not $e) { return $false }
+                $m = [IO.MemoryStream]::new(); $s = $e.Open(); try { $s.CopyTo($m) } finally { $s.Dispose() }
+                $bytes = $m.ToArray()
+            }
+            elseif (Test-Path "$App\$f") { $bytes = [IO.File]::ReadAllBytes("$App\$f") } else { return $false }
+            if (-not (Test-Marked $bytes)) { return $false }
+        }
+        $true
+    }
+    finally { if ($zip) { $zip.Dispose() } }
+}
+function Test-Name([string]$Name) { $one = $null; if (-not [Threading.Mutex]::TryOpenExisting($Name, [ref]$one)) { return $false }; $one.Dispose(); $true }
+# While one with the settings in $Data is open: it has its own name, and nobody has the common one, unless the person's VibeCast is open.
+function Confirm-Apart([string]$Data, [string]$Root) {
+    if (-not (Test-Name (Get-OwnName 'VibeCast.SingleInstance' $Data))) { throw 'The VibeCast that is open does not have a name of its own.' }
+    if ((Test-Name 'VibeCast.SingleInstance') -and -not (Get-Process VibeCast -ErrorAction SilentlyContinue | Where-Object { $_.Path -notlike "$Root\*" })) { throw 'The VibeCast that is open has the name that only the one of the person may have.' }
 }
 # Waits until no released VibeCast is open, such as the one another release tries out right now. It never closes one: somebody may be using it.
 # $Name is only another one for checks of this.
@@ -148,13 +183,15 @@ function Confirm-Starts([string]$Exe, [string]$Data, [string[]]$Plugins = @(), [
         $states[$m.id] = @{ version = $m.version; enabled = $true }
     }
     if ($Plugins) { [IO.File]::WriteAllText((Join-Path $Data 'plugins\plugins.json'), (@{ plugins = $states } | ConvertTo-Json -Depth 5)) }
-    $before = @{}
+    $before = @{ TEMP = $env:TEMP; TMP = $env:TMP }
     foreach ($n in @([Environment]::GetEnvironmentVariables().Keys | Where-Object { $_ -like 'VIBECAST_*' })) { $before[$n] = [Environment]::GetEnvironmentVariable($n); [Environment]::SetEnvironmentVariable($n, $null) }
     try {
         $env:VIBECAST_DATA = $Data
         if (-not $Updates) { $Updates = Join-Path $Data 'no-updates'; New-Item -ItemType Directory -Force $Updates | Out-Null } # Never those on GitHub.
         $env:VIBECAST_UPDATES = $Updates
-        $wrong = Use-Released { Confirm-Free; [VibeCastStart]::Run((Resolve-Path $Exe).Path, $crash, $Seconds, 5, $(if ($Arrives) { $Arrives } else { [NullString]::Value }), $After) }
+        # The update screen lies in the temporary folder, by a name that an installed one may have too, and deletes those of other versions.
+        $env:TEMP = $env:TMP = (New-Item -ItemType Directory -Force "$Data-temp").FullName
+        $wrong = Use-Released { if (-not (Test-OwnNames (Split-Path $Exe))) { Confirm-Free }; [VibeCastStart]::Run((Resolve-Path $Exe).Path, $crash, $Seconds, 5, $(if ($Arrives) { $Arrives } else { [NullString]::Value }), $After) }
     }
     finally { $env:VIBECAST_DATA = $null; $env:VIBECAST_UPDATES = $null; foreach ($n in $before.Keys) { [Environment]::SetEnvironmentVariable($n, $before[$n]) } }
     if ($wrong) { throw "$Exe does not start: $wrong" }

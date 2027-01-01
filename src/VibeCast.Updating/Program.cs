@@ -154,7 +154,7 @@ internal sealed class Curtain : Form
     private void GiveFocus()
     {
         if (!_front) return;
-        foreach (var p in Process.GetProcessesByName("VibeCast"))
+        foreach (var p in _watcher.Opened)
             if (p.MainWindowHandle != IntPtr.Zero) SetForegroundWindow(p.MainWindowHandle);
     }
 
