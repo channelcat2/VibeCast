@@ -38,9 +38,10 @@ internal sealed class Upkeep
     public void Begin()
     {
         _brought = Brought();
+        _story = WentBack();
         _window.Updates.Changed += () => { if (_window.Updates.Ready) _noticeTimer.Start(); };
         _window.Updates.Changed += TellChanges;
-        _noticeTimer.IsEnabled = _window.Updates.Ready || _brought.Count > 0;
+        _noticeTimer.IsEnabled = _window.Updates.Ready || _brought.Count > 0 || _story is not null;
         _noticeTimer.Tick += (_, _) => OfferUpdate();
         _window.Plugins.Changed += () => { if (PluginsToTell is not null) _noticeTimer.Start(); };
     }
@@ -49,6 +50,29 @@ internal sealed class Upkeep
     {
         Card.Close();
         List.Close();
+    }
+
+    private (string Title, string Text)? _story;
+    private static string WentBackFile => System.IO.Path.Combine(Settings.Folder, "went-back.txt");
+
+    /// <summary>What to tell when a new version did not open here and this one came back, see <see cref="LastGood"/>.</summary>
+    private static (string, string)? WentBack()
+    {
+        try
+        {
+            if (!System.IO.File.Exists(WentBackFile) || System.IO.File.ReadAllLines(WentBackFile) is not [var to, var from, ..]) return null;
+            return from != Updates.Version ? null : ($"Version {to} didn't open on this PC", $"So version {from} is back, with your settings and sign-ins. VibeCast skips {to} and updates again with the next version.");
+        }
+        catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    /// <summary>Says it once, in the same way as everything else that could not be done.</summary>
+    private void Tell((string Title, string Text) story)
+    {
+        _window.Preview.Stop();
+        _window.Home.ShowMessage(story.Title, story.Text);
+        _story = null;
+        try { System.IO.File.Delete(WentBackFile); } catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException) { }
     }
 
     private List<News> _brought = []; // What the update that was just put in brought, until it has been shown.
@@ -65,6 +89,7 @@ internal sealed class Upkeep
     {
         var version = _window.Updates.ReadyVersion == _noticed ? null : _window.Updates.ReadyVersion;
         var plugins = _window.Updates.Ready ? null : PluginsToTell; // An update of VibeCast brings them in as well.
+        if (_story is { } story) { if (Room) Tell(story); return; }
         if (version is null && _brought.Count == 0 && _updated.Count == 0 && plugins is null) { _noticeTimer.Stop(); return; }
         // Everything is offered at once. So whatever is ready first waits until it is known what else there is, and that is here too.
         if ((version ?? plugins) is { } found && _listedFor != found)
@@ -151,6 +176,12 @@ internal sealed class Upkeep
     /// <summary>Finds the plugins that run in a newer version than at the last start.</summary>
     public void NotePlugins()
     {
+        if (_story is null && _window.Plugins.LeftOut is { } left)
+        {
+            _story = left.Contains(',') ? ("Some plugins are turned off", $"VibeCast didn't open with these plugins, so they are off now: {left}. You can turn them on again in Settings > Plugins.")
+                : ($"{left} is turned off", $"VibeCast didn't open with this plugin. You can turn it on again in Settings > Plugins.");
+            _noticeTimer.Start();
+        }
         var had = _window.Settings.LastPlugins;
         if (had is not null)
             _updated = _window.Plugins.Installed.Where(m => _window.Plugins.Runs(m.Id) && _window.Plugins.Versions.ContainsKey(m.Id) && had.TryGetValue(m.Id, out var before) && Core.Plugins.Parse(before) < Core.Plugins.Parse(m.Version)).Select(m => (m, had[m.Id])).ToList();

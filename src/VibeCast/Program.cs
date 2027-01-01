@@ -12,6 +12,13 @@ public static class Program
     [STAThread]
     public static void Main()
     {
+        try { if (Watching.Begin(Environment.GetCommandLineArgs())) return; }
+        catch (Exception) { /* Then it opens without anybody watching. */ }
+        Run();
+    }
+
+    private static void Run()
+    {
         AppDomain.CurrentDomain.UnhandledException += (_, e) => Crashed(e.ExceptionObject);
 #if DEBUG
         if (TestCopy.Elsewhere()) return;
@@ -44,7 +51,7 @@ public static class Program
         app.DispatcherUnhandledException += (_, e) => { if (Rescue.Is(e.Exception)) Crashed(e.Exception); else e.Handled = window.Plugins.Blame(e.Exception); };
         app.Run(window);
         single.Dispose();
-        if (StartAgain && Environment.ProcessPath is { } self) Process.Start(self, StartAgainWith);
+        if (StartAgain && Environment.ProcessPath is { } self) Process.Start(self);
     }
 
     /// <summary>The Home button of a remote started this, by way of the helper.</summary>
@@ -60,8 +67,6 @@ public static class Program
 
     /// <summary>Open again after closing.</summary>
     public static bool StartAgain { get; set; }
-    /// <summary>The arguments for that, from <see cref="Curtain.Show"/>.</summary>
-    public static string[] StartAgainWith { get; set; } = [];
 
     /// <summary>Started twice: brings the one that is already open to the front.</summary>
     private static void ShowOther()
@@ -79,7 +84,8 @@ public static class Program
     /// <summary>Says why VibeCast stopped instead of just disappearing. Uses no WPF, which may be what failed.</summary>
     private static void Crashed(object error)
     {
-        Curtain.Leave(); // It would cover the message.
+        var watched = Watching.Watched;
+        if (!watched) Curtain.Leave(); // It would cover the message.
         GameBar.Leave();
         var file = "";
         try
@@ -91,6 +97,7 @@ public static class Program
         catch (Exception) { file = ""; }
         if (Rescue.Is(error) && _window is { } w) Rescue.Go(w.WasOn, w.SaveAll);
         Rescue.HideAll(); // They would stay as they are, and may lie over the message.
+        if (watched) { Process.GetCurrentProcess().Kill(); return; } // It is opened again at once, and whoever does that says what there is to say.
 #if DEBUG
         if (Dev.Size is not null) return; // Nobody is there to close the message.
 #endif

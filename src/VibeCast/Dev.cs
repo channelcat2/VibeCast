@@ -431,7 +431,7 @@ internal static class Dev
             case "welcome": Out(w.Welcome); break; // Only with VIBECAST_WELCOME=1, and when it is due.
             case "lookup": w.LookForUpdate(); break;
             case "updating": Out($"updating {(w.Over.Page as UpdateScreen)?.Said ?? "closed"}, restarted for {Restarted ?? "nothing"}"); break; // The page with all updates.
-            case "curtain": Out($"update screen {await Curtain.Show(new Rect(0, 0, 1280, 720), false, "", arg) is not null}"); break; // For plugins, by the words for them.
+            case "curtain": Out($"update screen {await Curtain.Show(new Rect(0, 0, 1280, 720), false, "", arg)}"); break; // For plugins, by the words for them.
             case "restart": w.RestartToUpdate(); if (w.Upkeep.InsteadOfRestart is null) return false; break;
             case "mem": Out($"render tier {RenderCapability.Tier >> 16}, remote session {SystemParameters.IsRemoteSession}, memory {Process.GetCurrentProcess().WorkingSet64 >> 20} MB, on the graphics card {CardMemory.Read()?[0]} MB, all programs {CardMemory.Read()?[2]} MB"); break;
             case "atmos":

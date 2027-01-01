@@ -20,6 +20,7 @@
     <PublishReadyToRun Condition="'$(Configuration)' == 'Release'">true</PublishReadyToRun>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="..\VibeCast.Updating\LastGood.cs" />
     <!-- Over remote desktop WPF otherwise draws with the processor, which takes a whole core and halves the frame rate. -->
     <PackageReference Include="BepuPhysics" Version="2.4.0" />
     <PackageReference Include="QRCoder" Version="1.10.0" />

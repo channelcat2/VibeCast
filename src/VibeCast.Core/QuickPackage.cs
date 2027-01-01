@@ -79,6 +79,15 @@ public static class QuickPackage
         if (wrong is not null) throw new InvalidDataException($"{wrong} is not the one of the new version.");
     }
 
+    /// <summary>Throws when a file in the package of a version is not what its list says. One without a list only has to be whole.</summary>
+    public static void Check(string package)
+    {
+        using var all = new Packed(package);
+        var damaged = all.Files.Values.AsParallel().WithDegreeOfParallelism(Math.Clamp(Environment.ProcessorCount / 2, 1, 4)).FirstOrDefault(f => !all.IsWhole(f));
+        if (damaged is not null) throw new InvalidDataException($"{damaged.Name} is damaged.");
+        Compare([.. all.Files.Keys], [], all.Files.ToDictionary(f => f.Key, f => f.Value), all);
+    }
+
     private sealed record Entry(string Name, byte[] RawName, ushort Flags, ushort Method, uint Time, uint Crc, uint Size, uint Length, uint Attributes, uint At);
 
     /// <summary>A zip file whose files can be taken out without unpacking them, which <see cref="ZipArchive"/> does not offer.</summary>

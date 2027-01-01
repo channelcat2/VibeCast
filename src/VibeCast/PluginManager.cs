@@ -141,7 +141,7 @@ public sealed class PluginManager
     {
         try { Store.TakeOver(PluginApi.Oldest, PluginApi.Version); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log("VibeCast", $"plugins.json could not be saved: {e.Message}"); }
-        Store.Clean();
+        if (Watching.Last?.Unproven() is null) Store.Clean(); // The version before may come back, and needs its own.
         foreach (var folder in DevFolders)
             if (PluginStore.ReadFolder(folder) is { } dev) _dev[dev.Id] = (dev.Name, folder);
             else Log("VibeCast", $"No plugin in {folder}");
@@ -151,11 +151,45 @@ public sealed class PluginManager
             Store.States.Starting = null;
             if (Store.States.Plugins.TryGetValue(guilty, out var state)) state.Enabled = false;
             _problems[guilty] = "Turned off because VibeCast stopped working while it was starting.";
+            LeftOut = NameOf(guilty);
             Save();
         }
+        else if (Watching.WithoutPlugins > 0) LeaveOut(Watching.WithoutPlugins > 1);
         StartAll();
         _timer.Start();
         _ = BringDownloads();
+    }
+
+    /// <summary>The plugins that were turned off because VibeCast did not open with them, in words, until somebody was told.</summary>
+    public string? LeftOut { get; private set; }
+
+    /// <summary>
+    /// VibeCast did not open with its plugins, though none of them was starting just then. Turns off the one that the error names, or else those that
+    /// are new since the version before, or else all.
+    /// </summary>
+    private void LeaveOut(bool all)
+    {
+        var on = Installed.Where(m => !_dev.ContainsKey(m.Id) && IsOn(m.Id)).ToList();
+        var guilty = new List<PluginManifest>();
+        if (!all)
+        {
+            try { var crash = File.ReadAllText(Path.Combine(Settings.Folder, "crash.txt")); guilty = on.Where(m => crash.Contains($"{Path.GetFileNameWithoutExtension(m.Assembly)}.", StringComparison.Ordinal)).ToList(); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            if (guilty.Count == 0 && Watching.Last?.PluginsBefore is { } before)
+            {
+                var had = new PluginStore(before).States.Plugins;
+                guilty = on.Where(m => had.GetValueOrDefault(m.Id)?.Version != m.Version).ToList();
+            }
+        }
+        if (guilty.Count == 0) guilty = on;
+        foreach (var m in guilty)
+        {
+            Store.States.Plugins[m.Id].Enabled = false;
+            _problems[m.Id] = "Turned off because VibeCast didn't open with it.";
+            Log(m.Id, $"{m.Version} was turned off, because VibeCast didn't open");
+        }
+        LeftOut = string.Join(", ", guilty.Select(m => m.Name));
+        Save();
     }
 
     private void StartAll()

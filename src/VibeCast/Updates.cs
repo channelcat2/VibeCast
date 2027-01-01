@@ -45,7 +45,7 @@ public sealed class Updates
         (_settings, _busy) = (settings, busy);
         (_manager, _source) = Manager();
         if (_manager is null) return;
-        _ready = _manager.UpdatePendingRestart;
+        _ready = _manager.UpdatePendingRestart is { } waiting && !Refused(waiting) ? waiting : null;
         if (_ready is not null) _state = State.Ready;
         _timer.Tick += (_, _) =>
         {
@@ -85,9 +85,11 @@ public sealed class Updates
         if (Curtain.JustUpdated) return false; // Never twice in a row, should it keep failing.
         try
         {
-            if (Manager().Item1 is not { UpdatePendingRestart: { } waiting } manager) return false;
-            var arguments = Curtain.Show(area(), front, waiting.Version.ToString()).GetAwaiter().GetResult();
-            manager.WaitExitThenApplyUpdates(waiting, silent: arguments is not null, restart: true, restartArgs: arguments ?? ["--updated", "none"]);
+            if (Manager().Item1 is not { UpdatePendingRestart: { } waiting } manager || Refused(waiting)) return false;
+            var at = area();
+            Keep(waiting, at, front);
+            var covered = Curtain.Show(at, front, waiting.Version.ToString()).GetAwaiter().GetResult();
+            manager.WaitExitThenApplyUpdates(waiting, silent: covered, restart: !covered, restartArgs: covered ? null : ["--updated", "none"]);
             return true;
         }
         catch (Exception) { return false; }
@@ -136,7 +138,7 @@ public sealed class Updates
         State.Checking => "Checking…",
         State.Downloading => _now.Text,
         State.Ready => $"Restart to install {_ready!.Version}",
-        State.UpToDate => $"{Version}, up to date",
+        State.UpToDate => _skipped is null ? $"{Version}, up to date" : $"{Version}. Version {_skipped} didn't open here",
         State.Failed => _error,
         _ => Version,
     };
@@ -204,7 +206,8 @@ public sealed class Updates
             Set(State.Checking);
             var found = await _manager.CheckForUpdatesAsync();
             (_looked, _lookFailed) = (Environment.TickCount64, false);
-            if (found is null) { Set(waiting ? State.Ready : State.UpToDate); return; }
+            _skipped = found is not null && Refused(found.TargetFullRelease) ? found.TargetFullRelease.Version.ToString() : null;
+            if (found is null || _skipped is not null) { Set(waiting ? State.Ready : State.UpToDate); return; }
             if (found.TargetFullRelease.Version != _ready?.Version)
             {
                 _coming = found.TargetFullRelease.Version.ToString();
@@ -214,6 +217,7 @@ public sealed class Updates
                 _look.Start();
                 try { await _manager.DownloadUpdatesAsync(found); }
                 finally { _look.Stop(); }
+                await Whole(found.TargetFullRelease);
                 _ready = found.TargetFullRelease;
             }
             Set(State.Ready);
@@ -222,18 +226,47 @@ public sealed class Updates
         {
             _error = e is System.Net.Http.HttpRequestException { StatusCode: System.Net.HttpStatusCode.NotFound } ? "No releases found"
                 : Errors.IsNetwork(e) ? "Can't reach GitHub"
-                : e is ChecksumFailedException ? "The download was damaged" : "The update failed";
+                : e is ChecksumFailedException or InvalidDataException ? "The download was damaged" : "The update failed";
             Set(waiting ? State.Ready : State.Failed);
         }
     }
 
-    /// <summary>Hands the update to the installer, which waits for this process to end. Call as the last thing before exit.</summary>
-    /// <param name="arguments">For the new version, from <see cref="Curtain.Show"/>. Without them the updater shows its own window.</param>
-    public void ApplyAfterExit(bool restart, string[]? arguments)
+    /// <summary>Hands the update to the installer, which waits for this process to end. Call as the last thing before exit, when everything is saved.</summary>
+    /// <param name="covered">The update screen is up, see <see cref="Curtain.Show"/>, and opens VibeCast again. Without it the updater does, and shows its own window.</param>
+    public void ApplyAfterExit(bool restart, bool covered, Rect area, bool front)
     {
         if (_ready is null) return;
-        try { _manager!.WaitExitThenApplyUpdates(_ready, silent: !restart || arguments is not null, restart: restart, restartArgs: arguments); }
+        try
+        {
+            Keep(_ready, area, front);
+            if (!restart) Curtain.Check(area, front, _ready.Version.ToString());
+            _manager!.WaitExitThenApplyUpdates(_ready, silent: !restart || covered, restart: restart && !covered, restartArgs: null);
+        }
         catch (Exception) { /* The next start tries again. */ }
+    }
+
+    private string? _skipped;
+    /// <summary>It did not open on this PC once, so the version before came back. A later one is put in as ever.</summary>
+    private static bool Refused(VelopackAsset version) => Watching.Last?.Refuses(version.Version.ToString()) == true;
+
+    /// <summary>This version stays beside the new one until that has shown that it works. Without that the update goes in all the same.</summary>
+    private static void Keep(VelopackAsset next, Rect area, bool front)
+    {
+        var why = Watching.Last is { } last ? last.Keep(next.Version.ToString(), Settings.Folder, $"{(int)area.X},{(int)area.Y},{(int)area.Width},{(int)area.Height},{(front ? 1 : 0)}") : "it was not installed";
+        LastGood.Log(Settings.Folder, why is null ? $"Version {Version} is kept until {next.Version} has opened {LastGood.Starts} times." : $"Version {Version} can't be kept while {next.Version} goes in: {why}.");
+    }
+
+    /// <summary>Looks at every file of a version that was fetched. One that isn't what it should be is deleted, and fetched anew the next time.</summary>
+    private async Task Whole(VelopackAsset fetched)
+    {
+        var file = Path.Combine(VelopackLocator.Current.PackagesDir!, fetched.FileName);
+        try { await Task.Run(() => QuickPackage.Check(file)); }
+        catch (InvalidDataException e)
+        {
+            LastGood.Log(Settings.Folder, $"Version {fetched.Version} was not taken: {e.Message}");
+            try { File.Delete(file); } catch (IOException) { }
+            throw;
+        }
     }
 
     /// <summary>The same for whoever waits for it: also when one is being fetched already, it is done when that is over.</summary>

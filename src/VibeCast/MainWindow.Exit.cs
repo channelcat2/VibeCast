@@ -66,13 +66,13 @@ public sealed partial class MainWindow
         Try(_pads.Dispose);
         Try(_keyboard.Close);
         foreach (var page in _stack.ToList()) Try(page.OnLeaving);
-        string[]? updated = null;
+        var (covered, area) = (false, Rect.Empty);
+        if (GetWindowRect(Handle, out var r)) area = new Rect(r.L, r.T, Math.Max(0, r.R - r.L), Math.Max(0, r.B - r.T));
         if ((_upkeep.Restarting ? Updates.ReadyVersion : _upkeep.Renewing ? "" : null) is { } version)
             await Try(async () =>
             {
-                GetWindowRect(Handle, out var r);
-                updated = await Curtain.Show(new Rect(r.L, r.T, r.R - r.L, r.B - r.T), Fullscreen && _devSize is null, version, _upkeep.Along);
-                if (_upkeep.Renewing) Program.StartAgainWith = updated ?? [];
+                covered = await Curtain.Show(area, Fullscreen && _devSize is null, version, _upkeep.Along);
+                if (covered) Program.StartAgain = false; // The update screen does that.
             });
         if (_vanished)
         {
@@ -80,10 +80,10 @@ public sealed partial class MainWindow
             Try(PutAwayAll);
             if (page) await Task.Delay(PageMs);
         }
-        else if (!_upkeep.Restarting && updated is null && WindowState != WindowState.Minimized) await Try(FadeOut);
+        else if (!_upkeep.Restarting && !covered && WindowState != WindowState.Minimized) await Try(FadeOut);
         foreach (var page in _stack.ToList()) Try(page.Close); // A game saves where it is.
         Try(Plugins.Stop);
-        if (!_upkeep.Restarting || updated is not null || _vanished) Hide(); // Without the update screen, this one stays up for as long as it can.
+        if (!_upkeep.Restarting || covered || _vanished) Hide(); // Without the update screen, this one stays up for as long as it can.
         await Try(Together.Corner.Shutdown);
         Try(_web.SilenceAll);
         await Try(OwnVolume.Stop);
@@ -92,7 +92,7 @@ public sealed partial class MainWindow
         await Task.WhenAll(Try(Casting.Close), Try(_playback.Shutdown), Try(_cec.Shutdown));
         await Task.WhenAll(Try(Hdr.Off), Try(Atmos.Off), Try(SurroundOut.End), Try(MusicOut.Off)); // Last, so nothing is still drawing in HDR.
         // Somebody who has opened it again already gets the update from that one. The installer would end it.
-        if (_upkeep.Restarting || !GoodBye.Awaited) Try(() => Updates.ApplyAfterExit(_upkeep.Restarting, updated));
+        if (_upkeep.Restarting || !GoodBye.Awaited) Try(() => Updates.ApplyAfterExit(_upkeep.Restarting, covered, area, Fullscreen && _devSize is null));
         InputLog.Note($"Closed after {clock.ElapsedMilliseconds} ms");
         _closed = true;
         Close();

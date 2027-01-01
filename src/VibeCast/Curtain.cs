@@ -10,44 +10,42 @@ namespace VibeCast;
 /// </summary>
 internal static class Curtain
 {
-    private const string Argument = "--updated";
-    /// <summary>The update screen this start came from, or null after an ordinary start.</summary>
-    private static readonly string? Open = Environment.GetCommandLineArgs() is var a && Array.IndexOf(a, Argument) is var i and > 0 && i + 1 < a.Length ? a[i + 1] : null;
+    /// <summary>This start came from an update, and not from a person.</summary>
+    public static bool JustUpdated { get; } = Environment.GetCommandLineArgs().Contains(Watching.Updated);
 
-    public static bool JustUpdated => Open is not null;
-
-    /// <summary>Covers the area, in screen pixels. Returns the arguments for the new version once the screen is up, or null if it did not come.</summary>
+    /// <summary>
+    /// Covers the area, in screen pixels. Returns true once the screen is up. It waits for this process to end, and then opens VibeCast again and sees to it
+    /// that it opens, so nobody else may do that.
+    /// </summary>
     /// <param name="version">The new version of VibeCast. Empty when only plugins are updated.</param>
     /// <param name="plugins">The plugins that go in, in words. Empty when there are none.</param>
-    public static async Task<string[]?> Show(Rect area, bool front, string version, string plugins = "")
+    public static async Task<bool> Show(Rect area, bool front, string version, string plugins = "")
     {
         try
         {
-            // A copy elsewhere, because the updater closes every program that runs from the install folder.
-            var folder = Path.Combine(Path.GetTempPath(), "VibeCast");
-            Directory.CreateDirectory(folder);
-            var file = Path.Combine(folder, "VibeCast.Updating.exe");
-            try { File.Copy(Path.Combine(AppContext.BaseDirectory, "VibeCast.Updating.exe"), file, true); }
-            catch (IOException) when (File.Exists(file)) { /* The last one is still open. It is the same program. */ }
             var id = Guid.NewGuid().ToString("N");
             using var ready = new EventWaitHandle(false, EventResetMode.ManualReset, "VibeCast.Ready." + id);
-            var root = Path.GetDirectoryName(AppContext.BaseDirectory.TrimEnd('\\'))!;
-            using var p = Process.Start(new ProcessStartInfo(file,
-            [
-                id, $"{(int)area.X}", $"{(int)area.Y}", $"{(int)area.Width}", $"{(int)area.Height}", front ? "1" : "0",
-                $"{Environment.ProcessId}", root, version, plugins,
-            ]) { UseShellExecute = false, WorkingDirectory = folder });
-            return await Task.Run(() => ready.WaitOne(5000)) ? [Argument, id] : null;
+            using var p = Open(id, area, front, version, plugins, "update");
+            if (await Task.Run(() => ready.WaitOne(5000))) return true;
+            p?.Kill(); // Somebody else opens VibeCast again now, and one of them is enough.
+            return false;
         }
-        catch (Exception) { return null; } // The update goes on, with the updater's own window instead.
+        catch (Exception) { return false; } // The update goes on, with the updater's own window instead.
     }
 
-    /// <summary>Tells the update screen that there is something else to look at now.</summary>
-    public static void Leave()
+    /// <summary>The same program without the screen, for an update that goes in while VibeCast is closed: it looks at the new version and brings this one back if that is no good.</summary>
+    public static void Check(Rect area, bool front, string version)
     {
-        if (Open is null) return;
-        if (!EventWaitHandle.TryOpenExisting("VibeCast.Shown." + Open, out var shown)) return;
-        shown.Set();
-        shown.Dispose();
+        try { Open(Guid.NewGuid().ToString("N"), area, front, version, "", "exit")?.Dispose(); }
+        catch (Exception e) { LastGood.Log(Settings.Folder, $"Version {version} goes in without a check: {e.Message}"); }
     }
+
+    private static Process? Open(string id, Rect area, bool front, string version, string plugins, string what) => Watching.Start(AppContext.BaseDirectory,
+    [
+        id, $"{(int)area.X}", $"{(int)area.Y}", $"{(int)area.Width}", $"{(int)area.Height}", front ? "1" : "0",
+        $"{Environment.ProcessId}", Path.GetDirectoryName(AppContext.BaseDirectory.TrimEnd('\\'))!, version, plugins, Settings.Folder, what,
+    ]);
+
+    /// <summary>Tells the update screen that there is something else to look at now.</summary>
+    public static void Leave() => Watching.Shown();
 }

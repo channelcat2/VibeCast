@@ -14,58 +14,73 @@ using System.Windows.Forms;
 namespace VibeCast.Updating;
 
 /// <summary>
-/// What is on the screen while an update goes in. It opens over VibeCast before that closes, and leaves once the new
-/// version has drawn its window. Runs as a copy outside the install folder, which is replaced underneath it.
-/// Arguments: id, x, y, width, height, front (1 or 0), id of the closing process, install folder, new version (empty when only plugins are updated), plugins that go in.
+/// What is on the screen while an update goes in. It opens over VibeCast before that closes, and leaves once the new version has drawn its window.
+/// It also sees to it that VibeCast opens at all, see <see cref="Watcher"/>, and then it may have nothing to show. Runs as a copy outside the
+/// install folder, which is replaced underneath it, and is always that of the version before.
+/// Arguments: id, x, y, width, height, front (1 or 0), id of a process, install folder, new version (empty when only plugins are updated), plugins that go in,
+/// folder of the settings, and what it is for: "update" opens VibeCast again, "exit" does not, and "watch" is for the process, which has just started.
 /// </summary>
 internal static class Program
 {
     [STAThread]
     private static void Main(string[] a)
     {
-        if (a.Length < 9) return;
+        if (a.Length < 12) return;
         Application.EnableVisualStyles();
-        Application.Run(new Curtain(a[0], new Rectangle(int.Parse(a[1]), int.Parse(a[2]), int.Parse(a[3]), int.Parse(a[4])), a[5] == "1", int.Parse(a[6]), a[7], a[8], a.Length > 9 ? a[9] : ""));
+        var watcher = new Watcher(a[0], int.Parse(a[6]), a[7], a[8], a[9], a[10], a[11], a[5] == "1");
+        using var curtain = new Curtain(watcher, new Rectangle(int.Parse(a[1]), int.Parse(a[2]), int.Parse(a[3]), int.Parse(a[4])), a[5] == "1", a[11] == "update");
+        Application.Run(curtain);
     }
 }
 
 internal sealed class Curtain : Form
 {
-    private readonly string _id, _folder, _version, _plugins;
+    private readonly Watcher _watcher;
     private readonly Rectangle _area;
     private readonly bool _front;
-    private readonly Process? _old;
-    private readonly EventWaitHandle _ready, _shown;
+    private readonly EventWaitHandle _ready;
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = 15 };
     private readonly Stopwatch _clock = Stopwatch.StartNew();
-    private string _text = "Closing VibeCast";
-    private double _bar, _last, _checked, _closedAt = -1, _startedAt = -1, _leaving = -1;
-    private bool _installed, _stuck;
-    private double _opened = -1, _sayingSince;
+    private string _text = "";
+    private double _bar, _last, _opened = -1, _leaving = -1, _sayingSince;
     private Bitmap? _back;
+    private bool _visible;
 
-    public Curtain(string id, Rectangle area, bool front, int old, string folder, string version, string plugins)
+    public Curtain(Watcher watcher, Rectangle area, bool front, bool visible)
     {
-        (_id, _area, _front, _folder, _version, _plugins) = (id, area, front, folder, version, plugins);
-        _ready = new EventWaitHandle(false, EventResetMode.ManualReset, "VibeCast.Ready." + id);
-        _shown = new EventWaitHandle(false, EventResetMode.ManualReset, "VibeCast.Shown." + id);
-        try { _old = Process.GetProcessById(old); } catch (ArgumentException) { /* Closed already. */ }
-        Text = "Updating VibeCast";
+        (_watcher, _area, _front, _visible) = (watcher, area.Width > 0 && area.Height > 0 ? area : Screen.PrimaryScreen.Bounds, front, visible);
+        _ready = new EventWaitHandle(false, EventResetMode.ManualReset, "VibeCast.Ready." + watcher.Id);
+        _text = watcher.Text;
+        Text = "VibeCast";
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         AutoScaleMode = AutoScaleMode.None;
         FormBorderStyle = FormBorderStyle.None;
         StartPosition = FormStartPosition.Manual;
-        Bounds = area;
+        Bounds = _area;
         BackColor = Color.FromArgb(0x0E, 0x10, 0x13);
         TopMost = front;
+        ShowInTaskbar = visible;
         Opacity = 0;
         DoubleBuffered = true;
-        KeyDown += (_, e) => { if (_stuck && e.KeyCode is Keys.Escape or Keys.Back or Keys.Enter or Keys.Space) Close(); };
-        MouseClick += (_, _) => { if (_stuck) Close(); };
+        KeyDown += (_, e) => { if (_watcher.Stuck && e.KeyCode is Keys.Escape or Keys.Back or Keys.Enter or Keys.Space) Close(); };
+        MouseClick += (_, _) => { if (_watcher.Stuck) Close(); };
         _timer.Tick += (_, _) => Step();
+        _ = Handle; // Also without a window to see, Windows has to be able to say that it shuts down.
+        _timer.Start();
+        new Thread(_watcher.Run) { IsBackground = true }.Start();
     }
 
+    /// <summary>Nothing is on the screen until there is something to say.</summary>
+    protected override void SetVisibleCore(bool value) => base.SetVisibleCore(value && _visible);
+
     protected override bool ShowWithoutActivation => !_front;
+
+    protected override void WndProc(ref Message m)
+    {
+        if (m.Msg == 0x11) _watcher.Ending = true; // Windows shuts down, or the person signs out.
+        else if (m.Msg == 0x16) _watcher.Ending = m.WParam != IntPtr.Zero; // Or does not after all.
+        base.WndProc(ref m);
+    }
 
 #if DEBUG
     protected override void OnHandleCreated(EventArgs e)
@@ -75,23 +90,32 @@ internal sealed class Curtain : Form
     }
 #endif
 
-    protected override void OnShown(EventArgs e)
+    private void Appear()
     {
-        base.OnShown(e);
 #if DEBUG
         FirstDesktop.Settle(Handle);
 #endif
         Bounds = _area; // Again, because moving to another screen can rescale it.
-        _back = Light(ClientSize);
+        _back ??= Light(ClientSize);
         if (_front) { Activate(); Cursor.Hide(); }
         Refresh();
         _last = _opened = _clock.Elapsed.TotalSeconds;
-        _timer.Start();
+        _leaving = -1;
     }
 
     private void Step()
     {
         var now = _clock.Elapsed.TotalSeconds;
+        if (_watcher.Done && (!_visible || Opacity <= 0)) { Close(); return; }
+        if (_opened < 0)
+        {
+            if (!_watcher.Shows) return;
+            _visible = true;
+            _bar = 0;
+            if (!Visible) Show();
+            Appear();
+            return;
+        }
         var passed = Math.Min(0.1, now - _last);
         _last = now;
         if (Opacity < 1 && _leaving < 0)
@@ -106,65 +130,22 @@ internal sealed class Curtain : Form
             Opacity = Math.Max(0, 1 - (now - _leaving - 0.15) / 0.25);
             _bar = 1;
             Invalidate(BarArea);
-            if (Opacity <= 0) Close();
+            if (Opacity <= 0) { _opened = -1; _visible = false; Hide(); if (_front) Cursor.Show(); }
             return;
         }
-        if (_shown.WaitOne(0))
+        if (!_watcher.Shows)
         {
             _leaving = now;
             GiveFocus();
             return;
         }
-        if (now - _checked > 0.1) { _checked = now; Look(now); }
+        if (_watcher.Text != _text) Say(_watcher.Text);
         // Each stage has its part of the bar. Inside a stage the bar slows down towards the end of that part.
-        var (goal, speed) = _closedAt < 0 ? (0.2, 2.0) : !_installed ? (0.75, 0.6) : (0.97, 1.0);
-        _bar += (goal - _bar) * (1 - Math.Exp(-speed * passed));
+        var (goal, speed) = _watcher.Stage;
+        _bar += (Math.Max(goal, _bar) - _bar) * (1 - Math.Exp(-speed * passed));
         Invalidate(BarArea);
         Invalidate(MarkArea);
         if (now - _sayingSince < 0.5) Invalidate(TextArea);
-    }
-
-    private void Look(double now)
-    {
-        if (_closedAt < 0)
-        {
-            if (_old is { HasExited: false }) return;
-            _closedAt = now;
-            if (_version == "") { _installed = true; Say("Starting VibeCast"); } // The plugins are in their place already.
-            else Say($"Installing version {_version}{(_plugins == "" ? "" : " and " + _plugins)}");
-        }
-        if (!_installed)
-        {
-            try { _installed = File.ReadAllText(Path.Combine(_folder, "current", "sq.version")).Contains($"<version>{_version}</version>"); }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* Being replaced right now. */ }
-            if (_installed) Say("Starting VibeCast");
-        }
-        // The updater normally opens VibeCast, also when the update failed. If nothing comes, open it from here.
-        if (_startedAt < 0 && now - _closedAt > 40)
-        {
-            _startedAt = now;
-            if (!Running()) TryStart();
-        }
-        if (!_stuck && _startedAt >= 0 && now - _startedAt > 30)
-        {
-            _stuck = true;
-            Say("VibeCast couldn't open. Press OK to close this window, then start VibeCast again.");
-        }
-    }
-
-    private bool Running() => Process.GetProcessesByName("VibeCast").Any(p => p.Id != _old?.Id)
-        || Process.GetProcessesByName("Update").Any(p => PathOf(p).StartsWith(_folder, StringComparison.OrdinalIgnoreCase));
-
-    private static string PathOf(Process p)
-    {
-        try { return p.MainModule.FileName; }
-        catch (Exception) { return ""; }
-    }
-
-    private void TryStart()
-    {
-        try { Process.Start(new ProcessStartInfo(Path.Combine(_folder, "current", "VibeCast.exe"), "--updated " + _id) { UseShellExecute = false }); }
-        catch (Exception) { /* The message comes after a while. */ }
     }
 
     /// <summary>Only the program in front may hand the keyboard on, and that is this one.</summary>
@@ -180,12 +161,14 @@ internal sealed class Curtain : Form
         _text = text;
         _sayingSince = _clock.Elapsed.TotalSeconds;
         Invalidate(TextArea);
+        Invalidate(HeadArea);
     }
 
     // Laid out for a screen 1080 units high, like VibeCast itself.
     private float Unit => ClientSize.Height / 1080f;
     private Rectangle BarArea => Rectangle.Inflate(Rectangle.Round(Bar(1)), (int)(26 * Unit), (int)(26 * Unit));
     private Rectangle MarkArea => new((int)(ClientSize.Width / 2f - 90 * Unit), (int)(310 * Unit), (int)(180 * Unit), (int)(180 * Unit));
+    private Rectangle HeadArea => new(0, (int)(500 * Unit), ClientSize.Width, (int)(110 * Unit));
     private Rectangle TextArea => new(0, (int)(690 * Unit), ClientSize.Width, (int)(90 * Unit));
     private RectangleF Bar(double part)
     {
@@ -234,7 +217,7 @@ internal sealed class Curtain : Form
             g.DrawArc(thin, 12 - radius, 20 - radius, radius * 2, radius * 2, 248, 44);
         }
         g.Restore(state);
-        Write(g, _version != "" ? "Updating VibeCast" : $"Updating {_plugins}", 46, FontStyle.Bold, Color.FromArgb(0xF2, 0xF3, 0xF5), 510);
+        Write(g, _watcher.Head, 46, FontStyle.Bold, Color.FromArgb(0xF2, 0xF3, 0xF5), 510);
         Write(g, _text, 25, FontStyle.Regular, Color.FromArgb((int)(255 * Math.Min(1, (now - _sayingSince) / 0.4)), 0xB4, 0xB9, 0xC3), 694);
     }
 
