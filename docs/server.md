@@ -27,6 +27,24 @@ With [profiles](profiles.md) in VibeCast, each one is a person of their own on t
 
 If the server is in another house, somebody who is connected sends you an invitation. Choose **Enter invitation code** and type it, or paste it with Ctrl+V. It knows by itself where the server is, and you need no VPN.
 
+If the owner [shares something](#sharing) with you, VibeCast asks once whether to connect it.
+
+## Sharing
+
+The owner of a server can share their Plex with the people on it, and what some plugins offer. Nobody has to be invited on Plex by hand or needs another code. Everything is off until the owner turns it on.
+
+**If you own the server**, open **Settings > VibeCast > Server > Sharing**:
+
+- **Share Plex** uses the Plex server this VibeCast is connected to, which has to be yours. Choose the **Libraries** people see, and the groups under **Who can use Plex**.
+- Plugins that can be shared are listed below it, each with its own switch and groups.
+- **People** shows who is connected. Press OK on somebody to remove their access, or to allow it again.
+
+Your VibeCast gives and removes access, so it happens while it is open. Your sign-ins stay on your PC. Everybody gets their own access, and loses it when they leave the group or the server, or when you turn sharing off. Anybody you already shared with on Plex yourself keeps that, with the same libraries.
+
+**If it's shared with you**, VibeCast asks once, after you connect to the server or later on the home page. Choose **Connect**. For Plex you sign in with your own account, a free one is enough, and the owner sees your Plex username. The rest happens by itself, as soon as the owner's VibeCast is open. If it needs a plugin from the server, VibeCast tells you before it installs one. If you have a Plex server of your own, it stays in use until you choose the other one. To connect later, change servers or disconnect, open **Settings > VibeCast > Server > Sharing**.
+
+People who join a party from a phone without a profile get nothing of this.
+
 ## Invite people
 
 **Settings > VibeCast > Server > Invite people** asks whom it is for, a new member, guest or admin, or another VibeCast of yours, and then shows six digits. On the other VibeCast they go in after **Connect to a server**. A code works once, for five minutes. **Your other device** connects with your name and your saves, so keep that code to yourself.

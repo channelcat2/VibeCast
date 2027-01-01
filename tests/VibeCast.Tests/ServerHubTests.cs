@@ -42,7 +42,7 @@ public sealed class ServerHubTests : IDisposable
         using var inside = new ManualResetEventSlim();
         // The title is asked for after it was looked who is there, so the first who asks can be held up right there.
         var holds = 0;
-        var hub = new Hub(store, new Parties(_folder) { Blocks = store.Blocks }, new Tips(_folder), () => { if (Interlocked.CompareExchange(ref holds, 2, 1) == 1) { inside.Set(); held.Wait(); } return "Home"; }, () => null);
+        var hub = new Hub(store, new Parties(_folder) { Blocks = store.Blocks }, new Tips(_folder), () => { if (Interlocked.CompareExchange(ref holds, 2, 1) == 1) { inside.Set(); held.Wait(); } return "Home"; }, () => null, new Connections(_folder, store, _ => false));
         var (ana, other) = (new Ear(), new Ear());
         var all = new List<Task> { Task.Run(() => hub.Serve(one, ana, stop.Token)) };
         await Until(() => !ana.Heard.IsEmpty);

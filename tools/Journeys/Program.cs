@@ -96,9 +96,12 @@ async Task<(List<string>, List<(int, string)>)> Go(Journey j)
     var guest = Folder(j.Name + " guest");
     var link = new Dictionary<string, string> { ["VIBECAST_LINK"] = server.Address };
     if (j.Logins) link["VIBECAST_LOGIN_STANDIN"] = logins.Address;
+    using var shared = j.Shares ? new FakePlex(movies: 60, media: media.Film, image: media.Picture) { MachineId = "machine1", ApprovedCode = 2, PinToken = FakePlex.Guest } : null;
+    if (shared is not null) (link["VIBECAST_SERVER"], link["VIBECAST_SERVER_ID"], link["VIBECAST_WRITE"]) = (shared.Url, "machine1", "1");
     using var visitor = j.Phone is null ? null : new Phones(guest); // It casts to the guest.
     var casts = visitor is null ? Task.CompletedTask : Task.Run(() => visitor.Run(j.Phone!));
     var asGuest = new Dictionary<string, string>(link) { ["VIBECAST_BROWSER"] = sites.Guest };
+    if (shared is not null) asGuest["VIBECAST_SIGNIN"] = "1";
     if (visitor is not null) asGuest["VIBECAST_CAST"] = $"{visitor.Lounge.Api},{visitor.Port}";
     var both = await Task.WhenAll(Copy(j, data, For(j.Steps), link), Copy(j, guest, For(j.Guest), asGuest));
     string? said = null;
@@ -133,7 +136,7 @@ async Task<(List<string> Wrong, List<(int, string)> Stalls, Trip Trip)> Copy(Jou
         // What the app itself asks goes to a proxy that is not there. Only this PC is reached without one.
         ["HTTP_PROXY"] = "http://127.0.0.1:9", ["HTTPS_PROXY"] = "http://127.0.0.1:9", ["NO_PROXY"] = "127.0.0.1,localhost",
     }.Concat(j.More).Concat(more)) start.Environment[k] = v.Replace("DATA", data);
-    foreach (var no in new[] { "VIBECAST_DESKTOP", "VIBECAST_HDR", "VIBECAST_WRITE", "VIBECAST_LINK", "VIBECAST_LOGIN_STANDIN" }) if (!j.More.ContainsKey(no) && !more.ContainsKey(no)) start.Environment.Remove(no);
+    foreach (var no in new[] { "VIBECAST_DESKTOP", "VIBECAST_HDR", "VIBECAST_WRITE", "VIBECAST_LINK", "VIBECAST_LOGIN_STANDIN", "VIBECAST_SIGNIN", "VIBECAST_SERVER_ID" }) if (!j.More.ContainsKey(no) && !more.ContainsKey(no)) start.Environment.Remove(no);
 
     var wrong = new List<string>();
     using var app = Process.Start(start)!;

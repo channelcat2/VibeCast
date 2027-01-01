@@ -19,6 +19,8 @@ public sealed class Settings
     [Personal] public string? ServerUri { get; set; }
     /// <summary>The Plex server from before this one uses that of a party's host. It is back when the party is over.</summary>
     [Personal] public string? PlexBefore { get; set; }
+    /// <summary>What they use of the owner of their VibeCast server. See <see cref="Connecting"/>.</summary>
+    [Personal] public ConnectChoice? Connect { get; set; }
     /// <summary>The VibeCast server this one belongs to. See <see cref="ServerLink"/>.</summary>
     public LinkInfo? Link { get; set; }
     /// <summary>The language somebody chose for the sound of a film or series, by server and title. See <see cref="Core.SpokenLanguage"/>.</summary>

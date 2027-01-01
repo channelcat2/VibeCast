@@ -131,6 +131,16 @@ host.AddPermissions(new("My games", [new("library", "Use the library", "Browse a
 
 An admin who has the plugin brings them to the server, and then chooses which groups have them. `Guests` and `Members` say how it is until then. Ask with `host.Server.Can("my-games.library")`, and look again when `host.Server.Changed` comes. It is true without a server and on an older one. With `Covers` the server itself refuses that part of what it offers, out of `games`, `art`, `saves` and `shared-saves`, so nobody gets around it.
 
+## Sharing something with the people on a server
+
+If your plugin connects to something of its user's, such as a recorder at home, the owner of a server can share that with the people on it. Implement `IServerAccess` and add it with `host.AddAccess(...)`. Since version 53.
+
+- `Offer` has the words people see. The owner turns it on and chooses the groups under **Settings > VibeCast > Server > Sharing**.
+- On the owner's VibeCast, `LetAsync` makes a credential for one device of one person, which works once and for a few minutes. `TakeBackAsync` ends what it gave. Both can be called again for the same device.
+- On the other VibeCast, `UseAsync` gets that credential and connects with it. Only that device can read it, the server can't. Keep what comes out of it in `ProfileData`, protected with `host.Protect`. `Drop` forgets it.
+
+Somebody's own connection always stays in use beside one from a server, so say with `Own` and `From` which there is.
+
 ## Trying one
 
 `VIBECAST_PLUGIN_DEV` names folders with built plugins, with `;` between them. They run instead of the ones that were added. `VIBECAST_PLUGINS` names another list, an address or a file. What goes wrong is in `plugins.log`, in VibeCast's data folder. When VibeCast stops while a plugin starts, that plugin is off the next time.

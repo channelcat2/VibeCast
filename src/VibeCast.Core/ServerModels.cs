@@ -172,6 +172,8 @@ public sealed record ServerState(string Title, string Device, string? Me, List<P
     public int Recommended { get; init; }
     /// <summary>The server keeps what everybody in a party needs. An older one can't.</summary>
     public bool Prepares { get; init; }
+    /// <summary>What the owner shares with this person. Null from an older server, which says nothing about it.</summary>
+    public ConnectState? Connect { get; init; }
     /// <summary>The server's clock when it said this, in milliseconds. 0 from one that knows no parties.</summary>
     public long Clock { get; init; }
     /// <summary>

@@ -75,6 +75,8 @@ public sealed class PluginManager
     public IReadOnlyList<VideoFilter> Filters => _running.SelectMany(r => r.Filters).ToList();
     /// <summary>The one that downloads. The first, should there ever be two.</summary>
     public IDownloadSource? Downloads => _running.Select(r => r.Downloads).FirstOrDefault(d => d is not null);
+    /// <summary>What plugins can share with the people on a server, by kind.</summary>
+    public IEnumerable<(string Kind, IServerAccess Access)> Accesses => _running.SelectMany(r => r.Access.Select(a => ($"{r.Manifest.Id}.{a.Offer.Id}", a)));
     internal IReadOnlyList<RunningPlugin> Running => _running;
 
     public IReadOnlyList<PluginManifest> Installed => Store.States.Plugins.Keys.Select(Store.Manifest).OfType<PluginManifest>()
@@ -307,6 +309,8 @@ public sealed class PluginManager
 
     /// <summary>The plugins, by name, that would stop working without this one.</summary>
     public List<string> NeedIt(string id) => Core.Plugins.Dependents(Installed.Where(m => IsOn(m.Id)), id).Select(NameOf).ToList();
+    /// <summary>The copy here came from this server. One that a developer runs from a folder counts as it.</summary>
+    public bool CameFrom(string id, string? server) => _dev.ContainsKey(id) || server is not null && Store.States.Plugins.TryGetValue(id, out var s) && s.Server == server;
     public string NameOf(string id) => Installed.FirstOrDefault(m => m.Id == id)?.Name ?? Registry?.Plugins.FirstOrDefault(p => p.Id == id)?.Name ?? id;
 
     /// <summary>A plugin caused an error while VibeCast ran. True when it was one, which is then off until the next start, and VibeCast goes on.</summary>
@@ -669,6 +673,7 @@ internal sealed class RunningPlugin(PluginManifest manifest, PluginContext conte
     public List<PluginApp> Apps { get; } = [];
     public List<VideoFilter> Filters { get; } = [];
     public IDownloadSource? Downloads { get; private set; }
+    public List<IServerAccess> Access { get; } = [];
     public Func<IEnumerable<Option>>? Options { get; private set; }
     public Func<Screen>? Page { get; private set; }
     public Assistant? Helper { get; private set; }
@@ -708,6 +713,7 @@ internal sealed class RunningPlugin(PluginManifest manifest, PluginContext conte
     public void AddFilters(IEnumerable<VideoFilter> filters) { Filters.AddRange(filters); if (Started) { all.Say(); all.SayFilters(); } }
     public PluginPermissions? Permissions { get; private set; }
     public void AddPermissions(PluginPermissions permissions) { Permissions = permissions; if (Started) all.Say(); }
+    public void AddAccess(IServerAccess access) { Access.Add(access); if (Started) all.Say(); }
     public void AddDownloads(IDownloadSource source)
     {
         Downloads = source;
@@ -736,6 +742,7 @@ internal sealed class RunningPlugin(PluginManifest manifest, PluginContext conte
         if (Music is not null) _ = window.UseMusicFormat(false);
         (Downloads, Options, Page, Lines, Helper, Music, _filtersChanged) = (null, null, null, null, null, null, null);
         Apps.Clear();
+        Access.Clear();
         Filters.Clear();
         _services.Clear();
     }
