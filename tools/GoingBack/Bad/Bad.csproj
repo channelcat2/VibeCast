@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- App is the folder of a built VibeCast, given by cases.ps1. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <UseWPF>true</UseWPF>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="VibeCast.Sdk" HintPath="$(App)\VibeCast.Sdk.dll" Private="false" />
+    <Reference Include="VibeCast.Core" HintPath="$(App)\VibeCast.Core.dll" Private="false" />
+  </ItemGroup>
+</Project>
