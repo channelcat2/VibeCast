@@ -328,7 +328,7 @@ public sealed class SearchScreen : BoardScreen, ITakesSpeech
         else Details.Open(Shell, item);
     }
 
-    /// <summary>The same page as a title of Discover: where to watch or buy it, what critics say, and Download with Reelhound.</summary>
+    /// <summary>The same page as a title of Discover: where to watch or buy it, what critics say, and Download when a plugin offers it.</summary>
     private FoundScreen Page(CatalogTitle c, PlexItem? owned) =>
         new(Shell, c.Type == "show" ? "tv" : "movie", c.TmdbId ?? 0, null, owned ?? c.ToItem(), false, c, owned);
 

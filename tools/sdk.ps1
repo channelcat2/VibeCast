@@ -1,7 +1,7 @@
 <#
 Builds what plugins are made against, and puts it in the lib folder of each plugin given.
 
-  .\tools\sdk.ps1 ..\VibeCast-plugin-reelhound ..\VibeCast-plugin-filters
+  .\tools\sdk.ps1 ..\VibeCast-plugin-retro ..\VibeCast-plugin-filters
 #>
 param([Parameter(Mandatory, ValueFromRemainingArguments)][string[]]$Plugins)
 

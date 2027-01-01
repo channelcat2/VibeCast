@@ -268,7 +268,7 @@ public interface IGuide
     bool HasFrames => false;
     /// <summary>All films or series of their own library that fit, the newest first. Throws when the library does not answer. Since version 32.</summary>
     Task<IReadOnlyList<Pick>> Owned(OwnedWish wish, CancellationToken ct = default);
-    /// <summary>The name of the plugin that downloads, such as "Reelhound", when it is connected. Since version 32.</summary>
+    /// <summary>The name of the plugin that downloads, such as "Jukebox", when it is connected. Since version 32.</summary>
     string? Downloader { get; }
     /// <summary>What can be downloaded for a film or series, asked now. Null when it isn't one that the plugin knows. Since version 32.</summary>
     Task<DownloadOffer?> Offers(Pick pick, CancellationToken ct = default);

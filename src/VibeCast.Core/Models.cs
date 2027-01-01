@@ -130,7 +130,7 @@ public sealed class PlexItem
     public long AddedAt { get; set; }
     /// <summary>Set for a title of a streaming service, which only looks like one of Plex in a row.</summary>
     [JsonIgnore] public WebPlace? Web { get; set; }
-    /// <summary>Set for a title of Discover, from Reelhound or Plex's catalog online, which is not in Plex, or not as Plex sees it.</summary>
+    /// <summary>Set for a title of Discover, from a plugin that downloads or Plex's catalog online, which is not in Plex, or not as Plex sees it.</summary>
     [JsonIgnore] public FoundTitle? Found { get; set; }
     /// <summary>Set for a film or series of the catalogue of every service, which is not in Plex.</summary>
     [JsonIgnore] public CatalogTitle? Catalog { get; set; }

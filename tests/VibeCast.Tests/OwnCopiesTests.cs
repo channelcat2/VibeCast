@@ -60,8 +60,8 @@ public class OwnCopiesTests
         DownloadOption lesser = new("instead", "Upgrade to 1080p instead"), keep = new("keep", "No, keep looking");
         DownloadProgress stalled = new() { Stage = "stalled" };
         Assert.Equal("Upgrade to 1080p instead", OwnCopies.Button([lesser, keep], stalled));
-        Assert.Contains("No 4K copy was found", OwnCopies.Hint(new("", false), [lesser], stalled, "Reelhound"));
-        Assert.Contains("No 4K Remux copy", OwnCopies.Hint(null, [new("instead", "Upgrade to 4K instead")], stalled, "Reelhound"));
+        Assert.Contains("No 4K copy was found", OwnCopies.Hint(new("", false), [lesser], stalled, "Jukebox"));
+        Assert.Contains("No 4K Remux copy", OwnCopies.Hint(null, [new("instead", "Upgrade to 4K instead")], stalled, "Jukebox"));
         Assert.True(OwnCopies.Asks([lesser, keep]));
         Assert.False(OwnCopies.Asks([lesser])); // Answered already.
         Assert.False(OwnCopies.Asks([new("movie-4k", "Upgrade to 4K")]));
@@ -81,10 +81,10 @@ public class OwnCopiesTests
     public void ThePageAlwaysSaysWhereItStandsWith4K()
     {
         OwnCopies hd = new("", false), best = new("", true);
-        string Hint(OwnCopies? own, string? stage, params string[] labels) => OwnCopies.Hint(own, [.. labels.Select(l => new DownloadOption(l, l))], stage is null ? null : new() { Stage = stage }, "Reelhound");
+        string Hint(OwnCopies? own, string? stage, params string[] labels) => OwnCopies.Hint(own, [.. labels.Select(l => new DownloadOption(l, l))], stage is null ? null : new() { Stage = stage }, "Jukebox");
         Assert.Contains("replaces the current one", Hint(hd, null, "Upgrade to 4K", "Upgrade to 1080p"));
-        Assert.Equal("Reelhound doesn't offer this in 4K.", Hint(hd, null));
-        Assert.Equal("Reelhound doesn't offer this in 4K.", Hint(hd, null, "Upgrade to 1080p"));
+        Assert.Equal("Jukebox doesn't offer this in 4K.", Hint(hd, null));
+        Assert.Equal("Jukebox doesn't offer this in 4K.", Hint(hd, null, "Upgrade to 1080p"));
         Assert.Contains("Already in 4K", Hint(best, null));
         Assert.Contains("keeps looking", Hint(hd, "stalled"));
         Assert.Equal("", Hint(hd, "downloading"));

@@ -72,7 +72,6 @@ public sealed class PluginManager
     {
         await Refresh();
         if (_window.Settings.AutoUpdate) await UpdateAll();
-        await BringDownloads();
         await BringIncluded();
     }
 
@@ -166,7 +165,6 @@ public sealed class PluginManager
         else if (Watching.WithoutPlugins > 0) LeaveOut(Watching.WithoutPlugins > 1);
         StartAll();
         _timer.Start();
-        _ = BringDownloads();
     }
 
     /// <summary>The plugins that were turned off because VibeCast did not open with them, in words, until somebody was told.</summary>
@@ -641,30 +639,6 @@ public sealed class PluginManager
 
     internal static string DataOf(string id) => Path.Combine(Settings.Folder, "plugin-data", id);
     internal static string DataOf(string id, Viewer? who) => Path.Combine(Settings.FolderOf(who), "plugin-data", id);
-
-    /// <summary>
-    /// Reelhound used to be a part of VibeCast. Whoever had connected it gets the plugin, with the connection, and notices nothing.
-    /// Without the internet it is tried again later, and until it has worked the settings keep everything.
-    /// </summary>
-    private async Task BringDownloads()
-    {
-        const string id = "reelhound";
-        var s = _window.Settings;
-        if (s.DownloadsAddress is null || s.DownloadsPin is null || s.ProtectedDownloadsToken is null) return;
-        if (!Store.States.Plugins.ContainsKey(id) && !_dev.ContainsKey(id))
-        {
-            try
-            {
-                Directory.CreateDirectory(DataOf(id));
-                await File.WriteAllTextAsync(Path.Combine(DataOf(id), "connection.json"), System.Text.Json.JsonSerializer.Serialize(
-                    new { Address = s.DownloadsAddress, Pin = s.DownloadsPin, ProtectedToken = s.ProtectedDownloadsToken, Outside = s.DownloadsOutside }));
-            }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log(id, $"the connection could not be moved: {e.Message}"); return; }
-            if (await Add(id) is { } problem) { Log(id, $"could not take over yet: {problem}"); return; }
-        }
-        (s.DownloadsAddress, s.DownloadsPin, s.ProtectedDownloadsToken, s.DownloadsOutside) = (null, null, null, []);
-        s.Save();
-    }
 
     private DateTime _notBefore;
     private int _failed;

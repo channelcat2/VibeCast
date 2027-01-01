@@ -1015,7 +1015,7 @@ internal static class Dev
                     await Task.Delay(40);
                 }
                 break;
-            // found:movie,603 is a title of Reelhound by its TMDB number, found:movie,plex:5d77… one of Plex's catalog online.
+            // found:movie,603 is a title of the plugin that downloads by its TMDB number, found:movie,plex:5d77… one of Plex's catalog online.
             case "found": w.Open(arg.Split(',')[1] is var n && n.StartsWith("plex:") ? new FoundScreen(w, arg.Split(',')[0], 0, n[5..], null, false)
                 : new FoundScreen(w, arg.Split(',')[0], int.Parse(n), null, null, false)); await Task.Delay(300); break;
             case "page": // page:dune part two,1 opens the page of the first title that JustWatch finds, or of another one, without any sign-in. page: tells where that page is.

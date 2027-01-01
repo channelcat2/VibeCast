@@ -300,7 +300,7 @@ public sealed record PluginApp(string Id, Look Look, Func<Screen> Open)
 /// <summary>Finds films and series and downloads them into Plex. VibeCast shows its rows on the home page, and its choices on the page of each title.</summary>
 public interface IDownloadSource
 {
-    /// <summary>Such as "Reelhound".</summary>
+    /// <summary>Such as "Jukebox".</summary>
     string Name { get; }
     /// <summary>It is connected. Until then only a way to connect is shown.</summary>
     bool Ready { get; }

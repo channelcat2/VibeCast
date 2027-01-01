@@ -71,7 +71,7 @@ public sealed record OwnCopies(string Words, bool All4K)
     public static bool Asks(IReadOnlyList<DownloadOption>? options) => Instead(options) is not null && options!.Any(o => o.Id == "keep");
 
     /// <summary>What the page says under the buttons of a title that is in Plex.</summary>
-    /// <param name="from">What downloads, such as "Reelhound".</param>
+    /// <param name="from">What downloads, such as "Jukebox".</param>
     public static string Hint(OwnCopies? own, IReadOnlyList<DownloadOption> options, DownloadProgress? progress, string from)
     {
         if (progress is { Stage: "stalled" } && Instead(options) is not null) return $"No {Sought(options)} copy was found, but there is a better one than yours. You can get that instead. Until then {from} keeps looking for {Sought(options)}.";

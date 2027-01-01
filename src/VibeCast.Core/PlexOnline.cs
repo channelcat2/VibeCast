@@ -6,7 +6,7 @@ namespace VibeCast.Core;
 
 /// <summary>
 /// Plex's own catalog online (discover.provider.plex.tv): what is trending, new and coming, and titles like the ones that were watched.
-/// It needs only the Plex sign-in, so Discover works for everyone, with or without Reelhound.
+/// It needs only the Plex sign-in, so Discover works for everyone.
 /// </summary>
 public sealed class PlexOnline(HttpClient http, string clientId, Func<string?> token, string discover = "https://discover.provider.plex.tv")
 {
@@ -90,7 +90,7 @@ public sealed class PlexOnline(HttpClient http, string clientId, Func<string?> t
         return mixed;
     }
 
-    /// <summary>Everything about one title, with its TMDB number, which is how Reelhound knows it.</summary>
+    /// <summary>Everything about one title, with its TMDB number, which is how a plugin that downloads knows it.</summary>
     public async Task<FoundTitle?> TitleAsync(string plexId, CancellationToken ct = default) =>
         (await Get($"/library/metadata/{E(plexId)}?includeGuids=1", ct).ConfigureAwait(false)).Where(i => i.Type is "movie" or "show").Select(From).FirstOrDefault();
 

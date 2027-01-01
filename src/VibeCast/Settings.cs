@@ -33,11 +33,6 @@ public sealed class Settings
     /// <summary>The presets of filters that people saved. See <see cref="OwnPresets"/>.</summary>
     public List<OwnPreset> FilterPresets { get; set; } = [];
     [Personal] public string? ProtectedServerToken { get; set; }
-    /// <summary>From before Reelhound was a plugin: its address, the SHA-256 of its certificate, and this PC's token for it. The plugin takes them over, see <see cref="PluginManager"/>.</summary>
-    public string? DownloadsAddress { get; set; }
-    public string? DownloadsPin { get; set; }
-    public string? ProtectedDownloadsToken { get; set; }
-    public List<string> DownloadsOutside { get; set; } = [];
 
     /// <summary>Phones at home find VibeCast in the cast list of YouTube.</summary>
     public bool Casting { get; set; }

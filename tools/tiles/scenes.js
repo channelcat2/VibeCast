@@ -153,15 +153,3 @@ SCENES.filters = () => { // An evening in the mountains, on an old television.
       <circle cx="313" cy="68" r="10" fill="${lin(["#f6dfc0", "#a57a58"])}"/><rect x="312" y="59" width="2" height="9" rx="1" fill="#43201f"/><circle cx="313" cy="95" r="7.500" fill="${lin(["#f6dfc0", "#a57a58"])}"/>` + [116, 123, 130, 137, 144].map(y => `<rect x="303" y="${y}" width="20" height="2.600" rx="1.300" fill="#2a1214"/>`).join(""),
   };
 };
-
-SCENES.reelhound = () => { // A reel of film on its way down to the shelf.
-  const reel = (x, y, r) => { let holes = ""; for (let i = 0; i < 5; i++) { const a = (i * 72 - 72) * Math.PI / 180; holes += `<circle cx="${x + Math.cos(a) * r * .56}" cy="${y + Math.sin(a) * r * .56}" r="${r * .22}" fill="#063842"/><circle cx="${x + Math.cos(a) * r * .56}" cy="${y + Math.sin(a) * r * .56}" r="${r * .22}" fill="none" stroke="#fff" stroke-opacity=".4"/>`; }
-    return `<circle cx="${x + 3}" cy="${y + 8}" r="${r}" fill="#001c22" opacity=".6" filter="${blur(7)}"/><circle cx="${x}" cy="${y}" r="${r}" fill="${lin(["#f4fffb", "#a9ded8", "#5fa9ab"], .2, 0, .8, 1)}"/><circle cx="${x}" cy="${y}" r="${r - 1}" fill="none" stroke="#fff" stroke-opacity=".8" stroke-width="1.600"/><circle cx="${x}" cy="${y}" r="${r * .86}" fill="none" stroke="#2f7f86" stroke-opacity=".5" stroke-width="1.200"/>${holes}<circle cx="${x}" cy="${y}" r="${r * .13}" fill="#063842"/>`; };
-  let strip = ""; for (let i = 0; i < 9; i++) strip += `<rect x="${304.500}" y="${84 + i * 16}" width="21" height="11" rx="2" fill="${["#ffd36b", "#ff8a5c", "#7fe0d0", "#6aa8ff"][i % 4]}"/><rect x="298.500" y="${85 + i * 16}" width="3" height="4" rx="1" fill="#c9f2ec"/><rect x="298.500" y="${93 + i * 16}" width="3" height="4" rx="1" fill="#c9f2ec"/><rect x="328.500" y="${85 + i * 16}" width="3" height="4" rx="1" fill="#c9f2ec"/><rect x="328.500" y="${93 + i * 16}" width="3" height="4" rx="1" fill="#c9f2ec"/>`;
-  const streaks = [[176, 30, 60], [196, 8, 34], [286, 10, 40], [160, 104, 40], [222, 176, 22]].map(([x, y, h]) => `<rect x="${x}" y="${y}" width="3" height="${h}" rx="1.500" fill="${lin([[0, "#d8fff6", 0], [1, "#d8fff6", .75]])}"/>`).join("");
-  return {
-    back: all(lin(["#25c2b0", "#0f7f8c", "#052c3a"], 1, 0, .1, 1)) + glow(244, 70, 160, "#c9fff0", .55) + [60, 92, 128, 168].map((r, i) => `<circle cx="244" cy="92" r="${r}" fill="none" stroke="#fff" stroke-width="1.300" opacity="${.24 - i * .05}"/>`).join("") + streaks,
-    front: `<path d="M295 70H334V240H295Z" fill="#04222b"/>${strip}` + reel(244, 86, 62)
-      + `<path d="M176 178H282" stroke="#04222b" stroke-width="0"/><g transform="translate(212 178)"><circle r="25" fill="#001c22" opacity=".5" filter="${blur(5)}"/><circle r="23" fill="${lin(["#ffe08a", "#f0a11c"])}"/><path d="M0 -11V7M-8 0L0 8.500 8 0" fill="none" stroke="#3a2200" stroke-width="4.200" stroke-linecap="round" stroke-linejoin="round"/></g>`,
-  };
-};

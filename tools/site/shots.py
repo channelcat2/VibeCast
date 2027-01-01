@@ -40,7 +40,7 @@ JOBS = {
     "cable": ({"CableChannel": "films/adventure", "CableProvider": "mix"}, [], {}, "wait:3500;plugin:open,cable;wait:7000;shot:cable-guide.png;Select;wait:5000;shot:cable-channel.png"),
     "remotes": ({}, [], {}, "wait:3000;section:Remotes;wait:900;shot:remotes.png"),
     "welcome": (None, [], {"VIBECAST_WELCOME": "1"}, "wait:3800;shot:welcome.png"),  # No settings, as on a new PC.
-    "plugins": ({}, [], {}, "wait:3000;section:Plugins;wait:4000;shot:plugins.png"),
+    "plugins": ({}, ["filters"], {}, "wait:3000;section:Plugins;wait:4000;shot:plugins.png"),
     "filters": ({}, ["filters"], {}, FILM + "wait:6500;filter:crt,trinitron;wait:900;shot:f-crt.png;filter:vhs;wait:900;shot:f-vhs.png;filter:mono;wait:900;shot:f-mono.png;filter:grain;wait:900;shot:f-grain.png;filter:radiance,brilliant;wait:800;shot:f-radiance.png"),
     "games": ({}, ["filters", "retro"], GAMES, "wait:3000;plugin:open,retro;wait:9000;Down;wait:2500;Right;Right;wait:2500;shot:games.png;Play;wait:7000;shot:game.png;Escape;wait:1000;shot:game-menu.png"),
     "room": ({}, ["filters", "retro"], GAMES, "wait:3000;plugin:open,retro;wait:11500;Right;Right;wait:1500;Select;wait:2900;shot:room.png"),

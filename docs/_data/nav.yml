@@ -31,7 +31,6 @@
     - { title: Xbox games, url: /xbox-games.html }
     - { title: Steam, url: /steam.html }
     - { title: Spotify, url: /spotify.html }
-    - { title: Reelhound, url: /reelhound.html }
     - { title: Make a plugin, url: /make-a-plugin.html }
 - title: More
   pages:

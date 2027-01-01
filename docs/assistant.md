@@ -64,16 +64,6 @@ They need subtitles that can be read, see above. Without them, facts come at abo
 
 It finds scenes by their subtitles and chapters. Without either it can only guess, and says so. In a party, only the host can skip, unless everybody may.
 
-### Upgrades and downloads
-
-With the [Reelhound plugin](https://github.com/channelcat2/VibeCast-plugin-reelhound) connected, ask for better copies of what is in your Plex, or for something new: "upgrade all the Clint Eastwood movies to 4K", "download the new Dune", "get the missing episodes".
-
-- It looks up every film that fits and shows those that can be had, with the quality and size of the copy you have now.
-- OK on a cover leaves it out. The button, or saying "yes", starts the rest. Nothing starts before that.
-- For upgrades it says that each old copy is deleted once its new one is in place. Radarr does this for upgrades within one Radarr. If 4K has a Radarr of its own, that one needs a script that removes the film from the other, or both copies stay.
-- The covers then show how far each download is. Ask "how are my downloads" to see them again later.
-- How large the new copies are is only known once they are found. A film in 4K often takes 20 to 80 GB.
-
 ### Quicker answers
 
 **Speed** in the assistant's settings has three steps. **Fast** answers soonest, **Smart** thinks longer and finds better things, and **Balanced** is in between. It picks the model and how long it thinks. Under **Model** you see which one that is, and can choose another one yourself.

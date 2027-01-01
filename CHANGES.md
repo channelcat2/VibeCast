@@ -87,7 +87,7 @@ The app shows this list when a new version is ready, after an update, and under 
 - Airplanes: on the way from flight to flight, the camera curves around planes instead of flying through them
 
 ## 0.1.312
-- Upgrades: when a film has no 4K copy, VibeCast asks if 1080p will do instead. Needs the next version of Reelhound
+- Small fixes and improvements
 
 ## 0.1.311
 - Controllers: pressing both sticks in no longer opens anything during a game. Emojis are in the quick menu, under Party
@@ -189,12 +189,8 @@ The app shows this list when a new version is ready, after an update, and under 
 
 ## 0.1.287
 - Plex: the page of a series shows the quality of the season you picked, such as 4K, Dolby Vision and Dolby Atmos
-- Plex: Upgrade to 4K is right on the page of a film or series when Reelhound can look for one
-- Plex: Downloads and quality is also there while Reelhound isn't connected, with a way to connect it
 
 ## 0.1.286
-- Downloads and quality: the page says how good your copies in Plex are, for a series season by season
-- Downloads and quality: it also says when a title isn't offered in 4K, or when no better copy was found yet
 - Airplanes: King Airs, the PC-12, TBM, Caravan, Cirrus, Baron, Bonanzas and Malibu each have their own shape and windows
 - Airplanes: the red bands at the rear of American Airlines planes end before the tail cone, as on the real ones
 - Airplanes: Ryanair, easyJet, LATAM and Avianca are painted as on photos, with their names, signs and colors in the right place
@@ -502,8 +498,7 @@ The app shows this list when a new version is ready, after an update, and under 
 - The voice button of the remote works right after VibeCast starts, instead of only after a while
 
 ## 0.1.230
-- Ask the Assistant (0.5.0) to "upgrade all the Clint Eastwood movies to 4K", and one OK starts them through Reelhound
-- The Assistant shows your downloads with covers and progress: "how are my downloads"
+- Small fixes and improvements
 
 ## 0.1.229
 - The Assistant plugin (0.4.0) can skip to a scene you describe and take you back: "skip to the part where they find the boat"
@@ -1333,7 +1328,6 @@ The app shows this list when a new version is ready, after an update, and under 
 - Retro games plugin: play your Super Nintendo games with any controller
 - Retro games: browse by box, with descriptions and players, save anywhere, and set up each game by itself
 - Video filters plugin: watch films as on an old picture tube, with film grain and more, under Filter in the film's menu
-- Reelhound downloads are a plugin now. If you were connected, it adds itself and stays connected
 - The line of apps in the menu slides along when there are many
 
 ## 0.1.68
@@ -1359,7 +1353,6 @@ The app shows this list when a new version is ready, after an update, and under 
 - Crunchyroll episodes start sooner: the copy protection gets ready while the picture zooms, instead of after the page has loaded
 - Choosing a Crunchyroll episode after a few minutes on its screen is no longer twice as slow
 - Title pages from Discover and Search have a Trailer button: it plays the trailer, and Back comes back to the page
-- With Reelhound, home has a Recently downloaded row next to Downloading, with what came into Plex this week
 
 ## 0.1.64
 - YouTube: Up from the buttons moves to the timeline to skip around; Up again closes the bar
@@ -1369,7 +1362,7 @@ The app shows this list when a new version is ready, after an update, and under 
 - Down in the home rows, the top says what the title in focus is, its ratings and what it's about, as Search does
 - Plex's Recommended for you is part of Discover now, as From your Plex, under More like what you watch
 - Discover and Search open the same title page: scores, critics' reviews, cast, a line for parents, and where to watch or buy
-- Search can download with Reelhound too, and the page shows Reddit threads about the title when Reddit's archive answers
+- Search shows Reddit threads about the title when Reddit's archive answers
 
 ## 0.1.62
 - Discover is part of the home page now: its rows run on under Continue watching, and load once the page is up
@@ -1377,16 +1370,13 @@ The app shows this list when a new version is ready, after an update, and under 
 - The bar at the top fades away while you're down in the rows
 
 ## 0.1.61
-- Connecting Reelhound never asks for an address: only the code from /pair
-- Away from home, VibeCast looks for Reelhound at the outside addresses of every Plex server on your account
+- Small fixes and improvements
 
 ## 0.1.60
 - YouTube: Comments has its own button next to Play, with the count. The 10 second skip buttons are gone; Left and Right still skip
 
 ## 0.1.59
-- Connecting Reelhound needs only the 12-digit code from /pair: it is found beside Plex, on the home network or through a VPN
-- The last digits of the code come from Reelhound's certificate, so VibeCast only gives the code to the right one
-- A VPN that sends everything home no longer hides Reelhound, and VibeCast uses its outside address when its owner allows that
+- Small fixes and improvements
 
 ## 0.1.58
 - Settings has an Accounts section: Plex and each streaming service, whether it's signed in, and the account name where known
@@ -1403,8 +1393,6 @@ The app shows this list when a new version is ready, after an update, and under 
 ## 0.1.55
 - Discover is always on the home page: trending, new films and series, coming soon, and picks from what you watched in Plex
 - Discover needs only your Plex sign-in. A title's page has Watch in Plex when you have it, and adds it to your Plex watchlist
-- Downloads come from Reelhound, the Discord bot for Overseerr. Connect it at the end of Discover or in Settings > Apps
-- VibeCast finds Reelhound on your network by itself, also through WireGuard, so there is no address to type
 
 ## 0.1.54
 - The YouTube timeline glides when you skip, and quick presses of the remote go in bigger steps, as in Netflix
@@ -1439,9 +1427,6 @@ The app shows this list when a new version is ready, after an update, and under 
 - The remote's Previous button starts the video over. In Plex a second press soon after goes to the previous episode
 
 ## 0.1.48
-- Connect to the Discord request bot on your NAS under Settings > Apps > Downloads, with a code from /pair
-- Once connected, Discover on the home page shows trending, new and recommended films and series, and what is downloading
-- Download a title, follow its progress, or get a better copy or missing episodes of what is in Plex
 - If the NAS gets a new address, VibeCast finds the request bot again by itself, and only that bot
 
 ## 0.1.47
