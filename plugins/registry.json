@@ -3157,6 +3157,27 @@
       "repo": "https://github.com/channelcat2/VibeCast-plugin-assistant",
       "author": "channelcat2",
       "icon": "M12 3L13.9 9.1 20 11 13.9 12.900 12 19 10.100 12.900 4 11 10.100 9.100ZM19 16V20M17 18H21"
+    },
+    {
+      "id": "spotify",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "api": 51,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-spotify/releases/download/v1.0.0/spotify-1.0.0.zip",
+          "sha256": "daefc60608930ac9dff19368a5ea3bfebc077590ae826b9593e0badfd35fd4c2",
+          "size": 120769,
+          "requires": {},
+          "changes": [
+            "New plugin: a full-screen player for the music in Spotify's desktop app"
+          ]
+        }
+      ],
+      "name": "Spotify",
+      "description": "A full-screen player for the music in Spotify's desktop app, in its best quality. Works with a remote or controller, and the music continues while you browse VibeCast.",
+      "repo": "https://github.com/channelcat2/VibeCast-plugin-spotify",
+      "author": "channelcat2",
+      "icon": "M9 18A3 3 0 1 1 9 17.9V5L20 3V15.9A3 3 0 1 1 20 15.8M9 9L20 7"
     }
   ]
 }
