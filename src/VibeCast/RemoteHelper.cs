@@ -15,7 +15,8 @@ namespace VibeCast;
 /// </summary>
 public sealed class RemoteHelper
 {
-    private const int Version = 4; // Older ones work too. 1 loses the press that wakes a remote, 2 forgets the remote when VibeCast restarts, and 3 cannot start VibeCast or let the remote wake the PC.
+    /// <summary>The version that comes with this VibeCast.</summary>
+    public const int Newest = 4; // Older ones work too. 1 loses the press that wakes a remote, 2 forgets the remote when VibeCast restarts, and 3 cannot start VibeCast or let the remote wake the PC.
     private const string Pipe = "VibeCast.Remote", Program = "VibeCast.RemoteHelper.exe";
 
     private readonly Dispatcher _ui = Dispatcher.CurrentDispatcher;
@@ -32,6 +33,10 @@ public sealed class RemoteHelper
     /// <summary>It listens, and can be told about a remote.</summary>
     public bool Ready => _ready;
     public bool Old => _old;
+    /// <summary>The version of the one that answered last. Null until then.</summary>
+    public int? Running { get; private set; }
+    /// <summary>It is being installed or removed, or Windows is asking about that.</summary>
+    public bool Busy => _busy;
     /// <summary>How many parts of the remotes can wake the PC as far as Windows knows. Null until the helper has looked.</summary>
     public int? Wakers { get; private set; }
 
@@ -44,7 +49,13 @@ public sealed class RemoteHelper
     /// <summary>How many milliseconds a press waited here until somebody had time for it.</summary>
     public event Action<long>? Waited;
 
-    private static bool Find() => HelperService.IsOurs(Names.Apart, HelperService.IsThere);
+    private static bool Find()
+    {
+#if DEBUG
+        if (Dev.Size is not null) return false; // A test copy has nothing to do with the real one.
+#endif
+        return HelperService.IsOurs(Names.Apart, HelperService.IsThere);
+    }
 
     // ---- Turning it on and off ----
 
@@ -57,6 +68,7 @@ public sealed class RemoteHelper
         using var me = WindowsIdentity.GetCurrent();
         var fresh = !Installed;
         var wrong = await Run(Path.Combine(AppContext.BaseDirectory, Program), $"install {me.User!.Value} \"{anchor}\"");
+        if (wrong is null) (Running, _old) = (null, false); // The new one says so itself.
         if (wrong is null && fresh) NeedsRestart = true; // Until the first press says otherwise.
         Changed?.Invoke();
         return wrong;
@@ -81,12 +93,30 @@ public sealed class RemoteHelper
 
     private static string Placed => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "VibeCast Remote Helper", Program);
 
+    private const string Refused = "Administrator permission is required. Nothing was changed.";
+
+#if DEBUG
+    /// <summary>How often Windows would have asked for an administrator, and whether the answer is no.</summary>
+    internal int Prompts { get; private set; }
+    internal bool Refuses { get; set; }
+    internal void PretendOld(int version) { (Installed, Running, _old) = (true, version, version < Newest); Changed?.Invoke(); }
+#endif
     private async Task<string?> Run(string program, string arguments)
     {
         if (_busy) return "A change is already in progress.";
+#if !DEBUG
         if (Names.Apart) return "This VibeCast has its own settings folder, so it leaves the helper alone.";
+#endif
         _busy = true;
         Changed?.Invoke();
+#if DEBUG
+        // A test never installs anything, and Windows never asks anybody.
+        Prompts++;
+        await Task.Delay(200);
+        _busy = false;
+        if (!Refuses) Installed = arguments != "remove";
+        return Refuses ? Refused : null;
+#else
         try
         {
             using var p = Process.Start(new ProcessStartInfo(program, arguments) { UseShellExecute = true, Verb = "runas" });
@@ -94,12 +124,13 @@ public sealed class RemoteHelper
             await p.WaitForExitAsync();
             return p.ExitCode == 0 ? null : $"It ended with error {p.ExitCode}: {new Win32Exception(p.ExitCode).Message}";
         }
-        catch (Win32Exception e) { return e.NativeErrorCode == 1223 ? "Administrator permission is required. Nothing was changed." : e.Message; }
+        catch (Win32Exception e) { return e.NativeErrorCode == 1223 ? Refused : e.Message; }
         finally
         {
             _busy = false;
             Installed = Find();
         }
+#endif
     }
 
     // ---- Talking to it ----
@@ -126,7 +157,7 @@ public sealed class RemoteHelper
         for (var tries = 1; !end.IsCancellationRequested; tries++)
         {
 #if DEBUG
-            if (Installed || Dev.Size is not null && !HelperService.IsThere) // A check only has one that plays packets, and the real one would answer by the same name.
+            if (Dev.Size is null ? Installed : !HelperService.IsThere) // A check only has one that plays packets or is pretended, and the real one would answer by the same name.
 #else
             if (Installed)
 #endif
@@ -168,7 +199,8 @@ public sealed class RemoteHelper
         {
             case "helper":
                 var version = words.Length > 1 && int.TryParse(words[1], out var v) ? v : 0;
-                (_old, _labels, _settable) = (version < Version, version >= 3, version >= 4);
+                Running = version;
+                (_old, _labels, _settable) = (version < Newest, version >= 3, version >= 4);
                 break;
             case "ready": (_ready, _error) = (true, 0); Tell(); break;
             case "wake": Wakers = words.Length > 1 && int.TryParse(words[1], out var parts) ? parts : null; break;

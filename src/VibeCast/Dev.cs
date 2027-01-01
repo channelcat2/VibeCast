@@ -506,6 +506,11 @@ internal static class Dev
             case "heard": Out(w.Remotes.Heard2 + "helper " + w.Remotes.Helper.Status); break;
             case "adapter": w.Remotes.Helper.AdapterArrived(); Out("helper " + w.Remotes.Helper.Status); break;
             case "helperon": w.Remotes.Helper.Pretend(true, arg == "restart"); break; // Only how it looks.
+            case "helperneeded": w.Remotes.PretendSigns("Chromecast Remote", arg != "no"); break; // helperneeded:no is a remote whose arrows came by way of Windows.
+            case "helperold": w.Remotes.Helper.PretendOld(int.Parse(arg)); break; // An installed helper of that version.
+            case "helperrefuse": w.Remotes.Helper.Refuses = arg != "no"; break; // The answer to Windows' question, which a test never brings up.
+            case "helperoff": await w.Remotes.Helper.TurnOff(); break;
+            case "helperasks": Out("helper " + w.HelperOffer.Describe()); break;
             case "nearby": w.Remotes.PretendNearby(arg); break;
             case "section": w.ShowSettings(arg); await Task.Delay(500); break;
             case "script" when arg != "": // script:lines.txt keeps all of it.

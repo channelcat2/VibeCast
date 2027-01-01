@@ -46,6 +46,11 @@ internal sealed record Journey(string Name, params string[] Steps)
             },
         };
 
+    private static void Kept(Trip t, string setting)
+    {
+        if (!File.ReadAllText(Path.Combine(t.Folder, "settings.json")).Contains(setting)) throw new InvalidOperationException($"The settings don't have {setting}.");
+    }
+
     private static IEnumerable<string> App(string id) =>
     [
         $"choose:{id}", $"expect:where~app={id} pages=False home=False", "wait:400",
@@ -379,6 +384,23 @@ internal sealed record Journey(string Name, params string[] Steps)
             "pad:PlayStation5,South", "expect:pressed~page got: Right Select\\s*$", "pad:PlayStation5,East", "standing:", "home", Home, "quit"),
         new("updates", Begin, "tell", "expect:noticed~open True", "Back", "expect:noticed~open False", "changes", "expect:changed~open True", "Down", "Back", "expect:changed~open False",
             "ready:9.9.9", "expect:noticed~open True", "Back", "expect:noticed~open False", "Escape", "expect:where~menu=True", "Escape", "expect:where~menu=False", "restart", @"expect:noticed~restarted for VibeCast 9\.9\.9", "quit"),
+        // A remote whose buttons Windows throws away. One question, one prompt of Windows, which a test only counts, and what to do next. Turned off later, nobody is asked again.
+        new("remote helper", Begin, "helperneeded", "expect:noticed~open True.*Some remote buttons don't work", "expect:helperasks~asked=0 .*prompts=0 ", "wait:1200", "shot:note.png", "Select", "expect:helperasks~asked=4 .*prompts=1 ",
+            "expect:noticed~open True.*Restart your PC to finish", "wait:1200", "shot:after.png", "Back", "expect:helperasks~next=None asked=4 helper=Action needed prompts=1 waiting=False result=none", "helperoff", "expect:helperasks~next=None asked=4 helper=Off", "quit")
+        { Check = t => Kept(t, "\"HelperAsked\": 4") },
+        // No to the question, and no to Windows. Neither comes again.
+        new("remote helper refused", Begin, "helperneeded", "expect:noticed~open True", "Back", "expect:noticed~open False", "expect:helperasks~next=None asked=4 helper=Off prompts=0 waiting=False", "quit") { Check = t => Kept(t, "\"HelperAsked\": 4") },
+        new("remote helper without permission", Begin, "helperrefuse", "helperneeded", "expect:noticed~open True", "wait:1200", "Select", "expect:noticed~open True.*Couldn't turn on the helper: Administrator permission is required", "wait:1200", "Select",
+            "expect:helperasks~next=None asked=4 helper=Off prompts=1 waiting=False result=none", "quit"),
+        // It waits for a game and a film to end, and comes again when something else took it away. An arrow that arrives after all takes it back.
+        new("remote helper waits", Begin, "native:0", "expect:where~page=NativePage", "helperneeded", "wait:4500", "expect:noticed~open False", "home", Home, "Down", "Select", "playing", "wait:4500", "expect:noticed~open False", "expect:helperasks~next=Install asked=0 .*waiting=True", "home", Home, "expect:noticed~open True", "choose:netflix", "expect:noticed~open False",
+            "home", Home, "expect:noticed~open True", "expect:helperasks~asked=0 .*prompts=0 ", "helperneeded:no", "expect:noticed~open False", "expect:helperasks~next=None asked=0 .*waiting=False", "quit"),
+        new("remote helper in a party", Begin, "enter:CODE,Ana,cat,3", "expect:link~online=True me=Ana", "invite", @"expect:link~Bo\+", "party:invite,Bo", "expect:together~party=2", "expect:where~home=True", "helperneeded", "wait:5000", "expect:noticed~open False",
+            "expect:helperasks~next=Install asked=0 .*waiting=True", "party:end", "expect:noticed~open True", "quit")
+        {
+            Guest = [Begin, "file:HOST/code.txt", "enter:HOST/code.txt,Bo,fox,1", "expect:link~online=True me=Bo", "expect:together~calls=1", "party:join", "expect:together~party=2", "expect:together~!party=2", "quit"],
+        },
+        new("remote helper update", Begin, "helperold:3", "expect:noticed~open True.*Update the remote helper", "wait:1200", "shot:update.png", "Select", "expect:noticed~open True.*Helper updated", "wait:1200", "Select", "expect:helperasks~next=None asked=4 helper=On prompts=1 ", "quit"),
         // One press for VibeCast and every plugin, and one restart.
         Updating("updates together", null, "finds:9.0.0", "restart", "expect:updating~Going: .*VibeCast .* 9\\.0\\.0", @"expect:updating~(Ready|Leaving): .*Colours .* Ready, Helper .* 1\.0\.0 Ready, Old games 1\.4\.0 .* 1\.6\.0 Ready",
             @"expect:updating~restarted for VibeCast 9\.0\.0", @"expect:plugins~coming helper 1\.0\.0. plugins .*games 1\.6\.0"),

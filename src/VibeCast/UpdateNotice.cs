@@ -81,7 +81,7 @@ internal sealed class UpdateNotice : Grid
         _card.RenderTransformOrigin = new Point(0.5, 0.5);
         _card.RenderTransform = new TransformGroup { Children = { _size, _slide } };
         _card.MouseLeftButtonUp += (_, e) => e.Handled = true;
-        _scrim.MouseLeftButtonUp += (_, e) => { e.Handled = true; Close(); };
+        _scrim.MouseLeftButtonUp += (_, e) => { e.Handled = true; Dismiss(); };
         _colour = () =>
         {
             var now = Theming.Now;
@@ -140,7 +140,31 @@ internal sealed class UpdateNotice : Grid
         _enough.Start();
     }
 
-    private void Fill(string title, string detail, IReadOnlyList<News> news, (string Label, Action Do)[] first, (string Label, Action Do)? last)
+    /// <summary>Something else than updates, for the same place.</summary>
+    /// <param name="yes">What the first button says.</param>
+    /// <param name="refuse">What the other button and Back do. Without it there is only one button, and Back does the same. Neither is called when something else takes the card away.</param>
+    public void Ask(string title, string detail, IReadOnlyList<string> lines, string yes, Action agree, string? no = null, Action? refuse = null)
+    {
+        if (IsOpen) return;
+        Fill(title, detail, [], [(yes, () => { Close(); agree(); })], no is null ? null : (no, Dismiss), lines);
+        Open();
+        (AboutUpdates, _dismissed) = (false, refuse ?? agree);
+    }
+
+    private Action? _dismissed;
+    /// <summary>It is about new versions, and not a question of somebody else.</summary>
+    public bool AboutUpdates { get; private set; } = true;
+
+    /// <summary>The person closes it, which is an answer.</summary>
+    public void Dismiss()
+    {
+        if (!IsOpen) return;
+        var then = _dismissed;
+        Close();
+        then?.Invoke();
+    }
+
+    private void Fill(string title, string detail, IReadOnlyList<News> news, (string Label, Action Do)[] first, (string Label, Action Do)? last, IReadOnlyList<string>? lines = null)
     {
         _words.Children.Clear();
         _words.Children.Add(Ui.Label(title, 38, bold: true, maxWidth: TextWidth));
@@ -160,6 +184,7 @@ internal sealed class UpdateNotice : Grid
             said.Add($"{n.Name} {n.Range}: {string.Join(" | ", items.Take(shown))}{(items.Count > shown ? $" of {items.Count}" : "")}");
         }
         if (news.Count > MostNamed) _words.Children.Add(Ui.Label($"And {news.Count - MostNamed} more plugins", 21, Theming.Dim).Margin(0, 10, 0, 4));
+        foreach (var line in lines ?? []) { _words.Children.Add(NewsView.Line(line, 21, TextWidth).Margin(0, 4, 0, 4)); said.Add(line); }
         _buttons.Clear();
         foreach (var f in first) _buttons.Add(f.Label, f.Do);
         if (news.Any(n => n.Versions.Count > 0)) _buttons.Add("See all changes", () => { _enough.Stop(); _all(news); });
@@ -171,6 +196,7 @@ internal sealed class UpdateNotice : Grid
 
     private void Open()
     {
+        (AboutUpdates, _dismissed) = (true, null);
         _colour();
         IsOpen = true;
         _turn++;
@@ -229,7 +255,7 @@ internal sealed class UpdateNotice : Grid
 
     public void OnNav(Nav key)
     {
-        if (key is Nav.Back or Nav.Escape or Nav.Menu) { Close(); return; }
+        if (key is Nav.Back or Nav.Escape or Nav.Menu) { Dismiss(); return; }
         // A press that was meant for the page, just as the card came up, must not start the update.
         if (key == Nav.Select && Environment.TickCount64 - _opened < 800) return;
         _buttons.OnNav(key);

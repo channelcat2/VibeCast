@@ -136,6 +136,7 @@ public sealed partial class MainWindow : Window, IShell
     internal IEnumerable<Window> AtTop => [Together.Card.Window, _padHints.Window, Trying.Window];
     public RemoteActions RemoteActions { get; }
     public OtherRemotes OtherRemotes { get; }
+    internal HelperOffer HelperOffer { get; }
     /// <summary>Buttons that Windows gives to nobody only count here while this window is in front.</summary>
     internal bool TakesButtons => !_closing && (_devSize is not null || InFront);
     public Controllers Controllers => _pads;
@@ -307,6 +308,7 @@ public sealed partial class MainWindow : Window, IShell
         MenuHold = new MenuHold(HoldMenu);
         RemoteActions = new RemoteActions(this, _remotes);
         OtherRemotes = new OtherRemotes(this, _remotes);
+        HelperOffer = new HelperOffer(this);
         const string Reconnecting = "Remote reconnecting";
         _remotes.Broke += () =>
         {

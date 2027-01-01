@@ -7,6 +7,7 @@ The app shows this list when a new version is ready, after an update, and under 
 - If a plugin keeps VibeCast from opening, it's turned off and VibeCast tells you
 - Updates are checked file by file before they are installed
 - Arcade: in Takoyaki Drop you now scoop ping-pong balls out of a pool, steer over the pan and let them go. They bounce for real
+- Chromecast remotes: if some buttons don't work, VibeCast offers once to turn on the helper that fixes it
 - Retro games: games of later consoles, such as the PlayStation 2, should stutter less in their first seconds in the game room
 - Retro games: fewer short glitches in the sound, on all consoles
 - Fixed: in a party, someone who was online could show as offline

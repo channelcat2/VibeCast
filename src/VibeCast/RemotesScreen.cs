@@ -194,7 +194,7 @@ public sealed class RemotesScreen : Screen
     private string NeedsHelper() => !Helper.Installed ? "Helper required" : Helper.Old ? "Update helper" : "";
     private const string AllButtons = "Enable all buttons";
     private RemoteHelper Helper => _shell.Remotes.Helper;
-    private const string Replug = "Unplug the PC's Bluetooth adapter and plug it back in. If it is built in, restart the PC.";
+    private const string Replug = "Unplug the PC's Bluetooth adapter and plug it back in. If it is built in, restart the PC: choose Restart, not Shut down.";
 
     private string AboutHelper() => !Helper.Installed
         ? "Windows ignores the buttons of many Chromecast remotes, although the microphone works. A small helper can read them. Only turn it on if your buttons don't work.\n\n"
@@ -222,6 +222,8 @@ public sealed class RemotesScreen : Screen
 
     private async void ChangeHelper(bool on)
     {
+        (_shell.Settings.HelperAsked, var asked) = (RemoteHelper.Newest, _shell.Settings.HelperAsked); // Decided here, so nobody is asked again. See HelperOffer.
+        if (asked != RemoteHelper.Newest) _shell.Settings.Save();
         var wrong = on ? await Helper.TurnOn() : await Helper.TurnOff();
         if (_closed) return;
         Fill();
@@ -308,12 +310,16 @@ public sealed class RemotesScreen : Screen
         _shell.Remotes.Examine(on);
         _tryEnds.Stop();
         (_before, _problem, _twice) = (null, null, false);
-        if (on) { _tried.Clear(); _tryEnds.Start(); }
+        if (was && !on && Environment.TickCount64 - _tryBegan > TestMs) _shell.Remotes.Tested(_tried.Count > 0 || _spoke);
+        if (on) { _tried.Clear(); _spoke = false; _tryBegan = Environment.TickCount64; _tryEnds.Start(); }
         _drawing.Show();
         if (was && !on && !_closed) Fill(); // With the report.
         Explain();
     }
 
+    private const int TestMs = 10000; // Shorter ones say nothing about the remote.
+    private long _tryBegan;
+    private bool _spoke;
     private bool Trying => _shell.RemoteActions.Trying;
 
     private void OnButton(RemoteButton b, bool down)
@@ -331,7 +337,7 @@ public sealed class RemotesScreen : Screen
         Explain();
     }
 
-    private void OnLevel(double level) { if (Trying) _drawing.Loud(level); }
+    private void OnLevel(double level) { if (!Trying) return; _spoke = true; _drawing.Loud(level); }
 
     private void OnChanged()
     {

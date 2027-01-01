@@ -273,7 +273,7 @@ public sealed partial class MainWindow
 
     /// <summary>What a key goes to now, for the log. In the order of <see cref="Dispatch"/>.</summary>
     private string Taker => _opening.Arriving ? "the opening" : Voice.IsOpen ? "the voice search" : _escape.IsOpen ? "the menu" : Trying.IsOpen ? "the filters" : Over.IsOpen ? "the page over it" : _upkeep.List.IsOpen ? "the list of changes" : _whoPage.IsOpen ? "the profiles"
-        : _upkeep.Card.IsOpen ? "the card about updates" : _welcome is { IsOpen: true } ? "the welcome" : _keyboard.IsOpen ? "the on-screen keyboard" : Together.Aim.IsOn ? "the crosshair" : Together.Quick.IsOpen ? "the reactions" : Together.Talk.IsOpen ? "the messages"  : _home.Covering ? "an app that is opening" : _web.App is { } web ? web.Name
+        : _upkeep.Card.IsOpen ? _upkeep.Card.AboutUpdates ? "the card about updates" : "the card about the remote" : _welcome is { IsOpen: true } ? "the welcome" : _keyboard.IsOpen ? "the on-screen keyboard" : Together.Aim.IsOn ? "the crosshair" : Together.Quick.IsOpen ? "the reactions" : Together.Talk.IsOpen ? "the messages"  : _home.Covering ? "an app that is opening" : _web.App is { } web ? web.Name
         : _playback.Active ? "the film" : _atHome ? _home.Sheet?.GetType().Name ?? "home" : _barFocused ? "the bar" : Page?.GetType().Name ?? "no page";
 
     // What pages and plugins ask for.
