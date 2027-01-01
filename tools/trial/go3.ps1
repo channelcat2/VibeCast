@@ -1,0 +1,1 @@
+& C:\VibeCast\retro-1.98.3\trial\run.ps1 -Registry 'C:/VibeCast/retro-1.98.3/checked/registry.json' -Work C:\VibeCast\retro-1.98.3\trial\c -View list -Script 'wait:3000;plugin:add,retro;plugins;plugin:open,retro;wait:3000;Select;wait:2000;Select;wait:12000;where;shot:3.png;Escape;wait:1500;shot:4.png;quit'
