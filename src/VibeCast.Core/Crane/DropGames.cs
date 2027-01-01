@@ -9,14 +9,18 @@ public sealed class BucketArm : CraneArm
     private readonly Solid _head;
     private readonly Hinge[] _halves = new Hinge[2];
     private readonly Guide _guide;
-    private readonly float _long, _k;
+    private readonly float _k, _least, _most;
+    private readonly bool _scoops;
+    private float _long, _pace;
 
-    public BucketArm(Physical world, Vector3 carriage, float @long, float k)
+    /// <param name="most">How far down it can go to scoop something up, or null for one that stays at the top.</param>
+    public BucketArm(Physical world, Vector3 carriage, float @long, float k, float? most = null)
     {
-        (_long, _k) = (@long, k);
+        (_long, _least, _most, _scoops, _k) = (@long, @long, most ?? @long, most is not null, k);
         Vector3 V(float x, float y, float z) => new Vector3(x, y, z) * k;
-        _head = world.Add(new Solid([Part.Block(V(0, -0.016f, 0.050f), V(0.050f, 0.006f, 0.003f), round: 0.003f * k).Of(0.3f, paint: CranePaint.White), Part.Block(V(0, -0.016f, -0.050f), V(0.050f, 0.006f, 0.003f), round: 0.003f * k).Of(0.3f, paint: CranePaint.White),
-            Part.Rod(V(-0.050f, -0.016f, -0.050f), V(-0.050f, -0.016f, 0.050f), 0.006f * k).Of(0.3f, paint: CranePaint.Pink), Part.Rod(V(0.050f, -0.016f, -0.050f), V(0.050f, -0.016f, 0.050f), 0.006f * k).Of(0.3f, paint: CranePaint.Pink),
+        // Balls pass through the frame of one that scoops: several of them at once got stuck in it, and stayed there with the bucket open.
+        _head = world.Add(new Solid([Part.Block(V(0, -0.016f, 0.050f), V(0.050f, 0.006f, 0.003f), round: 0.003f * k).Of(0.3f, ghost: _scoops, paint: CranePaint.White), Part.Block(V(0, -0.016f, -0.050f), V(0.050f, 0.006f, 0.003f), round: 0.003f * k).Of(0.3f, ghost: _scoops, paint: CranePaint.White),
+            Part.Rod(V(-0.050f, -0.016f, -0.050f), V(-0.050f, -0.016f, 0.050f), 0.006f * k).Of(0.3f, ghost: _scoops, paint: CranePaint.Pink), Part.Rod(V(0.050f, -0.016f, -0.050f), V(0.050f, -0.016f, 0.050f), 0.006f * k).Of(0.3f, ghost: _scoops, paint: CranePaint.Pink),
             Part.Rod(V(0, 0.02f, 0), V(0, 0.035f, 0), 0.010f * k).In(CranePaint.Chrome, true), Part.Rod(V(0, 0.022f, 0), V(0, -0.012f, 0.050f), 0.003f * k).In(CranePaint.Chrome, true), Part.Rod(V(0, 0.022f, 0), V(0, -0.012f, -0.050f), 0.003f * k).In(CranePaint.Chrome, true)], mass: 0.6f)
         { Restless = true, Family = 1, SpinDrag = 2, Tag = this });
         _head.Put(carriage - Vector3.UnitY * _long, Quaternion.Identity);
@@ -35,18 +39,35 @@ public sealed class BucketArm : CraneArm
             Pieces.Add(half);
             _halves[i] = world.Add(new Hinge(_head, half, _head.Origin + V(g * 0.050f, -0.016f, 0), new(0, 0, g)) { Least = 0, Most = 1.25f });
         }
-        _guide = world.Add(new Guide(_head, Vector3.Zero) { Side = (4, 0.85f, 40), Rise = (16, 1, 40), Lean = (4, 0.9f, 2) });
+        _guide = world.Add(new Guide(_head, Vector3.Zero) { Side = (4, 0.85f, 40), Rise = (16, 1, _scoops ? 18 : 40), Lean = (4, 0.9f, 2) });
     }
     public override Vector3 Tip => _head.Out(new(0, -0.084f * _k, 0));
     public override Vector3 Top => _head.Out(new(0, 0.03f * _k, 0));
     public Vector3 Inside => _head.Out(new(0, -0.045f * _k, 0));
-    public override bool Touches => false;
-    public override bool Lower() => true;
-    public override bool Raise() => true;
-    public override void Hold() { }
-    public override bool Close(float grip) { var all = true; foreach (var h in _halves) { (h.Wish, h.Strength) = (-9, 1.5f); all &= h.Angle < 0.03f; } return all; }
-    public override bool Open() { foreach (var h in _halves) (h.Wish, h.Strength) = (16, 1.5f); return true; }
-    internal override void Hang(Vector3 carriage, Vector3 speed) => (_guide.To, _guide.ToSpeed) = (carriage - Vector3.UnitY * _long, speed);
+    private float Above => _head.Origin.Y - _guide.To.Y;
+    /// <summary>It lies on what it is to scoop up, or on the ground.</summary>
+    public override bool Touches => _scoops && Above > 0.006f;
+    public override bool Lower()
+    {
+        if (Above > 0.014f || _long >= _most) { _pace = 0; return true; }
+        _pace = Math.Min(0.30f, _pace + 1.6f * CraneGame.Dt);
+        return false;
+    }
+    public override bool Raise()
+    {
+        if (_long <= _least) { _pace = 0; return true; }
+        _pace = Math.Max(-Math.Min(0.26f, MathF.Sqrt(1.4f * (_long - _least)) + 0.02f), Math.Min(_pace, 0) - 0.7f * CraneGame.Dt);
+        return false;
+    }
+    public override void Hold() => _pace = 0;
+    public override bool Close(float grip) { var all = true; foreach (var h in _halves) { (h.Wish, h.Strength) = (_scoops ? -3.5f : -9, 1.5f); all &= h.Angle < 0.03f; } return all; }
+    public override bool Open() { var all = true; foreach (var h in _halves) { (h.Wish, h.Strength) = (_scoops ? 8 : 16, 1.5f); all &= h.Angle > 1.2f; } return all; }
+    internal override void Hang(Vector3 carriage, Vector3 speed)
+    {
+        var to = Math.Clamp(_long + _pace * CraneGame.Dt, _least, _most);
+        (_guide.To, _guide.ToSpeed) = (carriage - Vector3.UnitY * _long, speed - Vector3.UnitY * ((to - _long) / CraneGame.Dt));
+        _long = to;
+    }
 }
 
 /// <summary>Machines where one lets something fall, and does so while one steers: the way the arm swings goes along.</summary>
@@ -59,22 +80,36 @@ public abstract class DropGame(IReadOnlyList<CranePrize> prizes, bool pictured, 
     protected override float Grip(bool home) => 1;
 }
 
-/// <summary>Takoyaki: balls hop over a plate full of hollows, like the pan for the dumplings of that name. One that stays in the golden hollow opens the flap under the prize.</summary>
-public sealed class TakoyakiGame : DropGame
+/// <summary>
+/// Takoyaki: one scoops ping-pong balls out of a pool and lets them go over a plate full of hollows, like the pan for the dumplings of that name. One that stays
+/// in the golden hollow opens the flap under the prize. A blue one gives another scoop.
+/// </summary>
+public sealed class TakoyakiGame : CraneGame
 {
     public override CraneKind Kind => CraneKind.Takoyaki;
-    public const int Wide = 6, Deep = 5;
+    public const int Wide = 6, Deep = 5, Many = 120;
     public const float Pitch = 0.0660f, Mouth = 0.0250f, Ball = 0.0190f;
     private const float Hollow = 0.0275f; // The radius of the ball that such a hollow is cut with.
+    private const float Air = 0.35f;
+    private const int Dumped = 50, Coming = 51; // Families of what goes through the plate, and through the hatch.
     private static readonly float Lift = MathF.Sqrt(Hollow * Hollow - Mouth * Mouth);
-    /// <summary>The middle of the plate, and which hollow is which: 0 plain, 1 gives another ball, 2 wins.</summary>
+    /// <summary>The middle of the plate, and which hollow is which: 0 plain, 1 gives another scoop, 2 wins.</summary>
     public static readonly Vector3 Plate = new(0.170f, 0, -0.03f);
     public int[] Hollows { get; } = new int[Wide * Deep];
+    /// <summary>How many scoops are left in this try, with the one that is being played.</summary>
+    public int Scoops { get; private set; }
+    /// <summary>How many balls are in the bucket.</summary>
+    public int Held => Things.Count(t => t.Prize is null && In(t));
     private readonly Solid _flap;
-    private readonly Vector3 _stage = new(-0.305f, 0.10f, -0.04f);
+    private readonly Vector3 _stage = new(-0.290f, 0.10f, -0.13f);
+    private readonly Vector3 _hatch = new(-0.400f, 0.085f, PoolBack);
     private readonly List<CraneThing> _prizes = [];
-    private float _open, _next;
+    private float _open, _wait;
+    private int _back;
+    private bool _more;
     private readonly HashSet<CraneThing> _counted = [];
+    private const float PoolRight = -0.118f, PoolBack = 0.030f, PoolFloor = -0.075f;
+    private readonly (Vector2 From, Vector2 To) _pool, _over, _all;
 
     public TakoyakiGame(IReadOnlyList<CranePrize> prizes, bool pictured, int seed) : base(prizes, pictured, seed)
     {
@@ -82,19 +117,36 @@ public sealed class TakoyakiGame : DropGame
         (Fast, Quick) = (0.30f, 1.1f);
         var (w, d) = (Size.X / 2, Size.Z / 2);
         var (hx, hz) = (Wide * Pitch / 2 + 0.006f, Deep * Pitch / 2 + 0.006f);
-        Build([.. Glass(), Part.Ground(Surface).Of(0.35f, 0.2f), Part.Block(Plate - new Vector3(0, 0.02f + 0.03f, 0), new(hx, 0.001f, hz)).In(CranePaint.Red, true),
-            // A wall between the plate and the prize, and a low rim that balls can leap over.
-            Part.Block(new(-0.115f, 0.10f, 0), new(0.003f, 0.24f, d)).Of(0.15f, 0.4f, paint: CranePaint.Acrylic),
-            Part.Rod(Plate + new Vector3(-hx, 0.002f, -hz), Plate + new Vector3(hx, 0.002f, -hz), 0.005f).Of(0.2f, 0.5f, paint: CranePaint.Gold), Part.Rod(Plate + new Vector3(-hx, 0.002f, hz), Plate + new Vector3(hx, 0.002f, hz), 0.005f).Of(0.2f, 0.5f, paint: CranePaint.Gold),
-            Part.Rod(Plate + new Vector3(-hx, 0.002f, -hz), Plate + new Vector3(-hx, 0.002f, hz), 0.005f).Of(0.2f, 0.5f, paint: CranePaint.Gold), Part.Rod(Plate + new Vector3(hx, 0.002f, -hz), Plate + new Vector3(hx, 0.002f, hz), 0.005f).Of(0.2f, 0.5f, paint: CranePaint.Gold)]);
+        // A wall between the plate and the other half, and the floor of the pool.
+        Build([.. Glass(), Part.Block(new(-0.115f, 0.10f, 0), new(0.003f, 0.24f, d)).Of(0.15f, 0.4f, paint: CranePaint.Acrylic),
+            Part.Block(new((PoolRight - w) / 2, PoolFloor - 0.01f, (PoolBack + d) / 2), new((PoolRight + w) / 2, 0.01f, (d - PoolBack) / 2)).Of(0.4f, 0.3f, paint: CranePaint.Red)]);
+        // The plate has a rim, and low glass around it that balls can leap over.
+        Vector3 C(float x, float z) => Plate + new Vector3(x * hx, 0.002f, z * hz);
+        Part Rim(Vector3 a, Vector3 b) => Part.Rod(a, b, 0.005f).Of(0.2f, 0.5f, paint: CranePaint.Gold);
+        Part Fence(float x, float z) => Part.Block(Plate + new Vector3(x * (hx + 0.006f), 0.060f, z * (hz + 0.006f)), new(x == 0 ? hx + 0.006f : 0.002f, 0.065f, x == 0 ? 0.002f : hz + 0.006f)).Of(0.15f, 0.5f, paint: CranePaint.Acrylic);
+        _plate = Build([Part.Ground(Surface).Of(0.35f, 0.2f), Part.Block(Plate - new Vector3(0, 0.02f + 0.03f, 0), new(hx, 0.001f, hz)).In(CranePaint.Red, true),
+            Rim(C(-1, -1), C(1, -1)), Rim(C(-1, 1), C(1, 1)), Rim(C(-1, -1), C(-1, 1)), Rim(C(1, -1), C(1, 1)), Fence(-1, 0), Fence(1, 0), Fence(0, -1), Fence(0, 1)]);
+        _plate.Family = Dumped;
+        // The back of the pool, with the hatch where the balls come back.
+        Build([Part.Block(new((PoolRight - w) / 2, 0.02f, PoolBack), new((PoolRight + w) / 2, 0.11f, 0.004f)).Of(0.3f, 0.4f, paint: CranePaint.White),
+            Part.Block(_hatch + new Vector3(0, 0, 0.0036f), new(0.024f, 0.024f, 0.0014f), round: 0.001f).In(CranePaint.Black, true)]).Family = Coming;
+        // Soft toys lean on it, or most of them would lie on their backs.
+        Build([Part.Block(_stage + new Vector3(0, 0.075f, -0.110f), new(0.09f, 0.075f, 0.002f), round: 0.001f).Of(0.3f, paint: CranePaint.Acrylic)]);
         _flap = Build([Part.Block(new(0.10f, 0, 0), new(0.10f, 0.006f, 0.12f), round: 0.002f).Of(0.4f, paint: CranePaint.White)]);
         _flap.Put(_stage + new Vector3(-0.10f, -0.008f, 0), Quaternion.Identity);
-        Room = (new(-0.02f, -d + 0.075f), new(w - 0.075f, d - 0.075f));
-        Home = new(-0.02f, d - 0.10f);
+        // Over the pool as far as the open bucket has room there, and over the plate.
+        _pool = (new(-w + 0.095f, PoolBack + 0.062f), new(PoolRight - 0.095f, d - 0.052f));
+        _over = (new(Plate.X - hx + 0.03f, -d + 0.075f), new(w - 0.085f, d - 0.075f));
+        _all = (Vector2.Min(_pool.From, _over.From), Vector2.Max(_pool.To, _over.To));
+        Room = _pool;
+        Home = (_pool.From + _pool.To) / 2;
         Carriage = new(Home.X, Size.Y - 0.05f, Home.Y);
-        Arm = new BucketArm(World, Carriage, 0.18f, 0.62f);
+        const float k = 0.85f;
+        Arm = _bucket = new BucketArm(World, Carriage, 0.18f, k, Carriage.Y - PoolFloor - 0.084f * k - 0.004f);
         Built.AddRange(Arm.Pieces);
     }
+    private readonly BucketArm _bucket;
+    private readonly Solid _plate;
 
     /// <summary>The middle of a hollow, at the height of the plate.</summary>
     public static Vector3 At(int i) => Plate + new Vector3((i % Wide - (Wide - 1) / 2f) * Pitch, 0, (i / Wide - (Deep - 1) / 2f) * Pitch);
@@ -128,15 +180,29 @@ public sealed class TakoyakiGame : DropGame
     }
 
     protected override float Below => -0.30f;
-    protected override bool Falls(CraneThing t) => t.Body.At.Y < Below;
-    protected override void Fill() { Deal(); Place(); Settle(1.5f); Load(); Settle(1); }
+    /// <summary>It went in through the bucket, and is between its halves.</summary>
+    private bool In(CraneThing t) { var d = t.Body.At - _bucket.Inside; return d.Y is > -0.045f and < 0.05f && Math.Abs(d.X) < 0.05f && Math.Abs(d.Z) < 0.045f; }
+    private bool OnPlate(CraneThing t) => t is { Prize: null, Won: false, In: true } && t.Body.At.X > PoolRight && t.Body.At.Y < 0.35f;
+
+    protected override void Fill()
+    {
+        Deal();
+        Place();
+        var (from, to) = (new Vector2(-Size.X / 2 + 0.03f, PoolBack + 0.03f), new Vector2(PoolRight - 0.03f, Size.Z / 2 - 0.03f));
+        const float step = 0.042f;
+        var (wide, deep) = ((int)((to.X - from.X) / step) + 1, (int)((to.Y - from.Y) / step) + 1);
+        // Well below the bucket, which hangs there all the while.
+        for (var i = 0; i < Many; i++) Pong().Body.Put(new(from.X + i % wide * step + Between(0, 0.003f), PoolFloor + 0.022f + i / (wide * deep) * step, from.Y + i / wide % deep * step + Between(0, 0.003f)), Quaternion.Identity);
+        Arm.Open();
+        Settle(4);
+    }
 
     private void Deal()
     {
         Array.Clear(Hollows);
         void Mark(int what) { for (var tries = 0; tries < 200; tries++) { var i = Chance.Next(1, Wide - 1) + Wide * Chance.Next(1, Deep - 1); if (Hollows[i] == 0) { Hollows[i] = what; return; } } }
-        for (var i = 0; i < (Easy ? 10 : Luck > 0.75f ? 3 : Luck > 0.3f ? 2 : 1); i++) Mark(2);
-        for (var i = 0; i < 4; i++) Mark(1);
+        for (var i = 0; i < (Easy ? 9 : Luck > 0.75f ? 3 : Luck > 0.4f ? 2 : 1); i++) Mark(2);
+        for (var i = 0; i < 3; i++) Mark(1);
     }
 
     private void Place()
@@ -144,7 +210,7 @@ public sealed class TakoyakiGame : DropGame
         _prizes.Clear();
         // For easy wins there are two or three, one behind the other.
         var many = Easy ? Chance.Next(2, 4) : 1;
-        for (var i = 0; i < many; i++) Place((i - (many - 1) / 2f) * 0.062f);
+        for (var i = 0; i < many; i++) Place(many == 1 ? -0.030f : (i - (many - 1) / 2f) * 0.062f);
     }
     private void Place(float z)
     {
@@ -154,53 +220,46 @@ public sealed class TakoyakiGame : DropGame
         _prizes.Add(t);
     }
 
-    /// <summary>One ball into the closed bucket.</summary>
-    private void Load()
+    /// <summary>A ping-pong ball: under three grams, so the air slows it, and it leaps back to more than half of the height it fell from.</summary>
+    private CraneThing Pong()
     {
-        Arm.Close(1);
-        var t = Capsule(null, Ball, 0xFF8A2B, 60, 0.60f - 0.25f * Luck, 0.0006f);
-        t.Body.Drag = 0.15f;
-        t.Body.Put(((BucketArm)Arm).Inside + new Vector3(0, 0.004f, 0), Quaternion.Identity);
-        t.Body.Speed = CarriageSpeed;
-        Loaded.Add(t);
-        _next = 0;
+        var t = Capsule(null, Ball, Chance.Next(3) == 0 ? 0xFF8A1Fu : 0xF6F4EE, 94, 0.78f, 0.0003f);
+        (t.Body.Drag, t.Body.SpinDrag) = (Air, 0.3f);
+        return t;
     }
 
-    protected override void Lost(CraneThing t) => t.Body.Away = true;
-    protected override bool Calm => _open == 0 && Things.Where(t => t.Prize is null && !t.Won && !Loaded.Contains(t)).All(t => t.Body.Asleep || t.Body.Speed.LengthSquared() < 0.0004f) || false;
     protected override bool Release(bool begins)
     {
-        if (begins)
-        {
-            // The balls of the last try roll away, and the hollows are dealt anew.
-            foreach (var t in Things.Where(t => t.Prize is null && !Loaded.Contains(t)).ToList()) Remove(t);
-            _counted.Clear();
-            Balls = Easy ? 4 : 3;
-            return true;
-        }
-        if (Loaded.Count == 0) return true;
-        Balls--;
-        Loaded.Clear();
-        _next = 0.001f;
-        Events.Add(new(CraneNote.Open, Arm.Tip));
+        // The balls of the last try fall through the plate, and roll back into the pool.
+        foreach (var t in Things) if (OnPlate(t)) { t.Body.Family = Dumped; t.Body.Wake(); }
+        _counted.Clear();
+        Scoops = Easy ? 2 : 1;
         return true;
     }
-    protected override bool Over => Balls <= 0 && Loaded.Count == 0 && _next == 0 && Calm;
-    protected override bool Opens => _next is > 0 and < 0.45f;
+    protected override bool Aims => true;
+    protected override bool Empty => Held == 0;
+    protected override Vector2 Over => new(Plate.X, Plate.Z);
+
+    protected override void Lost(CraneThing t) => t.Body.Away = true;
+    protected override bool Calm => _open == 0 && Things.All(t => !OnPlate(t) || t.Body.Family == Dumped || t.Body.Asleep || t.Body.At.Y < Ball && t.Body.Speed.LengthSquared() < 0.0004f);
+    protected override float Patience => _open > 0 ? 99 : 10;
 
     protected override void Before()
     {
-        if (_next > 0) { _next += Dt; if (_next > 0.8f) { if (Balls > 0) Load(); else _next = 0; } }
-        else if (Loaded.Count == 0 && Stage == CraneStage.Ready) Load();
+        Room = Stage switch { <= CraneStage.Lifting => _pool, CraneStage.Aiming => _over, _ => _all };
+        if (Stage == CraneStage.Opening) _more = true;
         foreach (var t in Things)
         {
-            if (t.Prize is not null || t.Won || Loaded.Contains(t) || _counted.Contains(t) || t.Body.Speed.LengthSquared() > 0.0025f || t.Body.At.Y > Ball) continue;
+            // In a hollow a ball comes to rest soon, and doesn't roll to and fro for long.
+            if (t.Prize is null) (t.Body.Drag, t.Body.SpinDrag) = OnPlate(t) && t.Body.At.Y < 0.010f ? (2.2f, 4) : (Air, 0.3f);
+            if (!OnPlate(t) || t.Body.Family == Dumped || _counted.Contains(t) || t.Body.Speed.LengthSquared() > 0.0025f || t.Body.At.Y > Ball) continue;
             for (var i = 0; i < Hollows.Length; i++)
             {
                 var d = t.Body.At - At(i);
                 if (d.X * d.X + d.Z * d.Z > 0.008f * 0.008f) continue;
                 _counted.Add(t);
-                if (Hollows[i] == 1) { Balls++; Events.Add(new(CraneNote.Special, t.Body.At, 1, t)); if (_next == 0 && Loaded.Count == 0) _next = 0.001f; }
+                // One more for each scoop, however many blue ones it finds.
+                if (Hollows[i] == 1 && _more) { _more = false; Scoops++; Events.Add(new(CraneNote.Special, t.Body.At, 1, t)); }
                 if (Hollows[i] == 2 && _open == 0) { _open = Dt; Events.Add(new(CraneNote.Special, t.Body.At, 2, t)); }
                 break;
             }
@@ -218,8 +277,25 @@ public sealed class TakoyakiGame : DropGame
         _fresh = true;
     }
     private bool _fresh;
+    protected override bool Another(bool won) { Scoops--; return Scoops > 0 && !won; }
     protected override void After()
     {
+        // What fell beside the plate, or through it, comes back through the hatch.
+        for (var i = Things.Count - 1; i >= 0; i--)
+        {
+            var t = Things[i];
+            if (t.Prize is not null) continue;
+            if (t.Body.Away) { Remove(t); _back++; }
+            else if (t.Body.Family == Coming && t.Body.At.Z > PoolBack + 0.004f + Ball) t.Body.Family = 0;
+        }
+        if (_back > 0 && (_wait -= Dt) <= 0)
+        {
+            (_back, _wait) = (_back - 1, 0.13f);
+            var t = Pong();
+            t.Body.Family = Coming;
+            t.Body.Put(_hatch - new Vector3(0, 0, Ball + 0.004f), Quaternion.Identity);
+            t.Body.Speed = new(Between(0, 0.35f), 0, Between(0.55f, 0.8f));
+        }
         if (!_fresh || Stage != CraneStage.Ready || Since < 0.5f) return;
         _fresh = false;
         foreach (var old in _prizes) if (Things.Contains(old)) Remove(old);
@@ -332,7 +408,7 @@ public sealed class SweetsGame : DropGame
         Events.Add(new(CraneNote.Open, Arm.Tip));
         return true;
     }
-    protected override bool Over => Balls <= 0 && Loaded.Count == 0 && _next == 0 && _since > 4;
+    protected override bool Done => Balls <= 0 && Loaded.Count == 0 && _next == 0 && _since > 4;
     protected override bool Opens => _next is > 0 and < 0.7f;
     protected override void Before()
     {

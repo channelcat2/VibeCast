@@ -17,7 +17,7 @@ internal sealed record CraneLook(CraneKind Kind, string Name, string How, bool S
         new(CraneKind.Rings, "Ring Pull", "Put a prong through the ring and pull the box over the edge.", true, 0x0F8F78, 0x25E0B0, 0x2F9BFF, 3),
         new(CraneKind.Jumbo, "Big Hug", "Huge prizes and a huge claw.", false, 0x7A34C9, 0xB45CFF, 0xFF5CB8, 0),
         new(CraneKind.Tower, "Tumble Tower", "Pull at the right spot. All that comes down in front is yours.", true, 0xD9480F, 0xFF7A2B, 0xFFD23C, 1),
-        new(CraneKind.Takoyaki, "Takoyaki Drop", "Drop a ball into a golden hollow. Blue ones give you another ball.", true, 0xB81D24, 0xFF4B33, 0xFFC23C, 2),
+        new(CraneKind.Takoyaki, "Takoyaki Drop", "Scoop up ping-pong balls, then drop them. A golden hollow wins, a blue one gives you another scoop.", true, 0xB81D24, 0xFF4B33, 0xFFC23C, 2),
         new(CraneKind.Sweets, "Sweet Push", "Drop candy on the moving shelf and push the prizes over the edge.", false, 0xE0559B, 0xFF6FB5, 0x62D9FF, 1),
     ];
     public static CraneLook Of(CraneKind kind) => All.First(l => l.Kind == kind);
@@ -27,7 +27,7 @@ internal sealed record CraneLook(CraneKind Kind, string Name, string How, bool S
 internal sealed class CraneStand(CraneGame game, float x, int number)
 {
     private static readonly Vector3 White = Vector3.One;
-    private const int Body = 17, LampA = 18, LampB = 19, Paper = 20, Sign = 21, Panel = 22, Glowing = 23, Sweet = 24, Dough = 25, Cover = 26, Plate = 27, Pit = 28, Dome = 29, Cased = 31, Glass = 30, Bulb = 32, Digits = 33, Coins = 34, Card = 35, Grille = 36, Flap = 37;
+    private const int Body = 17, LampA = 18, LampB = 19, Paper = 20, Sign = 21, Panel = 22, Glowing = 23, Sweet = 24, Pong = 25, Cover = 26, Plate = 27, Pit = 28, Dome = 29, Cased = 31, Glass = 30, Bulb = 32, Digits = 33, Coins = 34, Card = 35, Grille = 36, Flap = 37;
 
     public CraneGame Game => game;
     public CraneLook Look { get; } = CraneLook.Of(game.Kind);
@@ -133,7 +133,7 @@ internal sealed class CraneStand(CraneGame game, float x, int number)
         var u = Unit;
         Outside.Blocks.AddRange(_more);
         Outside.Rods.AddRange(_moreRods);
-        var left = game.Stage == CraneStage.Steering && game.Left is { } l ? Math.Clamp((int)Math.Ceiling((double)l), 0, 99) : -1;
+        var left = game.Left is { } l ? Math.Clamp((int)Math.Ceiling((double)l), 0, 99) : -1;
         Outside.Blocks.Add(CraneShape.Of(Clock + Vector3.Transform(new(0, 0, 0.0065f * u), Leans), Leans, new Vector3(0.040f, 0.0185f, 0.0004f) * u, 0.0004f, White, Digits, left));
         var time = Environment.TickCount64 % 1000000 * 0.001f;
         var high = High;
@@ -347,7 +347,7 @@ internal sealed class CraneStand(CraneGame game, float x, int number)
         if (thing.Form == CraneForm.Capsule)
         {
             var r = thing.Half.X * size;
-            if (thing.Prize is not { } prize) { to.Rods.Add(CraneShape.Of(at, turn, default, r, colour, game is TakoyakiGame ? Dough : Sweet)); return; }
+            if (thing.Prize is not { } prize) { to.Rods.Add(CraneShape.Of(at, turn, default, r, colour, game is TakoyakiGame ? Pong : Sweet)); return; }
             to.Cups.Add(CraneShape.Of(at, turn, default, r, colour, 4));
             to.Domes.Add(CraneShape.Of(at, turn, default, r, Vector3.Lerp(White, colour, 0.5f), Dome));
             // In it is the toy itself, or a small card with the picture.
@@ -389,7 +389,7 @@ internal sealed class CraneStand(CraneGame game, float x, int number)
         Outside.Rods.Add(CraneShape.Rod(stick + way * 0.075f * u, stick + way * 0.075f * u, 0.0185f * u, White, CranePaint.Red));
         var button = _desk + new Vector3(0.16f * u, 0, 0) + up * 0.021f * u;
         Outside.Rods.Add(CraneShape.Rod(button - up * 0.012f * u, button - up * 0.010f * u, 0.034f * u, White, CranePaint.Black));
-        var blink = game.Stage is CraneStage.Steering or CraneStage.Ready ? 1.1f + 0.7f * MathF.Sin(Environment.TickCount64 % 100000 * 0.005f) : 0.25f;
+        var blink = game.Steers || game.Stage == CraneStage.Ready ? 1.1f + 0.7f * MathF.Sin(Environment.TickCount64 % 100000 * 0.005f) : 0.25f;
         var press = up * (0.006f - 0.009f * _pressed) * u;
         Outside.Blocks.Add(CraneShape.Of(button + press + up * 0.004f * u, _tilt, new Vector3(0.012f, 0.0005f, 0.012f) * u, 0.013f * u, CraneShape.Lin(0xFFC23C), Glowing, -1, blink));
     }
@@ -410,7 +410,7 @@ internal sealed class CraneStand(CraneGame game, float x, int number)
         // Where it is tied on: in the middle of the arm, or on the handle of a bucket.
         var end = ta + Vector3.Transform(Vector3.Transform(game.TheArm.Top - top.At, Quaternion.Conjugate(top.Turn)), tq);
         var up = Vector3.Transform(Vector3.UnitY, tq);
-        var k = game is TakoyakiGame ? 0.75f : u;
+        var k = game is TakoyakiGame ? 0.9f : u;
         // It comes out of the trolley through a bush, so there is never a gap between them.
         var from = new Vector3(at.X, y - 0.006f * u, at.Z);
         if (game is UfoGame)
@@ -462,10 +462,10 @@ internal sealed class CraneStand(CraneGame game, float x, int number)
             ViewProj = Matrix4x4.CreateScale(Scale) * Matrix4x4.CreateTranslation(place) * viewProj,
             Eye = new((eye - place) / Scale, time), Inside = new(size, (int)game.Kind),
             GlowA = new(CraneShape.Lin(Look.A), light), GlowB = new(CraneShape.Lin(Look.B), Look.Paper), Body = new(CraneShape.Lin(Look.Body), 0),
-            Aim = new(game.Carriage.X, game.Carriage.Z, game switch { UfoGame => 0.110f, DropGame => 0.018f, _ => 0.085f * (game.Size.X / 0.82f) }, aim),
+            Aim = new(game.Carriage.X, game.Carriage.Z, game switch { UfoGame => 0.110f, TakoyakiGame => 0.055f, DropGame => 0.018f, _ => 0.085f * (game.Size.X / 0.82f) }, aim),
             Shade = new(1 / (size.X + beside), 1 / (size.Z + beside), top, 1 / (top + 0.65f * Unit)),
             Fur = new(layers, flash, 0, 0), Place = new(place, Scale), RayX = new(rayX, 0), RayY = new(rayY, 0), RayZ = new(rayZ, 0),
-            Claw = new(game.TheArm.Tip, game switch { UfoGame => 0.088f, TakoyakiGame => 0.034f, DropGame => 0.052f, _ => 0.092f * (game.Size.X / 0.82f) }),
+            Claw = new(game.TheArm.Tip, game switch { UfoGame => 0.088f, TakoyakiGame => 0.047f, DropGame => 0.052f, _ => 0.092f * (game.Size.X / 0.82f) }),
         };
         if (game is TakoyakiGame t)
             unsafe { for (var i = 0; i < t.Hollows.Length; i++) f.Marks[i / 16] |= (uint)t.Hollows[i] << i % 16 * 2; }

@@ -3,7 +3,7 @@ using VibeCast.Core.Physics;
 
 namespace VibeCast.Core;
 
-public enum CraneStage { Ready, Steering, Dropping, Closing, Lifting, Carrying, Opening, Homing }
+public enum CraneStage { Ready, Steering, Dropping, Closing, Lifting, Carrying, Aiming, Opening, Homing }
 
 public enum CraneNote { Start, Drop, Touch, Grab, Lifted, Open, Home, Hit, Won, Refill, Special }
 
@@ -88,7 +88,10 @@ public abstract class CraneGame
     /// <summary>A try is over, with what was won in it.</summary>
     public event Action<IReadOnlyList<CranePrize>>? Played;
     /// <summary>The seconds that are left to steer, or null while nobody does.</summary>
-    public float? Left => Stage == CraneStage.Steering ? Math.Max(0, Time - Since) : null;
+    public float? Left => Steers ? Math.Max(0, Time - Since) : null;
+
+    /// <summary>The stick moves the arm now.</summary>
+    public bool Steers => Stage is CraneStage.Steering or CraneStage.Aiming;
 
     /// <summary>How kind the machine is, from 0 to 1, and how many tries in a row have won nothing.</summary>
     public float Help { get; set; } = 0.35f;
@@ -250,7 +253,7 @@ public abstract class CraneGame
                 {
                     if (press && Since > 0.15f || Since > Time && Since % 1 < Dt) Release(false);
                     if (Opens) Arm.Open(); else Arm.Close(1);
-                    if (Over) { Turn(CraneStage.Homing); _late = 0; }
+                    if (Done) { Turn(CraneStage.Homing); _late = 0; }
                     break;
                 }
                 if (press && Since > 0.15f || Since > Time) { _touched = false; Turn(CraneStage.Dropping); Events.Add(new(CraneNote.Drop, Carriage)); }
@@ -270,12 +273,21 @@ public abstract class CraneGame
             case CraneStage.Lifting:
                 Steer(default);
                 Arm.Close(Grip(false));
-                if (Arm.Raise()) { Turn(CraneStage.Carrying); Events.Add(new(CraneNote.Lifted, Arm.Tip)); }
+                if (Arm.Raise()) { Turn(Empty ? CraneStage.Steering : CraneStage.Carrying); Events.Add(new(CraneNote.Lifted, Arm.Tip)); }
                 break;
             case CraneStage.Carrying:
                 Arm.Close(Grip(true));
                 Arm.Hold();
-                if (GoTo(Home) && Since > 0.3f) { Turn(CraneStage.Opening); Events.Add(new(CraneNote.Open, Arm.Tip)); }
+                if (GoTo(Over) && Since > 0.3f)
+                {
+                    if (Aims) { Turn(CraneStage.Aiming); break; } Turn(CraneStage.Opening);
+                    Events.Add(new(CraneNote.Open, Arm.Tip));
+                }
+                break;
+            case CraneStage.Aiming:
+                Steer(input.Go);
+                Arm.Close(1);
+                if (press && Since > 0.15f || Since > Time) { Turn(CraneStage.Opening); Events.Add(new(CraneNote.Open, Arm.Tip)); }
                 break;
             case CraneStage.Opening:
                 Steer(default);
@@ -286,8 +298,9 @@ public abstract class CraneGame
                 Arm.Raise();
                 // What still rolls may fall in yet.
                 _late += Dt;
-                if (_late > 0.6f && Calm || _late > 4)
+                if (_late > 0.6f && Calm || _late > Patience)
                 {
+                    if (Another(_got.Count > 0)) { Turn(CraneStage.Steering); Events.Add(new(CraneNote.Home, Carriage)); break; }
                     Misses = _got.Count == 0 ? Misses + 1 : 0;
                     Turn(CraneStage.Ready);
                     Events.Add(new(CraneNote.Home, Carriage));
@@ -315,8 +328,19 @@ public abstract class CraneGame
     /// <summary>For machines where one drops something while one steers: a try begins, or the button was pressed.</summary>
     protected virtual bool Release(bool begins) => false;
     /// <summary>Nothing is left to drop in this try, and the bucket is open just now.</summary>
-    protected virtual bool Over => false;
+    protected virtual bool Done => false;
     protected virtual bool Opens => false;
+
+    /// <summary>One also steers what the arm holds, and lets it go with another press.</summary>
+    protected virtual bool Aims => false;
+    /// <summary>The arm came up with nothing, and that doesn't count.</summary>
+    protected virtual bool Empty => false;
+    /// <summary>Where the arm goes by itself with what it holds.</summary>
+    protected virtual Vector2 Over => Home;
+    /// <summary>The arm may go down once more in the same try.</summary>
+    protected virtual bool Another(bool won) => false;
+    /// <summary>For how many seconds what still moves is waited for.</summary>
+    protected virtual float Patience => 4;
 
     /// <summary>Where the carriage waits for the next try.</summary>
     protected virtual Vector2 Rest => Home;

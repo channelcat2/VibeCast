@@ -19,7 +19,7 @@ While the **Arcade** [theme](getting-started.html#the-home-page) is on, a button
 | **Bridge Walk** | The box is too heavy to carry. Lift one end after the other until it falls between the bars |
 | **Ring Pull** | Put a prong through the ring and pull the box over the edge |
 | **Tumble Tower** | Pull at the right spot. All that comes down in front is yours |
-| **Takoyaki Drop** | Drop a ball into a golden hollow. A blue one gives you another ball |
+| **Takoyaki Drop** | Scoop ping-pong balls out of the pool, then let them go over the pan. A ball that stays in a golden hollow wins, a blue one gives you another scoop |
 | **Sweet Push** | Drop candy on the moving shelf and push the prizes over the edge |
 
 Bridge Walk, Ring Pull, Tumble Tower and Takoyaki Drop are like the skill machines in Japanese arcades. There it often takes several tries to move a prize to where it falls, and it stays where you left it.
