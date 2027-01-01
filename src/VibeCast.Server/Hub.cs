@@ -56,8 +56,19 @@ internal sealed class Hub(Store store, Parties parties, Tips tips, Func<string> 
     /// <summary>This VibeCast is connected right now.</summary>
     public bool Here(string device) => _lines.ContainsKey(device);
 
-    /// <summary>Tells everybody how things are now.</summary>
-    public void Tell() { foreach (var l in _lines.Values) Say(l, new Live("state") { State = State(l.Device) }); parties.TellPhones(store.People, Online); }
+    private readonly Lock _telling = new();
+    /// <summary>
+    /// Tells everybody how things are now. One after the other: with two at once, the one that had looked first could be heard last, and somebody who had
+    /// just come was shown as offline until something else happened.
+    /// </summary>
+    public void Tell()
+    {
+        lock (_telling)
+        {
+            foreach (var l in _lines.Values) Say(l, new Live("state") { State = State(l.Device) });
+            parties.TellPhones(store.People, Online);
+        }
+    }
 
     /// <summary>The same for everybody.</summary>
     public void All(Live message) { foreach (var l in _lines.Values) if (store.Closed(l.Device) is null) Say(l, message); }
