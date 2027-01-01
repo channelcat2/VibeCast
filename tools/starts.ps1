@@ -167,8 +167,9 @@ function Confirm-Free([int]$Seconds = 1200, [string]$Name = 'VibeCast.SingleInst
         if (-not $said) { Write-Host "Waiting for the released VibeCast that is open on this PC to close, for up to $([math]::Ceiling($Seconds / 60)) minutes. Only one can run at a time."; $said = $true }
     }
 }
-# Throws when it does not start. $Plugins: folders of plugins that are to load with it, each with its plugin.json.
-function Confirm-Starts([string]$Exe, [string]$Data, [string[]]$Plugins = @(), [int]$Seconds = 300, [string]$Updates, [string]$Arrives, [scriptblock]$After) {
+# Throws when it does not start. $Plugins: folders of plugins that are to load with it, each with its plugin.json. $Runs: those that are in $Data already and
+# have to load, as id = version. $List: where it finds new versions of plugins, instead of the public list. $AnyPlugins: whether they load does not matter.
+function Confirm-Starts([string]$Exe, [string]$Data, [string[]]$Plugins = @(), [int]$Seconds = 300, [string]$Updates, [string]$Arrives, [scriptblock]$After, [hashtable]$Runs = @{}, [string]$List, [switch]$AnyPlugins) {
     New-Item -ItemType Directory -Force $Data | Out-Null
     $crash = Join-Path $Data 'crash.txt'
     if (Test-Path $crash) { throw "$Data has a crash.txt already." }
@@ -189,15 +190,18 @@ function Confirm-Starts([string]$Exe, [string]$Data, [string[]]$Plugins = @(), [
         $env:VIBECAST_DATA = $Data
         if (-not $Updates) { $Updates = Join-Path $Data 'no-updates'; New-Item -ItemType Directory -Force $Updates | Out-Null } # Never those on GitHub.
         $env:VIBECAST_UPDATES = $Updates
+        if ($List) { $env:VIBECAST_PLUGINS = $List }
         # The update screen lies in the temporary folder, by a name that an installed one may have too, and deletes those of other versions.
         $env:TEMP = $env:TMP = (New-Item -ItemType Directory -Force "$Data-temp").FullName
         $wrong = Use-Released { if (-not (Test-OwnNames (Split-Path $Exe))) { Confirm-Free }; [VibeCastStart]::Run((Resolve-Path $Exe).Path, $crash, $Seconds, 5, $(if ($Arrives) { $Arrives } else { [NullString]::Value }), $After) }
     }
-    finally { $env:VIBECAST_DATA = $null; $env:VIBECAST_UPDATES = $null; foreach ($n in $before.Keys) { [Environment]::SetEnvironmentVariable($n, $before[$n]) } }
+    finally { $env:VIBECAST_DATA = $null; $env:VIBECAST_UPDATES = $null; $env:VIBECAST_PLUGINS = $null; foreach ($n in $before.Keys) { [Environment]::SetEnvironmentVariable($n, $before[$n]) } }
     if ($wrong) { throw "$Exe does not start: $wrong" }
-    foreach ($id in $states.Keys) {
+    if ($AnyPlugins) { return }
+    foreach ($id in $states.Keys) { $Runs[$id] = $states[$id].version }
+    foreach ($id in $Runs.Keys) {
         $log = if (Test-Path "$Data\plugins.log") { [IO.File]::ReadAllText("$Data\plugins.log") } else { '' }
-        if ($log -notmatch "(?m)\b$id\b.* started in \d+ ms" -or $log -match "(?m)\b$id\b.*(did not start|stopped over an error)") { throw "The plugin $id does not run in $Exe`: $log" }
+        if ($log -notmatch "(?m)\b$id\b.* $([regex]::Escape($Runs[$id])) started in \d+ ms" -or $log -match "(?m)\b$id\b.*(did not start|stopped over an error)") { throw "The plugin $id does not run in $Exe`: $log" }
     }
 }
 
@@ -264,26 +268,76 @@ function Confirm-Release([string]$Files, [string]$Version, [string]$App, $Old, [
     Confirm-Updates "$Work\whole" "$Work\whole-data" $feed $Version $App
 }
 
-# A packed plugin, with the plugins it needs from the list, in the VibeCast that people have.
-function Confirm-Plugin([string]$Zip, [string]$Registry, $Released, [string]$Work) {
+# A version from the list of plugins, unpacked into a folder.
+function Expand-Listed([string]$Id, $Version, [string]$Zip, [string]$To) {
+    & "$env:SystemRoot\System32\curl.exe" -sSfL --retry 3 -o $Zip $Version.url
+    if ($LASTEXITCODE -ne 0 -or (Get-FileHash $Zip -Algorithm SHA256).Hash -ne $Version.sha256) { throw "$Id $($Version.version) could not be fetched." }
+    [IO.Compression.ZipFile]::ExtractToDirectory($Zip, $To)
+}
+# The newest version of a plugin in the list that is older than $Than, or null.
+function Get-Listed($List, [string]$Id, [string]$Than = '9999.0.0') {
+    ($List | Where-Object id -eq $Id).versions | Where-Object { $_ -and [version]$_.version -lt [version]$Than } | Sort-Object { [version]$_.version } | Select-Object -Last 1
+}
+# Puts a list of plugins on the disk in which $Id has one version only, the new one. Its files are those on this PC: $Files has the name of each and where it
+# is. When there is a small update, the whole package is nowhere to be found, so that the small update can't fail without anybody noticing.
+function New-PluginList($List, $Manifest, [string]$Package, $Small, [hashtable]$Files, [string]$To) {
+    $new = [ordered]@{ version = $Manifest.version; api = $Manifest.api; url = $Files[$Package]; sha256 = (Get-FileHash $Files[$Package] -Algorithm SHA256).Hash; size = (Get-Item $Files[$Package]).Length; requires = $(if ($Manifest.requires) { $Manifest.requires } else { @{} }); changes = @() }
+    if ($Small) {
+        $new.url = "$To.held-back.zip"
+        $here = { param($url) $name = ($url -split '/')[-1]; if ($Files[$name]) { $Files[$name] } else { $url } } # The others are public since an earlier version.
+        $new.small = [ordered]@{ url = & $here $Small.url; sha256 = $Small.sha256; size = $Small.size
+            parts = @($Small.parts | ForEach-Object { [ordered]@{ path = $_.path; url = & $here $_.url; sha256 = $_.sha256; size = $_.size; packed = $_.packed } }) }
+    }
+    $all = foreach ($p in $List) { if ($p.id -ne $Manifest.id) { $p } else { $one = [ordered]@{}; foreach ($k in $p.PSObject.Properties) { $one[$k.Name] = $k.Value }; $one.versions = @($new); $one } }
+    [IO.File]::WriteAllText($To, (ConvertTo-Json @{ plugins = @($all) } -Depth 10))
+}
+# What an update left in $Data: exactly the files of $Whole, put to use, and by the way that was to be tried.
+function Confirm-Came([string]$Data, [string]$Id, [string]$Version, [string]$Whole, [bool]$Small) {
+    $log = if (Test-Path "$Data\plugins.log") { [IO.File]::ReadAllText("$Data\plugins.log") } else { '' }
+    if ($Small -and ($log -match 'only the changes did not work' -or $log -notmatch "(?m)\b$Id\b.* $([regex]::Escape($Version)): fetched ")) { throw "The small update of $Id to $Version did not work: $log" }
+    Confirm-Same $Whole "$Data\plugins\$Id\$Version"
+    $is = ([IO.File]::ReadAllText("$Data\plugins\plugins.json") | ConvertFrom-Json).plugins.$Id
+    if ($is.version -ne $Version -or -not $is.enabled) { throw "$Id $Version is there, but not in use: $log" }
+}
+
+# A packed plugin, with the plugins it needs from the list, in the VibeCast that people have: as a new one, and as an update of the version before, which
+# that VibeCast finds, fetches and puts in by itself. $Files: the name of each file of the release and where it is on this PC. $Small: as in the list.
+function Confirm-Plugin([string]$Zip, [string]$Registry, $Released, [string]$Work, $Small, [hashtable]$Files) {
     New-Install $Released.file "$Work\app"
+    $exe = "$Work\app\current\VibeCast.exe"
     $list = ([IO.File]::ReadAllText($Registry) | ConvertFrom-Json).plugins
-    $folders = @("$Work\plugin")
-    [IO.Compression.ZipFile]::ExtractToDirectory($Zip, $folders[0])
-    Confirm-Intact $folders[0]
-    $known = @{}
-    for ($i = 0; $i -lt $folders.Count; $i++) {
-        $m = [IO.File]::ReadAllText("$($folders[$i])\plugin.json") | ConvertFrom-Json
-        $known[$m.id] = $true
-        foreach ($need in @($m.requires.PSObject.Properties.Name | Where-Object { $_ -and -not $known[$_] })) {
+    $plugin = "$Work\plugin"
+    [IO.Compression.ZipFile]::ExtractToDirectory($Zip, $plugin)
+    Confirm-Intact $plugin
+    $m = [IO.File]::ReadAllText("$plugin\plugin.json") | ConvertFrom-Json
+    $known = @{ $m.id = $true }
+    # Those that $Folder needs and that are not here yet, and what they need.
+    function Get-Needs([string]$Folder) {
+        $n = [IO.File]::ReadAllText("$Folder\plugin.json") | ConvertFrom-Json
+        foreach ($need in @($n.requires.PSObject.Properties.Name | Where-Object { $_ -and -not $known[$_] })) {
             $known[$need] = $true
-            $v = ($list | Where-Object id -eq $need).versions | Sort-Object { [version]$_.version } | Select-Object -Last 1
-            if (-not $v) { throw "$($m.id) needs $need, which is not in the list." }
-            & "$env:SystemRoot\System32\curl.exe" -sSfL --retry 3 -o "$Work\$need.zip" $v.url
-            if ($LASTEXITCODE -ne 0 -or (Get-FileHash "$Work\$need.zip" -Algorithm SHA256).Hash -ne $v.sha256) { throw "$need could not be fetched." }
-            [IO.Compression.ZipFile]::ExtractToDirectory("$Work\$need.zip", "$Work\$need")
-            $folders += "$Work\$need"
+            $v = Get-Listed $list $need
+            if (-not $v) { throw "$($n.id) needs $need, which is not in the list." }
+            Expand-Listed $need $v "$Work\$need.zip" "$Work\need-$need"
+            "$Work\need-$need"
+            Get-Needs "$Work\need-$need"
         }
     }
-    Confirm-Starts "$Work\app\current\VibeCast.exe" "$Work\data" $folders
+    $needs = @(Get-Needs $plugin)
+    Confirm-Starts $exe "$Work\data" (@($plugin) + $needs)
+
+    $old = Get-Listed $list $m.id $m.version
+    if (-not $old) { Write-Host "There is no older $($m.id), so no update was tried."; return }
+    Expand-Listed $m.id $old "$Work\old.zip" "$Work\old"
+    $needs += @(Get-Needs "$Work\old")
+    New-PluginList $list $m (Split-Path $Zip -Leaf) $Small $Files "$Work\list.json"
+    $data = "$Work\old-data"
+    New-Item -ItemType Directory "$Work\no-updates" | Out-Null # Of VibeCast itself.
+    # Whether the old one still loads does not matter: the new one may be there to repair just that.
+    try { Confirm-Starts $exe $data (@("$Work\old") + $needs) -Updates "$Work\no-updates" -List "$Work\list.json" -Arrives "$data\plugins\$($m.id)\$($m.version)\plugin.json" -AnyPlugins }
+    catch { throw "$($m.id) $($old.version) does not update to $($m.version): $($_.Exception.Message)`n$(if (Test-Path "$data\plugins.log") { [IO.File]::ReadAllText("$data\plugins.log") })" }
+    Confirm-Came $data $m.id $m.version $plugin ([bool]$Small)
+    Move-Item "$data\plugins.log" "$data\plugins-before.log" # So that the next one only tells of the next start.
+    Confirm-Starts $exe $data -Runs @{ $m.id = $m.version } -List "$Work\list.json"
+    Write-Host "$($m.id) $($old.version) updates itself to $($m.version)$(if ($Small) { ' with the small update' })."
 }

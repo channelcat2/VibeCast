@@ -8,8 +8,9 @@ Tests, builds and publishes a version of a plugin, and puts it in plugins/regist
   .\tools\plugin.ps1 ..\VibeCast-plugin-filters -Only 1a2b...   publishes only when the package is exactly the one with this SHA-256, such as one that
                                                              was tried after a dry run
 
-Every file is checked, see intact.ps1. Then what GitHub holds is fetched back, and started in the VibeCast that people have, see starts.ps1. When one of
-these checks fails, nothing is published, and there is no way around them.
+Every file is checked, see intact.ps1. Then what GitHub holds is fetched back, and started in the VibeCast that people have, see starts.ps1. That VibeCast
+also updates the last public version with it by itself, with the small update if there is one. When one of these checks fails, nothing is published, and
+there is no way around them.
 
 Large files, such as emulators, are also put on GitHub one by one, once for all versions that have the same ones. An update then only fetches what is new.
 
@@ -159,11 +160,15 @@ if ($large) {
 $smallFile = "$dir\build\small.json"
 [IO.File]::WriteAllText($smallFile, $(if ($small) { $small | ConvertTo-Json -Depth 5 } else { 'null' }))
 
-# In the VibeCast that people have, from a finished zip, on a desktop nobody sees.
-function Confirm-Runs([string]$Zip) {
+# The name of each file of the release, and where it is here.
+$sent = @{ "$($m.id)-$version.zip" = $file }
+if ($small) { $sent[(Split-Path $less -Leaf)] = $less; foreach ($n in $new) { $sent[$n.name] = $n.file } }
+
+# In the VibeCast that people have, from the finished files, on a desktop nobody sees.
+function Confirm-Runs([hashtable]$Files) {
     $work = Join-Path ([IO.Path]::GetTempPath()) "vibecast-plugin-$([guid]::NewGuid().ToString('N'))"
     New-Item -ItemType Directory $work | Out-Null
-    try { Confirm-Plugin $Zip "$here\plugins\registry.json" (Get-GoodRelease "https://github.com/$owner/VibeCast" "$here\build\last" $token) $work }
+    try { Confirm-Plugin $Files["$($m.id)-$version.zip"] "$here\plugins\registry.json" (Get-GoodRelease "https://github.com/$owner/VibeCast" "$here\build\last" $token) $work $small $Files }
     finally { Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue }
     Write-Host "$($m.name) $version starts in the released VibeCast."
 }
@@ -177,7 +182,7 @@ if ($DryRun) {
     if ($small) { $local = $local.Replace($small.url, $less.Replace('\', '/')) }
     [IO.File]::WriteAllText($smallFile, $local)
     python -X utf8 "$PSScriptRoot\register.py" "$dir\build\registry.json" "$dir\plugin.json" $repo $file.Replace('\', '/') $hash $size $smallFile @Changes
-    try { Confirm-Runs $file } catch { throw "Nothing was published, and as it is it would be refused. When it needs a VibeCast that is not out yet, release that first. $($_.Exception.Message)" }
+    try { Confirm-Runs $sent } catch { throw "Nothing was published, and as it is it would be refused. When it needs a VibeCast that is not out yet, release that first. $($_.Exception.Message)" }
     Write-Host 'Dry run: nothing was published.' -ForegroundColor Green
     return
 }
@@ -200,10 +205,10 @@ if (git -C $here status --porcelain -- plugins/registry.json) { throw "registry.
 # As people get it: what GitHub holds, and not what lies here.
 $back = Join-Path $dir 'build\back'
 if (Test-Path $back) { Remove-Item $back -Recurse -Force }
-$sent = @{ "$($m.id)-$version.zip" = $file }
-if ($small) { $sent[(Split-Path $less -Leaf)] = $less; foreach ($n in $new) { $sent[$n.name] = $n.file } }
 Get-Back $draft $sent $back
-Confirm-Runs "$back\$($m.id)-$version.zip"
+$got = @{}
+foreach ($n in $sent.Keys) { $got[$n] = "$back\$n" }
+Confirm-Runs $got
 git -C $dir push --quiet origin HEAD:refs/heads/main
 if ($LASTEXITCODE -ne 0) { throw "The push to $repo failed. Nothing was published." }
 Publish-Draft $draft (git -C $dir rev-parse HEAD) $true
