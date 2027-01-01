@@ -89,12 +89,14 @@ void Play(CraneKind kind, int tries, int channels)
     {
         played = false;
         var at = CraneBot.Aim(game, n, chance);
+        var aims = false;
         for (var i = 0; !played && i < 60 * 100; i++)
         {
+            if (aims != (aims = game.Stage == CraneStage.Aiming)) at = CraneBot.Aim(game, n, chance);
             var d = at - new Vector2(game.Carriage.X, game.Carriage.Z);
             var near = d.Length() < 0.004f;
             var go = near ? default : d / Math.Max(0.03f, d.Length());
-            press = near && game.CarriageSpeed.Length() < 0.01f && i % 30 == 15 && game.Stage == CraneStage.Steering;
+            press = near && game.CarriageSpeed.Length() < 0.01f && i % 30 == 15 && game.Steers;
             Picture(new(go.X, -go.Y), press);
         }
         Mark(got.Count > 0 ? "WON" : "nothing");

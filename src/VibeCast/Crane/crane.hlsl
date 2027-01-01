@@ -617,10 +617,11 @@ Skin Painted(Solid i, Thing t, inout float3 n)
         case 23: s.Colour = t.Colour.rgb; s.Glow = t.Colour.rgb * t.More.y; s.Rough = 0.3; s.Clear = 1; break; // Buttons and confetti.
         case 24: // Sweets: light goes a little way into them.
             s.Colour = t.Colour.rgb; s.Rough = 0.22; s.Clear = 1; s.Glow = t.Colour.rgb * 0.10; break;
-        case 25: // A ball of dough.
+        case 25: // A ping-pong ball: dull plastic that light goes into, with its seam and a small print, so that one sees it roll.
         {
-            float b = Noise(i.Own * 160) * 0.6 + Noise(i.Own * 420) * 0.4;
-            s.Colour = lerp(float3(0.72, 0.30, 0.07), float3(0.96, 0.62, 0.22), b); s.Rough = 0.5; s.Clear = 0.5; break;
+            float3 o = normalize(i.Own);
+            float seam = smoothstep(0.035, 0.012, abs(o.y)), print = smoothstep(0.34, 0.31, length(o.xz)) * smoothstep(0.20, 0.23, length(o.xz)) * step(0, o.y);
+            s.Colour = lerp(t.Colour.rgb * (1 - 0.16 * seam), float3(0.10, 0.16, 0.42), print * 0.8); s.Rough = 0.48; s.Clear = 0.25; s.Glow = s.Colour * 0.07; break;
         }
         case 26: // A prize in a box: its picture on the largest sides.
         {

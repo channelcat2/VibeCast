@@ -35,7 +35,8 @@ public static class ArcadeGrains
         // Two halves of a ball with something in it.
         ArcadeStuff.Capsule => Sum(0.18, Mul(Slap(seed, 0.0018, 2800), 0.6f), Tones(seed, 0.18, 0.0007, (521, 0.30, 0.015), (1093, 0.34, 0.011), (1787, 0.20, 0.008), (2903, 0.09, 0.005)), Late(0.013 + seed % 5 * 0.003, Mul(Slap(seed + 9, 0.0020, 1500), 0.20f))),
         ArcadeStuff.Candy => Sum(0.08, Mul(Slap(seed, 0.0011, 4200), 0.6f), Tones(seed, 0.08, 0.0004, (1471, 0.24, 0.006), (2633, 0.22, 0.005), (4019, 0.10, 0.003))),
-        ArcadeStuff.Ball => Sum(0.14, Mul(Slap(seed, 0.0018, 1700), 0.6f), Tones(seed, 0.14, 0.0010, (463, 0.42, 0.014), (1021, 0.30, 0.010), (1747, 0.13, 0.006))),
+        // A ping-pong ball: a thin shell with nothing in it, short and high.
+        ArcadeStuff.Ball => Sum(0.12, Mul(Slap(seed, 0.0009, 3600), 0.6f), Tones(seed, 0.12, 0.0004, (1013, 0.42, 0.011), (2089, 0.24, 0.007), (4703, 0.11, 0.004))),
         // Bent steel: many tones, none of them loud.
         ArcadeStuff.Claw => Sum(0.42, Mul(Slap(seed, 0.0016, 2600), 0.6f), Tones(seed, 0.42, 0.0006, (617, 0.16, 0.030), (1181, 0.20, 0.046), (2027, 0.15, 0.052), (3119, 0.09, 0.038), (4733, 0.035, 0.024))),
         ArcadeStuff.Acrylic => Sum(0.20, Mul(Slap(seed, 0.0020, 2000), 0.7f), Tones(seed, 0.20, 0.0009, (337, 0.36, 0.020), (709, 0.30, 0.014), (1279, 0.18, 0.009), (2111, 0.08, 0.006))),
@@ -52,7 +53,7 @@ public static class ArcadeGrains
     /// <summary>How hard it is, as the highest thing that a fast contact with it has. The softer of two decides.</summary>
     public static float Hard(ArcadeStuff what) => what switch
     {
-        ArcadeStuff.Plush => 900, ArcadeStuff.Felt => 1100, ArcadeStuff.Carton => 3200, ArcadeStuff.Bin => 2600, ArcadeStuff.Bar => 3400, ArcadeStuff.Shelf => 4200, ArcadeStuff.Ball => 5000,
+        ArcadeStuff.Plush => 900, ArcadeStuff.Felt => 1100, ArcadeStuff.Carton => 3200, ArcadeStuff.Bin => 2600, ArcadeStuff.Bar => 3400, ArcadeStuff.Shelf => 4200, ArcadeStuff.Ball => 7000,
         ArcadeStuff.Capsule => 5600, ArcadeStuff.Case => 5600, ArcadeStuff.Acrylic => 6000, ArcadeStuff.Pan => 5000, ArcadeStuff.Candy => 7000, _ => 7500,
     };
 

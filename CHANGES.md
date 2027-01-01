@@ -3,6 +3,7 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Arcade: in Takoyaki Drop you now scoop ping-pong balls out of a pool, steer over the pan and let them go. They bounce for real
 - Retro games: games of later consoles, such as the PlayStation 2, should stutter less in their first seconds in the game room
 - Retro games: fewer short glitches in the sound, on all consoles
 

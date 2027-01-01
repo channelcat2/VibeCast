@@ -1,5 +1,5 @@
 // Draws crane machines into pictures: CraneShots <folder> <machine>[:key=value...] ... at 1280x720, or SIZE=2560x1440.
-// Keys: go=x,z (steers there first, in parts of the way) drop=1 (and drops the claw) t=seconds (that go by afterwards) side=1 (from the left) row=1 (all machines, before this one) cards=1 (prizes have pictures) films=1 (films in their cases) near=0..1 zoom=2 (closer) x= y= (where to, with zoom) lose=1 (no fur)
+// Keys: go=x,z (steers there first, in parts of the way) drop=1 (and drops the claw) again=1 (and lets go of the balls in Takoyaki Drop) t=seconds (that go by afterwards) side=1 (from the left) row=1 (all machines, before this one) cards=1 (prizes have pictures) films=1 (films in their cases) near=0..1 zoom=2 (closer) x= y= (where to, with zoom) lose=1 (no fur)
 // CraneShots <folder> toys draws the portraits of the toys.
 // CraneShots src/VibeCast/Themes home draws the first machines into the picture behind the home page. After each change of how they look.
 using System.Diagnostics;
@@ -77,7 +77,8 @@ foreach (var shot in args.Skip(1))
         for (var i = 0; i < 1200; i++) { var d = goal - new Vector2(game.Carriage.X, game.Carriage.Z); if (i > 5 && d.Length() < 0.006f) break; game.Step(new(Vector2.Clamp(new(d.X * 20, -d.Y * 20), new(-1), new(1)), false)); }
         if (Key("drop", 0) > 0) game.Step(new(default, true));
     }
-    for (var i = 0; i < Key("t", 0) * 120; i++) game.Step(default);
+    // again=1: as soon as there is something to let go, in Takoyaki Drop, it does.
+    for (var i = 0; i < Key("t", 0) * 120; i++) game.Step(new(default, Key("again", 0) > 0 && game.Stage == CraneStage.Aiming && game.Since > 0.3f));
     var aspect = size[0] / (float)size[1];
     var lens = keys.ContainsKey("way") ? float.Lerp(CraneCamera.Lens, CraneCamera.HomeLens(aspect), Key("way", 0)) : CraneCamera.Lens;
     var (eye, look) = row ? CraneCamera.Row(stand) : CraneCamera.Play(stand, Key("side", 0), Key("near", 0));

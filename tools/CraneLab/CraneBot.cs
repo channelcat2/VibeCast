@@ -33,7 +33,7 @@ internal static class CraneBot
             at += new Vector2(chance.NextSingle() - 0.5f, chance.NextSingle() - 0.5f) * 2 * miss;
             if (loud) Console.WriteLine($"-- try {i} aims at {at}");
             played = false;
-            var stage = game.Stage;
+            var (stage, turn) = (game.Stage, game.Stage);
             for (var k = 0; !played && k < 120 * 120; k++)
             {
                 var d = at - new Vector2(game.Carriage.X, game.Carriage.Z);
@@ -41,8 +41,9 @@ internal static class CraneBot
                 var go = near ? default : d / Math.Max(0.03f, d.Length());
                 var press = near && game.CarriageSpeed.Length() < 0.01f && k % 60 == 30;
                 if (press && game is DropGame) { at = Aim(game, i, chance, middle) + new Vector2(chance.NextSingle() - 0.5f, chance.NextSingle() - 0.5f) * 2 * miss; }
-                One(new(new(go.X, -go.Y), press && game.Stage == CraneStage.Steering));
-                if (loud && game.Stage != stage) { stage = game.Stage; var t = Target(game, i); Console.WriteLine($"   {stage} arm {game.TheArm.Tip} target {t?.Body.At} asleep {game.Things.Count(x => x.Body.Asleep)}/{game.Things.Count}"); }
+                One(new(new(go.X, -go.Y), press && (game.Steers || k > 240 && game.Stage == CraneStage.Ready)));
+                if (game is TakoyakiGame && game.Stage != turn) { turn = game.Stage; if (game.Steers) at = Aim(game, i, chance, middle) + new Vector2(chance.NextSingle() - 0.5f, chance.NextSingle() - 0.5f) * 2 * miss; }
+                if (loud && game.Stage != stage) { stage = game.Stage; if (game is TakoyakiGame b) Console.WriteLine($"   holds {b.Held}, {b.Things.Count(x => x.Prize is null)} balls, on the plate {b.Things.Count(x => x.Prize is null && x.Body.At.X > -0.1f && !x.Won)}, scoops {b.Scoops}"); var t = Target(game, i); Console.WriteLine($"   {stage} arm {game.TheArm.Tip} target {t?.Body.At} asleep {game.Things.Count(x => x.Body.Asleep)}/{game.Things.Count}"); }
             }
             if (!played) stuck++;
             ids.AddRange(got.Select(g => g.Id));
@@ -69,6 +70,8 @@ internal static class CraneBot
     internal static Vector2 Aim(CraneGame g, int i, Random chance, bool middle = false)
     {
         var t = Target(g, i);
+        // First somewhere in the pool, then over the plate.
+        if (g is TakoyakiGame { Stage: not CraneStage.Aiming }) return Vector2.Lerp(g.Room.From, g.Room.To, 0.2f + 0.6f * chance.NextSingle());
         if (g is TakoyakiGame k) { var c = TakoyakiGame.At(Array.IndexOf(k.Hollows, 2)); return new(c.X, c.Z); }
         if (t is null) return new(0, 0);
         var at = t.Body.At;

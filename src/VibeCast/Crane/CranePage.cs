@@ -165,7 +165,7 @@ internal abstract class CranePage : Screen
         scene.Shows += p => On(() => { _shown = p; Prize(); Hints(); OnShows(p); });
         scene.Shown += p => On(() => { if (_shown == p) _shown = null; Prize(); Hints(); Score(); OnWon(p); });
         scene.Finished += () => On(OnEnded);
-        scene.Counts += () => On(Score);
+        scene.Counts += () => On(() => { Score(); if (Plays && Machine.Kind == CraneKind.Takoyaki) Hints(); });
         scene.Hurry += left => On(() => scene.Say(CraneText.Count, left is { } s ? Paint(Words($"{s}", 92, 0xFFFFFF, true)) : null));
         scene.Start();
         Watch();
@@ -432,7 +432,7 @@ internal abstract class CranePage : Screen
         if (Scene is null || _scale <= 0) return;
         var words = new StackPanel();
         if (Standing is { } s) words.Children.Add(Words(s, 26, 0xFFFFFF));
-        if (Plays && Scene.Drops is { } left) words.Children.Add(Words(Machine.Kind == CraneKind.Takoyaki ? left == 1 ? "1 ball left" : $"{left} balls left" : $"{left} candies left", 26, 0xFFD87A));
+        if (Plays && Scene.Drops is { } left) words.Children.Add(Words(Machine.Kind != CraneKind.Takoyaki ? $"{left} candies left" : left == 1 ? "1 ball in the scoop" : left >= 0 ? $"{left} balls in the scoop" : left == -1 ? "1 scoop left" : $"{-left} scoops left", 26, 0xFFD87A));
         foreach (TextBlock t in words.Children) t.HorizontalAlignment = HorizontalAlignment.Right;
         Scene.Say(CraneText.Score, words.Children.Count == 0 ? null : Paint(Pane(words, 24, 12)));
     }
@@ -469,8 +469,8 @@ internal abstract class CranePage : Screen
     private void Hints()
     {
         if (Scene is null || _scale <= 0) return;
-        var drops = Machine.Kind is CraneKind.Takoyaki or CraneKind.Sweets;
-        var act = drops ? "Drop" : "Drop the claw";
+        // In Takoyaki one first takes some balls and then lets them go, with the same button.
+        var act = Machine.Kind switch { CraneKind.Takoyaki => Scene.Drops >= 0 ? "Let go" : "Scoop up balls", CraneKind.Sweets => "Drop", _ => "Drop the claw" };
         FrameworkElement row;
         if (InHand.With == Hand.Controller)
             row = _shown is not null ? PadGlyph.Row(InHand.Pad, 30, ([PadButton.South], "Continue"))

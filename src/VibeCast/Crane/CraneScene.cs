@@ -42,7 +42,7 @@ internal sealed class CraneScene(nint window, IReadOnlyList<CraneKind> kinds, IR
     public int? Tries { get; init; }
     /// <summary>What it all sounds like.</summary>
     public ArcadeSound? Sound { get; init; }
-    /// <summary>How many balls or candies are left in this try, on a machine that has such.</summary>
+    /// <summary>How many candies are left in this try, or how many balls are in the scoop. Less than nothing: so many scoops are left.</summary>
     public int? Drops { get; private set; }
     private int _tried;
     private float _ends;
@@ -188,7 +188,7 @@ internal sealed class CraneScene(nint window, IReadOnlyList<CraneKind> kinds, IR
                 if (game.Carriage.X <= from.X + 0.001f && d.X < 0 || game.Carriage.X >= to.X - 0.001f && d.X > 0) d.X = 0;
                 if (game.Carriage.Z <= from.Y + 0.001f && d.Y > 0 || game.Carriage.Z >= to.Y - 0.001f && d.Y < 0) d.Y = 0;
                 // The first moves of the mouse begin no try by themselves.
-                if (game.Stage == CraneStage.Steering || d.Length() > 0.05f) go = d.Length() < 0.004f ? default : Vector2.Clamp(d * 9, new(-1), new(1));
+                if (game.Steers || d.Length() > 0.05f) go = d.Length() < 0.004f ? default : Vector2.Clamp(d * 9, new(-1), new(1));
             }
             return go;
         }
@@ -207,7 +207,7 @@ internal sealed class CraneScene(nint window, IReadOnlyList<CraneKind> kinds, IR
             if (_stands[i] is not { } s || Math.Abs(i - _at) > (_plays ? 0 : 1)) continue;
             var mine = i == _at && _plays && !_locked && _shown is null;
             var go = mine ? Steering(s.Game) : default;
-            if (i == _at) _lean = s.Game.Stage is CraneStage.Steering or CraneStage.Ready ? go : default;
+            if (i == _at) _lean = s.Game.Steers || s.Game.Stage == CraneStage.Ready ? go : default;
             for (var k = 0; k < steps; k++) { var was = s.Game.Stage; s.Game.Step(new(go, mine && _press)); if (mine) { _press = false; if (was == CraneStage.Ready && s.Game.Stage != was) { _over = false; Began?.Invoke(); } } }
             if (i == _at) Listen(s); else s.Game.Events.Clear();
         }
@@ -216,14 +216,14 @@ internal sealed class CraneScene(nint window, IReadOnlyList<CraneKind> kinds, IR
         Show(t);
         if (_ends > 0 && _shown is null && _won.Count == 0 && (_ends -= t) <= 0) Finished?.Invoke();
         var game = Stand?.Game;
-        int? drops = game switch { TakoyakiGame b => b.Balls, SweetsGame c => c.Candy, _ => null };
+        int? drops = game switch { TakoyakiGame b => b.Stage is CraneStage.Carrying or CraneStage.Aiming ? b.Held : Math.Max(1, b.Scoops) - (b.Stage > CraneStage.Aiming ? 1 : 0) is > 0 and var more ? -more : null, SweetsGame c => c.Candy, _ => null };
         if (drops != Drops) { Drops = drops; Counts?.Invoke(); }
         var down = game?.Stage is CraneStage.Dropping or CraneStage.Closing or CraneStage.Lifting;
         Ease(ref _near, down ? 1 : 0, 2.6f, t);
         Ease(ref _beside, _plays ? 1 : 0, 4, t);
         if (!_plays && _beside < 0.01f) _beside = 0;
         Ease(ref _side, _plays ? _sideTo : 0, 6, t);
-        Ease(ref _aimSeen, _ring && _plays && game?.Stage is CraneStage.Steering or CraneStage.Dropping ? 1 : 0, 9, t);
+        Ease(ref _aimSeen, _ring && _plays && game is { Steers: true } or { Stage: CraneStage.Dropping } ? 1 : 0, 9, t);
         int? left = _plays && game?.Left is <= 10 and var l ? (int)Math.Ceiling(l) : null;
         if (left != _left) { _left = left; Hurry?.Invoke(left); if (left is { } few) Sound?.Foley?.Ticks(few); }
         for (var i = 0; i < _seen.Length; i++) _seen[i] = Math.Clamp(_seen[i] + (_seenTo[i] > _seen[i] ? t / 0.22f : -t / 0.16f), 0, 1);
@@ -240,7 +240,7 @@ internal sealed class CraneScene(nint window, IReadOnlyList<CraneKind> kinds, IR
                 case CraneNote.Special when stand.Game is TakoyakiGame && e.Hard > 1.5f: _flash = 0.6f; break;
                 case CraneNote.Won:
                     _won.Enqueue(e.Thing!);
-                    if (stand.Game is DropGame) _flash = 0.7f;
+                    if (stand.Game is DropGame or TakoyakiGame) _flash = 0.7f;
                     break;
             }
     }
@@ -256,7 +256,7 @@ internal sealed class CraneScene(nint window, IReadOnlyList<CraneKind> kinds, IR
     private void Show(float t)
     {
         // Where one drops several things in a try, it waits until the last of them.
-        if (_shown is null && _won.Count > 0 && (_over || Stand?.Game is not DropGame))
+        if (_shown is null && _won.Count > 0 && (_over || Stand?.Game is not (DropGame or TakoyakiGame)))
         {
             _shown = _won.Dequeue();
             (_shownFor, _skip, _flash) = (0, false, 1);
