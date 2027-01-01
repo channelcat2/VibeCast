@@ -103,7 +103,12 @@ internal sealed class Watcher
     {
         var p = Open("--reaches");
         if (p == IntPtr.Zero) return false;
-        try { return WaitForSingleObject(p, 60_000) != 0 || CodeOf(p) == Reached; } // Slow is not broken.
+        try
+        {
+            if (WaitForSingleObject(p, 60_000) == 0) return CodeOf(p) == Reached;
+            TerminateProcess(p, 1);
+            return true; // Slow is not broken.
+        }
         finally { CloseHandle(p); }
     }
 
@@ -176,7 +181,9 @@ internal sealed class Watcher
     {
         try
         {
-            using var p = Process.Start(new ProcessStartInfo(Program, arguments) { UseShellExecute = false, WorkingDirectory = _last.Current });
+            var start = new ProcessStartInfo(Program, arguments) { UseShellExecute = false, WorkingDirectory = _last.Current };
+            start.EnvironmentVariables["DOTNET_DISABLE_GUI_ERRORS"] = "1"; // When .NET can't load, it would show a box, and only end once somebody pressed OK. VibeCast takes this away again, see Watching.
+            using var p = Process.Start(start);
             if (_front) AllowSetForegroundWindow(p.Id);
             return OpenProcess(0x101001, false, p.Id);
         }

@@ -27,7 +27,12 @@ internal static class Watching
         if (args.Contains("--reaches")) { Environment.ExitCode = 73; return true; } // Only asked whether it gets as far as this.
         if (args.Any(a => a.StartsWith("--veloapp", StringComparison.Ordinal))) return false;
         if (Array.IndexOf(args, Without) is var w and >= 0 && w + 1 < args.Length && int.TryParse(args[w + 1], out var level)) WithoutPlugins = level;
-        if (Array.IndexOf(args, Updated) is var i and >= 0 && i + 1 < args.Length && args[i + 1] != "none") { _id = args[i + 1]; return false; }
+        if (Array.IndexOf(args, Updated) is var i and >= 0 && i + 1 < args.Length && args[i + 1] != "none")
+        {
+            _id = args[i + 1];
+            Environment.SetEnvironmentVariable("DOTNET_DISABLE_GUI_ERRORS", null); // From the watcher, and not for the games and programs that are started from here.
+            return false;
+        }
         if (Last?.Unproven() is not { Worked: < LastGood.Starts } s) return false;
         var id = Guid.NewGuid().ToString("N");
         if (s.Area.Split(',') is not [var x, var y, var width, var height, var front]) return false;

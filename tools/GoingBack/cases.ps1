@@ -103,6 +103,9 @@ Add-Case missing { @{ 'WinRT.Runtime.dll' = $null } } $comesBack
 # These do not even get as far as Main, so they have to be gone when VibeCast has closed.
 Add-Case nomain { Get-Empty 'VibeCast.dll' } { param($desk, $r, $d, $f) Step-Update $desk $r $d $f $to; Confirm-Installed $r $from; [void](Step-Open $desk $r $from); Confirm-Settings $d; Step-Close $desk $r }
 Add-Case nomain-restart { Get-Empty 'coreclr.dll' } { param($desk, $r, $d, $f) Step-Update $desk $r $d $f $to -AtStart; [void](Step-Open $desk $r $from); Confirm-Settings $d; Step-Close $desk $r }
+# Without this one, .NET shows an error box, and the program stays open behind it until somebody presses OK.
+Add-Case nohost { @{ 'hostfxr.dll' = $null } } { param($desk, $r, $d, $f) Step-Update $desk $r $d $f $to; Confirm-Installed $r $from; [void](Step-Open $desk $r $from); Confirm-Settings $d; Step-Close $desk $r }
+Add-Case nohost-restart { @{ 'hostfxr.dll' = $null } } { param($desk, $r, $d, $f) Step-Update $desk $r $d $f $to -AtStart; [void](Step-Open $desk $r $from); Confirm-Settings $d; Step-Close $desk $r }
 Add-Case download $two { param($desk, $r, $d, $f) Step-Update $desk $r $d $f $to -Refused; Start-Sleep 2; Confirm-Installed $r $from } -Damaged
 Add-Case exit0 { Get-Fault exit0 } $comesBack
 Add-Case scramble { Get-Fault scramble } $comesBack
