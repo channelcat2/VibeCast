@@ -61,7 +61,8 @@ public static class Intact
         return Each(Directory.GetFiles(folder, "*", SearchOption.AllDirectories), f => { var w = Look(f, File.ReadAllBytes(f)); return w == null ? null : f.Substring(folder.Length).TrimStart('\\') + " " + w; });
     }
 
-    /// Every file of a zip file, unpacked, by its name. Reading it checks what the zip says about it too.
+    static readonly System.Reflection.FieldInfo Sum = typeof(ZipArchiveEntry).GetField("_crc32", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+    /// Every file of a zip file, unpacked, by its name. Each has to have the checksum that the zip says.
     static Dictionary<string, byte[]> Unpack(string zip, string under)
     {
         var all = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
@@ -70,7 +71,12 @@ public static class Intact
             {
                 var name = Name(e.FullName);
                 if (name.EndsWith("/") || !name.StartsWith(under, StringComparison.OrdinalIgnoreCase)) continue;
-                using (var s = e.Open()) using (var m = new MemoryStream((int)e.Length)) { s.CopyTo(m); all.Add(name.Substring(under.Length), m.ToArray()); }
+                using (var s = e.Open()) using (var m = new MemoryStream((int)e.Length)) {
+                    s.CopyTo(m);
+                    var b = m.ToArray();
+                    if (b.Length != e.Length || Crc(b) != (uint)Sum.GetValue(e)) throw new InvalidDataException(name + " in " + zip + " is damaged."); // Reading alone does not notice.
+                    all.Add(name.Substring(under.Length), b);
+                }
             }
         return all;
     }
