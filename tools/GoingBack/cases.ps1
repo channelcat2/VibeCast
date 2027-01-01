@@ -145,7 +145,7 @@ foreach ($ms in 300, 1500, 2600, 3400, 3800, 4200, 5000) {
     Add-Case "cut-$ms" $two {
         param($desk, $r, $d, $f, $ms)
         Step-Update $desk $r $d $f $to
-        [void]$desk.Start("$r\current\VibeCast.exe", ''); Start-Sleep -Milliseconds $ms; $desk.Cut(); Start-Sleep 1
+        [void]$desk.Start("$r\current\VibeCast.exe", ''); Start-Sleep -Milliseconds $ms; Step-Cut $desk $r
         Write-Host "       after the cut: $(Get-Installed $r), the one before is there: $(Test-Kept $r)"
         [void](Step-Open $desk $r $from); Confirm-Settings $d; Step-Close $desk $r
     } -With $ms

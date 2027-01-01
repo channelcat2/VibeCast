@@ -98,6 +98,14 @@ function Get-Installed([string]$Root) { try { [regex]::Match([IO.File]::ReadAllT
 # The update screen runs from the temporary folder, so that has to be one of its own. Otherwise this takes the person's for it.
 function Test-Runs([string]$Root, [string]$Name) { $from = if ($Name -eq 'VibeCast.Updating*') { $env:TEMP } else { $Root }; [bool](Get-Process $Name -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$from\*" }) }
 
+# As when the power fails. Windows needs a moment to end a program that draws, and until then its name is there: the next one would take it for open and end at once.
+function Step-Cut($Desk, [string]$Root) {
+    $name = Get-OwnName 'VibeCast.SingleInstance' $env:VIBECAST_DATA; $clock = [Diagnostics.Stopwatch]::StartNew()
+    $Desk.Cut()
+    Wait-Until 'all of it is gone after the cut' 60 { -not (Test-Name $name) -and -not (Test-Runs $Root VibeCast) -and -not (Test-Runs $Root Update) -and -not (Test-Runs $Root 'VibeCast.Updating*') }
+    Write-Host "       all of it was gone $($clock.ElapsedMilliseconds) ms after the cut"
+}
+
 # An installed version finds the one in the feed, and it goes in at the end, or with -AtStart at the next start with the update screen.
 function Step-Update($Desk, [string]$Root, [string]$Data, [string]$Feed, [string]$Version, [switch]$AtStart, [switch]$Refused) {
     New-Item -ItemType Directory -Force $Data | Out-Null
@@ -107,7 +115,7 @@ function Step-Update($Desk, [string]$Root, [string]$Data, [string]$Feed, [string
     Wait-Until 'VibeCast opens' 120 { $Desk.Open }
     if ($Refused) { Wait-Until 'the download is refused' 180 { (Test-Path "$Data\updates.log") -and [IO.File]::ReadAllText("$Data\updates.log").Contains('was not taken') } }
     else { Wait-Until 'the update arrives' 180 { Test-Path "$Root\packages\VibeCastApp-$Version-full.nupkg" }; Start-Sleep 4 }
-    if ($AtStart) { $Desk.Cut(); Start-Sleep 1; return }
+    if ($AtStart) { Step-Cut $Desk $Root; return }
     [void]$Desk.Windows($true)
     Wait-Until 'VibeCast closes' 60 { -not (Test-Runs $Root VibeCast) }
     if (-not $Refused) { Wait-Until 'the update goes in' 120 { (Get-Installed $Root) -and -not (Test-Runs $Root Update) -and -not (Test-Runs $Root VibeCast) -and -not (Test-Runs $Root 'VibeCast.Updating*') } }
