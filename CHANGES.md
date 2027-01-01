@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- If a new version doesn't open, VibeCast goes back to the last one that worked, with your settings
+- If a plugin keeps VibeCast from opening, it's turned off and VibeCast tells you
 - Updates are checked file by file before they are installed
 - Retro games: games of later consoles, such as the PlayStation 2, should stutter less in their first seconds in the game room
 - Retro games: fewer short glitches in the sound, on all consoles
