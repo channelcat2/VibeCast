@@ -63,6 +63,15 @@ public sealed partial class Remotes
     public List<NearbyRemote> Nearby => [.. _nearby.Values.OrderByDescending(n => n.Known).ThenByDescending(n => n.Signal)];
     /// <summary>Reads the buttons that Windows throws away, if it was turned on.</summary>
     public RemoteHelper Helper { get; } = new();
+    /// <summary>What shows whether Windows passes on the buttons of a remote.</summary>
+    public RemoteSigns? Signs { get; set; }
+    public event Action? SignsChanged;
+    /// <summary>A remote here is surely one whose buttons Windows throws away, and the helper knows how to read it.</summary>
+    public bool NeedsHelper => _links.Values.Any(l => l.HelperReads && Signs?.Needs(l.Label) == true)
+#if DEBUG
+        || _all.Any(r => Signs?.Needs(r.Id) == true)
+#endif
+        ;
     public bool Scanning => _scanner is not null;
 
     /// <summary>The list of remotes, or something about one, changed.</summary>
@@ -286,6 +295,8 @@ public sealed partial class Remotes
             var result = await device.Pairing.UnpairAsync();
             if (result.Status is not (DeviceUnpairingResultStatus.Unpaired or DeviceUnpairingResultStatus.AlreadyUnpaired)) return false;
             Helper.Forget(remote.Address.ToString("x12"));
+            Signs?.Forget(remote.Address.ToString("x12"));
+            SignsChanged?.Invoke();
             Remove(remote.Id);
             return true;
         }
@@ -294,8 +305,39 @@ public sealed partial class Remotes
 
     // ---- Buttons ----
 
+    /// <summary>An arrow or OK shows that Windows passes the buttons on. Others, such as the volume, may have a way of their own. Back and Home say nothing either way.</summary>
+    private void Weigh(Link link, RemoteButton button, bool fromWindows)
+    {
+        if (fromWindows && button is RemoteButton.Up or RemoteButton.Down or RemoteButton.Left or RemoteButton.Right or RemoteButton.Ok)
+        {
+            if (Signs?.Delivered(link.Label) == true) { Note("Windows passes on the buttons of this remote"); SignsChanged?.Invoke(); }
+        }
+        else if (button is not (RemoteButton.Back or RemoteButton.Home)) Sign(link, RemoteSign.Button);
+    }
+
+    /// <summary>The remote is in use, as this shows. With the helper there is nothing to find out.</summary>
+    private void Sign(Link link, RemoteSign sign)
+    {
+        if (!Helper.Installed && Signs?.Seen(link.Label, sign, Environment.TickCount64) == true) Signed(link);
+    }
+
+    private void Signed(Link link)
+    {
+        if (Signs!.Needs(link.Label)) Note("Windows passes on no arrows of this remote, so it needs the helper");
+        SignsChanged?.Invoke();
+    }
+
+    /// <summary>The buttons were tested for a while, and somebody was asked to press every one.</summary>
+    /// <param name="heard">Something arrived.</param>
+    public void Tested(bool heard)
+    {
+        // With two remotes nobody knows which one it was.
+        if (!Helper.Installed && _links.Values.Where(l => l.Remote.Connected).ToList() is [var link] && Signs?.Tested(link.Label, heard) == true) Signed(link);
+    }
+
     private void Report(Link link, RemoteButton? button, bool fromWindows, RemoteButton? second = null, string? by = null)
     {
+        if (button is { } pressed && (fromWindows || by is not null)) Weigh(link, pressed, fromWindows); // Not what the helper reads.
         if (button is not null && link.Presses.Came(by ??= fromWindows ? "Windows" : "the helper", Environment.TickCount64) is { } news) Note(news); // Never which button.
         if (fromWindows) link.WindowsDelivers = true;
         if (button is not null) link.Heard(button.Value);
@@ -473,6 +515,13 @@ public sealed partial class Remotes
     internal void PretendLoose(int page, int usage, bool down) => Loose?.Invoke(page, usage, down);
     /// <summary>Scripted checks have no remote, so they pretend.</summary>
     internal void Pretend(string name, int battery, bool connected) { _all.Add(new Remote(name, name, 1) { Connected = connected, Battery = battery, HasVoice = true }); Changed?.Invoke(); }
+    /// <summary>A remote whose buttons Windows throws away, or passes on after all.</summary>
+    internal void PretendSigns(string name, bool needs)
+    {
+        if (_all.All(r => r.Id != name)) Pretend(name, 84, true);
+        if (needs) Signs!.Tested(name, true); else Signs!.Delivered(name);
+        SignsChanged?.Invoke();
+    }
     internal string Check() => $"{_all.Count} remotes, {_others.Count} other devices, watcher {_watcher?.Status}, raw input {ListenToWindows(true)}";
     internal void PretendNearby(string name) { _nearby[2] = new(2, BluetoothAddressType.Public, name, -50, false); Changed?.Invoke(); }
     internal string PretendReport() { Examine(true); foreach (var p in Inputs()) _ = Task.Run(() => Poll(p, "", _examining!.Token)); return $"{Inputs().Count} inputs"; }
@@ -531,7 +580,7 @@ public sealed partial class Remotes
         {
             (_owner, Remote, _device) = (owner, remote, device);
             Voice = new RemoteVoice(Send);
-            Voice.Started += () => { _begun++; _clock.Start(); _silent = true; _owner.VoiceStarted?.Invoke(); };
+            Voice.Started += () => { _begun++; _clock.Start(); _silent = true; _owner.Sign(this, RemoteSign.Voice); _owner.VoiceStarted?.Invoke(); };
             Voice.Sound += s => { _silent = false; _owner.Heard?.Invoke(s); };
             Voice.Ended += how =>
             {
@@ -547,11 +596,19 @@ public sealed partial class Remotes
             Begin();
         }
 
+        private const int AsleepMs = 60000;
+        private long _away = Environment.TickCount64;
+        /// <summary>It has the microphone by which the helper knows it, and Windows says where its buttons are.</summary>
+        public bool HelperReads => Remote.HasVoice == true && _keys.First > 0;
+
         private void OnConnection(BluetoothLEDevice d, object _) => _owner.Do(() =>
         {
             if (_closed) return;
+            var was = Remote.Connected;
             Remote.Connected = d.ConnectionStatus == BluetoothConnectionStatus.Connected;
             _owner.Note(Remote.Connected ? "connected" : "connection lost");
+            if (was && !Remote.Connected) _away = Environment.TickCount64;
+            if (!was && Remote.Connected && Environment.TickCount64 - _away > AsleepMs) _owner.Sign(this, RemoteSign.Woke); // Only a press wakes it.
             if (Remote.Connected) { _connection++; Presses.Connected(Environment.TickCount64); SetUp(); Probe(); _owner.Back?.Invoke(); }
             else
             {

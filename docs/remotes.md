@@ -40,20 +40,24 @@ If VibeCast says "Can't hear the remote", it is reconnecting to the microphone. 
 
 ### Make every button work
 
-With some Bluetooth adapters, Windows drops the presses of ordinary buttons. If some buttons stay dark on the drawing, turn on **Settings > Devices > Remotes > Enable all buttons**. It asks for an administrator's permission. Afterwards, unplug the Bluetooth adapter and plug it back in, or restart the PC.
+With some Bluetooth adapters, Windows drops the presses of ordinary buttons. A small helper can read them.
+
+When VibeCast notices that the arrows and OK of your remote never arrive, it asks on the home page whether to turn the helper on. After you choose **Turn on**, Windows asks for an administrator's permission, and for that you need a mouse or keyboard. Then restart the PC (choose **Restart**, not **Shut down**), or unplug the Bluetooth adapter and plug it back in.
+
+VibeCast asks only once. You can turn the helper on or off at any time under **Settings > Devices > Remotes > Enable all buttons**. If an older helper is installed and a newer one does more for your remote, VibeCast offers the update once too.
 
 It also lets the remote do two more things:
 
 - **Home opens VibeCast** while it is closed.
 - **Remote wakes the PC** from sleep, if the Bluetooth adapter gets power meanwhile. A PC that is shut down or hibernating can't be woken this way.
 
-> While this is on, any program that runs as administrator can read what is sent over Bluetooth, including what is typed on a Bluetooth keyboard.
+> While this is on, any program that runs as administrator, and Windows services, can read what is sent over Bluetooth, including what is typed on a Bluetooth keyboard.
 
 What it changes in Windows:
 
 - It installs a small service, `VibeCastRemote`, in `Program Files\VibeCast Remote Helper`. The service passes that remote's button presses to VibeCast and saves none of them. It remembers the remote's address and its settings in the registry.
 - It sets `EtwLogSensitiveData`, `MaxEtwBytes` and `EtwDropLargeEvents` under `HKLM\SYSTEM\CurrentControlSet\Services\BthPort\Parameters`. Microsoft does not document these.
-- Turning it off removes the service and puts the settings back. Windows follows once the adapter is plugged in again or the PC restarts.
+- Turning it off removes the service and puts the settings back. Windows follows once the adapter is plugged in again or the PC restarts. Shutting down is not enough, because Windows then usually keeps its drivers as they are.
 
 ## When a button does nothing
 

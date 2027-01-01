@@ -55,7 +55,7 @@ public sealed partial class MainWindow
             _home.PutDown();
             if (_escape.IsOpen) _escape.Close();
             else if (_upkeep.List.IsOpen) _upkeep.List.Close();
-            else if (_upkeep.Card.IsOpen) _upkeep.Card.Close();
+            else if (_upkeep.Card.IsOpen) _upkeep.Card.Dismiss();
             else if (_welcome is { IsOpen: true }) _welcome.OnNav(key);
             else if (_whoPage.IsOpen) _whoPage.OnNav(key);
             else if (Together.Talk.IsOpen) Together.Talk.Close();

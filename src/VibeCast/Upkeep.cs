@@ -123,6 +123,7 @@ internal sealed class Upkeep
         List.Close();
         if (!Card.IsOpen) return;
         Card.Close();
+        if (!Card.AboutUpdates) return; // Whoever asked comes again by itself.
         (_noticed, _noticedPlugins, _brought) = _untold;
         _noticeTimer.Start();
     }

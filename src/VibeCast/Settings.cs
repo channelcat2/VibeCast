@@ -142,6 +142,10 @@ public sealed class Settings
     /// <summary>What a Bluetooth remote does while VibeCast is closed. Both need the helper, see <see cref="RemoteHelper"/>.</summary>
     public bool HomeStarts { get; set; } = true;
     public bool RemoteWakes { get; set; } = true;
+    /// <summary>What shows whether a remote needs the helper, by its address. See <see cref="Core.RemoteSigns"/>.</summary>
+    public Dictionary<string, int> RemoteSigns { get; set; } = [];
+    /// <summary>The newest version of the helper somebody was asked about. See <see cref="Core.HelperQuestions"/>.</summary>
+    public int HelperAsked { get; set; }
     /// <summary>The microphone of a Bluetooth remote. Off until somebody agrees to the download it needs.</summary>
     public bool VoiceSearch { get; set; }
 
