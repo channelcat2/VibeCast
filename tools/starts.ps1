@@ -5,7 +5,7 @@ Starts a released VibeCast.exe, exactly as it is, and says whether it gets as fa
 
 It runs on a Windows desktop that is never shown, with settings of its own, and with everything off that would change something on this PC: controllers,
 the TV, voice search and casting. An installed VibeCast and its settings are not touched, but only one VibeCast that was released can run at a time, so it
-refuses while another one is open.
+waits while another one is open, and gives up after 20 minutes.
 #>
 Add-Type -TypeDefinition @'
 using System;
@@ -113,9 +113,17 @@ public static class VibeCastStart
 }
 '@
 
-function Confirm-Free {
-    $one = $null
-    if ([Threading.Mutex]::TryOpenExisting('VibeCast.SingleInstance', [ref]$one)) { $one.Dispose(); throw 'A released VibeCast is open on this PC. Only one can run at a time, and this has to start the new one, so close it first.' }
+# Waits until no released VibeCast is open, such as the one another release tries out right now. It never closes one: somebody may be using it.
+# $Name is only another one for checks of this.
+function Confirm-Free([int]$Seconds = 1200, [string]$Name = 'VibeCast.SingleInstance') {
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    for ($said = $false; ; Start-Sleep -Seconds 3) {
+        $one = $null
+        if (-not [Threading.Mutex]::TryOpenExisting($Name, [ref]$one)) { if ($said) { Write-Host "It is closed after $([int]$clock.Elapsed.TotalSeconds) s." }; return }
+        $one.Dispose() # Or it would seem to be open for as long as this runs.
+        if ($clock.Elapsed.TotalSeconds -ge $Seconds) { throw 'A released VibeCast is open on this PC. Only one can run at a time, and this has to start the new one, so close it first.' }
+        if (-not $said) { Write-Host "Waiting for the released VibeCast that is open on this PC to close, for up to $([math]::Ceiling($Seconds / 60)) minutes. Only one can run at a time."; $said = $true }
+    }
 }
 # Throws when it does not start. $Plugins: folders of plugins that are to load with it, each with its plugin.json.
 function Confirm-Starts([string]$Exe, [string]$Data, [string[]]$Plugins = @(), [int]$Seconds = 300, [string]$Updates, [string]$Arrives, [scriptblock]$After) {
