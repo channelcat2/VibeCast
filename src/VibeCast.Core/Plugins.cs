@@ -141,6 +141,8 @@ public sealed class PluginStates
     public Dictionary<string, PluginState> Plugins { get; set; } = [];
     /// <summary>Versions that are here already, but need a newer VibeCast. They take over all together, at its first start.</summary>
     public Dictionary<string, PluginState> Coming { get; set; } = [];
+    /// <summary>The plugins of <see cref="Core.Plugins.Included"/> that somebody removed. They never come back by themselves.</summary>
+    public HashSet<string> Removed { get; set; } = [];
     /// <summary>The plugin that is being started. Still set at the next start when VibeCast stopped over it.</summary>
     public string? Starting { get; set; }
 }
@@ -156,6 +158,16 @@ public sealed partial class PluginJson : JsonSerializerContext;
 /// <summary>Which plugins go with which, worked out without touching any of them.</summary>
 public static partial class Plugins
 {
+    /// <summary>The plugins that everybody gets without asking, from the public list only. Whoever removes one or turns it off keeps it that way.</summary>
+    public static readonly IReadOnlyList<string> Included = ["filters"];
+
+    /// <summary>
+    /// Whether plugins.log tells of a plugin that was here. Before <see cref="PluginStates.Removed"/> there was no other trace of one that was removed
+    /// together with its data. A line about a download that failed does not count.
+    /// </summary>
+    public static bool WasHere(IEnumerable<string> log, string id) =>
+        Regex.Escape(id) is var name && log.Any(l => Regex.IsMatch(l, $@"^[\d-]+ [\d:]+ {name}: \d+\.\d+\.\d+ (added|started in )"));
+
     [GeneratedRegex("^[a-z][a-z0-9-]{1,39}$")] private static partial Regex Id();
     public static bool IsId(string? id) => id is not null && Id().IsMatch(id);
 
@@ -244,6 +256,7 @@ public sealed class PluginStore
         try { States = JsonSerializer.Deserialize(File.ReadAllText(StateFile), PluginJson.Default.PluginStates) ?? new(); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { States = new(); }
         foreach (var id in States.Plugins.Keys.Where(k => !Plugins.IsId(k) || Plugins.Parse(States.Plugins[k]?.Version) is null).ToList()) States.Plugins.Remove(id);
+        States.Removed ??= [];
         if ((States.Coming ??= []).Any(c => !Plugins.IsId(c.Key) || Plugins.Parse(c.Value?.Version) is null)) States.Coming.Clear();
     }
 
@@ -321,6 +334,7 @@ public sealed class PluginStore
     private void Use(string id, string version, bool dependency, string? server)
     {
         var had = States.Plugins.GetValueOrDefault(id);
+        if (had is null && !dependency) States.Removed.Remove(id); // Somebody wants it again. One that only comes along for another goes with that.
         States.Plugins[id] = new() { Version = version, Enabled = had?.Enabled ?? true, Dependency = had?.Dependency ?? dependency, Server = server };
     }
 
@@ -503,9 +517,22 @@ public sealed class PluginStore
 
     private string KeptFile(string id) => Path.Combine(_folder, id, "settings.json");
 
+    /// <summary>Whether an included plugin has still to be fetched: it is not here, and nobody removed it.</summary>
+    public bool Lacks(string id) => Plugins.Included.Contains(id) && !States.Plugins.ContainsKey(id) && !States.Removed.Contains(id);
+
+    /// <summary>Whether a plugin goes when nothing needs it any more. An included one stays, unless somebody had removed it before it came along.</summary>
+    public bool GoesAlong(string id) => States.Plugins.GetValueOrDefault(id)?.Dependency == true && (!Plugins.Included.Contains(id) || States.Removed.Contains(id));
+
+    /// <summary>Notes that somebody removed an included plugin in a version that did not remember it.</summary>
+    public void NoteRemoved(string id)
+    {
+        if (States.Removed.Add(id)) Save();
+    }
+
     public void Remove(string id)
     {
         if (!States.Plugins.Remove(id)) return;
+        if (Plugins.Included.Contains(id)) States.Removed.Add(id);
         if (States.Coming.ContainsKey(id)) States.Coming.Clear(); // The others may have come along for it.
         _read.TryRemove(id, out _);
         Save();

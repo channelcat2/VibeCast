@@ -1,11 +1,13 @@
 ---
 title: Adding plugins
-description: Games, picture filters and downloads, added only if you want them.
+description: Games, downloads and more, added only if you want them. Video filters are included.
 ---
 
 ![VibeCast suggesting plugins when it first opens](pictures/welcome.webp)
 
 When VibeCast opens for the first time, it shows the plugins as cards. Those that suit your PC are picked already, such as Steam when it is installed. Left and Right move along the cards, OK picks one or leaves it out, and Down leads to the button that adds them. **Not now** or Back skips it.
+
+[Video filters](filters.md) are included: VibeCast downloads them in the background, and nothing looks different until you choose a filter. If you remove them or turn them off, they stay that way.
 
 ## Add one later
 
@@ -15,7 +17,7 @@ Open **Settings > Plugins** and choose one under **Available plugins**. Whatever
 
 | Plugin | What it does |
 | --- | --- |
-| [Video filters](filters.md) | Makes films, YouTube videos and games look like a picture tube, video tape, film grain and more |
+| [Video filters](filters.md) | Included. Makes films, YouTube videos and games look like a picture tube, video tape, film grain and more |
 | [Retro games](retro-games.md) | Plays your own console games with any controller |
 | [Xbox games](xbox-games.md) | Starts the PC games of the Xbox app, and shows what is in PC Game Pass |
 | [Assistant](assistant.md) | Claude, ChatGPT, Gemini or Grok helps you find something to watch, listen to or play |

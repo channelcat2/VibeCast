@@ -8,6 +8,7 @@ The app shows this list when a new version is ready, after an update, and under 
 - Server owners can share their Plex with the people on their VibeCast server, for the groups they choose
 - If a server's owner shares their Plex with you, one press connects it. You only need your own free Plex account
 - Fixed: VibeCast signed out of Plex when a shared Plex server was no longer shared with you
+- Video filters now come with VibeCast. Nothing changes until you pick one, and if you removed them, they stay removed
 
 ## 0.1.327
 - If a new version doesn't open, VibeCast goes back to the last one that worked, with your settings

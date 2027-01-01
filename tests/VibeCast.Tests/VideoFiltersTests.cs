@@ -10,6 +10,15 @@ public class VideoFiltersTests
     private static FilterChoice Of(string? filter, string? preset = null) => new() { Filter = filter, Preset = preset };
     private static string Has(VideoFilters f, params Watched[] all) => string.Join(' ', all.Select(w => f.Find(w) is var (reach, c) ? $"{reach}:{c.Filter ?? "off"}" : ""));
 
+    /// <summary>Everybody has the filters now, so nothing may be chosen before somebody does that.</summary>
+    [Fact]
+    public void Nobody_has_a_filter_before_choosing_one()
+    {
+        var f = new VideoFilters();
+        Assert.Equal("None:off None:off None:off None:off", Has(f, One, Two, Film, Tube));
+        Assert.All(VideoFilters.Online.Append("plex"), app => Assert.False(f.Any(app)));
+    }
+
     [Fact]
     public void A_filter_is_only_for_the_video_that_is_watched()
     {
