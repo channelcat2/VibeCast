@@ -67,7 +67,7 @@ public sealed class RemotesScreen : Screen
             yield return new(r.Name, () => Manage(r), Then.Open)
             {
                 Icon = MenuIcons.Remote, Value = () => r.Status,
-                Help = $"{Heard(r)} {(r.HasVoice == false ? "It has no microphone VibeCast can use." : "")} Press OK to remove it.",
+                Help = $"{Heard(r)} {(r.HasVoice == false ? "It has no microphone VibeCast can use." : "")} Press OK to repair or remove it.",
             };
         yield return new("Add remote", Add, Then.Open) { Icon = MenuIcons.Plus, Help = "For Chromecast, Google TV and similar remotes. Takes about ten seconds. Pair other Bluetooth remotes in Windows: Settings, Bluetooth & devices." };
         if (_shell.Remotes.All.Count > 0)
@@ -237,6 +237,7 @@ public sealed class RemotesScreen : Screen
     private void Manage(Remote r) => _shell.ShowMenu(null, () =>
     [
         new("Cancel", () => { }) { Icon = MenuIcons.Check, Help = "Makes no changes." },
+        new("Repair pairing", () => Repair(r), Then.Open) { Icon = MenuIcons.Reload, Help = "Removes the old Windows pairing, then looks for the remote again. Hold Back and Home when asked." },
         new("Remove remote", () => Forget(r)) { Icon = MenuIcons.Leave, Help = "Unpairs it from this PC. You can add it again at any time." },
     ], r.Name);
 
@@ -253,7 +254,13 @@ public sealed class RemotesScreen : Screen
         yield return MenuItem.Heading(_pairing ? "Connecting…" : _shell.Remotes.Scanning ? "Looking for remotes…" : "Add remote");
         if (!_pairing)
         {
-            foreach (var n in _shell.Remotes.Nearby) yield return new(n.Name, () => Pair(n), Then.Open) { Icon = MenuIcons.Remote, Value = () => "Connect" };
+            foreach (var n in _shell.Remotes.Nearby)
+                yield return new(n.Name, () => Pair(n), Then.Open)
+                {
+                    Icon = MenuIcons.Remote,
+                    Value = () => n.Action == RemotePairingAction.Repair ? "Repair pairing" : "Connect",
+                    Help = n.Action == RemotePairingAction.Repair ? "Windows already knows this remote, but it is disconnected. Press OK to remove the pairing and connect again." : "",
+                };
             if (!_shell.Remotes.Scanning) yield return new("Search again", Add, Then.Open) { Icon = MenuIcons.Reload };
         }
         yield return new("Cancel", StopAdding, Then.Open) { Icon = MenuIcons.Previous };
@@ -281,6 +288,12 @@ public sealed class RemotesScreen : Screen
     private async void Pair(NearbyRemote found)
     {
         if (_pairing) return;
+        if (found.Action == RemotePairingAction.Repair)
+        {
+            if (_shell.Remotes.All.FirstOrDefault(r => r.Address == found.Address) is { } old) Repair(old);
+            else Add();
+            return;
+        }
         _pairing = true;
         Fill(1);
         var wrong = await _shell.Remotes.Pair(found);
@@ -291,6 +304,26 @@ public sealed class RemotesScreen : Screen
         // Straight on to the buttons, which is the only way to know that they arrive.
         for (var i = 0; i < 50 && _shell.Remotes.All.All(r => r.Address != found.Address) && !_closed; i++) await Task.Delay(100);
         if (!_closed) Try(true);
+    }
+
+    /// <summary>Only a choice of Repair pairing removes a bond. Start a new scan afterwards, as the old advertisement may no longer be valid.</summary>
+    private async void Repair(Remote remote)
+    {
+        if (_pairing || _closed) return;
+        (_adding, _pairing, _problem) = (true, true, null);
+        _shell.Remotes.StopScan();
+        _drawing.Show(RemoteButton.Back, RemoteButton.Home);
+        Fill(1);
+        var removed = await _shell.Remotes.Forget(remote);
+        if (!_pairing || _closed) return;
+        _pairing = false;
+        if (!removed)
+        {
+            _problem = "Windows couldn't remove the old pairing. Remove the remote in Windows: Settings, Bluetooth & devices, then search again.";
+            Fill(1);
+            return;
+        }
+        Add();
     }
 
     // ---- Trying the buttons ----
@@ -342,7 +375,7 @@ public sealed class RemotesScreen : Screen
     private void OnChanged()
     {
         // The only remote in sight that is surely a Chromecast's is the one somebody is holding.
-        if (_adding && !_pairing && _shell.Remotes.Scanning && _shell.Remotes.Nearby.Where(n => n.Known).ToList() is [{ Signal: > -75 } one]) { Pair(one); return; }
+        if (_adding && !_pairing && _shell.Remotes.Scanning && _shell.Remotes.Nearby.Where(n => n.Known).ToList() is [var one] && RemotePairing.Automatic(one.Action, one.Known, one.Signal)) { Pair(one); return; }
         Fill();
     }
 

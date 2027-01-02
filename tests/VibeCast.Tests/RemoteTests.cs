@@ -5,6 +5,22 @@ namespace VibeCast.Tests;
 
 public class RemoteTests
 {
+    [Theory]
+    [InlineData(false, false, RemotePairingAction.Pair)]
+    [InlineData(true, false, RemotePairingAction.Repair)]
+    [InlineData(true, true, RemotePairingAction.Ignore)]
+    public void An_old_disconnected_pairing_is_offered_for_repair(bool paired, bool connected, RemotePairingAction action) =>
+        Assert.Equal(action, RemotePairing.For(paired, connected));
+
+    [Theory]
+    [InlineData(RemotePairingAction.Repair, true, -30, false)]
+    [InlineData(RemotePairingAction.Ignore, true, -30, false)]
+    [InlineData(RemotePairingAction.Pair, true, -30, true)]
+    [InlineData(RemotePairingAction.Pair, true, -75, false)]
+    [InlineData(RemotePairingAction.Pair, false, -30, false)]
+    public void Only_a_new_nearby_known_remote_pairs_automatically(RemotePairingAction action, bool known, int signal, bool automatic) =>
+        Assert.Equal(automatic, RemotePairing.Automatic(action, known, signal));
+
     [Fact]
     public void The_buttons_end_where_the_next_service_begins()
     {

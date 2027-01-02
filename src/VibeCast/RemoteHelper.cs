@@ -235,7 +235,7 @@ public sealed class RemoteHelper
     private void Tell() { if (_settable) _ = Send($"start {(_starts ? 1 : 0)}\nwake {(_wakes ? 1 : 0)}"); }
 
     /// <summary>The remote was removed from this PC.</summary>
-    public void Forget(string label) { if (_settable) _ = Send("forget " + label); }
+    public Task Forget(string label) => _settable ? Send("forget " + label) : Task.CompletedTask;
 
     private async Task Send(string line)
     {

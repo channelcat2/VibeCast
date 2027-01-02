@@ -24,6 +24,8 @@ What each button does is on [Buttons and keys](buttons.md).
 
 The same page sets the YouTube, Netflix, Input and Power buttons to something else, and shows the battery.
 
+If Windows still remembers the remote but pressing buttons does nothing, open its name under **Your remotes** and choose **Repair pairing**. A disconnected remote found while adding one also offers **Repair pairing**. VibeCast removes the old pairing only if you choose this, then starts looking again. Hold **Back** and **Home** again until the light blinks, and test the buttons when it connects.
+
 ### Voice search
 
 Turn it on under **Settings > Devices > Remotes**. Then hold the microphone button and say a title, "cats on YouTube", "open Netflix", "pause" or "go home".

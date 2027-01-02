@@ -29,7 +29,7 @@ public sealed class Remote(string id, string name, ulong address)
 }
 
 /// <summary>A remote nearby that is waiting to be paired.</summary>
-public sealed record NearbyRemote(ulong Address, BluetoothAddressType Kind, string Name, int Signal, bool Known);
+public sealed record NearbyRemote(ulong Address, BluetoothAddressType Kind, string Name, int Signal, bool Known, RemotePairingAction Action = RemotePairingAction.Pair);
 
 /// <summary>
 /// Google's Bluetooth remotes, such as the one that comes with a Chromecast. Finds and pairs them, and passes on their buttons and microphone.
@@ -47,6 +47,7 @@ public sealed partial class Remotes
     private readonly Dictionary<string, Link> _links = [];
     private readonly Dictionary<ulong, NearbyRemote> _nearby = [];
     private readonly HashSet<string> _others = []; // Paired devices that are not remotes.
+    private readonly HashSet<string> _forgetting = []; // Do not open a connection as its pairing is being removed.
     private readonly List<Remote> _all = [];
     private DeviceWatcher? _watcher, _adapters;
     private int _arrivals;
@@ -149,13 +150,21 @@ public sealed partial class Remotes
         {
             await Task.Delay(wait);
             if (_closed || arrival != _arrivals) return;
+            try
+            {
+                // A removed adapter can also remove its endpoints from the watcher; there may be no old link left to retry.
+                var paired = await Soon(() => DeviceInformation.FindAllAsync(BluetoothLEDevice.GetDeviceSelectorFromPairingState(true), [], DeviceInformationKind.AssociationEndpoint));
+                if (_closed || arrival != _arrivals) return;
+                foreach (var d in paired) Add(d.Id);
+            }
+            catch (Exception e) when (Expected(e)) { Debug.WriteLine(e); }
             foreach (var id in ids) Add(id); // Does nothing when it is there.
         }
     }
 
     private async void Add(string id)
     {
-        if (_links.ContainsKey(id) || _others.Contains(id)) return;
+        if (_links.ContainsKey(id) || _others.Contains(id) || _forgetting.Contains(id) || _closed) return;
         BluetoothLEDevice? device = null;
         try
         {
@@ -171,7 +180,7 @@ public sealed partial class Remotes
                 await Task.Run(() => { foreach (var s in services.Services) s.Dispose(); });
             }
             if (!mine) _others.Add(id);
-            if (!mine || _closed || _links.ContainsKey(id)) { device.Dispose(); return; }
+            if (!mine || _closed || _forgetting.Contains(id) || _links.ContainsKey(id) || !device.DeviceInformation.Pairing.IsPaired) { device.Dispose(); return; }
             var remote = new Remote(id, device.Name is { Length: > 0 } n ? n : "Remote", device.BluetoothAddress);
             _all.Add(remote);
             if (_links.Count == 0) Helper.Connect();
@@ -184,7 +193,7 @@ public sealed partial class Remotes
         catch (Exception e) when (Expected(e)) { Debug.WriteLine(e); device?.Dispose(); }
     }
 
-    private void Remove(string id)
+    private void Remove(string id, bool keepHelper = false)
     {
         _others.Remove(id);
         if (!_links.Remove(id, out var link)) return;
@@ -192,7 +201,7 @@ public sealed partial class Remotes
         _all.Remove(link.Remote);
         Untrace(link);
         foreach (var (number, l) in _tracedBefore.ToList()) if (l == link) _tracedBefore.Remove(number);
-        if (_links.Count == 0) Helper.Disconnect();
+        if (_links.Count == 0 && !keepHelper) Helper.Disconnect();
         Changed?.Invoke();
     }
 
@@ -237,13 +246,22 @@ public sealed partial class Remotes
                     // A name and the rest often come in separate messages.
                     var was = seen.GetValueOrDefault(address, (Name: "", Input: false, Remote: false));
                     var now = seen[address] = (name.Length > 0 ? name : was.Name, was.Input || input, was.Remote || kind);
-                    var google = GoogleName().IsMatch(now.Name);
-                    if (!now.Remote && !google && !(now.Input && RemoteName().IsMatch(now.Name))) return;
-                    if (_all.Any(r => r.Address == address)) return;
-                    var known = google && (now.Remote || now.Input); // A Chromecast itself also has "Chromecast" in its name.
-                    var fresh = !_nearby.TryGetValue(address, out var old) || old.Name != now.Name || old.Known != known;
-                    if (!known && google && !now.Name.Contains("remote", StringComparison.OrdinalIgnoreCase)) return;
-                    _nearby[address] = new(address, type, now.Name.Length > 0 ? now.Name : "Remote", signal, known);
+                    // A paired remote's address is sufficient, even if this advertisement does not include its name or services.
+                    var paired = _all.FirstOrDefault(r => r.Address == address);
+                    var label = now.Name.Length > 0 ? now.Name : paired?.Name ?? "Remote";
+                    var google = GoogleName().IsMatch(label);
+                    if (paired is null && !now.Remote && !google && !(now.Input && RemoteName().IsMatch(now.Name))) return;
+                    var action = RemotePairing.For(paired is not null, paired?.Connected == true);
+                    if (action == RemotePairingAction.Ignore)
+                    {
+                        if (_nearby.Remove(address)) Changed?.Invoke();
+                        return;
+                    }
+                    var known = google && (paired is not null || now.Remote || now.Input); // A Chromecast itself also has "Chromecast" in its name.
+                    var fresh = !_nearby.TryGetValue(address, out var old) || old.Name != label || old.Known != known || old.Action != action
+                        || RemotePairing.Automatic(old.Action, old.Known, old.Signal) != RemotePairing.Automatic(action, known, signal);
+                    if (paired is null && !known && google && !now.Name.Contains("remote", StringComparison.OrdinalIgnoreCase)) return;
+                    _nearby[address] = new(address, type, label, signal, known, action);
                     if (fresh) Changed?.Invoke();
                 });
             };
@@ -267,18 +285,33 @@ public sealed partial class Remotes
     public async Task<string?> Pair(NearbyRemote found)
     {
         const string again = "Hold Back and Home again until its light blinks, then try again.";
+        const string already = "Windows already has a pairing for this remote. If its buttons don't work, choose it under Your remotes and select Repair pairing.";
         StopScan();
         try
         {
-            using var device = await BluetoothLEDevice.FromBluetoothAddressAsync(found.Address, found.Kind);
+            using var device = await Soon(() => BluetoothLEDevice.FromBluetoothAddressAsync(found.Address, found.Kind));
             if (device is null) return "The connection to the remote was lost. " + again;
             var pairing = device.DeviceInformation.Pairing;
-            if (pairing.IsPaired) return null;
+            if (pairing.IsPaired)
+            {
+                // A Windows pairing is not proof of a working connection. Discover it under Your remotes so it can be repaired.
+                var id = device.DeviceInformation.Id;
+                Do(() => Add(id));
+                Note("pairing: Windows already has this remote");
+                return device.ConnectionStatus == BluetoothConnectionStatus.Connected ? null : already;
+            }
             pairing.Custom.PairingRequested += (_, e) => { if (e.PairingKind == DevicePairingKinds.ConfirmOnly) e.Accept(); };
             var result = await pairing.Custom.PairAsync(DevicePairingKinds.ConfirmOnly, DevicePairingProtectionLevel.Encryption);
+            Note($"pairing: {result.Status}");
+            if (result.Status is DevicePairingResultStatus.Paired or DevicePairingResultStatus.AlreadyPaired)
+            {
+                var id = device.DeviceInformation.Id;
+                Do(() => Add(id));
+            }
             return result.Status switch
             {
-                DevicePairingResultStatus.Paired or DevicePairingResultStatus.AlreadyPaired => null,
+                DevicePairingResultStatus.Paired => null,
+                DevicePairingResultStatus.AlreadyPaired => device.ConnectionStatus == BluetoothConnectionStatus.Connected ? null : already,
                 DevicePairingResultStatus.AccessDenied or DevicePairingResultStatus.RejectedByHandler => "Windows blocked the connection. Try pairing it in Windows: Settings, Bluetooth & devices, Add device.",
                 _ => "The remote refused the connection. " + again,
             };
@@ -289,18 +322,32 @@ public sealed partial class Remotes
     /// <summary>Removes the pairing from Windows.</summary>
     public async Task<bool> Forget(Remote remote)
     {
+        if (!_forgetting.Add(remote.Id)) return false;
+        var forgotten = false;
         try
         {
-            var device = await DeviceInformation.CreateFromIdAsync(remote.Id, [], DeviceInformationKind.AssociationEndpoint);
-            var result = await device.Pairing.UnpairAsync();
+            // Release MaintainConnection and GATT services first, or they can reconnect to the stale bond while Windows removes it.
+            Remove(remote.Id, keepHelper: true);
+            await _leaving.WaitAsync(Patience);
+            var device = await Soon(() => DeviceInformation.CreateFromIdAsync(remote.Id, [], DeviceInformationKind.AssociationEndpoint));
+            var result = await Soon(() => device.Pairing.UnpairAsync());
             if (result.Status is not (DeviceUnpairingResultStatus.Unpaired or DeviceUnpairingResultStatus.AlreadyUnpaired)) return false;
-            Helper.Forget(remote.Address.ToString("x12"));
+            forgotten = true;
+            // Keep the helper connected until it has been told to forget this address, even when it is the last remote.
+            try { await Helper.Forget(remote.Address.ToString("x12")).WaitAsync(Patience); }
+            catch (TimeoutException) { Note("helper did not answer when removing the pairing"); }
             Signs?.Forget(remote.Address.ToString("x12"));
             SignsChanged?.Invoke();
-            Remove(remote.Id);
+            Note("pairing: removed");
             return true;
         }
-        catch (Exception e) when (Expected(e)) { Debug.WriteLine(e); return false; }
+        catch (Exception e) when (Expected(e)) { Debug.WriteLine(e); Note($"removing pairing failed: {e.GetType().Name}"); return false; }
+        finally
+        {
+            _forgetting.Remove(remote.Id);
+            if (_links.Count == 0 && _forgetting.Count == 0) Helper.Disconnect();
+            if (!forgotten && !_closed) Add(remote.Id);
+        }
     }
 
     // ---- Buttons ----
@@ -601,23 +648,31 @@ public sealed partial class Remotes
         /// <summary>It has the microphone by which the helper knows it, and Windows says where its buttons are.</summary>
         public bool HelperReads => Remote.HasVoice == true && _keys.First > 0;
 
-        private void OnConnection(BluetoothLEDevice d, object _) => _owner.Do(() =>
+        private void OnConnection(BluetoothLEDevice d, object _)
         {
-            if (_closed) return;
+            // The status may change twice before the UI dispatcher gets to it. Keep the status of this notification.
+            var connected = d.ConnectionStatus == BluetoothConnectionStatus.Connected;
+            _owner.Do(() => ConnectionChanged(connected));
+        }
+
+        private void ConnectionChanged(bool connected)
+        {
+            if (_closed || Remote.Connected == connected) return;
             var was = Remote.Connected;
-            Remote.Connected = d.ConnectionStatus == BluetoothConnectionStatus.Connected;
+            Remote.Connected = connected;
             _owner.Note(Remote.Connected ? "connected" : "connection lost");
             if (was && !Remote.Connected) _away = Environment.TickCount64;
             if (!was && Remote.Connected && Environment.TickCount64 - _away > AsleepMs) _owner.Sign(this, RemoteSign.Woke); // Only a press wakes it.
             if (Remote.Connected) { _connection++; Presses.Connected(Environment.TickCount64); SetUp(); Probe(); _owner.Back?.Invoke(); }
             else
             {
+                if (_setting) _done = false; // An interrupted subscription is not a usable subscription.
                 if (Presses.InUse(Environment.TickCount64)) Missed();
                 _owner.Report(this, null, WindowsDelivers); // Nothing stays held down.
                 Voice.Lost();
             }
             _owner.Changed?.Invoke();
-        });
+        }
 
         private const int MissedMs = 1000;
         private async void Missed()
@@ -651,11 +706,16 @@ public sealed partial class Remotes
                 for (var attempt = 0; attempt < 5; attempt++)
                 {
                     if (attempt > 0) await Task.Delay(attempt switch { 1 => 300, 2 => 1000, 3 => 3000, _ => 8000 });
-                    if (_closed || !Remote.Connected) return;
+                    if (_closed || !Remote.Connected || connection != _connection) return;
                     try
                     {
-                        if (!_done) _done = await Subscribe(attempt > 0 ? BluetoothCacheMode.Uncached : BluetoothCacheMode.Cached);
-                        if (_closed) return;
+                        if (!_done)
+                        {
+                            var done = await Subscribe(attempt > 0 ? BluetoothCacheMode.Uncached : BluetoothCacheMode.Cached);
+                            if (_closed || !Remote.Connected || connection != _connection) return;
+                            _done = done;
+                        }
+                        if (_closed || !Remote.Connected || connection != _connection) return;
                         if (!_done) continue;
                         if (!_owner.Helper.Ready) { if (_command is not null) Voice.Hello(); }
                         else if (_answered != _connection || !_owner._traced.ContainsValue(this)) Greet();
@@ -663,7 +723,7 @@ public sealed partial class Remotes
                         ReadBattery();
                         return;
                     }
-                    catch (Exception e) when (Expected(e) || e is ObjectDisposedException) { Debug.WriteLine(e); _owner.Note($"setting up failed: {e.GetType().Name}"); }
+                    catch (Exception e) when (Expected(e) || e is ObjectDisposedException) { _done = false; Debug.WriteLine(e); _owner.Note($"setting up failed: {e.GetType().Name}"); }
                 }
             }
             finally
@@ -683,7 +743,7 @@ public sealed partial class Remotes
         {
             if (_closed || _setting || _greeting || Voice.Waiting) return;
             var connected = _device.ConnectionStatus == BluetoothConnectionStatus.Connected;
-            if (connected != Remote.Connected) { OnConnection(_device, _device); return; } // Windows forgot to say so.
+            if (connected != Remote.Connected) { ConnectionChanged(connected); return; } // Windows forgot to say so.
             var followed = !_owner.Helper.Ready || _command is null || _noKeys || _owner._traced.ContainsValue(this);
             // The helper knows the remote by its address, so working buttons say nothing about the microphone. Only an answer does.
             var answers = _command is null || Voice.Version > 0;
