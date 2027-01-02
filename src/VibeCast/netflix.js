@@ -193,21 +193,28 @@ if (window === window.top && location.hostname === 'www.netflix.com' && !window.
     title, series, year: year || 0, minutes: Math.round((seconds || 0) / 60), seasons: +seasons.match(/^(\d+) (?:Season|Part|Volume|Collection|Chapter|Book)/)?.[1] || (/Limited|Episode/.test(seasons) ? 1 : 0),
     episodes: +seasons.match(/^(\d+) Episodes?/)?.[1] || 0,
   });
+  // Netflix asks separately for the personal recommendation and the usual title messages.
+  function tagline(v) {
+    const liked = v.mostLikedMessages?.find(m => m?.typedClassification === 'MOST_LIKED' && m.tagline?.trim());
+    return liked?.tagline.trim() || v.taglineMessages?.find(m => m?.tagline?.trim())?.tagline.trim() || '';
+  }
+  const description = (note, words) => [note, words].filter(Boolean).join(' · ');
   async function films(list, going = false) {
     const ids = [...new Set(list.map(v => v.id))];
     const soft = p => p.catch(e => { console.warn('VibeCast', e); return []; });
-    const [looks, words] = await Promise.all([
+    const [looks, details] = await Promise.all([
       soft(ask('MiniModalQuery', { ...(asked.MiniModalQuery?.variables || miniModal), artworkContext: {}, unifiedEntityIds: ids.map(i => 'Video:' + i) }).then(d => d.unifiedEntities)),
       soft(ask('VideoDetailsModalSimilars', { enableEntityCapabilityStates: false, provideCanonicalEntityView: true, artworkContext: {}, ids: ids.map(String), isKids: false, opaqueImageFormat: 'WEBP' }).then(d => d.entities)),
     ]);
     const find = (all, id) => all.find(o => o?.videoId === id) || {};
     return ids.map(id => {
-      const a = find(looks, id), b = find(words, id), show = (a.__typename || b.__typename) === 'Show', title = a.title || b.title || list.find(v => v.id === id).title;
-      const text = b.contextualSynopsis?.text || '', now = a.currentEpisode || b.currentEpisode, long = a.runtimeSec || a.displayRuntimeSec || b.displayRuntimeSec;
+      const a = find(looks, id), b = find(details, id), show = (a.__typename || b.__typename) === 'Show', title = a.title || b.title || list.find(v => v.id === id).title;
+      const words = b.contextualSynopsis?.text || '', note = tagline(a), text = description(note, words);
+      const now = a.currentEpisode || b.currentEpisode, long = a.runtimeSec || a.displayRuntimeSec || b.displayRuntimeSec;
       if (!title || a.isPlayable === false) return null;
       const wide = a.storyArt?.url || a.boxartHighRes?.url || b.boxart?.url, kind = a.__typename || b.__typename || list.find(v => v.id === id).kind;
       return {
-        id: String(id), title, words: text, rate: rating(title, show, a.latestYear || b.latestYear, show ? now?.runtimeSec || now?.displayRuntimeSec : long, b.numSeasonsLabel || a.numSeasonsLabel), image: a.boxartHighRes?.url || a.boxart?.url || b.boxart?.url, wide,
+        id: String(id), title, words, tagline: note, rate: rating(title, show, a.latestYear || b.latestYear, show ? now?.runtimeSec || now?.displayRuntimeSec : long, b.numSeasonsLabel || a.numSeasonsLabel), image: a.boxartHighRes?.url || a.boxart?.url || b.boxart?.url, wide,
         about: [a.latestYear || b.latestYear, show ? b.numSeasonsLabel : long && minutes(long), (a.contentAdvisory || b.contentAdvisory)?.certificationValue, ...(a.playbackBadges || b.playbackBadges || []).map(x => badge[x]).filter(Boolean)].filter(Boolean).join(' · '),
         at: (show ? now : a.bookmark ? a : b)?.bookmark?.position, long: show ? now?.runtimeSec || now?.displayRuntimeSec : long, now: show && now?.number ? which(now.parentSeason?.number, now.number, now.title) : '',
         ...show ? going ? progress(now?.bookmark, now?.runtimeSec || now?.displayRuntimeSec) : {} : progress(a.bookmark || b.bookmark, long), current: show && now ? { ...b.currentEpisode, ...a.currentEpisode, parentSeason: { ...b.currentEpisode?.parentSeason, ...a.currentEpisode?.parentSeason } } : null,
@@ -302,7 +309,7 @@ if (window === window.top && location.hostname === 'www.netflix.com' && !window.
   function pageFor(v, id) {
     const season = v.seasons?.find(s => s.episodes.some(e => e.episodeId === id || e.id === id)), key = season && `#${v.seasons.indexOf(season) + 1}`;
     return {
-      screen: v.seasons?.length ? 'series' : 'film', arg: { id: v.id || id, title: v.title, words: v.synopsis || '', wide: (v.storyart || v.artwork || v.boxart)?.[0]?.url, begun: true },
+      screen: v.seasons?.length ? 'series' : 'film', arg: { id: v.id || id, title: v.title, words: description(tagline(v), v.synopsis), wide: (v.storyart || v.artwork || v.boxart)?.[0]?.url, begun: true },
       place: season ? { key, places: { [key]: String(id) } } : {},
     };
   }
@@ -531,7 +538,7 @@ if (window === window.top && location.hostname === 'www.netflix.com' && !window.
     const d = await table('/browse'), id = +(JSON.stringify(Object.values(d).filter(o => o?.__typename === 'PinotSingleItemSection')).match(/Billboard[^"]*?Video:(\d+)/)?.[1] || 0);
     const v = id && (await films([{ id }]))[0];
     if (!v) return { items: [] };
-    return { id: v.id, rate: v.rate, title: v.title, about: v.about, words: v.words, image: v.wide, items: [
+    return { id: v.id, rate: v.rate, title: v.title, about: v.about, words: description(v.tagline, v.words), image: v.wide, items: [
       { id: 'play', icon: 'play', title: 'Play', image: v.image, wide: v.wide, url: '/watch/' + (v.current?.videoId || id) }, ...v.enter ? [{ id: 'more', icon: 'episodes', title: 'Episodes', enter: v.enter, arg: v.arg }] : [],
     ] };
   }

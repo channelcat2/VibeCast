@@ -138,6 +138,7 @@ function vibecastScreen(service) {
     .title { font-size: 19px; font-weight: 600; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden }
     .about { font-size: 16px; color: #aab1bc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px }
     .more { display: none; font-size: 17px; line-height: 1.35; color: #c3c8d0; margin-top: 5px; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden }
+    .more .tagline { display: block; color: #83e6ae; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
     .card.on { z-index: 1 }
     .card.on .pic { transform: none; box-shadow: 0 0 0 4px ${gold}, 0 18px 50px #000b }
     .card.on .words { width: ${big}px; transform: translateY(${high(big) - high(small) + 4}px); opacity: 1 }
@@ -359,6 +360,7 @@ function vibecastScreen(service) {
       pic.append(...imgs);
       if (v.length) pic.append(el('div', 'length', v.length));
       const card = el('div', 'card' + (v.live ? ' live' : '') + (v.rate && service.rates ? ' rateable' : ''), pic, el('div', 'words', el('div', 'title', v.title), el('div', 'about', v.about || ''), el('div', 'more', v.words || '')));
+      if (v.tagline) card.querySelector('.more').prepend(el('div', 'tagline', v.tagline));
       if (v.face) { const f = el('img', 'face'), w = card.querySelector('.words'); f.decoding = 'async'; f.src = v.face; w.classList.add('faced'); w.prepend(f); }
       if (v.number) card.append(el('div', 'number', String(v.number)));
       if (v.length) card.querySelector('.about').dataset.length = v.length;

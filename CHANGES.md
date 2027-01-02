@@ -3,6 +3,7 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Netflix shows personal recommendations above the description of the selected title
 - Chromecast and Google TV remotes: repair old Bluetooth pairings and retry interrupted connections
 - VibeCast server: the owner can offer a plugin to chosen groups only
 - Server owners can share what some plugins offer with the people on their server, as they can their Plex

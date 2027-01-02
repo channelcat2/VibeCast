@@ -5,8 +5,10 @@
     { "id": 51, "seq": 1, "longName": "Season 1", "episodes": [{ "id": 511, "episodeId": 511, "seq": 1, "title": "First" }] },
     { "id": 52, "seq": 2, "longName": "Season 2", "episodes": [{ "id": 521, "episodeId": 521, "seq": 1, "title": "Second" }, { "id": 522, "episodeId": 522, "seq": 2, "title": "Third" }, { "id": 523, "episodeId": 523, "seq": 3, "title": "Fourth" }] }] } } },
   { "url": "/graphql", "body": "MiniModalQuery", "answer": { "data": { "unifiedEntities": [
-    { "__typename": "Movie", "videoId": 1, "title": "Sample One" }, { "__typename": "Movie", "videoId": 2, "title": "Sample Two" }, { "__typename": "Movie", "videoId": 3, "title": "Sample Three" }, { "__typename": "Show", "videoId": 50, "title": "Sample Series" } ] } } },
-  { "url": "/graphql", "body": "VideoDetailsModalSimilars", "answer": { "data": { "entities": [] } } },
+    { "__typename": "Movie", "videoId": 1, "title": "Sample One", "mostLikedMessages": [null, { "typedClassification": "MOST_LIKED", "tagline": "We think you're gonna love this" }], "taglineMessages": [{ "tagline": "New release" }] },
+    { "__typename": "Movie", "videoId": 2, "title": "Sample Two", "taglineMessages": [null, { "tagline": "Leaving soon" }] },
+    { "__typename": "Movie", "videoId": 3, "title": "Sample Three" }, { "__typename": "Show", "videoId": 50, "title": "Sample Series" } ] } } },
+  { "url": "/graphql", "body": "VideoDetailsModalSimilars", "answer": { "data": { "entities": [{ "videoId": 1, "contextualSynopsis": { "text": "A sample film." } }] } } },
   { "url": "/graphql", "body": "PreviewModalEpisodeSelectorSeasonEpisodes\",\"variables\":{\"enableEntityCapabilityStates\":false,\"provideCanonicalEntityView\":true,\"includeEntitlementLock\":true,\"seasonId\":52", "answer": { "data": { "videos": [{ "episodes": { "edges": [
     { "node": { "videoId": 521, "number": 1, "title": "Second" } }, { "node": { "videoId": 522, "number": 2, "title": "Third" } }, { "node": { "videoId": 523, "number": 3, "title": "Fourth" } }] } }] } } },
   { "url": "/graphql", "body": "PreviewModalEpisodeSelectorSeasonEpisodes", "answer": { "data": { "videos": [{ "episodes": { "edges": [{ "node": { "videoId": 511, "number": 1, "title": "First" } }] } }] } } },

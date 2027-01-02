@@ -1407,6 +1407,26 @@ public class NetflixProfileTests(HeadlessEdge edge) : NetflixScreenTestsShared(e
 /// <summary>The same for what only Netflix does. In a class and an Edge of its own, so that it runs beside the others.</summary>
 public class NetflixScreenTests(HeadlessEdge edge) : NetflixScreenTestsShared(edge), IClassFixture<HeadlessEdge>
 {
+    [Fact]
+    public async Task NetflixShowsTheSelectedTitlesMessageAboveItsSynopsis()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await OpenNetflixFilm("/browse", end.Token);
+        await page.Until(d => IsOpen(d, "home") && Filled(d) >= 2, "the films and series");
+        const string card = "document.querySelector('vibecast-tv').shadowRoot.querySelector('.card.on')";
+        await page.Wait($$"""
+            (() => {
+              const more = {{card}}?.querySelector('.more'), note = more?.querySelector('.tagline');
+              return note?.offsetHeight && note.textContent === "We think you're gonna love this" && more.lastChild.textContent === 'A sample film.';
+            })()
+            """);
+        await page.Press("ArrowRight", 39);
+        await page.Wait($"{card}?.querySelector('.tagline')?.textContent === 'Leaving soon'");
+        await page.Press("ArrowDown", 40);
+        await page.Wait($"{card} && !{card}.querySelector('.tagline')");
+        Assert.Empty(page.Errors);
+    }
+
     /// <summary>From an episode to its series, at that episode, and back to the screen where it was started.</summary>
     [Fact]
     public async Task NetflixGoesFromAnEpisodeToItsSeries()
@@ -1494,6 +1514,7 @@ public class NetflixScreenTests(HeadlessEdge edge) : NetflixScreenTestsShared(ed
         Assert.Contains("film", await page.Evaluate("localStorage.told.match(/\"page\":\"\\w+\"/)[0]"));
         await page.Evaluate("__vibecastTv.chose('page'), 0");
         await page.Until(d => IsOpen(d, "film") && d.GetProperty("title").GetString() == "Continue", "the page of the film");
+        await page.Wait("""document.querySelector('vibecast-tv').shadowRoot.querySelector('.hero > span')?.textContent === "We think you're gonna love this · A sample film." """);
         Assert.Empty(page.Errors);
     }
 

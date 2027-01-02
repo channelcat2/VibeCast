@@ -87,7 +87,7 @@ Each [profile](profiles.md) has its own choice. The effects stop while a video p
 
 ## Netflix
 
-Netflix asks who is watching, then shows that profile's rows, My List, series, films and search. A title says whether it has Dolby Vision or Atmos. While it plays, **Details** shows the resolution and format Netflix really uses.
+Netflix asks who is watching, then shows that profile's rows, My List, series, films and search. The selected title shows Netflix's personal recommendation or message, when there is one, above its description. A title says whether it has Dolby Vision or Atmos. While it plays, **Details** shows the resolution and format Netflix really uses.
 
 The film or series you select shows one rating on the line of its title, and its own page shows all of them, with an icon for each source. A star is IMDb, a tomato the critics of Rotten Tomatoes, a popcorn tub its audience and a clapperboard TMDB. When fewer than 60% liked a title, the tomato is a green splat and the tub has tipped over. They come from Plex, so you need to be signed in to Plex. What you already watched, in **Continue watching** and Netflix's **Watch it again**, shows none. Any other title without a rating has none there, or VibeCast can't be sure which title it is. In **Settings > Apps**, **Ratings** turns them off and **Rating source** chooses which one stands beside the title: IMDb, Rotten Tomatoes critics or audience, or TMDB. Both apply to all of VibeCast.
 
