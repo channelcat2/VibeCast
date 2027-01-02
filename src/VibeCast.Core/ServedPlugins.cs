@@ -1,5 +1,22 @@
 namespace VibeCast.Core;
 
+/// <summary>A fresh list whenever the person or their access changes. A late reply can only fill the old list.</summary>
+public sealed class ServerPluginList(string server, ServerState state)
+{
+    public string Server { get; } = server;
+    public PluginRegistry List { get; set; } = new([]);
+    private readonly string? _person = state.Me;
+    private readonly Level? _level = LevelOf(state);
+    private readonly HashSet<string> _access = [.. Access(state)];
+
+    private static Level? LevelOf(ServerState s) => s.People.Find(p => p.Id == s.Me)?.Level;
+    private static IEnumerable<string> Access(ServerState s) =>
+        (s.May?.All ?? []).Where(p => p.StartsWith("plugin.", StringComparison.Ordinal))
+            .Concat((s.Connect?.Mine ?? []).Select(l => Connects.Permission(l.Kind)));
+
+    public bool Matches(string id, ServerState s) => Server == id && _person == s.Me && _level == LevelOf(s) && _access.SetEquals(Access(s));
+}
+
 /// <summary>
 /// Adds a plugin from a VibeCast server because somebody asked for it there, see <see cref="ServerFiles"/>. Everything comes from that one server. All files are
 /// fetched, checked and in place before anything is put to use, so when something goes wrong, what was here stays just as it was.

@@ -55,6 +55,23 @@ public sealed class ServedPluginTests : IDisposable
         Assert.Equal(["1.0.1"], Directory.GetDirectories(Path.Combine(_folder, "plugins", Id)).Select(Path.GetFileName));
     }
 
+    [Fact]
+    public void AServerListOnlyLastsWhileTheSamePersonHasTheSameAccess()
+    {
+        var rights = new Rights(false, false, false, false, false, false) { All = [Permissions.Offered(Id)] };
+        var member = new Person("mia", "Mia", "bear", 1) { Level = Level.Member };
+        var state = new ServerState("Home", "PC", member.Id, [member]) { May = rights };
+        var list = new ServerPluginList(Here, state);
+        Assert.True(list.Matches(Here, state with { May = rights with { All = [Permissions.Invite, Permissions.Offered(Id)] } }));
+        Assert.False(list.Matches("s2", state));
+        Assert.False(list.Matches(Here, state with { Me = "gus" }));
+        Assert.False(list.Matches(Here, state with { People = [member with { Level = Level.Guest }] }));
+        var outside = state with { May = rights with { All = [] } };
+        Assert.False(list.Matches(Here, outside));
+        var shared = outside with { Connect = new([new("mine.music", "")], 0) };
+        Assert.False(new ServerPluginList(Here, shared).Matches(Here, outside));
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -72,12 +89,15 @@ public sealed class ServedPluginTests : IDisposable
         Assert.True(Directory.Exists(store.FolderOf(Id, "1.0.1")));
 
         // From now on updates come from that server and from nowhere else.
+        store = new PluginStore(Path.Combine(_folder, "plugins"));
         var from = store.States.Plugins.ToDictionary(p => p.Key, p => p.Value.Server);
         Assert.Equal(Here, Assert.Single(Public(Id).With(Served("1.2.0").List, from).Plugins).Server);
         Assert.Empty(Public(Id).With(Served("1.2.0", "s2").List, from).Plugins);
         Assert.Contains("another VibeCast server", await Add(store, Served("1.2.0", "s2"), Public(), true, "s2"));
         Assert.Null(await Add(store, Served("1.2.0"), Public(), false));
-        Assert.Equal("1.2.0", State()!.Version);
+        Assert.Equal(new PluginState { Version = "1.2.0", Enabled = on, Server = Here }, State());
+        Assert.Equal("what it saved", File.ReadAllText(Saved));
+        Assert.Equal("code of 1.2.0", File.ReadAllText(Path.Combine(store.FolderOf(Id, "1.2.0"), "a.dll")));
     }
 
     [Fact]

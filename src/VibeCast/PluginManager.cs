@@ -37,10 +37,8 @@ public sealed class PluginManager
     /// <summary>What can be had: the list in VibeCast's repository, and what the server of this VibeCast offers its people.</summary>
     public PluginRegistry? Registry => _public?.With(Served, Store.States.Plugins.ToDictionary(p => p.Key, p => p.Value.Server));
     private PluginRegistry? _public;
-    private PluginRegistry _served = new([]);
-    private string? _asked; // The server whose list was asked for since it was last reached.
-    /// <summary>Nothing of a server that this VibeCast has left.</summary>
-    private PluginRegistry Served => _served.Plugins.Count > 0 && _served.Plugins[0].Server == _window.Link.Id ? _served : new([]);
+    private ServerPluginList? _served;
+    private PluginRegistry Served => _served?.List ?? new([]);
     /// <summary>What the server is called that a plugin comes from, or null for the public list.</summary>
     public string? ServerOf(string id) => (Store.States.Plugins.TryGetValue(id, out var state) ? state.Server : Served.Plugins.FirstOrDefault(p => p.Id == id && _public?.Plugins.Any(o => o.Id == id) != true)?.Server) is not { } from ? null
         : from == _window.Link.Id && _window.Link.Title is { Length: > 0 } title ? title : "another VibeCast server";
@@ -344,11 +342,15 @@ public sealed class PluginManager
     /// <summary>A server was joined, came back or was left.</summary>
     private void OnLink()
     {
-        var now = _window.Link.Online ? _window.Link.Id : null;
-        if (now == _asked) return;
-        _asked = now;
-        if (now is not null) _ = Ask();
-        else if (!_window.Link.Joined) Changed?.Invoke();
+        if (_window.Link is { Online: true, Id: { } server, State: { } state })
+        {
+            if (_served?.Matches(server, state) == true) return;
+            _served = new(server, state);
+            _ = Ask();
+        }
+        else if (_served is null) return;
+        else _served = null;
+        Changed?.Invoke();
         async Task Ask() { await RefreshServed(); Changed?.Invoke(); }
     }
 
@@ -363,13 +365,12 @@ public sealed class PluginManager
     /// <summary>Asks the server what it offers. When it is away, what it said last still stands.</summary>
     private async Task RefreshServed()
     {
-        if (_window.Link is not { Online: true, Id: { } server }) return;
+        if (_served is not { } current) return;
         try
         {
-            var list = await ReadServed(server);
-            if (_window.Link.Id == server) _served = list;
+            current.List = await ReadServed(current.Server);
         }
-        catch (ServerRefused e) when (e.Status == System.Net.HttpStatusCode.NotFound) { _served = new([]); } // An older server.
+        catch (ServerRefused e) when (e.Status == System.Net.HttpStatusCode.NotFound) { current.List = new([]); } // An older server.
         catch (Exception e) when (ServerLink.IsNetwork(e)) { Log("VibeCast", $"the server's list of plugins can't be read: {e.Message}"); }
     }
 
@@ -472,15 +473,15 @@ public sealed class PluginManager
         if (Fetching is not null) return "Another plugin is downloading. Try again when it's finished.";
         if (_dev.ContainsKey(id)) return $"{NameOf(id)} runs from a folder for developers.";
         if (_window.Link.Id != serverId) return gone;
-        if (!_window.Link.Online) return away;
+        if (!_window.Link.Online || _served is not { } current || current.Server != serverId) return away;
         Fetching = (id, 0);
         Changed?.Invoke();
         try
         {
             if (_public is null) await RefreshPublic();
             var list = await ReadServed(serverId);
-            if (_window.Link.Id != serverId) return gone;
-            _served = list;
+            if (_served != current) return gone;
+            current.List = list;
             var wasHere = Store.States.Plugins.ContainsKey(id);
             if (await ServedPlugins.Add(Store, list, _public, id, serverId, replacePublic, PluginApi.Oldest, PluginApi.Version,
                 async (plugin, release) => await Fetch(release.Url, release.Size, n => Tell(plugin.Id, (double)n / release.Size), serverId)) is { } problem) { Log(id, $"not added from the server: {problem}"); return problem; }
